@@ -80,6 +80,8 @@ Project commands live in `.claude/commands/` and are invoked by typing the name 
 
 Use it when Ben asks to save and push work, e.g. `/git-acp fixed the nav collapse`. Prefer it over ad-hoc `git add`/`commit`/`push` sequences so messages stay consistent.
 
+**Adding or editing a command:** after creating or renaming a file in `.claude/commands/`, run `/reload-skills` in the session to re-scan command directories — no restart needed. If it still doesn't appear, the session was started from a different working directory, or with `--bare` / `--safe-mode`. Commands are only recognized at the start of a message, so `/git-acp` must lead the message, not follow other text.
+
 ## Architecture Summary
 
 Single-user, private lead-gen and cold-email platform. One login only; no signup, no multi-tenancy, no billing. Next.js App Router on Vercel for the UI and route handlers; Supabase Postgres for data, Auth, and scheduling; external APIs for Gmail, email finding, and AI.
