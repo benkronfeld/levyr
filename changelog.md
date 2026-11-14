@@ -17,6 +17,29 @@
 
 ---
 
+## 2026-11-14 — `/git-acp` restored for tiny changes directly on main
+
+- **Added:** `.claude/commands/git-acp.md` — stages, commits, and pushes directly to `main` for a genuinely small change (roughly ≤10 files and ≤150 lines: docs, config, tooling, one-line fixes). It refuses a non-`main` branch, a clean tree, a larger diff, or a secret/build artifact, fast-forwards from `origin/main` before committing, and never force-pushes. The commit still passes through the Auto Code Review git pre-commit gate.
+- **Why:** `/git-branch` + `/git-main` is the right ceremony for feature and milestone work but overkill for a one-line docs or config change. This restores the short path with explicit size and branch guardrails.
+- **Where:** `.claude/commands/git-acp.md`, `CLAUDE.md` (Slash Commands), `changelog.md`.
+
+## 2026-11-14 — Auto Code Review is a git pre-commit/pre-merge-commit gate
+
+- **Changed:** The gate is now a git `pre-commit`/`pre-merge-commit` hook (`.githooks/pre-commit` and `.githooks/pre-merge-commit` → `.claude/hooks/auto-code-review.js --pre-commit`), enabled with `git config core.hooksPath .githooks`. Git supplies the exact staged index, so there is no shell command parsing: `cd`, wrappers, launchers, heredocs, `-a`, pathspecs, and every shell variant behave. An unreviewed commit is blocked with its fingerprint; Claude runs `code-reviewer` over `git diff --cached`, reports the findings to Ben, and — only with no Blocker or High — runs `--mark-reviewed <fingerprint>` before retrying.
+- **Changed:** The fingerprint is the staged diff plus the sorted staged paths. `AUTO_REVIEW_SKIP=1 git commit ...` and `node .claude/hooks/auto-code-review.js --mark-reviewed --force` are explicit manual overrides; `git commit --no-verify` also bypasses the hook.
+- **Changed:** `/git-branch` step 3 and `/git-acp` step 5 defer to the pre-commit gate and document the marker flow.
+- **Why:** reviewing after every turn spent tokens when nothing was going to be committed, and parsing shell text to find commits produced an endless edge-case surface. The commit boundary is where a review protects the output, and Git already knows the exact content.
+- **Where:** `.githooks/pre-commit`, `.githooks/pre-merge-commit`, `.claude/hooks/auto-code-review.js`, `.claude/commands/git-branch.md`, `.claude/commands/git-acp.md`, `CLAUDE.md` (Conventions), `project_status.md`.
+
+## 2026-11-14 — `/git-acp` split into `/git-branch` and `/git-main`
+
+- **Added:** `.claude/commands/git-branch.md` — creates or reuses a feature/milestone branch, then stages everything, writes a message from the diff, commits, and pushes to that branch. Milestone branches are named `<Mn>-<Heading-In-Title-Case>` from spec §1.6 (e.g. `M2-Leads-Companies`); other work uses `feature/`, `chore/`, or `fix/` prefixes. It never commits to or pushes `main`.
+- **Added:** `.claude/commands/git-main.md` — the only path to `main`. It refuses a dirty tree or a branch with nothing ahead of `main`, runs `npm run lint`, `npm test`, and `npm run build` when those scripts exist, and audits every spec §1.6 checkbox for the branch's milestone as PASS / FAIL / UNVERIFIED with evidence. Any FAIL blocks the merge. On pass it fast-forwards `main`, merges with `--no-ff`, pushes, and deletes the local and remote branch.
+- **Removed:** `.claude/commands/git-acp.md` — replaced by the two commands above; it pushed whichever branch was checked out, `main` included.
+- **Changed:** Both commands were hardened after their first review. `main`, `master`, and `HEAD` are refused as branch names; detached `HEAD` and origin-only branches are handled explicitly; `/git-main` requires local and `origin/<branch>` to agree and refuses unaudited local `main` commits; Code Reviewer Blocker or High findings and `Needs fixes` verdicts block the merge; lint, test, and build are tracked separately; and the remote branch is deleted only after `merge-base --is-ancestor` confirms its tip is in `main`.
+- **Why:** Committing straight to `main` made every save a release. Work now lands on a branch named for its milestone, and `main` only moves after an explicit audit of the branch against the spec.
+- **Where:** `.claude/commands/git-branch.md`, `.claude/commands/git-main.md`, `CLAUDE.md` (Slash Commands, Subagents), `project_status.md`.
+
 ## 2026-11-14 — Code Reviewer subagent
 
 - **Added:** `.claude/agents/code-reviewer.md` — a read-only subagent that reviews a finished chunk with fresh eyes against the project's principles (never double-send; never email someone who replied, bounced, or unsubscribed; opens are a soft signal; nothing enters Leads without a click; swappable finder) plus the architecture and security rules. Reports ranked findings with `file:line`, the principle violated, and a concrete failure scenario; never edits.

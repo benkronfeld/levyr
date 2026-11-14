@@ -36,7 +36,7 @@
 - Google OAuth client, Hunter, DeepSeek, and Tavily accounts/keys provisioned (checklist).
 - Scheduler jobs created in Supabase (checklist F).
 - Caveman logo in `public/`.
-- Local Claude Code tooling in `.claude/`: `/git-acp` and `/change-docs` commands, the **Code Reviewer** subagent (`.claude/agents/code-reviewer.md`), and the **Secret Blocker** `PreToolUse` hook (`.claude/hooks/secret-blocker.js`, wired in `.claude/settings.json`).
+- Local Claude Code tooling in `.claude/`: `/git-acp`, `/git-branch`, `/git-main`, and `/change-docs` commands, the **Code Reviewer** subagent (`.claude/agents/code-reviewer.md`), the **Secret Blocker** `PreToolUse` hook (`.claude/hooks/secret-blocker.js`, wired in `.claude/settings.json`), and the **Auto Code Review** git `pre-commit`/`pre-merge-commit` gate (`.githooks/pre-commit` and `.githooks/pre-merge-commit` → `.claude/hooks/auto-code-review.js`; enabled with `git config core.hooksPath .githooks`).
 
 ## What does not exist yet
 
@@ -76,3 +76,4 @@ Documentation, schema, and local tooling were finalized after the infrastructure
 | 2026-11-14 | Authored initial schema migration; added logo; created `CLAUDE.md`, `architecture.md`, `changelog.md`, `project_status.md`, `reference_docs.md`. Stopped before scaffolding the app. |
 | 2026-11-14 | Added `/git-acp` and `/change-docs` commands; pointed `origin` at lowercase `benkronfeld/gatherer`; corrected stale untracked-file notes. Stopped before scaffolding the app. |
 | 2026-11-14 | Added the Secret Blocker hook and the Code Reviewer subagent; documented both in `CLAUDE.md` and `changelog.md`. Stopped before scaffolding the app. |
+| 2026-11-14 | Split `/git-acp` into `/git-branch` (create or reuse a milestone/feature branch, commit, push) and `/git-main` (audit the branch against spec §1.6, then merge to `main` and delete it). Stopped before scaffolding the app. |

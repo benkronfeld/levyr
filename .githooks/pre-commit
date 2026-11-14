@@ -1,0 +1,6 @@
+#!/bin/sh
+# Auto Code Review gate. Git passes the exact staged index, so the Node
+# script has nothing to parse. See .claude/hooks/auto-code-review.js.
+# Fail open when Node is unavailable (GUI clients with a bare PATH).
+command -v node >/dev/null 2>&1 || exit 0
+exec node .claude/hooks/auto-code-review.js --pre-commit

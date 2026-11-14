@@ -1,0 +1,5 @@
+#!/bin/sh
+# Auto Code Review gate for automatic merge commits (`git merge --no-ff`).
+# The merge result is the staged index here, so the same check applies.
+command -v node >/dev/null 2>&1 || exit 0
+exec node .claude/hooks/auto-code-review.js --pre-commit
