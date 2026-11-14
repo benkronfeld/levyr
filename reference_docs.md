@@ -1,0 +1,43 @@
+# Reference Docs
+
+> **Purpose:** Highlight feature-specific documentation for complex logic that would otherwise be buried in a large spec — for example auth, payments, or sending flows.
+>
+> **Scope:** An index only. It points to deep-dive documents for flows that are hard to reconstruct from code or a spec section alone. It does not restate the spec, duplicate `architecture.md`, or track milestones.
+>
+> **Maintenance:** When a complex flow is implemented or changed, add or update its document and its row here. When a row's target changes, fix the link in the same change.
+
+## What belongs here
+
+Create a reference doc when a flow:
+
+- spans more than one component (UI + route handler + database + external API),
+- has failure/recovery behavior that is not obvious from the happy path,
+- carries security or compliance requirements, or
+- has already caused confusion once.
+
+Do **not** create one for straightforward CRUD. Link the spec section instead.
+
+## Layout
+
+Detailed docs live in `docs/reference/<topic>.md`. This file is the index; keep it current.
+
+## Feature docs
+
+| Topic | Document | Status | Current source of detail |
+|---|---|---|---|
+| Auth and identity (single-owner login, middleware, RLS, `is_owner()`) | `docs/reference/auth.md` | To write | Spec §2.1, §2.5; migration `20261114052317_initial_schema.sql` |
+| Gmail OAuth, token encryption, and mailbox lifecycle | `docs/reference/gmail-oauth.md` | To write | Spec §2.2, §2.5; checklist §D–E |
+| Sending engine: claiming, gaps, daily caps, retries, crash reconciliation | `docs/reference/sending-engine.md` | To write | Spec §2.2–§2.3; `architecture.md` Sending engine |
+| Reply/bounce polling and enrollment state transitions | `docs/reference/polling.md` | To write | Spec §2.2 |
+| Manual inbox replies and Gmail threading | `docs/reference/manual-replies.md` | To write | Spec §1.5 Inbox, §2.4 |
+| Open tracking, pixel tokens, proxy detection | `docs/reference/open-tracking.md` | To write | Spec §2.2; checklist §E |
+| Finder cache, display rules, and bio generation | `docs/reference/finder.md` | To write | Spec §1.5 Finder, §2.4, §2.6 |
+| AI personalization and the humanize pass | `docs/reference/ai-personalization.md` | To write | Spec §2.6; M8 checklist |
+| Payments and billing | — | Not applicable | Billing is an explicit MVP non-goal (spec §1.3) |
+
+## When a doc is added
+
+1. Write it in `docs/reference/<topic>.md` with a purpose/scope header like the core docs.
+2. Add a row to the table above with the real path and status.
+3. Cross-link it from `architecture.md` where the flow is summarized.
+4. Record the addition in `changelog.md`.
