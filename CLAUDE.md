@@ -9,8 +9,8 @@ This is a **pre-build** repository. The design work is done, the Supabase projec
 - `gatherer-project-spec.md` — the source of truth for product, schema, API, and scheduling. Read the relevant section before changing behavior.
 - `gatherer-setup-checklist.md` — one-time infrastructure setup, marked DONE step by step.
 - `supabase/config.toml` — Supabase CLI config (project_id `Gatherer`).
-- `supabase/migrations/20261114052317_initial_schema.sql` — the entire schema, RLS, and `is_owner()` helper. Currently **untracked**; it must be committed.
-- `public/Gatherer Caveman Logo (1).png` — supplied logo, also untracked.
+- `supabase/migrations/20261114052317_initial_schema.sql` — the entire schema, RLS, and `is_owner()` helper. Committed.
+- `public/Gatherer Caveman Logo (1).png` — supplied logo. Committed.
 - `.env.example` — variable names only. A populated `.env` exists locally and is git-ignored.
 
 There are no build, lint, or test scripts yet. Do not assume `npm run dev` works until the app is scaffolded.
@@ -77,8 +77,11 @@ Project commands live in `.claude/commands/` and are invoked by typing the name 
 | Command | File | What it does |
 |---|---|---|
 | `/git-acp` | `.claude/commands/git-acp.md` | `git acp` — stages everything (`git add .`), writes a commit message from the diff (or from an optional note you pass as an argument), commits, and pushes the current branch to GitHub. Refuses if a secret or build artifact would be staged. |
+| `/change-docs` | `.claude/commands/change-docs.md` | `change docs` — after a feature or at the end of a session, brings `CLAUDE.md`, `project_status.md`, and `changelog.md` in line with the code. Facts come from the diff and git history only; edits are minimal, and each file keeps its own scope. |
 
-Use it when Ben asks to save and push work, e.g. `/git-acp fixed the nav collapse`. Prefer it over ad-hoc `git add`/`commit`/`push` sequences so messages stay consistent.
+Use `/git-acp` when Ben asks to save and push work, e.g. `/git-acp fixed the nav collapse`. Prefer it over ad-hoc `git add`/`commit`/`push` sequences so messages stay consistent.
+
+Use `/change-docs` after a meaningful feature lands or when a session wraps up, e.g. `/change-docs added the sequence wizard`. It never commits — run `/git-acp` afterwards.
 
 **Adding or editing a command:** after creating or renaming a file in `.claude/commands/`, run `/reload-skills` in the session to re-scan command directories — no restart needed. If it still doesn't appear, the session was started from a different working directory, or with `--bare` / `--safe-mode`. Commands are only recognized at the start of a message, so `/git-acp` must lead the message, not follow other text.
 

@@ -8,7 +8,7 @@
 
 **Snapshot:** 2026-11-14
 **Phase:** Pre-build — setup complete, M0 not started
-**Branch:** `main` (clean except untracked `public/`, `supabase/migrations/`, and the new Markdown docs; modified `gatherer-setup-checklist.md`)
+**Branch:** `main` (clean except the in-progress `/change-docs` command and its doc updates)
 
 ## Milestones
 
@@ -36,28 +36,28 @@
 - Google OAuth client, Hunter, DeepSeek, and Tavily accounts/keys provisioned (checklist).
 - Scheduler jobs created in Supabase (checklist F).
 - Caveman logo in `public/`.
+- Local Claude Code commands in `.claude/commands/`: `/git-acp` (stage, commit, push) and `/change-docs` (sync the living docs).
 
 ## What does not exist yet
 
 - **The Next.js application itself.** No `app/`, `pages/`, `src/`, middleware, route handlers, components, or TypeScript config is committed. `package.json` contains only the Supabase CLI dev dependency, and there are no npm scripts.
 - No tests or linters configured.
-- `supabase/migrations/` and `public/` are untracked, so a fresh clone cannot reproduce the schema or serve the logo.
 
 ## Last stopping point
 
-Documentation and schema were finalized after the infrastructure setup:
+Documentation, schema, and local tooling were finalized after the infrastructure setup:
 
 1. Initial schema migration authored from spec §2.3 and applied to the linked Supabase project.
-2. Logo added to `public/`.
+2. Logo added to `public/`; migration, logo, and docs committed in `163bf05`.
 3. `CLAUDE.md` and the four core docs created.
-4. No application code written; no milestone attempted.
+4. Project slash commands `/git-acp` and `/change-docs` added under `.claude/commands/`.
+5. No application code written; no milestone attempted.
 
 ## Next actions (in order)
 
-1. Commit the untracked schema migration, `public/` logo, and documentation so the repo is reproducible.
-2. Reconcile the checklist's claim that the Next.js scaffold is done with the repository reality; scaffold the app (TypeScript, Tailwind, shadcn/ui, TanStack Table, Outfit via `next/font/google`).
-3. Re-run the section I exit criteria against the deployed app.
-4. Start **M0: Gmail connection spike** (spec §1.6) — this must pass before feature work, especially the day-8 refresh-token check.
+1. Reconcile the checklist's claim that the Next.js scaffold is done with the repository reality; scaffold the app (TypeScript, Tailwind, shadcn/ui, TanStack Table, Outfit via `next/font/google`).
+2. Re-run the section I exit criteria against the deployed app.
+3. Start **M0: Gmail connection spike** (spec §1.6) — this must pass before feature work, especially the day-8 refresh-token check.
 
 ## Blockers and risks
 
@@ -72,3 +72,4 @@ Documentation and schema were finalized after the infrastructure setup:
 | Date | Session summary |
 |---|---|
 | 2026-11-14 | Authored initial schema migration; added logo; created `CLAUDE.md`, `architecture.md`, `changelog.md`, `project_status.md`, `reference_docs.md`. Stopped before scaffolding the app. |
+| 2026-11-14 | Added `/git-acp` and `/change-docs` commands; pointed `origin` at lowercase `benkronfeld/gatherer`; corrected stale untracked-file notes. Stopped before scaffolding the app. |

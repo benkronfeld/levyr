@@ -17,6 +17,20 @@
 
 ---
 
+## 2026-11-14 — `/change-docs` slash command
+
+- **Added:** `.claude/commands/change-docs.md` — after code changes, updates `CLAUDE.md`, `project_status.md`, and `changelog.md` from the actual diff and git history. Edits are minimal, and each file keeps its own scope: timeline, snapshot, standing instructions.
+- **Added:** Row and usage note in `CLAUDE.md`'s Slash Commands section.
+- **Why:** Keeps the three living documents accurate without re-deriving what changed each time. `CLAUDE.md` accuracy matters most because it loads into every future session.
+- **Where:** `.claude/commands/change-docs.md`, `CLAUDE.md`, `changelog.md`.
+
+## 2026-11-14 — GitHub repository renamed to lowercase `gatherer`
+
+- **Changed:** The GitHub repository is `benkronfeld/gatherer` (lowercase). Every push previously printed a redirect warning from the old capitalized URL; the `origin` remote and the setup entry below now use the current link.
+- **Why:** GitHub redirects the old `Gatherer` path, so pushes succeeded but logged noise. Pointing at the canonical URL removes the redirect and the chance of it breaking.
+- **Where:** `.git/config` (`origin` remote), `changelog.md`.
+- **Note:** `supabase/config.toml`'s `project_id = "Gatherer"` is the Supabase CLI's local project label, not a GitHub reference — left unchanged on purpose.
+
 ## 2026-11-14 — `/git-acp` slash command
 
 - **Added:** Project slash command `.claude/commands/git-acp.md` — stages all changes, writes a commit message from the diff (or from an optional argument note), commits without skipping hooks, and pushes the current branch to GitHub. Refuses to stage secrets or build output.
@@ -37,7 +51,7 @@
 ## 2026-11-12 — Repository, Supabase, and Vercel setup
 
 - **Added:** Supabase CLI configuration (`supabase/config.toml`, project_id `Gatherer`), `.env.example` with variable names only, `.gitignore` covering `.env`, Next.js output, Vercel, and Supabase local state.
-- **Added:** Initial deploy pipeline — GitHub `benkronfeld/Gatherer` → Vercel, production branch `main`; commit `5c9fd89` ("Vercel Production").
+- **Added:** Initial deploy pipeline — GitHub `benkronfeld/gatherer` → Vercel, production branch `main`; commit `5c9fd89` ("Vercel Production").
 - **Changed:** Checklist records Next.js/TypeScript/Tailwind/shadcn scaffolding as complete (§G) and all accounts/keys provisioned (§A–F). The scaffold itself is **not present in the repository** as of 2026-11-14.
 - **Why:** Establish hosting, database, auth, Google OAuth, and API accounts before M0.
 - **Where:** `package.json` (Supabase CLI dev dependency), `supabase/config.toml`, `.env.example`, `.gitignore`.
