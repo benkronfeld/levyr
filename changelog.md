@@ -17,6 +17,13 @@
 
 ---
 
+## 2026-11-14 — `/git-acp` slash command
+
+- **Added:** Project slash command `.claude/commands/git-acp.md` — stages all changes, writes a commit message from the diff (or from an optional argument note), commits without skipping hooks, and pushes the current branch to GitHub. Refuses to stage secrets or build output.
+- **Added:** "Slash Commands" section in `CLAUDE.md` documenting the command and how to invoke it.
+- **Why:** One repeatable save-and-push step instead of ad-hoc git sequences.
+- **Where:** `.claude/commands/git-acp.md`, `CLAUDE.md`.
+
 ## 2026-11-14 — Documentation baseline and initial schema
 
 - **Added:** Initial Supabase migration `20261114052317_initial_schema.sql` — all enums, tables, partial indexes, RLS on every app table, `app_owner` + `is_owner()`, SELECT-only grants for `authenticated`, and the seeded `settings` row. Source: spec §2.3, §2.5.

@@ -70,6 +70,16 @@ Schema changes go through migration files only — never edit the production sch
 
 Once the Next.js app exists, expect the conventional `npm run dev`, `npm run build`, `npm run lint`. Tests required by the spec: template renderer unit tests (M3) and the "lead cannot be in two active sequences" DB constraint test (M4).
 
+## Slash Commands
+
+Project commands live in `.claude/commands/` and are invoked by typing the name after `/`. Slash command names cannot contain spaces.
+
+| Command | File | What it does |
+|---|---|---|
+| `/git-acp` | `.claude/commands/git-acp.md` | `git acp` — stages everything (`git add .`), writes a commit message from the diff (or from an optional note you pass as an argument), commits, and pushes the current branch to GitHub. Refuses if a secret or build artifact would be staged. |
+
+Use it when Ben asks to save and push work, e.g. `/git-acp fixed the nav collapse`. Prefer it over ad-hoc `git add`/`commit`/`push` sequences so messages stay consistent.
+
 ## Architecture Summary
 
 Single-user, private lead-gen and cold-email platform. One login only; no signup, no multi-tenancy, no billing. Next.js App Router on Vercel for the UI and route handlers; Supabase Postgres for data, Auth, and scheduling; external APIs for Gmail, email finding, and AI.
