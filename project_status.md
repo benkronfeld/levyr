@@ -8,7 +8,7 @@
 
 **Snapshot:** 2026-11-14
 **Phase:** Pre-build — setup complete, M0 not started
-**Branch:** `main` (clean except uncommitted `.claude/` tooling and the doc updates that describe it)
+**Branch:** `chore/git-commands-review-gate` (tooling removal and doc updates not yet committed)
 
 ## Milestones
 
@@ -36,7 +36,7 @@
 - Google OAuth client, Hunter, DeepSeek, and Tavily accounts/keys provisioned (checklist).
 - Scheduler jobs created in Supabase (checklist F).
 - Caveman logo in `public/`.
-- Local Claude Code tooling in `.claude/`: `/git-acp`, `/git-branch`, `/git-main`, and `/change-docs` commands, the **Code Reviewer** subagent (`.claude/agents/code-reviewer.md`), the **Secret Blocker** `PreToolUse` hook (`.claude/hooks/secret-blocker.js`, wired in `.claude/settings.json`), and the **Auto Code Review** git `pre-commit`/`pre-merge-commit` gate (`.githooks/pre-commit` and `.githooks/pre-merge-commit` → `.claude/hooks/auto-code-review.js`; enabled with `git config core.hooksPath .githooks`).
+- Local Claude Code tooling in `.claude/`: the `/change-docs` command. The `/git-acp`, `/git-branch`, and `/git-main` commands, the Code Reviewer subagent, the Secret Blocker hook, and the Auto Code Review gate were removed; `.claude/settings.json` is empty.
 
 ## What does not exist yet
 
@@ -50,10 +50,8 @@ Documentation, schema, and local tooling were finalized after the infrastructure
 1. Initial schema migration authored from spec §2.3 and applied to the linked Supabase project.
 2. Logo added to `public/`; migration, logo, and docs committed in `163bf05`.
 3. `CLAUDE.md` and the four core docs created.
-4. Project slash commands `/git-acp` and `/change-docs` added under `.claude/commands/`.
-5. Secret Blocker `PreToolUse` hook added under `.claude/hooks/` and wired in `.claude/settings.json`.
-6. Code Reviewer subagent added under `.claude/agents/`.
-7. No application code written; no milestone attempted.
+4. `/change-docs` remains under `.claude/commands/`. The `/git-acp`, `/git-branch`, and `/git-main` commands, the Code Reviewer subagent, the Secret Blocker hook, and the Auto Code Review git gate were removed; `.claude/settings.json` is empty.
+5. No application code written; no milestone attempted.
 
 ## Next actions (in order)
 
@@ -77,3 +75,4 @@ Documentation, schema, and local tooling were finalized after the infrastructure
 | 2026-11-14 | Added `/git-acp` and `/change-docs` commands; pointed `origin` at lowercase `benkronfeld/gatherer`; corrected stale untracked-file notes. Stopped before scaffolding the app. |
 | 2026-11-14 | Added the Secret Blocker hook and the Code Reviewer subagent; documented both in `CLAUDE.md` and `changelog.md`. Stopped before scaffolding the app. |
 | 2026-11-14 | Split `/git-acp` into `/git-branch` (create or reuse a milestone/feature branch, commit, push) and `/git-main` (audit the branch against spec §1.6, then merge to `main` and delete it). Stopped before scaffolding the app. |
+| 2026-11-14 | Removed the local git-command and review tooling; `/change-docs` remains. Stopped before scaffolding the app. |

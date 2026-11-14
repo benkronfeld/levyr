@@ -76,28 +76,11 @@ Project commands live in `.claude/commands/` and are invoked by typing the name 
 
 | Command | File | What it does |
 |---|---|---|
-| `/git-acp` | `.claude/commands/git-acp.md` | Stages everything, writes a commit message, commits, and pushes directly to `main` — only for a tiny change (roughly ≤10 files and ≤150 lines: docs, config, tooling, one-line fixes). Refuses a non-`main` branch, a clean tree, a larger diff, or if a secret or build artifact would be staged; fast-forwards before committing and never force-pushes. |
-| `/git-branch` | `.claude/commands/git-branch.md` | Creates or reuses a branch for the current work, then stages everything (`git add .`), writes a commit message from the diff, commits, and pushes to that branch. Names milestone branches `<Mn>-<Spec-Heading>` (e.g. `M2-Leads-Companies`) and other work `feature/…`, `chore/…`, or `fix/…`. Never commits to or pushes `main`; refuses if a secret or build artifact would be staged. |
-| `/git-main` | `.claude/commands/git-main.md` | Merges a branch to `main` only after auditing it: preconditions (clean tree, commits ahead), npm lint/test/build when those scripts exist, and a PASS/FAIL/UNVERIFIED row per spec §1.6 checkbox for the branch's milestone. Any FAIL blocks the merge. On pass, fast-forwards `main`, merges with `--no-ff`, pushes, and deletes the local and remote branch. |
 | `/change-docs` | `.claude/commands/change-docs.md` | `change docs` — after a feature or at the end of a session, brings `CLAUDE.md`, `project_status.md`, and `changelog.md` in line with the code. Facts come from the diff and git history only; edits are minimal, and each file keeps its own scope. |
 
-Use `/git-branch` when Ben asks to save and push work, e.g. `/git-branch fixed the nav collapse`. Use `/git-acp` for a genuinely tiny change that should go straight to `main`, e.g. `/git-acp fixed the nav label`; it skips the branch and the `/git-main` audit. Prefer both over ad-hoc `git add`/`commit`/`push` sequences. `main` moves only through `/git-main` after its audit, or `/git-acp` for a tiny change.
+Use `/change-docs` after a meaningful feature lands or when a session wraps up, e.g. `/change-docs added the sequence wizard`. It never commits.
 
-Use `/change-docs` after a meaningful feature lands or when a session wraps up, e.g. `/change-docs added the sequence wizard`. It never commits — run `/git-branch` afterwards.
-
-`/git-main` is the normal path to `main`: for milestone and feature work, run it once the branch is verified on the deployed app; UNVERIFIED boxes it cannot check from the repo are reported and confirmed before merging. `/git-acp` is the only other path, and only for a tiny change. Never merge or push to `main` by hand.
-
-**Adding or editing a command:** after creating or renaming a file in `.claude/commands/`, run `/reload-skills` in the session to re-scan command directories — no restart needed. If it still doesn't appear, the session was started from a different working directory, or with `--bare` / `--safe-mode`. Commands are only recognized at the start of a message, so `/git-branch` must lead the message, not follow other text.
-
-## Subagents
-
-Project subagents live in `.claude/agents/` and are invoked with the Agent tool by `subagent_type`.
-
-| Agent | File | What it does |
-|---|---|---|
-| Code Reviewer | `.claude/agents/code-reviewer.md` | Reviews a finished chunk of code with fresh eyes against the product invariants and architecture rules above (never double-send, never email someone who replied/bounced/unsubscribed, nothing enters Leads without a click, RLS write boundary, swappable finder). Reports ranked findings with `file:line`, the principle violated, and a concrete failure scenario. Reports only — never edits. Run it after a feature or fix lands and before `/git-branch`. |
-
-New agent files are picked up when a session starts; if `code-reviewer` is not offered, start a new session.
+**Adding or editing a command:** after creating or renaming a file in `.claude/commands/`, run `/reload-skills` in the session to re-scan command directories — no restart needed. If it still doesn't appear, the session was started from a different working directory, or with `--bare` / `--safe-mode`. Commands are only recognized at the start of a message, so `/change-docs` must lead the message, not follow other text.
 
 ## Architecture Summary
 
@@ -172,8 +155,6 @@ The UI is deliberately minimal (spec §1.4, §1.5, §2.1). Match these when buil
 
 ## Conventions
 
-- A **Secret Blocker** PreToolUse hook (`.claude/hooks/secret-blocker.js`, wired in `.claude/settings.json`) blocks reading, writing, or grepping `.env` and key files, writing content that looks like an API key, shell commands that name `.env`, and commits with a credential file staged. It fails closed. Do not try to work around it — if a task needs a value from `.env`, ask Ben.
-- An **Auto Code Review** git `pre-commit`/`pre-merge-commit` hook (`.githooks/pre-commit` and `.githooks/pre-merge-commit` call `.claude/hooks/auto-code-review.js --pre-commit`; enabled once per clone with `git config core.hooksPath .githooks`) runs before every `git commit` and every `git merge --no-ff`. If the staged content has not been reviewed, it blocks the commit, prints its fingerprint, and directs Claude to run the `code-reviewer` subagent over `git diff --cached`, report the findings to Ben, and then either stop for Ben (Blocker/High) or run `node .claude/hooks/auto-code-review.js --mark-reviewed <fingerprint>` before retrying. Git supplies the exact index, so there is no shell parsing and `cd`, wrappers, heredocs, `-a`, and pathspec commits all behave. It does not run after ordinary turns. Manual override: `AUTO_REVIEW_SKIP=1 git commit ...` or `git commit --no-verify`.
 - Validate all inputs with shared Zod schemas on both forms and route handlers.
 - Templates use `{{attribute|fallback}}` syntax with the six attributes in spec §1.5 (Templates: first name, last name, full name, company, job title, website).
 - Hunter stays behind a provider interface so the finder is swappable.

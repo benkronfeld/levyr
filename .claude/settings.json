@@ -1,18 +1,2 @@
 {
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Bash|PowerShell",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/secret-blocker.js\"",
-            "timeout": 10,
-            "onFailure": "block",
-            "statusMessage": "Secret Blocker: scanning for credentials"
-          }
-        ]
-      }
-    ]
-  }
 }
