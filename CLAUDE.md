@@ -85,6 +85,16 @@ Use `/change-docs` after a meaningful feature lands or when a session wraps up, 
 
 **Adding or editing a command:** after creating or renaming a file in `.claude/commands/`, run `/reload-skills` in the session to re-scan command directories — no restart needed. If it still doesn't appear, the session was started from a different working directory, or with `--bare` / `--safe-mode`. Commands are only recognized at the start of a message, so `/git-acp` must lead the message, not follow other text.
 
+## Subagents
+
+Project subagents live in `.claude/agents/` and are invoked with the Agent tool by `subagent_type`.
+
+| Agent | File | What it does |
+|---|---|---|
+| Code Reviewer | `.claude/agents/code-reviewer.md` | Reviews a finished chunk of code with fresh eyes against the product invariants and architecture rules above (never double-send, never email someone who replied/bounced/unsubscribed, nothing enters Leads without a click, RLS write boundary, swappable finder). Reports ranked findings with `file:line`, the principle violated, and a concrete failure scenario. Reports only — never edits. Run it after a feature or fix lands and before `/git-acp`. |
+
+New agent files are picked up when a session starts; if `code-reviewer` is not offered, start a new session.
+
 ## Architecture Summary
 
 Single-user, private lead-gen and cold-email platform. One login only; no signup, no multi-tenancy, no billing. Next.js App Router on Vercel for the UI and route handlers; Supabase Postgres for data, Auth, and scheduling; external APIs for Gmail, email finding, and AI.
@@ -158,6 +168,7 @@ The UI is deliberately minimal (spec §1.4, §1.5, §2.1). Match these when buil
 
 ## Conventions
 
+- A **Secret Blocker** PreToolUse hook (`.claude/hooks/secret-blocker.js`, wired in `.claude/settings.json`) blocks reading, writing, or grepping `.env` and key files, writing content that looks like an API key, shell commands that name `.env`, and commits with a credential file staged. It fails closed. Do not try to work around it — if a task needs a value from `.env`, ask Ben.
 - Validate all inputs with shared Zod schemas on both forms and route handlers.
 - Templates use `{{attribute|fallback}}` syntax with the six attributes in spec §1.5 (Templates: first name, last name, full name, company, job title, website).
 - Hunter stays behind a provider interface so the finder is swappable.

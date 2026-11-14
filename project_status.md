@@ -8,7 +8,7 @@
 
 **Snapshot:** 2026-11-14
 **Phase:** Pre-build — setup complete, M0 not started
-**Branch:** `main` (clean except the in-progress `/change-docs` command and its doc updates)
+**Branch:** `main` (clean except uncommitted `.claude/` tooling and the doc updates that describe it)
 
 ## Milestones
 
@@ -36,7 +36,7 @@
 - Google OAuth client, Hunter, DeepSeek, and Tavily accounts/keys provisioned (checklist).
 - Scheduler jobs created in Supabase (checklist F).
 - Caveman logo in `public/`.
-- Local Claude Code commands in `.claude/commands/`: `/git-acp` (stage, commit, push) and `/change-docs` (sync the living docs).
+- Local Claude Code tooling in `.claude/`: `/git-acp` and `/change-docs` commands, the **Code Reviewer** subagent (`.claude/agents/code-reviewer.md`), and the **Secret Blocker** `PreToolUse` hook (`.claude/hooks/secret-blocker.js`, wired in `.claude/settings.json`).
 
 ## What does not exist yet
 
@@ -51,7 +51,9 @@ Documentation, schema, and local tooling were finalized after the infrastructure
 2. Logo added to `public/`; migration, logo, and docs committed in `163bf05`.
 3. `CLAUDE.md` and the four core docs created.
 4. Project slash commands `/git-acp` and `/change-docs` added under `.claude/commands/`.
-5. No application code written; no milestone attempted.
+5. Secret Blocker `PreToolUse` hook added under `.claude/hooks/` and wired in `.claude/settings.json`.
+6. Code Reviewer subagent added under `.claude/agents/`.
+7. No application code written; no milestone attempted.
 
 ## Next actions (in order)
 
@@ -73,3 +75,4 @@ Documentation, schema, and local tooling were finalized after the infrastructure
 |---|---|
 | 2026-11-14 | Authored initial schema migration; added logo; created `CLAUDE.md`, `architecture.md`, `changelog.md`, `project_status.md`, `reference_docs.md`. Stopped before scaffolding the app. |
 | 2026-11-14 | Added `/git-acp` and `/change-docs` commands; pointed `origin` at lowercase `benkronfeld/gatherer`; corrected stale untracked-file notes. Stopped before scaffolding the app. |
+| 2026-11-14 | Added the Secret Blocker hook and the Code Reviewer subagent; documented both in `CLAUDE.md` and `changelog.md`. Stopped before scaffolding the app. |

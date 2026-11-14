@@ -17,6 +17,19 @@
 
 ---
 
+## 2026-11-14 — Code Reviewer subagent
+
+- **Added:** `.claude/agents/code-reviewer.md` — a read-only subagent that reviews a finished chunk with fresh eyes against the project's principles (never double-send; never email someone who replied, bounced, or unsubscribed; opens are a soft signal; nothing enters Leads without a click; swappable finder) plus the architecture and security rules. Reports ranked findings with `file:line`, the principle violated, and a concrete failure scenario; never edits.
+- **Added:** "Subagents" section in `CLAUDE.md`.
+- **Why:** Review should test the code against the spec's actual invariants, not general code taste, and should run before a chunk is committed.
+- **Where:** `.claude/agents/code-reviewer.md`, `CLAUDE.md`, `changelog.md`.
+
+## 2026-11-14 — Secret Blocker hook
+
+- **Added:** `.claude/hooks/secret-blocker.js`, a `PreToolUse` hook registered in `.claude/settings.json` for `Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Bash|PowerShell`. It denies reading or editing credential files (`.env`, key/keystore files, `credentials.json`, cloud credential files), writing content matching high-confidence key patterns, shell commands that name a `.env` file or dump the environment, and git commits with a credential file staged. `.env.example` / `.env.sample` / `.env.template` and the hook's own source are allowlisted.
+- **Why:** Gmail refresh tokens, the Supabase service key, and the AI provider keys live in `.env`; the hook keeps them out of transcripts and commits. The hook registration uses `onFailure: "block"`, so a broken hook fails closed.
+- **Where:** `.claude/hooks/secret-blocker.js`, `.claude/settings.json`, `CLAUDE.md` (Conventions).
+
 ## 2026-11-14 — `/change-docs` slash command
 
 - **Added:** `.claude/commands/change-docs.md` — after code changes, updates `CLAUDE.md`, `project_status.md`, and `changelog.md` from the actual diff and git history. Edits are minimal, and each file keeps its own scope: timeline, snapshot, standing instructions.
