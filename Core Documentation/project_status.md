@@ -7,8 +7,8 @@
 > **Maintenance:** Update the snapshot date and the affected sections at the end of any work session, and whenever a milestone or checklist item changes. "Done" means verified on the deployed Vercel app (spec §1.6), not locally.
 
 **Snapshot:** 2026-11-15
-**Phase:** M2 merged to `main` — not deployed; M0/M1/M2 production verification pending
-**Branch:** `main` at `c5447e4` (M1 merge `59f7e88`; nav refinements `e589349`; mandatory-reviewer workflow `a2b6393`; M2 merge `8366177`; M2 field/column fixes `c5447e4`). The M0/M1/M2 work branches are kept.
+**Phase:** M1 and M2 complete and production-verified — M0 production round trip and day-8 token check pending
+**Branch:** `main` with M2 code at `c5447e4` (M1 merge `59f7e88`; nav refinements `e589349`; mandatory-reviewer workflow `a2b6393`; M2 merge `8366177`; M2 field/column fixes `c5447e4`). The M0/M1/M2 work branches are kept.
 
 ## Milestones
 
@@ -16,8 +16,8 @@
 |---|---|---|
 | Setup | Accounts, secrets, Supabase, Google Cloud, Vercel, scheduler | **Complete** for infrastructure (checklist A–G, with D.6 and the shadcn/ui part of G corrected; section I exit criteria still unticked) |
 | M0 | Gmail connection spike — OAuth both mailboxes, send, reply detection, bounce, token survival | **In progress** (criteria 1–4 verified locally on 2026-11-15; production repeat and day-8 check pending) |
-| M1 | Auth, layout, nav, Inter theme | **In progress** (merged to `main`; local automated checks pass; browser and production verification pending) |
-| M2 | Leads and Companies | **In progress** (merged to `main`; local automated/DB checks pass; browser/deploy pending) |
+| M1 | Auth, layout, nav, Inter theme | **Complete** (verified on production 2026-11-15) |
+| M2 | Leads and Companies | **Complete** (verified on production 2026-11-15) |
 | M3 | Templates | **Not started** |
 | M4 | Scheduler and sending engine + Settings | **Not started** |
 | M5 | Sequences UI | **Not started** |
@@ -42,23 +42,23 @@
 
 | # | Criterion | Evidence state |
 |---|---|---|
-| 1 | Only Ben's account can log in with email and password; signups are disabled; unauthenticated page and API requests are rejected | **Local automated checks pass.** Unauthenticated pages redirect to `/login?next=...`; protected APIs return JSON 401; `/login` renders; the callback and cron stay public. Owner/non-owner sign-in and production remain unverified. |
-| 2 | Left nav collapses to icons, expands on hover/focus, Settings gear at the bottom, sub-page column renders | **Implementation complete; build passes.** Browser interaction check pending. |
-| 3 | Inter (300/400/500/600/700) loads via `next/font/google`; `#229DC8` accent; logo in place | **Implementation complete; build passes.** Inter and the theme tokens are configured; browser visual check and production pending. |
+| 1 | Only Ben's account can log in with email and password; signups are disabled; unauthenticated page and API requests are rejected | **Verified on production (2026-11-15).** Owner email/password login succeeded; a temporary non-owner account was rejected with the generic error; Supabase `disable_signup` is true and a public signup attempt returned 422; unauthenticated pages redirect and APIs return 401. The temporary account was deleted. |
+| 2 | Left nav collapses to icons, expands on hover/focus, Settings gear at the bottom, sub-page column renders | **Verified on production (2026-11-15).** Nav expanded 64px → 176px on hover; Settings pinned at the bottom; People/Companies sub-page links render; mobile drawer opens. |
+| 3 | Inter (300/400/500/600/700) loads via `next/font/google`; `#229DC8` accent; logo in place | **Verified on production (2026-11-15).** Body computed font includes Inter; `--brand` is `#229DC8`; the 32px logo lockup renders. |
 
-M1 is **not done**: every item must pass on the deployed Vercel app, and no deploy or production check has been recorded.
+M1 is **complete**: all three criteria were verified on the deployed Vercel app on 2026-11-15.
 
 ### M2 criteria (spec §1.6)
 
 | # | Criterion | Evidence state |
 |---|---|---|
-| 1 | Create/rename/delete folders and lists (people and companies, kept separate); unfiled lists display | **Implemented locally.** Folder/list API and dialogs; trees are type-scoped; unfiled lists render in their own group. No authenticated browser check. |
-| 2 | Add lead and Add company pop-ups validate with Zod and save; duplicate email rejected with a clear message | **Implemented locally.** Forms and handlers share the Zod schemas; `duplicate_email` returns 409 with a clear message. Local tests pass; no authenticated save check. |
-| 3 | A lead can belong to multiple lists; tables show the specified columns; search filters live | **Implemented locally.** `list_ids` membership, the People/Companies columns, and debounced server-side search. A direct PostgREST smoke test of the joins and comma/`%` search passed; no browser check. |
-| 4 | Tags can be created and applied to companies; tag column renders | **Implemented locally.** `/api/tags` get-or-create, company tag POST/DELETE, and the tag column. `tags_name_lower_key` enforces case-insensitive uniqueness. No browser check. |
-| 5 | Tables stay usable with 5,000 leads (pagination or virtualization) | **Local query evidence only.** A temporary 5,000-row seed measured page 1 at 193ms, the last page at 85ms, and search at 95ms; all rows/lists/folders were then deleted with zero residue. Not re-run on the deployed app. |
+| 1 | Create/rename/delete folders and lists (people and companies, kept separate); unfiled lists display | **Verified on production (2026-11-15).** Created, renamed, and deleted folders/lists for both types; deleting a folder moved its list to Unfiled; People and Companies lists stayed separate. |
+| 2 | Add lead and Add company pop-ups validate with Zod and save; duplicate email rejected with a clear message | **Verified on production (2026-11-15).** Added and edited a lead/company with optional fields blank; a case-different duplicate email returned the clear "A lead with this email already exists." message. Blank optional fields were fixed during this check. |
+| 3 | A lead can belong to multiple lists; tables show the specified columns; search filters live | **Verified on production (2026-11-15).** The lead appeared in both selected lists; all six People columns and five Companies columns rendered; debounced search and the no-match state worked. |
+| 4 | Tags can be created and applied to companies; tag column renders | **Verified on production (2026-11-15).** Created and applied a tag, saw the badge in the Custom tags column, and confirmed case-insensitive reuse. |
+| 5 | Tables stay usable with 5,000 leads (pagination or virtualization) | **Verified on production (2026-11-15).** A temporary 5,000-row seed rendered page 1 (50 rows) in 1.28s and page 100 in 1.03s; search returned the matching lead and the no-match state. All seeded rows/list/folder were deleted with zero residue. |
 
-M2 is **not done**: no authenticated browser check and no Vercel deploy of M2 have been recorded.
+M2 is **complete**: all five criteria were verified on the deployed Vercel app on 2026-11-15.
 
 ## What exists
 
@@ -73,7 +73,7 @@ M2 is **not done**: no authenticated browser check and no Vercel deploy of M2 ha
 - Scheduler jobs created in Supabase (checklist F). `POST /api/cron/poll` now exists and is called every five minutes; `POST /api/cron/tick` still arrives in M4.
 - Caveman logo in `public/`.
 - Local Claude Code tooling in `.claude/`: the `/change-docs`, `/git-branch`, and `/git-main` commands, plus the user-only git guard (`.claude/hooks/git-guard.mjs`, registered in the git-ignored `.claude/settings.local.json`). `.claude/settings.json` is empty.
-- Next.js 16.4.6 App Router scaffold and M0/M1/M2 code merged to `main` (M0 `4dba866`, M1 `59f7e88`, M2 `c5447e4`) but not production-verified:
+- Next.js 16.4.6 App Router scaffold and M0/M1/M2 code merged to `main` (M0 `4dba866`, M1 `59f7e88`, M2 `c5447e4`); M1 and M2 are production-verified, M0 is not:
   - `app/` — root layout, a root page that redirects to `/leads` (M1), the `/spike` console page, and the M0 route handlers.
   - `lib/` — `env.ts`; `crypto/` (token cipher, server key, spike gate); `cron/` (constant-time bearer auth); `gmail/` (OAuth, REST client, MIME, history, classifier, matcher, errors, types); `spike/` (gate, access-token cache, shared mailbox check, schemas); `supabase/` (service-role client, mailbox and spike-send data access).
   - Automatic reply/bounce polling at `/api/cron/poll` for every active mailbox; the `/spike` page also refreshes itself every minute.
@@ -86,7 +86,7 @@ M2 is **not done**: no authenticated browser check and no Vercel deploy of M2 ha
   - Inter via `next/font/google` and the `#229DC8` theme tokens in `app/layout.tsx` and `app/globals.css`.
   - The temporary `/spike` console remains, now behind both the owner session and its existing `CRON_SECRET` gate, until the day-8 sign-off.
   - Local M1 checks pass: lint, typecheck, and build; the unauthenticated boundary redirects pages, returns 401 for protected APIs, and leaves `/login`, the OAuth callback, cron, and static assets reachable.
-- **M2 merged to `main` (merge `c5447e4`), not deployed:**
+- **M2 merged to `main` (merge `c5447e4`) and verified on production (2026-11-15):**
   - List-scoped People (`/leads`) and Companies (`/leads/companies`) pages behind `requireOwner()`, each a server page that resolves the list tree and one page of rows, plus a client workspace.
   - Audience repositories `lib/supabase/{folders,lists,leads,companies,tags}.ts` and `lib/supabase/pg-errors.ts`; pure modules `lib/{lists,leads,companies}/**`, `lib/api/{owner,responses}.ts`, `lib/pagination.ts`, `lib/validation/url.ts`, and `lib/utils.ts`.
   - Owner-gated route handlers: `/api/folders`, `/api/lists`, `/api/lists/:id/members`, `/api/leads`, `/api/companies`, `/api/companies/:id/tags`, and `/api/tags`.
@@ -98,8 +98,8 @@ M2 is **not done**: no authenticated browser check and no Vercel deploy of M2 ha
 ## What does not exist yet
 
 - **M3–M8 features.** No templates, sequences UI, `/api/cron/tick`, sending engine, inbox, engagement, finder, AI personalization, tracking pixel, or opt-out endpoint. Polling records on `spike_sends` only; it does not yet write `events`, update enrollments, or touch suppression.
-- **M1 verification.** The M1 code is merged to `main` and passes local lint/typecheck/test/build (the current suite runs 285 tests in 24 files); the unauthenticated boundary was exercised against the dev server. Browser interaction checks (nav expand, active-page tint, Inter, logo, favicons) and the deployed checks remain. The `/spike` console is still temporary and is not the real auth boundary; it now also requires the owner session.
-- **M2 verification.** M2 is merged to `main` and passes local lint/typecheck/test/build, but no authenticated browser check (folder/list CRUD, lead/company save, duplicate-email message, tags, search, pagination, list-delete warning) and no deployed check has been recorded.
+- **M1 verification is complete.** Owner login, non-owner rejection, disabled signups, unauthenticated redirects/401s, nav expansion, pinned Settings, sub-page column, Inter, brand color, and logo were verified on production on 2026-11-15. The `/spike` console is still temporary and requires the owner session.
+- **M2 verification is complete.** An authenticated Playwright run against production passed all 22 M2 interactions and the 5,000-lead pagination/search check; test data was removed with zero residue. M1 and M0 production checks remain.
 - shadcn/ui and TanStack Table v8 are installed for M2. Inter is loaded by M1 (since swapped from Outfit); no other typefaces are used.
 - No **production** runtime evidence: the M0 checks passed locally, but this code is not deployed, and the day-8 token check has not run.
 
@@ -117,17 +117,15 @@ Work to date was written and verified only by local checks:
 8. Pre-merge review fixed record-level history cursor progress, the expired-cursor sweep, and ambiguous-send handling. The branch was then merged to `main` with `--no-ff` (`4dba866`) and pushed; the branch is kept at `ea6d6c7`. Both OAuth and the M0 round trip (send, reply, bounce) were verified locally on 2026-11-15. No production deploy or day-8 check yet.
 9. Implemented and merged M1: Supabase Auth server client and `lib/auth/`, root `proxy.ts`, login route, authenticated route group, app shell/nav, Outfit and `#229DC8` theme, the auth deep dive, and the M1 grants-hardening migration. M1 merged to `main` at `59f7e88`. Local lint, typecheck, 161 tests in 12 files, and build pass; unauthenticated redirects/401s were exercised locally. Browser and production verification remain.
 10. Merged the browser-review refinements at `e589349` (nav hover-only expansion with smoother motion, narrower rail, constant logo size, gray active-page tint, email/sign-out moved) and the git workflow at `a2b6393` (user-only git guard plus a mandatory `feature-dev:code-reviewer` pass in `/git-main`). Favicons added; README now lives at the repository root; the guard skips background transcript entries.
-11. Implemented M2 and merged it to `main` (`8366177`, with field/column fixes merged at `c5447e4`): list-scoped People and Companies pages; folder/list/member/lead/company/tag APIs; audience repositories and pure modules; shadcn/ui + TanStack Table v8; the M2 index migration applied to the linked project; and the Inter theme, segmented Leads sub-nav, and searchable folder picker. The code-reviewer pass found no blockers; local lint, typecheck, 285 tests in 24 files, and build pass. Unauthenticated APIs return 401 and `/leads` redirects to `/login`; a PostgREST join/search smoke test passed; a 5,000-row seed measured 193ms page 1 / 85ms last page / 95ms search and was deleted with zero residue. An authenticated Playwright run against the local dev server (temporary admin-minted owner session, no password) passed all 22 M2 interactions after fixing blank optional fields and the "Company name" header. Production verification and the deployed 5k run remain.
+11. Implemented M2 and merged it to `main` (`8366177`, with field/column fixes merged at `c5447e4`): list-scoped People and Companies pages; folder/list/member/lead/company/tag APIs; audience repositories and pure modules; shadcn/ui + TanStack Table v8; the M2 index migration applied to the linked project; and the Inter theme, segmented Leads sub-nav, and searchable folder picker. The code-reviewer pass found no blockers; local lint, typecheck, 285 tests in 24 files, and build pass. Unauthenticated APIs return 401 and `/leads` redirects to `/login`; a PostgREST join/search smoke test passed; a 5,000-row seed measured 193ms page 1 / 85ms last page / 95ms search and was deleted with zero residue. An authenticated Playwright run against the local dev server (temporary admin-minted owner session, no password) passed all 22 M2 interactions after fixing blank optional fields and the "Company name" header.
+12. Verified M2 on the deployed Vercel app on 2026-11-15 with the same authenticated Playwright suite: all 22 interactions passed, and a temporary 5,000-lead seed rendered page 1 (50 rows) in 1.28s and page 100 in 1.03s, with search and no-match states working. Every seeded row/list/folder and all checklist test data were deleted with zero residue, and the temporary session was revoked. **M2 is complete.**
+13. Verified M1 on production on 2026-11-15: owner email/password login succeeded in a headed browser; a temporary non-owner account was rejected and deleted; signups are disabled and a public signup attempt returned 422; unauthenticated pages/APIs redirect/401; nav expands 64→176px, Settings is pinned, sub-page links render, and the mobile drawer opens; Inter, `#229DC8`, and the logo were verified. **M1 is complete.** Only M0's production mailbox round trip and day-8 token check remain.
 
 ## Next actions (in order)
 
-1. Confirm Vercel has deployed `main` at `c5447e4` and open the deployed app.
-2. Run the authenticated M2 browser checks: create/rename/delete folders and lists, add/edit/delete leads and companies, the duplicate-email message, tag create/apply, live search, pagination, the searchable folder picker, and the list-deletion warning. Confirm the five M2 criteria on the deployed app.
-3. Re-run the 5,000-lead timing on the deployed app and delete every seeded row/list/folder, confirming zero residue.
-4. Run the M1 browser checks on the same deploy: owner vs non-owner sign-in, safe `next`, nav hover/collapse, active-page tint, sub-page highlighting, Inter, logo, favicons, and `/spike` behind both the owner session and the spike gate.
-5. On production, unlock `/spike` and connect both mailboxes once. That connect is authoritative and restarts the 8-day token window; do not reconnect either mailbox afterwards.
-6. Repeat the M0 round trip on production (send, reply, bounce) and confirm the automatic poll records them. Confirm Supabase's `gatherer-poll` job points at the production URL every five minutes and check `cron.job_run_details` for 200s.
-7. On day 8 or later after the production connect, run Test refresh token for both mailboxes and confirm `refresh_ok: true` with `age_days > 7`. Only then is M0 done. M1 and M2 are done only when their criteria pass on production.
+1. On production, unlock `/spike` and connect both mailboxes once. That connect is authoritative and restarts the 8-day token window; do not reconnect either mailbox afterwards.
+2. Repeat the M0 round trip on production (send, reply, bounce) and confirm the automatic poll records them. Confirm Supabase's `gatherer-poll` job points at the production URL every five minutes and check `cron.job_run_details` for 200s.
+3. On day 8 or later after the production connect (earliest 2026-11-23 if connected on 2026-11-15), run Test refresh token for both mailboxes and confirm `refresh_ok: true` with `age_days > 7`. Only then is M0 done.
 
 ## Blockers and risks
 
@@ -136,7 +134,7 @@ Work to date was written and verified only by local checks:
 - **Redirect URI mismatch (resolved locally 2026-11-15):** the localhost URI is now registered and local consent succeeds. Local and production must each use their own origin, because the OAuth state cookie is host-scoped; the connect route refuses a mismatched origin in development with an actionable error.
 - **Token key immutability:** `TOKEN_ENCRYPTION_KEY` must never change after the first mailbox connects. A change pauses both mailboxes and forces reconnection.
 - **Shared database between local and production:** both environments use the same linked Supabase project, so a connect from either overwrites the same `mailboxes` row and resets `token_issued_at`. The production connect is the authoritative one for sign-off; do not repeat it before day 8, or the survival evidence is lost.
-- **No deployed code verified:** `main` now contains M0, M1, and M2 at `c5447e4`, but the Vercel deployment and production behavior have not been checked, so no milestone can be signed off until they are.
+- **M0 production verification still pending:** M1 and M2 are verified on the deployed app, but the M0 production mailbox connect/round trip and the day-8 token check have not been recorded.
 - **Schema drift risk:** the applied schema is only reproducible if the migration files are committed. Avoid dashboard edits; use `supabase db diff -f` if any are made.
 - **Table privileges:** the M1 hardening migration `20261115120000_m1_auth_hardening.sql` is applied to the linked project. `has_table_privilege` confirms `authenticated` has SELECT only on app tables (no access to `app_owner`), `anon` has no access, and no write grants remain. Re-check on production before M1 sign-off.
 - **M1 proxy is optimistic only:** `proxy.ts` redirects and returns 401, but service-role writes bypass RLS. `app/(app)/layout.tsx` calls `requireOwner()`, and every mutating route handler and Server Action must re-check the owner. Do not treat the proxy as the authorization boundary.
@@ -167,3 +165,5 @@ Work to date was written and verified only by local checks:
 | 2026-11-15 | Merged M2 (Leads and Companies) to `main` at `8366177`: list-scoped People/Companies pages, folder/list/member/lead/company/tag APIs, shadcn/ui + TanStack Table v8, M2 indexes, Inter theme, segmented Leads sub-nav, and searchable folder picker. Code-reviewer passed; 285 tests in 24 files, lint, typecheck, and build pass. Not deployed; authenticated browser checks pending. |
 | 2026-11-15 | Ran an authenticated Playwright M2 checklist against the local dev server (temporary admin-minted owner session, all test data cleaned up). All 22 checks passed after fixing two issues: blank optional Company/Job title/Location/Size fields were rejected by the shared Zod schemas, and the Companies header read "Company" instead of "Company name". Fixes merged at `c5447e4`. Production verification pending. |
 | 2026-11-15 | Implemented M2 (Leads and Companies) in the working tree: list-scoped People and Companies pages, folder/list/member/lead/company/tag APIs, audience repositories, shadcn/ui + TanStack Table v8, and the M2 index migration applied to the linked project. 275 tests in 23 files; lint, typecheck, build pass; unauthenticated APIs 401 and `/leads` redirects to login; PostgREST join/search smoke and a cleaned-up 5,000-row timing passed. Uncommitted; no authenticated browser check or deploy. |
+| 2026-11-15 | Verified M2 on the deployed Vercel app with an authenticated Playwright run: 22/22 M2 interactions passed, plus a 5,000-lead pagination/search check (page 1 1.28s, page 100 1.03s). All test data was deleted with zero residue and the temporary session revoked. **M2 complete.** |
+| 2026-11-15 | Verified M1 on production: owner email/password login succeeded; a temporary non-owner account was rejected and deleted; signups are disabled and a public signup attempt returned 422; unauthenticated pages/APIs redirect/401; nav expands 64→176px, Settings is pinned, sub-page links render, mobile drawer opens; Inter and `#229DC8`/logo verified. **M1 complete.** M0 production/day-8 remains. |

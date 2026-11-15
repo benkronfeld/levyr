@@ -17,6 +17,20 @@
 
 ---
 
+## 2026-11-15 — M1 verified on production
+
+- **Verified:** all three M1 criteria passed on the deployed Vercel app: owner email/password login succeeded; a temporary non-owner account was rejected with the generic error (then deleted); Supabase `disable_signup` is true and a public signup attempt returned 422; unauthenticated pages redirect and APIs return 401; the left nav expands 64px → 176px on hover, Settings is pinned at the bottom, the People/Companies sub-page column renders, and the mobile drawer opens; body font is Inter, `--brand` is `#229DC8`, and the 32px logo lockup renders.
+- **Why:** M1 is done only when the deployed app passes its criteria, not just local checks.
+- **Where:** production `main`; `proxy.ts`, `lib/auth/**`, `app/(auth)/login/**`, `app/(app)/layout.tsx`, `components/app-shell/**`, `app/layout.tsx`, `app/globals.css`; evidence in `Core Documentation/project_status.md`.
+
+## 2026-11-15 — M2 verified on production
+
+- **Verified:** all five M2 criteria passed on the deployed Vercel app with an authenticated Playwright run: folder/list create, rename, delete, and Unfiled display for both types; lead/company add and edit with blank optional fields; duplicate-email message; multi-list membership; all specified table columns; live search and no-match state; tag create/apply and case-insensitive reuse; company search; mobile Lists disclosure; and the list-delete warning. A temporary 5,000-lead seed rendered page 1 (50 rows) in 1.28s and page 100 in 1.03s, with search and no-match states working.
+- **Fixed during verification:** blank Company/Job title (and company Location/Size) were rejected because the forms send `null`; the shared schemas now accept omitted/null/empty values, and the Companies header now reads "Company name" per spec. Both merged at `c5447e4` with regression tests.
+- **Cleanup:** every seeded row/list/folder and all checklist test data were deleted with zero residue; the temporary admin-minted session was revoked.
+- **Why:** M2 is done only when the deployed app passes its criteria, not just local checks.
+- **Where:** production `main` with M2 at `c5447e4`; `lib/{leads,companies}/schema.ts`, `components/companies/company-columns.tsx`, `Core Documentation/project_status.md`.
+
 ## 2026-11-15 — M2 merged to main
 
 - **Changed:** M2 (Leads and Companies) merged to `main` with `--no-ff` at `8366177`. The branch added list-scoped People and Companies pages, folder/list/member/lead/company/tag APIs, audience repositories, shadcn/ui + TanStack Table v8, the M2 audience indexes, the Inter theme, the segmented Leads sub-nav, and the searchable folder picker.
@@ -25,7 +39,7 @@
 - **Where:** `main` at `8366177`; `app/(app)/leads/**`, `app/api/{folders,lists,leads,companies,tags}/**`, `lib/{lists,leads,companies,api}/**`, `components/{common,lists,leads,companies,ui}/**`, `supabase/migrations/20261115140000_m2_indexes.sql`.
 - **Fixed after merge:** blank optional lead/company fields were rejected by the shared Zod schemas because the form sends `null`; the schemas now accept omitted, `null`, and empty values (omitted PATCH fields stay untouched). The Companies header now reads "Company name" per spec. Both merged at `c5447e4` with regression tests.
 - **Verified locally (2026-11-15):** an authenticated Playwright run against the local dev server passed all 22 M2 interactions (folder/list CRUD, multi-list lead save, duplicate email, edit, search, tags, company columns, mobile, list-delete warning). All test data was deleted afterward.
-- **Not verified:** no authenticated M2 browser check on production, no deployed 5k re-run, and no Vercel deploy verification. M2 remains in progress.
+- **Later verified** on the deployed app on 2026-11-15 (see the entry above).
 
 ## 2026-11-15 — Create a folder from the new-list dialog
 

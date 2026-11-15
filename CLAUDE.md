@@ -14,7 +14,7 @@ Core documentation is organized under `Core Documentation/`:
 | [project_status.md](Core%20Documentation/project_status.md) | Milestones, progress, last stopping point |
 | [reference_docs.md](Core%20Documentation/reference_docs.md) | Index of feature deep dives in `Core Documentation/docs/reference/` |
 
-[README.md](Core%20Documentation/README.md) is the repo overview.
+[README.md](README.md) is the repo overview.
 
 Non-negotiables, also stated in the full file:
 
