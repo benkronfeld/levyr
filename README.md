@@ -42,7 +42,7 @@ The product targets two campaign types: networking and informational interviews 
 | AI | DeepSeek + Tavily |
 | Hosting | Vercel |
 
-Scheduling will live in Supabase because Vercel's free cron runs only once a day: `/api/cron/tick` every minute and `/api/cron/poll` every 5 minutes, both authenticated with `CRON_SECRET`. The endpoints arrive in M4.
+Scheduling lives in Supabase because Vercel's free cron runs only once a day: `/api/cron/tick` every minute (M4) and `/api/cron/poll` every 5 minutes (implemented in M0), both authenticated with `CRON_SECRET`.
 
 ## Repository layout
 
@@ -100,7 +100,7 @@ Fill every value in `.env`. The full list and purpose of each variable is in `.e
 Two values deserve care:
 
 - `TOKEN_ENCRYPTION_KEY` encrypts Gmail refresh tokens with AES-256-GCM. **Never rotate it** after a mailbox is connected.
-- `CRON_SECRET` authenticates the two Supabase-triggered cron endpoints and, until M1, also unlocks the temporary `/spike` console. The cron endpoints themselves arrive in M4.
+- `CRON_SECRET` authenticates the Supabase-triggered cron endpoints and, until M1, also unlocks the temporary `/spike` console. `poll` is live in M0; `tick` arrives in M4.
 - `GOOGLE_REDIRECT_URI` must match the origin you are actually using, because the OAuth state cookie is host-scoped. Local `.env`: `http://localhost:3000/api/mailboxes/callback`. Vercel production: `https://<production-domain>/api/mailboxes/callback`. Both URIs must be authorized on the Google OAuth client. A production URI in a local `.env` sends the callback to the old deployment and returns 404.
 
 ### Supabase
@@ -170,7 +170,7 @@ A milestone is "done" only when verified on the deployed Vercel app. MVP success
 - Gmail refresh tokens are encrypted at rest with AES-256-GCM and `TOKEN_ENCRYPTION_KEY`; the encrypted token never reaches the browser.
 - The temporary M0 `/spike` console is gated by an HMAC cookie derived from `CRON_SECRET`. It is not app auth and is removed when M1 adds the login.
 - The OAuth callback is CSRF-protected by a short-lived state cookie.
-- The cron endpoints require a constant-time check of `Authorization: Bearer $CRON_SECRET` (M4).
+- The cron endpoints require a constant-time check of `Authorization: Bearer $CRON_SECRET` (poll in M0, tick in M4).
 - Open tracking is a soft signal; replies are the real metric.
 
 ## Working in this repository

@@ -21,7 +21,7 @@ This is an **early-build** repository. The design work is done, the Supabase pro
 
 M0 is **in progress**, not done: both mailboxes completed OAuth locally, and test sends, a reply with the matching thread, and a bounce were observed locally on 2026-11-15. This code is not deployed, and the day-8 refresh-token check has not run. **Reply and bounce tracking is automatic**: Supabase calls `/api/cron/poll` every five minutes, and the `/spike` page refreshes itself; the "Check now" button is only for an immediate answer. The `/spike` console is temporary and is gated by a `CRON_SECRET`-derived cookie, not by real auth. M1–M8 features do not exist. See `project_status.md`.
 
-The test suite is `npm test`: 130 tests in 8 files covering the token cipher, spike gate, cron bearer auth, OAuth URL/response handling, MIME building, history expiry, classification, and matching. `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` pass locally.
+The test suite is `npm test`: 135 tests in 9 files covering the token cipher, spike gate, cron bearer auth, OAuth URL/response handling, MIME building, history expiry, history-record slicing, classification, and matching. `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` pass locally.
 
 ## Core Documentation
 
@@ -87,7 +87,7 @@ npm run typecheck
 npm test            # vitest run
 ```
 
-`npm test` currently runs 130 tests in 8 files for the M0 modules. Tests still required by the spec: template renderer unit tests (M3) and the "lead cannot be in two active sequences" DB constraint test (M4).
+`npm test` currently runs 135 tests in 9 files for the M0 modules. Tests still required by the spec: template renderer unit tests (M3) and the "lead cannot be in two active sequences" DB constraint test (M4).
 
 ## Slash Commands
 
@@ -121,7 +121,7 @@ Vercel route handlers ──► Supabase Postgres (queue + data, RLS)
 Recipient ──► GET /api/t/o/{token}.png (pixel)   ──► GET /u/{token} (opt-out)
 ```
 
-Vercel hosts only the app; **Supabase owns scheduling** because Vercel's free cron runs once a day. Two jobs: `/api/cron/tick` every minute, `/api/cron/poll` every 5 minutes. Neither cron endpoint exists yet (M4).
+Vercel hosts only the app; **Supabase owns scheduling** because Vercel's free cron runs once a day. Two jobs: `/api/cron/tick` every minute (M4) and `/api/cron/poll` every 5 minutes (implemented in M0).
 
 **M0 status:** the implemented runtime surface is the temporary `/spike` console, its routes (`/api/mailboxes`, `/api/mailboxes/connect`, `/api/mailboxes/callback`, `/api/spike/unlock`, `/api/spike/send`, `/api/spike/check`, `/api/spike/token-status`), and the automatic `POST /api/cron/poll`. All are Node runtime and force-dynamic. Everything except the unlock route and the OAuth callback requires the HMAC `gatherer_spike` cookie derived from `CRON_SECRET`; the callback uses the `gatherer_oauth_state` cookie for CSRF. `/api/cron/poll` instead requires `Authorization: Bearer $CRON_SECRET` and runs every five minutes from Supabase; it records replies and bounces on `spike_sends`. The M0 deep dive is [`docs/reference/gmail-oauth.md`](docs/reference/gmail-oauth.md).
 
@@ -137,7 +137,7 @@ Vercel hosts only the app; **Supabase owns scheduling** because Vercel's free cr
 
 ### Polling and tracking
 
-`/api/cron/poll` walks each active mailbox with `history.list` from the stored `history_id`, matches new messages to known `thread_id`s, ignores messages from our own mailboxes (including replies sent from Gatherer), classifies reply / bounce (mailer-daemon) / unsubscribe-by-keyword, writes `events`, updates enrollments and suppression, then advances `history_id`. A 404 on an expired history ID falls back to a full sync of recent threads.
+`/api/cron/poll` walks each active mailbox with `history.list` from the stored `history_id`, processes whole history records up to the per-run message cap, and advances `history_id` to the last fully inspected record so a backlog continues on the next poll. It matches new messages to known `thread_id`s, ignores messages from our own mailboxes (including replies sent from Gatherer), classifies reply / bounce (mailer-daemon) / unsubscribe-by-keyword, writes `events`, and updates enrollments and suppression. A 404 on an expired history ID falls back to a paginated recent sweep; the cursor is advanced only after the sweep completes.
 
 The open pixel is public and token-keyed, always returns a 1×1 GIF, records `events` with `probable_proxy` when the fetch looks proxied (Google image proxy, Apple Mail, or within seconds of send), and ignores Ben's own views. Opens are a soft signal; replies are the real metric.
 

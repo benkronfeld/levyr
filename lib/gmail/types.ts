@@ -67,10 +67,18 @@ export interface GmailMessageMeta {
   headers: Record<string, string>;
 }
 
+/** One `history.list` record; `id` is the mailbox sequence id. */
+export interface HistoryRecord {
+  id: string | null;
+  messages: GmailMessageRef[];
+}
+
 export interface HistoryListPage {
   historyId?: string;
   nextPageToken?: string;
   messages: GmailMessageRef[];
+  /** Record-preserving view used to advance the cursor safely. */
+  records?: HistoryRecord[];
 }
 
 export type ClassifiedKind = "own" | "bounce" | "unsubscribe" | "reply" | "ignore";

@@ -6,15 +6,17 @@ import {
   getMessageMetadata,
   getProfile,
   listHistory,
-  listRecentMessageIds,
+  listRecentMessageRefs,
 } from "@/lib/gmail/client";
 import { GmailApiError, isInvalidGrant } from "@/lib/gmail/errors";
 import { isExpiredHistoryError } from "@/lib/gmail/history";
+import { sliceHistoryRecords } from "@/lib/gmail/history-slice";
 import { matchSpike } from "@/lib/gmail/match";
 import type {
   ClassifiedKind,
   GmailMessageMeta,
   GmailMessageRef,
+  HistoryRecord,
   SpikeCandidate,
 } from "@/lib/gmail/types";
 import { getMailboxAccess } from "@/lib/spike/access";
@@ -89,7 +91,7 @@ function isSent(ref: { labelIds?: string[] }): boolean {
 /**
  * One mailbox poll: `history.list` from the stored cursor, classify new mail,
  * match replies/bounces to spike sends, persist the evidence, and advance the
- * cursor only when everything found was actually inspected.
+ * cursor to the last history record fully inspected.
  *
  * Shared by the manual `/api/spike/check` route and the automatic
  * `/api/cron/poll` job. Enrollment/event handling arrives with M4/M6; this
@@ -151,6 +153,7 @@ export async function checkMailbox(
   );
 
   const messages: CheckedMessage[] = [];
+  const seen = new Set<string>();
 
   async function processMetadata(meta: GmailMessageMeta): Promise<void> {
     if (isSent(meta)) return;
@@ -201,9 +204,34 @@ export async function checkMailbox(
     });
   }
 
+  async function processRef(ref: GmailMessageRef): Promise<void> {
+    if (seen.has(ref.id)) return;
+    seen.add(ref.id);
+
+    if (isSent(ref)) return;
+    if (ownMessageIds.has(ref.id)) return;
+
+    let meta: GmailMessageMeta;
+    try {
+      meta = await getMessageMetadata(accessToken, ref.id);
+    } catch (error) {
+      // A message can disappear between history.list and messages.get.
+      if (error instanceof GmailApiError && error.status === 404) return;
+      throw error;
+    }
+
+    await processMetadata(meta);
+  }
+
+  async function processRefs(refs: Iterable<GmailMessageRef>): Promise<void> {
+    for (const ref of refs) {
+      await processRef(ref);
+    }
+  }
+
   let expired = false;
   let truncated = false;
-  let historyId = current.history_id;
+  let historyId: string | null = current.history_id;
 
   if (current.history_id === null) {
     // First check for this mailbox: establish a cursor without replaying.
@@ -213,19 +241,27 @@ export async function checkMailbox(
   } else {
     const startHistoryId = current.history_id;
     let latestHistoryId = startHistoryId;
-    let refs: GmailMessageRef[] = [];
+    const records: HistoryRecord[] = [];
     let paginationComplete = false;
     let pages = 0;
+    let refCount = 0;
     let pageToken: string | undefined;
 
     // Only listHistory inside this try: a 404 from a metadata fetch must never
     // be mistaken for an expired cursor.
     try {
-      while (pages < MAX_PAGES && refs.length < MAX_REFS) {
+      while (pages < MAX_PAGES && refCount < MAX_REFS) {
         const page = await listHistory(accessToken, startHistoryId, pageToken);
         pages += 1;
         if (page.historyId) latestHistoryId = page.historyId;
-        refs.push(...(page.messages ?? []));
+
+        const pageRecords =
+          page.records && page.records.length > 0
+            ? page.records
+            : [{ id: null, messages: page.messages }];
+        records.push(...pageRecords);
+        refCount += page.messages.length;
+
         if (!page.nextPageToken) {
           paginationComplete = true;
           break;
@@ -235,51 +271,82 @@ export async function checkMailbox(
     } catch (error) {
       if (!isExpiredHistoryError(error)) throw error;
 
-      // The cursor expired: take a fresh one and sweep recent messages instead.
+      // The cursor expired: take a fresh one and sweep recent messages. The
+      // cursor is persisted only after the sweep completes, so a failed or
+      // truncated sweep leaves the old cursor in place for the next poll.
       expired = true;
       const profile = await getProfile(accessToken);
-      await updateHistoryIdIfCurrent(current.id, startHistoryId, profile.historyId);
-      historyId = profile.historyId;
-      refs = await listRecentMessageIds(
-        accessToken,
-        "in:anywhere newer_than:2d",
-        maxMessages + 1,
-      );
-      paginationComplete = true;
-    }
+      const sweep: GmailMessageRef[] = [];
+      let sweepComplete = false;
+      let sweepPages = 0;
+      let sweepToken: string | undefined;
 
-    const seen = new Set<string>();
-    const unique = refs
-      .filter((ref) => {
-        if (seen.has(ref.id)) return false;
-        seen.add(ref.id);
-        return true;
-      })
-      .slice(0, MAX_REFS);
+      while (sweepPages < MAX_PAGES && sweep.length < MAX_REFS) {
+        const remaining = Math.min(MAX_REFS - sweep.length, 500);
+        const page = await listRecentMessageRefs(
+          accessToken,
+          "in:anywhere newer_than:2d",
+          remaining,
+          sweepToken,
+        );
+        sweepPages += 1;
+        sweep.push(...page.messages);
 
-    const toProcess = unique.slice(0, maxMessages);
-    // Do not advance the cursor past anything we did not inspect; a later
-    // poll picks the remainder up again.
-    truncated = !paginationComplete || unique.length > toProcess.length;
-
-    for (const ref of toProcess) {
-      if (isSent(ref)) continue;
-      if (ownMessageIds.has(ref.id)) continue;
-
-      let meta: GmailMessageMeta;
-      try {
-        meta = await getMessageMetadata(accessToken, ref.id);
-      } catch (error) {
-        // A message can disappear between history.list and messages.get.
-        if (error instanceof GmailApiError && error.status === 404) continue;
-        throw error;
+        if (!page.nextPageToken) {
+          sweepComplete = true;
+          break;
+        }
+        sweepToken = page.nextPageToken;
       }
-      await processMetadata(meta);
+
+      await processRefs(sweep.slice(0, MAX_REFS));
+
+      truncated = !sweepComplete;
+      if (!truncated) {
+        historyId = await persistCursor(
+          current.id,
+          startHistoryId,
+          profile.historyId,
+        );
+      } else {
+        // Leave the expired cursor so the next poll retries the sweep.
+        historyId = startHistoryId;
+      }
     }
 
-    if (!truncated) {
-      await updateHistoryIdIfCurrent(current.id, startHistoryId, latestHistoryId);
-      historyId = latestHistoryId;
+    if (!expired) {
+      if (records.length === 0) {
+        // No added messages in range. Advance only when the listing completed;
+        // otherwise leave the cursor for the next poll.
+        if (paginationComplete) {
+          historyId = await persistCursor(
+            current.id,
+            startHistoryId,
+            latestHistoryId,
+          );
+        } else {
+          truncated = true;
+        }
+      } else {
+        const slice = sliceHistoryRecords(records, maxMessages);
+        for (const record of slice.records) {
+          await processRefs(record.messages);
+        }
+
+        truncated = slice.truncated || !paginationComplete;
+
+        const next =
+          slice.nextHistoryId ??
+          (!slice.truncated && paginationComplete ? latestHistoryId : null);
+
+        if (next !== null) {
+          historyId = await persistCursor(current.id, startHistoryId, next);
+        } else {
+          // No record id to advance to; retry this range on the next poll.
+          truncated = true;
+          historyId = startHistoryId;
+        }
+      }
     }
   }
 
@@ -298,4 +365,24 @@ export async function checkMailbox(
     history_id: historyId,
     messages,
   };
+}
+
+/**
+ * Compare-and-swap the history cursor. When another poll advanced it first,
+ * return the value actually stored so the response never reports a cursor the
+ * database does not hold.
+ */
+async function persistCursor(
+  mailboxId: string,
+  expected: string,
+  next: string,
+): Promise<string> {
+  const updated = await updateHistoryIdIfCurrent(mailboxId, expected, next);
+  if (updated) return next;
+
+  const fresh = await getMailbox(mailboxId);
+  if (!fresh || fresh.history_id === null) {
+    throw new Error("History cursor was advanced by another poll but is unreadable");
+  }
+  return fresh.history_id;
 }

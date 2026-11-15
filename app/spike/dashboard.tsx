@@ -362,6 +362,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
   const [body, setBody] = useState(DEFAULT_BODY);
   const [sending, setSending] = useState(false);
   const [sendResult, setSendResult] = useState<SendResult | null>(null);
+  const [resendAcknowledged, setResendAcknowledged] = useState(false);
 
   const activeMailboxes = useMemo(
     () => mailboxes.filter((mailbox) => mailbox.status === "active"),
@@ -428,7 +429,9 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
       }
       if (record.truncated === true) {
         notes.push(
-          "Only the first 100 new messages were inspected, so the cursor was not advanced. Run Check now again to continue.",
+          record.expired === true
+            ? "The expired-cursor sweep hit its message cap; the cursor was not advanced, so the next check retries the sweep."
+            : "Only part of the new-mail backlog was inspected; the cursor advanced to the last processed message, so the next poll or Check now continues from there.",
         );
       }
 
@@ -492,6 +495,9 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
   async function handleSend(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (sending) return;
+    if (sendResult?.kind === "ambiguous" && !resendAcknowledged) {
+      return;
+    }
 
     if (!selectedMailboxId) {
       setSendResult({ kind: "error", message: "Select an active mailbox first." });
@@ -500,6 +506,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
 
     setSending(true);
     setSendResult(null);
+    setResendAcknowledged(false);
 
     try {
       const response = await fetch("/api/spike/send", {
@@ -527,6 +534,24 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
         return;
       }
 
+      if (!response.ok) {
+        const structured =
+          isRecord(payload) &&
+          (typeof payload.error === "string" || typeof payload.message === "string");
+
+        if (!structured) {
+          // A gateway page, timeout, or aborted connection is not proof that
+          // the send failed. Gmail may have accepted it before the response
+          // was lost, so never present this as a definite failure.
+          setSendResult({
+            kind: "ambiguous",
+            message: `The server did not return a usable response (HTTP ${response.status}). The message may have been sent.`,
+            rfc822MessageId: null,
+          });
+          return;
+        }
+      }
+
       if (!outcome.persisted) {
         setSendResult({ kind: "sent-not-persisted", outcome });
         return;
@@ -544,7 +569,12 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
         message: withHttpStatus(extractError(payload) ?? "Send failed", response.status),
       });
     } catch {
-      setSendResult({ kind: "error", message: "Send failed: network error" });
+      setSendResult({
+        kind: "ambiguous",
+        message:
+          "The connection was lost before the server responded. The message may have been sent.",
+        rfc822MessageId: null,
+      });
     } finally {
       setSending(false);
     }
@@ -864,7 +894,29 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
               />
             </div>
 
-            <button type="submit" disabled={sending} className={PRIMARY_BUTTON}>
+            {sendResult?.kind === "ambiguous" ? (
+              <label className="flex items-start gap-2 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                <input
+                  type="checkbox"
+                  checked={resendAcknowledged}
+                  onChange={(event) => setResendAcknowledged(event.target.checked)}
+                  disabled={sending}
+                  className="mt-0.5"
+                />
+                <span>
+                  I checked Gmail Sent and this message is not there. Send again only
+                  after confirming it was not delivered.
+                </span>
+              </label>
+            ) : null}
+
+            <button
+              type="submit"
+              disabled={
+                sending || (sendResult?.kind === "ambiguous" && !resendAcknowledged)
+              }
+              className={PRIMARY_BUTTON}
+            >
               {sending ? "Sending…" : "Send test email"}
             </button>
           </form>
@@ -919,7 +971,6 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
         <p className="mt-1 text-sm text-gray-600">
           Newest 25 spike emails. Automatic polling updates replies and bounces
           every 5 minutes; reload to see the latest.
-          bounces.
         </p>
 
         {sends.length === 0 ? (

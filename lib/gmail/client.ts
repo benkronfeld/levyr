@@ -4,6 +4,7 @@ import type {
   GmailMessageRef,
   GmailProfile,
   HistoryListPage,
+  HistoryRecord,
 } from "./types";
 
 const GMAIL_API_BASE = "https://gmail.googleapis.com/gmail/v1/users/me";
@@ -34,6 +35,7 @@ interface RawAddedMessage {
 }
 
 interface RawHistoryEntry {
+  id?: unknown;
   messagesAdded?: RawAddedMessage[];
 }
 
@@ -55,6 +57,7 @@ interface RawMessageResource extends RawMessage {
 
 interface RawMessageList {
   messages?: RawMessage[];
+  nextPageToken?: unknown;
 }
 
 interface ParsedError {
@@ -296,26 +299,36 @@ export async function listHistory(
   );
 
   const messages: GmailMessageRef[] = [];
+  const records: HistoryRecord[] = [];
   const seen = new Set<string>();
 
   for (const entry of body.history ?? []) {
+    const recordId = asString(entry.id);
+    const recordMessages: GmailMessageRef[] = [];
+
     for (const added of entry.messagesAdded ?? []) {
       const message = added.message;
       if (!message) continue;
 
       const id = asString(message.id);
       const threadId = asString(message.threadId);
-      if (!id || !threadId || seen.has(id)) continue;
+      if (!id || !threadId) continue;
 
-      seen.add(id);
       const ref: GmailMessageRef = { id, threadId };
       const labelIds = asStringArray(message.labelIds);
       if (labelIds) ref.labelIds = labelIds;
-      messages.push(ref);
+
+      recordMessages.push(ref);
+      if (!seen.has(id)) {
+        seen.add(id);
+        messages.push(ref);
+      }
     }
+
+    records.push({ id: recordId, messages: recordMessages });
   }
 
-  const page: HistoryListPage = { messages };
+  const page: HistoryListPage = { messages, records };
   const historyId = asString(body.historyId);
   if (historyId !== null) page.historyId = historyId;
   if (typeof body.nextPageToken === "string") {
@@ -363,15 +376,19 @@ export async function getMessageMetadata(
   };
 }
 
-export async function listRecentMessageIds(
+export async function listRecentMessageRefs(
   accessToken: string,
   query: string,
   maxResults?: number,
-): Promise<GmailMessageRef[]> {
+  pageToken?: string,
+): Promise<{ messages: GmailMessageRef[]; nextPageToken?: string }> {
   const params = new URLSearchParams({
     q: query,
     maxResults: String(maxResults ?? 50),
   });
+  if (pageToken) {
+    params.set("pageToken", pageToken);
+  }
 
   const body = await requestJson<RawMessageList>(
     accessToken,
@@ -389,5 +406,21 @@ export async function listRecentMessageIds(
     if (labelIds) ref.labelIds = labelIds;
     messages.push(ref);
   }
-  return messages;
+
+  const result: { messages: GmailMessageRef[]; nextPageToken?: string } = {
+    messages,
+  };
+  if (typeof body.nextPageToken === "string") {
+    result.nextPageToken = body.nextPageToken;
+  }
+  return result;
+}
+
+export async function listRecentMessageIds(
+  accessToken: string,
+  query: string,
+  maxResults?: number,
+): Promise<GmailMessageRef[]> {
+  const page = await listRecentMessageRefs(accessToken, query, maxResults);
+  return page.messages;
 }

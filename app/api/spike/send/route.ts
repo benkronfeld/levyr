@@ -137,18 +137,21 @@ export async function POST(request: Request): Promise<Response> {
       }
 
       if (found) {
+        let persisted = true;
         try {
           await markSpikeSent(spike.id, {
             gmailMessageId: found.id,
             threadId: found.threadId,
           });
         } catch {
-          // The evidence below is still enough to avoid a duplicate send.
+          // The send happened. Report that the record could not be saved so the
+          // console shows its do-not-resend warning instead of success.
+          persisted = false;
         }
         return NextResponse.json(
           {
             ok: true,
-            persisted: true,
+            persisted,
             reconciled: true,
             gmail_message_id: found.id,
             thread_id: found.threadId,

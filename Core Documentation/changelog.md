@@ -17,6 +17,16 @@
 
 ---
 
+## 2026-11-15 — Pre-merge fixes: poll cursor progress and ambiguous sends
+
+- **Fixed:** `lib/spike/check-mailbox.ts` now advances the history cursor to the last fully inspected `history.list` record, so a backlog larger than the per-run cap continues on the next poll instead of replaying the same first batch. Whole records are processed together, so the cursor can never move past a partially handled record. `listHistory` preserves record ids, and `listRecentMessageRefs` paginates.
+- **Fixed:** the expired-history fallback no longer advances the cursor before the recent sweep completes. A failed or truncated sweep leaves the old cursor in place, so the next poll retries instead of silently skipping messages. The sweep is paginated up to the ref cap.
+- **Fixed:** the spike console treats a lost, timed-out, or unparseable send response as "status unknown" and requires an explicit "I checked Gmail Sent" confirmation before another send. Previously a lost response looked like a definite failure, and a retry could deliver a duplicate email.
+- **Fixed:** a reconciled ambiguous send now reports `persisted: false` when saving the Gmail ids fails, so the console shows its do-not-resend warning instead of success.
+- **Added:** `lib/gmail/history-slice.ts` and its tests cover the record-boundary selection that gives the cursor forward progress.
+- **Changed:** corrected the poll-truncation copy and a duplicated "bounces." line in the console.
+- **Where:** `lib/spike/check-mailbox.ts`, `lib/gmail/client.ts`, `lib/gmail/types.ts`, `lib/gmail/history-slice.ts`, `app/spike/dashboard.tsx`, `app/api/spike/send/route.ts`, tests.
+
 ## 2026-11-15 — Automatic reply/bounce polling; M0 verified locally
 
 - **Added:** `POST /api/cron/poll` — Supabase `pg_cron` calls it every five minutes with `Authorization: Bearer $CRON_SECRET` (constant-time check in `lib/cron/auth.ts`). It runs the shared `checkMailbox` logic (`lib/spike/check-mailbox.ts`) for every active mailbox, up to 50 new messages each, and records replies and bounces on `spike_sends`. A paused or invalid mailbox is reported without stopping the others.
