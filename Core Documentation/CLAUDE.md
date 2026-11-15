@@ -8,7 +8,7 @@ This is an **early-build** repository. The design work is done, the Supabase pro
 
 - `Core Documentation/` — this file, `gatherer-project-spec.md` (the source of truth for product, schema, API, and scheduling — read the relevant section before changing behavior), `gatherer-setup-checklist.md`, `architecture.md`, `changelog.md`, `project_status.md`, and `reference_docs.md`. Feature deep dives live in `Core Documentation/docs/reference/`.
 - `Core Documentation/README.md` — project overview, stack, layout, documentation index, roadmap, and security model.
-- `app/` — root layout (Outfit + globals), a root page that redirects to `/leads` (M1), the login route under `app/(auth)/login/`, the authenticated route group `app/(app)/` with placeholder pages, the temporary M0 console at `app/spike/`, the M0 route handlers under `app/api/mailboxes/` and `app/api/spike/`, and the automatic reply/bounce poll at `app/api/cron/poll/`.
+- `app/` — root layout (Outfit + globals), a root page that redirects to `/leads` (M1), the login route under `app/(auth)/login/`, the authenticated route group `app/(app)/` with placeholder pages, the temporary M0 console at `app/spike/`, the M0 route handlers under `app/api/mailboxes/` and `app/api/spike/`, the automatic reply/bounce poll at `app/api/cron/poll/`, and the favicon assets `icon.png`/`apple-icon.png` (Next.js file conventions).
 - `proxy.ts` — the Next 16 Proxy (Node runtime): optimistic auth gate that redirects protected pages to `/login` and returns 401 for protected APIs.
 - `lib/` — `env.ts` (lazy required env, now including `ownerEmail()` and `supabaseAnonKey()`); `auth/` (`owner.ts` allowlist, `redirect.ts` safe `next`, `schema.ts` Zod, `actions.ts` sign-in/out, `current-user.ts` `getOwner`/`requireOwner`); `crypto/` (`token-cipher.ts` AES-256-GCM envelope, `server-key.ts`, `spike-gate.ts` HMAC gate); `cron/` (constant-time bearer auth); `gmail/` (`oauth.ts`, `client.ts`, `mime.ts`, `history.ts`, `classify.ts`, `match.ts`, `errors.ts`, `types.ts`); `spike/` (`guard.ts`, `access.ts` access-token cache, `check-mailbox.ts` shared poll logic, `schema.ts` Zod); `supabase/` (`server.ts` per-request auth client, `cookie-options.ts` shared httpOnly cookie settings; `admin.ts` service-role client; `mailboxes.ts`, `spike-sends.ts`).
 - `components/app-shell/` — left nav, sub-nav, app shell, icons, logo, and nav config (M1). No shadcn/ui or TanStack Table yet.
@@ -103,6 +103,20 @@ Project commands live in `.claude/commands/` and are invoked by typing the name 
 | `/git-main` | `.claude/commands/git-main.md` | `git main` — merges only the branch named by the user, otherwise the newest unmerged change branch (`<slug>-YYYY-MM-DD-HHMMSS`); reviews its diff for bugs, unhandled errors, and secrets, runs `lint`/`typecheck`/`test`/`build` when defined, then merges to `main` with `--no-ff` and pushes. A blocking finding stops the merge. The branch is never deleted. |
 
 Use `/change-docs` after a meaningful feature lands or when a session wraps up, e.g. `/change-docs added the sequence wizard`. It never commits. Use `/git-branch` to checkpoint work on a branch named for the change and `/git-main` to review and merge it.
+
+## Git: only Ben commits, pushes, or merges
+
+**Absolute rule: Claude never runs `git commit`, `git push`, `git merge`, `git rebase`, `git pull`, `git revert`, `git cherry-pick`, `git reset`, `git checkout`, `git switch`, `git restore`, `git clean`, branch or tag creation/deletion/renaming, or `gh pr`/`gh release` mutations — unless Ben himself invokes `/git-branch` or `/git-main`.** Not at the end of a task, not to "checkpoint", not because a milestone is finished, not because the tree is clean, not because a previous session did it. Ben decides when history and the remote change.
+
+Read-only git is fine at any time: `status`, `diff`, `log`, `show`, `branch --list`, `branch --show-current`, `rev-parse`, `merge-base`, `rev-list`, `ls-files`, `fetch`, `tag --list`.
+
+This is enforced mechanically, not only by this instruction.
+
+**How it works:** one `PreToolUse` hook, `.claude/hooks/git-guard.mjs`, configured in `.claude/settings.local.json` (git-ignored, personal to Ben's machine). On every `Bash`/`PowerShell` call it inspects the command. If the command would change history or the remote — or is a `gh pr`/`gh release` mutation — it reads the latest user prompt from the session transcript Claude Code passes in (`transcript_path`). The command is allowed only when that latest prompt is `/git-branch` or `/git-main`. Claude Code records a slash command as a `<command-name>` line plus the expanded command body; the guard recognizes either form.
+
+There are no approval files, tokens, timers, or sessions to go stale. Ben's typed command *is* the approval, and it stops applying the moment his latest prompt is anything else.
+
+**When a git command is blocked:** stop and tell Ben, naming the exact command you wanted to run and why. Do not retry it, reword it, hide it inside a script or another command, edit the hook, edit `.claude/settings.local.json`, delete the approval token, or otherwise route around the guard. A blocked git command is Ben's decision, not an obstacle to solve.
 
 **Adding or editing a command:** after creating or renaming a file in `.claude/commands/`, run `/reload-skills` in the session to re-scan command directories — no restart needed. If it still doesn't appear, the session was started from a different working directory, or with `--bare` / `--safe-mode`. Commands are only recognized at the start of a message, so `/change-docs` must lead the message, not follow other text.
 
