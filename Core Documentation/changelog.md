@@ -23,7 +23,9 @@
 - **Verified:** the mandatory `feature-dev:code-reviewer` pass found no blocking findings; lint, typecheck, 285 tests in 24 files, and build pass. Local DB smoke tests and a cleaned-up 5,000-row timing are recorded in `project_status.md`.
 - **Why:** M2 is the first real feature milestone and the data foundation for sequences and outreach.
 - **Where:** `main` at `8366177`; `app/(app)/leads/**`, `app/api/{folders,lists,leads,companies,tags}/**`, `lib/{lists,leads,companies,api}/**`, `components/{common,lists,leads,companies,ui}/**`, `supabase/migrations/20261115140000_m2_indexes.sql`.
-- **Not verified:** no authenticated M2 browser check, no deployed 5k re-run, and no Vercel deploy of this merge. M2 remains in progress.
+- **Fixed after merge:** blank optional lead/company fields were rejected by the shared Zod schemas because the form sends `null`; the schemas now accept omitted, `null`, and empty values (omitted PATCH fields stay untouched). The Companies header now reads "Company name" per spec. Both merged at `c5447e4` with regression tests.
+- **Verified locally (2026-11-15):** an authenticated Playwright run against the local dev server passed all 22 M2 interactions (folder/list CRUD, multi-list lead save, duplicate email, edit, search, tags, company columns, mobile, list-delete warning). All test data was deleted afterward.
+- **Not verified:** no authenticated M2 browser check on production, no deployed 5k re-run, and no Vercel deploy verification. M2 remains in progress.
 
 ## 2026-11-15 — Create a folder from the new-list dialog
 
