@@ -17,6 +17,13 @@
 
 ---
 
+## 2026-11-15 — M3 templates and Leads polish merged to main
+
+- **Changed:** Merged `m3-templates-and-leads-polish-2026-11-15-182643` into `main` with `--no-ff` at `c24f819`. It brings M3 Templates (the pure renderer and schemas, owner-gated template CRUD/preview APIs, the **Email template** / **Created** list with name/subject/created rows and a chevron row link, the TipTap email composer with no preview and Delete on the edit page) and the Leads/Companies polish (compact single-line headers, contact avatars, inline field editing, inline company tags in the Custom tags cell, page-scoped selection with bulk delete and list membership, user-selectable folder colors with two additive migrations, and per-route browser tab titles).
+- **Fixed before merge:** the mandatory reviewer flagged docs claiming the template row shows the subject while the code rendered the body opening. Ben chose the subject; commit `db6f081` renders `template.subject` and corrects the affected docs.
+- **Verified:** the `feature-dev:code-reviewer` pass found no blocking findings; lint, typecheck, **380 tests in 31 files**, and build pass on the merged tree. M3 is **not** verified on production yet.
+- **Where:** `main` at `c24f819`; `lib/templates/**`, `lib/supabase/templates.ts`, `app/api/templates/**`, `app/(app)/sequences/templates/**`, `components/templates/**`, the Leads/Companies workspaces and `/api/{leads,companies}/bulk`, `supabase/migrations/20261115165000_folder_color.sql` and `20261115172000_folder_color_brown.sql`.
+
 ## 2026-11-15 — Public demo site requirement and isolation plan recorded
 
 - **Added:** The final MVP building step is a separate public demo for friends and recruiters: a shareable link with fictional fixtures, its own deployment, no production Supabase project or secrets, no Gmail sending/mailbox/cron/pixel/opt-out, and no server-side storage of visitor input. It must not be able to reach or affect the production app or database.
