@@ -100,6 +100,7 @@ Two values deserve care:
 
 - `TOKEN_ENCRYPTION_KEY` encrypts Gmail refresh tokens with AES-256-GCM. **Never rotate it** after a mailbox is connected.
 - `CRON_SECRET` authenticates the two Supabase-triggered cron endpoints and, until M1, also unlocks the temporary `/spike` console. The cron endpoints themselves arrive in M4.
+- `GOOGLE_REDIRECT_URI` must match the origin you are actually using, because the OAuth state cookie is host-scoped. Local `.env`: `http://localhost:3000/api/mailboxes/callback`. Vercel production: `https://<production-domain>/api/mailboxes/callback`. Both URIs must be authorized on the Google OAuth client. A production URI in a local `.env` sends the callback to the old deployment and returns 404.
 
 ### Supabase
 

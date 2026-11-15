@@ -54,7 +54,12 @@ The callback route is the one M0 route not gated by the spike cookie. It is prot
 | Local | `http://localhost:3000/api/mailboxes/callback` | local `.env` |
 | Production | `https://<production-domain>/api/mailboxes/callback` | Vercel environment variables |
 
-The setup checklist records both URIs as configured (D.4); the production leg cannot be exercised until this code is deployed. The callback route constructs its redirect target from the incoming request origin, but the OAuth redirect URI itself always comes from the environment and is never derived from request headers. A mismatched `GOOGLE_REDIRECT_URI` fails at Google's consent screen before the callback runs.
+The setup checklist records both URIs as configured (D.4); the production leg cannot be exercised until this code is deployed. The callback route constructs its redirect target from the incoming request origin, but the OAuth redirect URI itself always comes from the environment and is never derived from request headers.
+
+Two failure modes look different:
+
+- A URI that is not registered on the OAuth client fails at Google with `redirect_uri_mismatch` before the callback runs.
+- A URI that **is** registered but points at a different origin than the app you are using (for example a production URI in a local `.env`) sends the browser to the other deployment, where `/api/mailboxes/callback` may not exist — a bare 404. Even if it exists there, the `gatherer_oauth_state` cookie was set on the starting origin and will not be sent, so the state check fails. In development, `/api/mailboxes/connect` now refuses with a `redirect_uri_mismatch` JSON error and the expected local URI before redirecting to Google.
 
 ## Token encryption
 

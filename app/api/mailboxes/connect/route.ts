@@ -29,11 +29,27 @@ export async function GET(request: Request): Promise<Response> {
   const loginHint = parseLoginHint(new URL(request.url).searchParams.get("login_hint"));
 
   try {
+    const redirectUri = env.googleRedirectUri();
+
+    // The OAuth state cookie is host-scoped: starting the flow on one origin and
+    // finishing on another always fails (and a stale production URI in a local
+    // `.env` used to end in a bare 404). Refuse early with an actionable error.
+    const requestOrigin = new URL(request.url).origin;
+    if (!env.isProduction() && new URL(redirectUri).origin !== requestOrigin) {
+      return NextResponse.json(
+        {
+          error: "redirect_uri_mismatch",
+          message: `GOOGLE_REDIRECT_URI is ${redirectUri}, but this app is running at ${requestOrigin}. Set the local .env value to ${requestOrigin}/api/mailboxes/callback and restart the dev server.`,
+        },
+        { status: 500, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+
     const state = createStateNonce();
     // Always the configured redirect URI; never derived from the request host.
     const authUrl = buildAuthUrl({
       clientId: env.googleClientId(),
-      redirectUri: env.googleRedirectUri(),
+      redirectUri,
       state,
       loginHint,
     });
