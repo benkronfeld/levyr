@@ -1,4 +1,8 @@
+import type { Metadata } from "next";
+
 import { signOut } from "@/lib/auth/actions";
+
+export const metadata: Metadata = { title: "Settings" };
 
 const SIGN_OUT_BUTTON =
   "inline-flex items-center justify-center rounded border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-black transition-colors hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1";

@@ -2,18 +2,32 @@
 
 import { useCallback, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { PlusIcon } from "lucide-react";
+import {
+  ListMinusIcon,
+  ListPlusIcon,
+  PencilIcon,
+  PlusIcon,
+  Trash2Icon,
+} from "lucide-react";
 
 import { SidebarSlot } from "@/components/app-shell/sidebar-slot";
-import { createCompanyColumns } from "@/components/companies/company-columns";
+import {
+  createCompanyColumns,
+  type CompanyFieldSave,
+  type CompanyInlineField,
+} from "@/components/companies/company-columns";
 import { CompanyDialog } from "@/components/companies/company-dialog";
-import { CompanyTagsDialog } from "@/components/companies/company-tags-dialog";
+import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { DataTable } from "@/components/common/data-table";
 import { EmptyState } from "@/components/common/empty-state";
 import { SearchInput } from "@/components/common/search-input";
+import { SelectionToolbar } from "@/components/common/selection-toolbar";
+import { ListMembershipDialog } from "@/components/lists/list-membership-dialog";
 import { ListPanel } from "@/components/lists/list-panel";
 import { Button } from "@/components/ui/button";
+import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
 import type { CompanyPage, CompanyRow, Tag } from "@/lib/companies/types";
+import { folderNameForList } from "@/lib/lists/tree";
 import type { AudienceList, ListTree } from "@/lib/lists/types";
 import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
 
@@ -29,6 +43,30 @@ interface CompaniesWorkspaceProps {
 type CompanyDialogState =
   | { mode: "create" }
   | { mode: "edit"; company: CompanyRow };
+type MembershipMode = "add" | "remove";
+
+interface BulkDeleteResponse {
+  deleted: number;
+  failed: number;
+}
+
+const GENERIC_ERROR = "Something went wrong. Try again.";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+/** Reads the saved field from `{ company }`, falling back to the submitted value. */
+function readSavedCompanyField(
+  payload: unknown,
+  field: CompanyInlineField,
+  fallback: string,
+): string | null {
+  if (!isRecord(payload) || !isRecord(payload.company)) return fallback;
+  const value = payload.company[field];
+  if (value === null) return null;
+  return typeof value === "string" ? value : fallback;
+}
 
 export function CompaniesWorkspace({
   tree,
@@ -41,24 +79,69 @@ export function CompaniesWorkspace({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [dialog, setDialog] = useState<CompanyDialogState | null>(null);
-  const [tagsCompany, setTagsCompany] = useState<CompanyRow | null>(null);
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const [membershipMode, setMembershipMode] = useState<MembershipMode | null>(
+    null,
+  );
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletePending, setDeletePending] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const handleEdit = useCallback((company: CompanyRow) => {
-    setDialog({ mode: "edit", company });
-  }, []);
+  const selectedCompanies = data.companies.filter((company) =>
+    selectedIds.has(company.id),
+  );
+  const singleSelected =
+    selectedCompanies.length === 1 ? selectedCompanies[0] : null;
+  const memberListIds = new Set(
+    selectedCompanies.flatMap((company) => company.list_ids),
+  );
 
-  const handleManageTags = useCallback((company: CompanyRow) => {
-    setTagsCompany(company);
-  }, []);
+  /** Keeps only rows that are on this page, so stale ids never count. */
+  function handleSelectionChange(next: Set<string>) {
+    const visible = new Set(data.companies.map((company) => company.id));
+    setSelectedIds(new Set([...next].filter((id) => visible.has(id))));
+  }
+
+  /** PATCHes a single company field for inline cell editing. */
+  const saveCompanyField: CompanyFieldSave = useCallback(
+    async (companyId, field, value) => {
+      const response = await fetch(`/api/companies/${companyId}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ [field]: value }),
+      });
+
+      if (!response.ok) {
+        throw new Error(await friendlyApiErrorResponse(response));
+      }
+
+      const saved = readSavedCompanyField(
+        await response.json(),
+        field,
+        value,
+      );
+      router.refresh();
+      return saved;
+    },
+    [router],
+  );
 
   const columns = useMemo(
-    () => createCompanyColumns({ onEdit: handleEdit, onManageTags: handleManageTags }),
-    [handleEdit, handleManageTags],
+    () =>
+      createCompanyColumns({
+        onSaveField: saveCompanyField,
+        allTags,
+      }),
+    [saveCompanyField, allTags],
   );
 
   const handleSaved = useCallback(() => {
     setDialog(null);
-    setTagsCompany(null);
     router.refresh();
   }, [router]);
 
@@ -93,9 +176,62 @@ export function CompaniesWorkspace({
     });
   }
 
+  function clearSelection() {
+    setSelectedIds(new Set());
+  }
+
+  async function handleBulkDelete() {
+    setDeletePending(true);
+    setDeleteError(null);
+
+    try {
+      const response = await fetch("/api/companies/bulk", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          action: "delete",
+          ids: selectedCompanies.map((company) => company.id),
+        }),
+      });
+
+      if (!response.ok) {
+        setDeleteError(await friendlyApiErrorResponse(response));
+        return;
+      }
+
+      const result = (await response.json()) as BulkDeleteResponse;
+      router.refresh();
+
+      if (result.failed > 0) {
+        setDeleteError(
+          `${result.deleted} deleted. ${result.failed} could not be deleted. Try again.`,
+        );
+        return;
+      }
+
+      setDeleteOpen(false);
+      clearSelection();
+    } catch {
+      setDeleteError(GENERIC_ERROR);
+    } finally {
+      setDeletePending(false);
+    }
+  }
+
+  function handleMembershipDone() {
+    setMembershipMode(null);
+    clearSelection();
+    router.refresh();
+  }
+
   const dialogMode = dialog === null ? "create" : dialog.mode;
   const editingCompany =
     dialog !== null && dialog.mode === "edit" ? dialog.company : null;
+  const folderName =
+    selectedList === null ? null : folderNameForList(tree, selectedList);
 
   return (
     <>
@@ -108,27 +244,101 @@ export function CompaniesWorkspace({
         />
       </SidebarSlot>
 
-      <div className="flex flex-col gap-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="text-2xl font-medium tracking-tight text-black">
-              Companies
-            </h1>
-            {selectedList === null ? null : (
-              <p className="mt-1 truncate text-sm text-gray-600">
-                {selectedList.name}
-              </p>
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-gray-200 pb-3">
+          <h1 className="flex min-w-0 items-baseline gap-2 text-lg font-medium tracking-tight text-black">
+            {selectedList === null ? (
+              <span className="shrink-0">Companies</span>
+            ) : (
+              <>
+                <span className="min-w-0 truncate">
+                  {folderName ?? "Companies"}
+                </span>
+                <span aria-hidden="true" className="shrink-0 text-gray-400">
+                  /
+                </span>
+                <span className="min-w-0 truncate">{selectedList.name}</span>
+              </>
             )}
+          </h1>
+          <div className="ml-auto flex w-full items-center gap-2 sm:w-auto">
+            {selectedList === null ? null : (
+              <div className="w-full sm:w-64 lg:w-72">
+                <SearchInput
+                  value={q}
+                  onCommit={handleSearch}
+                  label="Search companies"
+                  placeholder="Search companies"
+                  pending={isPending}
+                  hideLabel
+                />
+              </div>
+            )}
+            <Button
+              type="button"
+              variant="brand"
+              onClick={() => setDialog({ mode: "create" })}
+              disabled={selectedList === null}
+              className="shrink-0"
+            >
+              <PlusIcon aria-hidden="true" />
+              Add company
+            </Button>
           </div>
-          <Button
-            type="button"
-            onClick={() => setDialog({ mode: "create" })}
-            disabled={selectedList === null}
-          >
-            <PlusIcon aria-hidden="true" />
-            Add company
-          </Button>
         </div>
+
+        <SelectionToolbar
+          open={selectedCompanies.length > 0}
+          count={selectedCompanies.length}
+          onClear={clearSelection}
+        >
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={singleSelected === null}
+              onClick={() => {
+                if (singleSelected !== null) {
+                  setDialog({ mode: "edit", company: singleSelected });
+                }
+              }}
+            >
+              <PencilIcon aria-hidden="true" />
+              Edit
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-destructive hover:text-destructive"
+              onClick={() => {
+                setDeleteError(null);
+                setDeleteOpen(true);
+              }}
+            >
+              <Trash2Icon aria-hidden="true" />
+              Delete
+            </Button>
+            <span aria-hidden="true" className="mx-1 h-4 w-px bg-gray-200" />
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setMembershipMode("add")}
+            >
+              <ListPlusIcon aria-hidden="true" />
+              Add to list
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setMembershipMode("remove")}
+            >
+              <ListMinusIcon aria-hidden="true" />
+              Remove from list
+            </Button>
+        </SelectionToolbar>
 
         {selectedList === null ? (
           <EmptyState
@@ -136,32 +346,25 @@ export function CompaniesWorkspace({
             description="Create a list in the sidebar to add companies."
           />
         ) : (
-          <>
-            <div className="w-full max-w-sm">
-              <SearchInput
-                value={q}
-                onCommit={handleSearch}
-                label="Search companies"
-                placeholder="Search companies"
-                pending={isPending}
-              />
-            </div>
-
-            <DataTable
-              columns={columns}
-              data={data.companies}
-              page={data.page}
-              pageSize={pageSize}
-              total={data.total}
-              onPageChange={handlePageChange}
-              emptyMessage={
-                q.length > 0
-                  ? "No companies match your search."
-                  : "No companies in this list yet."
-              }
-              getRowId={(company) => company.id}
-            />
-          </>
+          <DataTable
+            columns={columns}
+            data={data.companies}
+            page={data.page}
+            pageSize={pageSize}
+            total={data.total}
+            onPageChange={handlePageChange}
+            emptyMessage={
+              q.length > 0
+                ? "No companies match your search."
+                : "No companies in this list yet."
+            }
+            getRowId={(company) => company.id}
+            selection={{
+              selected: selectedIds,
+              onChange: handleSelectionChange,
+              getRowLabel: (company) => company.name,
+            }}
+          />
         )}
 
         <CompanyDialog
@@ -175,15 +378,43 @@ export function CompaniesWorkspace({
           onSaved={handleSaved}
         />
 
-        <CompanyTagsDialog
-          open={tagsCompany !== null}
+        <ConfirmDialog
+          open={deleteOpen}
           onOpenChange={(open) => {
-            if (!open) setTagsCompany(null);
+            if (!open) {
+              setDeleteOpen(false);
+              setDeleteError(null);
+            }
           }}
-          company={tagsCompany}
-          allTags={allTags}
-          onSaved={handleSaved}
+          title={`Delete ${selectedCompanies.length} ${
+            selectedCompanies.length === 1 ? "company" : "companies"
+          }?`}
+          description={
+            deleteError ??
+            "This removes the companies and their list memberships and tags."
+          }
+          confirmLabel="Delete"
+          onConfirm={handleBulkDelete}
+          pending={deletePending}
+          destructive
         />
+
+        {membershipMode !== null ? (
+          <ListMembershipDialog
+            key={membershipMode}
+            open
+            onOpenChange={(open) => {
+              if (!open) setMembershipMode(null);
+            }}
+            mode={membershipMode}
+            tree={tree}
+            currentListId={selectedList?.id ?? null}
+            memberIds={selectedCompanies.map((company) => company.id)}
+            memberListIds={memberListIds}
+            audience="companies"
+            onDone={handleMembershipDone}
+          />
+        ) : null}
       </div>
     </>
   );

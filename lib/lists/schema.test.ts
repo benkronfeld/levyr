@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  bulkActionSchema,
   folderCreateSchema,
   folderUpdateSchema,
   listCreateSchema,
@@ -11,6 +12,7 @@ import {
 } from "./schema";
 
 const FOLDER_ID = "33333333-3333-4333-8333-333333333333";
+const LIST_ID = "44444444-4444-4444-8444-444444444444";
 
 describe("listTypeSchema", () => {
   it("accepts the two list types", () => {
@@ -56,12 +58,40 @@ describe("folderCreateSchema", () => {
 });
 
 describe("folderUpdateSchema", () => {
-  it("requires a name and trims it", () => {
+  it("rejects an empty update", () => {
     expect(folderUpdateSchema.safeParse({}).success).toBe(false);
+  });
 
+  it("accepts a name and trims it", () => {
     const parsed = folderUpdateSchema.safeParse({ name: "  Renamed  " });
     expect(parsed.success).toBe(true);
     if (parsed.success) expect(parsed.data.name).toBe("Renamed");
+  });
+
+  it("accepts a color-only update", () => {
+    const parsed = folderUpdateSchema.safeParse({ color: "teal" });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data.color).toBe("teal");
+  });
+
+  it("accepts null to restore automatic coloring", () => {
+    const parsed = folderUpdateSchema.safeParse({ color: null });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data.color).toBeNull();
+  });
+
+  it("rejects an unknown color name", () => {
+    expect(folderUpdateSchema.safeParse({ color: "chartreuse" }).success).toBe(
+      false,
+    );
+    expect(folderUpdateSchema.safeParse({ color: "RED" }).success).toBe(false);
+    expect(folderUpdateSchema.safeParse({ color: "" }).success).toBe(false);
+  });
+
+  it("accepts a name and color together", () => {
+    expect(
+      folderUpdateSchema.safeParse({ name: "Renamed", color: "red" }).success,
+    ).toBe(true);
   });
 });
 
@@ -141,5 +171,68 @@ describe("listMemberSchema", () => {
     expect(listMemberSchema.safeParse({ member_id: FOLDER_ID }).success).toBe(true);
     expect(listMemberSchema.safeParse({ member_id: "nope" }).success).toBe(false);
     expect(listMemberSchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe("bulkActionSchema", () => {
+  it("accepts a delete with one or more unique ids", () => {
+    expect(
+      bulkActionSchema.safeParse({ action: "delete", ids: [FOLDER_ID] }).success,
+    ).toBe(true);
+    expect(
+      bulkActionSchema.safeParse({
+        action: "delete",
+        ids: [FOLDER_ID, LIST_ID],
+      }).success,
+    ).toBe(true);
+  });
+
+  it("requires list_ids for the list actions", () => {
+    expect(
+      bulkActionSchema.safeParse({
+        action: "add_lists",
+        ids: [FOLDER_ID],
+        list_ids: [LIST_ID],
+      }).success,
+    ).toBe(true);
+    expect(
+      bulkActionSchema.safeParse({
+        action: "remove_lists",
+        ids: [FOLDER_ID],
+        list_ids: [LIST_ID],
+      }).success,
+    ).toBe(true);
+    expect(
+      bulkActionSchema.safeParse({ action: "add_lists", ids: [FOLDER_ID] })
+        .success,
+    ).toBe(false);
+  });
+
+  it("rejects an empty, oversized, or duplicated id list", () => {
+    expect(
+      bulkActionSchema.safeParse({ action: "delete", ids: [] }).success,
+    ).toBe(false);
+    expect(
+      bulkActionSchema.safeParse({
+        action: "delete",
+        ids: Array.from({ length: 101 }, () => FOLDER_ID),
+      }).success,
+    ).toBe(false);
+    expect(
+      bulkActionSchema.safeParse({
+        action: "delete",
+        ids: [FOLDER_ID, FOLDER_ID],
+      }).success,
+    ).toBe(false);
+    expect(
+      bulkActionSchema.safeParse({ action: "delete", ids: ["nope"] }).success,
+    ).toBe(false);
+  });
+
+  it("rejects an unknown action", () => {
+    expect(
+      bulkActionSchema.safeParse({ action: "archive", ids: [FOLDER_ID] })
+        .success,
+    ).toBe(false);
   });
 });

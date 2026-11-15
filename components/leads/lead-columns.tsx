@@ -1,7 +1,11 @@
+"use client";
+
 import type { ColumnDef } from "@tanstack/react-table";
 
-import { LeadRowActions } from "@/components/leads/lead-row-actions";
+import { ContactAvatar } from "@/components/common/contact-avatar";
+import { EditableCell } from "@/components/common/editable-cell";
 import { Badge } from "@/components/ui/badge";
+import { leadUpdateSchema } from "@/lib/leads/schema";
 import type { LeadRow, SendingStatus } from "@/lib/leads/types";
 
 const STATUS_LABELS: Record<SendingStatus, string> = {
@@ -12,6 +16,25 @@ const STATUS_LABELS: Record<SendingStatus, string> = {
   completed: "Completed",
   stopped: "Stopped",
 };
+
+/** Lead fields that can be edited inline (URLs, lists and status stay in the dialog). */
+export type LeadInlineField = "full_name" | "email" | "company" | "job_title";
+
+export type LeadFieldSave = (
+  leadId: string,
+  field: LeadInlineField,
+  value: string,
+) => Promise<string | null>;
+
+export interface LeadColumnActions {
+  onSaveField: LeadFieldSave;
+}
+
+function validateField(field: LeadInlineField, value: string): string | null {
+  const parsed = leadUpdateSchema.safeParse({ [field]: value });
+  if (parsed.success) return null;
+  return parsed.error.issues[0]?.message ?? "Check this value.";
+}
 
 function SendingStatusBadge({ status }: { status: SendingStatus }) {
   // Only the live signals carry the brand color; the rest stay neutral.
@@ -24,16 +47,31 @@ function SendingStatusBadge({ status }: { status: SendingStatus }) {
   );
 }
 
-export function leadColumns(
-  onEdit: (lead: LeadRow) => void,
-): ColumnDef<LeadRow>[] {
+export function leadColumns({
+  onSaveField,
+}: LeadColumnActions): ColumnDef<LeadRow>[] {
   return [
     {
       accessorKey: "full_name",
       header: "Full name",
       enableSorting: false,
       cell: ({ row }) => (
-        <span className="font-medium text-black">{row.original.full_name}</span>
+        <EditableCell
+          value={row.original.full_name}
+          fieldLabel="full name"
+          rowLabel={row.original.full_name}
+          onSave={(value) => onSaveField(row.original.id, "full_name", value)}
+          validate={(value) => validateField("full_name", value)}
+          maxLength={200}
+          displayClassName="font-medium text-black"
+          leading={
+            <ContactAvatar
+              name={row.original.full_name}
+              seed={row.original.id}
+              kind="person"
+            />
+          }
+        />
       ),
     },
     {
@@ -41,7 +79,16 @@ export function leadColumns(
       header: "Email",
       enableSorting: false,
       cell: ({ row }) => (
-        <span className="text-gray-700">{row.original.email}</span>
+        <EditableCell
+          value={row.original.email}
+          fieldLabel="email"
+          rowLabel={row.original.full_name}
+          onSave={(value) => onSaveField(row.original.id, "email", value)}
+          validate={(value) => validateField("email", value)}
+          inputType="email"
+          maxLength={320}
+          displayClassName="text-gray-700"
+        />
       ),
     },
     {
@@ -70,15 +117,33 @@ export function leadColumns(
       accessorKey: "company",
       header: "Company",
       enableSorting: false,
-      cell: ({ row }) =>
-        row.original.company ?? <span className="text-gray-500">—</span>,
+      cell: ({ row }) => (
+        <EditableCell
+          value={row.original.company ?? ""}
+          fieldLabel="company"
+          rowLabel={row.original.full_name}
+          onSave={(value) => onSaveField(row.original.id, "company", value)}
+          validate={(value) => validateField("company", value)}
+          maxLength={200}
+          placeholder="Company"
+        />
+      ),
     },
     {
       accessorKey: "job_title",
       header: "Job title",
       enableSorting: false,
-      cell: ({ row }) =>
-        row.original.job_title ?? <span className="text-gray-500">—</span>,
+      cell: ({ row }) => (
+        <EditableCell
+          value={row.original.job_title ?? ""}
+          fieldLabel="job title"
+          rowLabel={row.original.full_name}
+          onSave={(value) => onSaveField(row.original.id, "job_title", value)}
+          validate={(value) => validateField("job_title", value)}
+          maxLength={200}
+          placeholder="Job title"
+        />
+      ),
     },
     {
       accessorKey: "sending_status",
@@ -86,19 +151,6 @@ export function leadColumns(
       enableSorting: false,
       cell: ({ row }) => (
         <SendingStatusBadge status={row.original.sending_status} />
-      ),
-    },
-    {
-      id: "actions",
-      header: () => <span className="sr-only">Actions</span>,
-      enableSorting: false,
-      cell: ({ row }) => (
-        <div className="flex justify-end">
-          <LeadRowActions
-            lead={row.original}
-            onEdit={() => onEdit(row.original)}
-          />
-        </div>
       ),
     },
   ];

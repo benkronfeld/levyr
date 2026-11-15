@@ -1,7 +1,8 @@
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import type { FolderColorName } from "@/lib/lists/folder-color";
 import type { Folder, ListType } from "@/lib/lists/types";
 
-const FOLDER_COLUMNS = "id,name,type";
+const FOLDER_COLUMNS = "id,name,type,color";
 
 /** Folders of one type, sorted by name. Read-only. */
 export async function listFolders(type: ListType): Promise<Folder[]> {
@@ -29,14 +30,23 @@ export async function createFolder(input: {
   return data as unknown as Folder;
 }
 
-/** Renames a folder; null when the id does not exist. */
+/**
+ * Updates a folder's name and/or color. Omitted fields are left untouched, so
+ * `{ color: null }` clears a stored color while `{}`-like no-op updates never
+ * reach this layer (the route schema requires at least one field). Returns null
+ * when the id does not exist.
+ */
 export async function updateFolder(
   id: string,
-  input: { name: string },
+  input: { name?: string; color?: FolderColorName | null },
 ): Promise<Folder | null> {
+  const patch: { name?: string; color?: FolderColorName | null } = {};
+  if (input.name !== undefined) patch.name = input.name;
+  if (input.color !== undefined) patch.color = input.color;
+
   const { data, error } = await supabaseAdmin()
     .from("folders")
-    .update({ name: input.name })
+    .update(patch)
     .eq("id", id)
     .select(FOLDER_COLUMNS)
     .maybeSingle();

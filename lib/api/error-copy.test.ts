@@ -31,6 +31,12 @@ describe("friendlyApiErrorPayload", () => {
     expect(friendlyApiErrorPayload({ error: "lead_in_enrollments" })).toBe(
       "This lead belongs to an enrollment and cannot be deleted.",
     );
+    expect(friendlyApiErrorPayload({ error: "template_not_found" })).toBe(
+      "That template no longer exists.",
+    );
+    expect(friendlyApiErrorPayload({ error: "template_in_use" })).toBe(
+      "This template is used by a sequence step and cannot be deleted.",
+    );
   });
 
   it("never shows a raw unknown code", () => {

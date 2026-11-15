@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronDownIcon } from "lucide-react";
@@ -18,7 +18,9 @@ const CHILD_LINK =
 const STACKED_ACTIVE = "bg-gray-100 font-medium text-black";
 const STACKED_INACTIVE = "text-gray-600 hover:bg-gray-50 hover:text-black";
 
-const TAB_ACTIVE = "bg-white font-medium text-black shadow-sm";
+// In the segmented control the sliding pill supplies the white background, so
+// the active tab only keeps its text treatment.
+const TAB_ACTIVE = "font-medium text-black";
 const TAB_INACTIVE = "text-gray-600 hover:text-black";
 
 export function SubNav() {
@@ -27,6 +29,33 @@ export function SubNav() {
   const hasPanel = useSidebarSlotContent();
   const [listsOpen, setListsOpen] = useState(false);
 
+  const inlineTabs = section?.inlineChildren ? section.children : null;
+
+  const routeHref =
+    inlineTabs?.find((child) => isNavChildActive(child, pathname))?.href ?? null;
+  // A click moves the pill optimistically so the slide starts immediately;
+  // the effect below hands control back to the router once the pathname lands.
+  const [optimisticHref, setOptimisticHref] = useState<string | null>(null);
+  const activeHref = optimisticHref ?? routeHref;
+  const settledPathnameRef = useRef(pathname);
+
+  useEffect(() => {
+    // Only reset when the pathname actually settles. The ref guard keeps this
+    // to real route changes, so a click that never navigates falls back to the
+    // pathname the next time the route does commit.
+    if (settledPathnameRef.current === pathname) return;
+    settledPathnameRef.current = pathname;
+    setOptimisticHref(null);
+  }, [pathname]);
+
+  // Two equal columns: the pill is half the content width, offset by the p-1
+  // padding and the gap-1 gutter. CSS geometry keeps it exactly centered in
+  // each tab without DOM measurement, so it cannot drift between routes.
+  const activeIndex = Math.max(
+    0,
+    inlineTabs?.findIndex((child) => child.href === activeHref) ?? 0,
+  );
+
   // Finder has no sub-pages; sections without children render no second column.
   if (!section || section.children.length === 0) return null;
 
@@ -34,26 +63,60 @@ export function SubNav() {
     <aside className="shrink-0 border-b border-gray-200 bg-white px-3 py-2 md:sticky md:top-0 md:h-screen md:w-64 md:overflow-y-auto md:border-r md:border-b-0 md:px-4 md:py-6">
       <nav aria-label={`${section.label} pages`}>
         {section.inlineChildren ? (
-          <ul className="grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1">
-            {section.children.map((child) => {
-              const active = isNavChildActive(child, pathname);
-              return (
-                <li key={child.href}>
-                  <Link
-                    href={child.href}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "flex h-8 items-center justify-center rounded-md px-2 whitespace-nowrap",
-                      CHILD_LINK,
-                      active ? TAB_ACTIVE : TAB_INACTIVE,
-                    )}
-                  >
-                    {child.label}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+          <div className="relative rounded-lg bg-gray-100 p-1">
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1 bottom-1 rounded-md bg-white shadow-sm transition-transform duration-200 ease-out motion-reduce:transition-none"
+              style={{
+                left: "0.375rem",
+                width: "calc((100% - 0.75rem) / 2 - 0.25rem)",
+                transform:
+                  activeIndex === 0
+                    ? "translateX(0)"
+                    : "translateX(calc(100% + 0.5rem))",
+              }}
+            />
+            {/*
+              Prefetch the sibling table: both Leads routes ship a loading.tsx,
+              so having the other table's data already fetched makes the
+              People/Companies toggle an instant swap instead of a skeleton
+              flash.
+            */}
+            <ul className="relative grid grid-cols-2 gap-1">
+              {section.children.map((child) => {
+                const active = child.href === activeHref;
+                return (
+                  <li key={child.href}>
+                    <Link
+                      href={child.href}
+                      prefetch={true}
+                      onClick={(event) => {
+                        // Modifier clicks open a new tab and never navigate here.
+                        if (
+                          event.metaKey ||
+                          event.ctrlKey ||
+                          event.shiftKey ||
+                          event.altKey ||
+                          event.button !== 0
+                        ) {
+                          return;
+                        }
+                        setOptimisticHref(child.href);
+                      }}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "relative z-10 flex h-8 items-center justify-center rounded-md px-2 whitespace-nowrap",
+                        CHILD_LINK,
+                        active ? TAB_ACTIVE : TAB_INACTIVE,
+                      )}
+                    >
+                      {child.label}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         ) : (
           <>
             <p className="px-2 text-xs font-medium uppercase tracking-wide text-gray-500">

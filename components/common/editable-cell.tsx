@@ -1,0 +1,229 @@
+"use client";
+
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type HTMLInputTypeAttribute,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+
+import { cn } from "@/lib/utils";
+
+const DEFAULT_EMPTY_LABEL = "—";
+const GENERIC_ERROR = "Could not save. Try again.";
+
+export interface EditableCellProps {
+  /** Current, server-backed value for this field ("" means empty). */
+  value: string;
+  /** Lower-case field name used in the aria labels, e.g. "email". */
+  fieldLabel: string;
+  /** Human label for the row, e.g. the person's or company's name. */
+  rowLabel: string;
+  /**
+   * PATCHes the single field. Resolves with the canonical value returned by
+   * the API, `null` when the field is now empty, or `void` to keep the draft.
+   */
+  onSave: (value: string) => Promise<string | null | void>;
+  /** Client-side validation; returns an error message or null when valid. */
+  validate: (value: string) => string | null;
+  placeholder?: string;
+  maxLength?: number;
+  emptyLabel?: string;
+  inputType?: HTMLInputTypeAttribute;
+  /** Extra classes for the non-empty display text (e.g. font-medium). */
+  displayClassName?: string;
+  /**
+   * Optional adornment rendered to the left of the display text (e.g. an
+   * avatar). It sits inside the same full-cell click target; edit mode does
+   * not render it.
+   */
+  leading?: ReactNode;
+}
+
+/**
+ * A table cell that becomes an input on click. Enter or blur saves, Escape
+ * cancels. The display button uses negative margins that match TableCell's
+ * `px-3 py-2.5` padding so the whole cell is a click target.
+ */
+export function EditableCell({
+  value,
+  fieldLabel,
+  rowLabel,
+  onSave,
+  validate,
+  placeholder,
+  maxLength,
+  emptyLabel = DEFAULT_EMPTY_LABEL,
+  inputType = "text",
+  displayClassName,
+  leading,
+}: EditableCellProps) {
+  const errorId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const savingRef = useRef(false);
+  // The last value known to be current, so server refreshes sync the cell but
+  // the optimistic value set during a save is never clobbered by the stale prop.
+  const knownValueRef = useRef(value);
+
+  const [displayValue, setDisplayValue] = useState(value);
+  const [draft, setDraft] = useState(value);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (value === knownValueRef.current) return;
+    knownValueRef.current = value;
+    setDisplayValue(value);
+  }, [value]);
+
+  // Entering edit mode focuses and selects the current value.
+  useEffect(() => {
+    if (!editing) return;
+    const input = inputRef.current;
+    if (input === null) return;
+    input.focus();
+    input.select();
+  }, [editing]);
+
+  function startEditing() {
+    if (savingRef.current) return;
+    setDraft(displayValue);
+    setError(null);
+    setEditing(true);
+  }
+
+  function cancelEditing() {
+    if (savingRef.current) return;
+    setDraft(displayValue);
+    setError(null);
+    setEditing(false);
+  }
+
+  async function commit() {
+    if (savingRef.current) return;
+
+    const next = draft.trim();
+
+    // Nothing changed: close without a request.
+    if (next === displayValue) {
+      setError(null);
+      setEditing(false);
+      return;
+    }
+
+    const message = validate(draft);
+    if (message !== null) {
+      setError(message);
+      return;
+    }
+
+    const previous = displayValue;
+    savingRef.current = true;
+    setSaving(true);
+    setError(null);
+    // Optimistic: show the new value immediately.
+    setDisplayValue(next);
+
+    try {
+      const saved = await onSave(next);
+      const canonical = saved === undefined ? next : (saved ?? "");
+      knownValueRef.current = canonical;
+      setDisplayValue(canonical);
+      setDraft(canonical);
+      setEditing(false);
+    } catch (caught) {
+      setDisplayValue(previous);
+      setDraft(previous);
+      setError(
+        caught instanceof Error && caught.message.trim() !== ""
+          ? caught.message
+          : GENERIC_ERROR,
+      );
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void commit();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      cancelEditing();
+    }
+  }
+
+  return (
+    <div className="-mx-3 -my-2.5">
+      {editing ? (
+        <div className="px-3 py-2.5">
+          <input
+            ref={inputRef}
+            type={inputType}
+            value={draft}
+            maxLength={maxLength}
+            placeholder={placeholder}
+            disabled={saving}
+            aria-busy={saving}
+            aria-label={`${fieldLabel} for ${rowLabel}`}
+            aria-invalid={error !== null}
+            aria-describedby={error !== null ? errorId : undefined}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              if (error !== null) setError(null);
+            }}
+            onKeyDown={handleKeyDown}
+            onBlur={() => {
+              void commit();
+            }}
+            className={cn(
+              "block h-6 -my-0.5 w-full min-w-0 rounded-sm border border-gray-300 bg-white px-1.5 text-sm text-black outline-none",
+              "focus:border-brand focus:ring-2 focus:ring-brand/20",
+              "disabled:opacity-60",
+              error !== null && "border-destructive",
+            )}
+          />
+          {error !== null ? (
+            <p
+              id={errorId}
+              role="alert"
+              className="mt-1 max-w-56 text-xs whitespace-normal text-destructive"
+            >
+              {error}
+            </p>
+          ) : null}
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={startEditing}
+          aria-label={`Edit ${fieldLabel} for ${rowLabel}`}
+          className="block w-full cursor-text px-3 py-2.5 text-left hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-inset focus-visible:outline-none"
+        >
+          <span className="flex items-center gap-2">
+            {leading !== undefined && leading !== null ? (
+              // Negative margins keep the 24px avatar inside the row height
+              // the 20px text line already sets.
+              <span className="-my-0.5 flex shrink-0 items-center">
+                {leading}
+              </span>
+            ) : null}
+            {displayValue === "" ? (
+              <span className="text-gray-500">{emptyLabel}</span>
+            ) : (
+              <span className={displayClassName}>{displayValue}</span>
+            )}
+          </span>
+        </button>
+      )}
+    </div>
+  );
+}

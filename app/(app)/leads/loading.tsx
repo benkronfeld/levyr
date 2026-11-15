@@ -7,9 +7,17 @@ export default function LeadsLoading() {
         <div className="hidden md:block">
           <TableSkeleton rows={6} columns={1} />
         </div>
-        <div className="min-w-0 space-y-4">
-          <div className="h-7 w-32 animate-pulse rounded bg-gray-100" />
-          <div className="h-9 w-full animate-pulse rounded bg-gray-100" />
+        <div className="flex min-w-0 flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-gray-200 pb-3">
+            <div className="flex items-baseline gap-2">
+              <div className="h-6 w-20 animate-pulse rounded bg-gray-100" />
+              <div className="h-4 w-40 animate-pulse rounded bg-gray-100" />
+            </div>
+            <div className="ml-auto flex w-full items-center gap-2 sm:w-auto">
+              <div className="h-9 w-full animate-pulse rounded bg-gray-100 sm:w-64 lg:w-72" />
+              <div className="h-9 w-28 shrink-0 animate-pulse rounded bg-gray-200" />
+            </div>
+          </div>
           <TableSkeleton rows={6} columns={7} />
         </div>
       </div>

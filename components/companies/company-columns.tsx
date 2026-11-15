@@ -2,13 +2,30 @@
 
 import type { ColumnDef } from "@tanstack/react-table";
 
-import { CompanyRowActions } from "@/components/companies/company-row-actions";
-import { Badge } from "@/components/ui/badge";
-import type { CompanyRow } from "@/lib/companies/types";
+import { ContactAvatar } from "@/components/common/contact-avatar";
+import { EditableCell } from "@/components/common/editable-cell";
+import { CompanyTagsCell } from "@/components/companies/company-tags-cell";
+import { companyUpdateSchema } from "@/lib/companies/schema";
+import type { CompanyRow, Tag } from "@/lib/companies/types";
+
+/** Company fields that can be edited inline (website stays an external link). */
+export type CompanyInlineField = "name" | "location" | "size";
+
+export type CompanyFieldSave = (
+  companyId: string,
+  field: CompanyInlineField,
+  value: string,
+) => Promise<string | null>;
 
 interface CompanyColumnActions {
-  onEdit: (company: CompanyRow) => void;
-  onManageTags: (company: CompanyRow) => void;
+  onSaveField: CompanyFieldSave;
+  allTags: Tag[];
+}
+
+function validateField(field: CompanyInlineField, value: string): string | null {
+  const parsed = companyUpdateSchema.safeParse({ [field]: value });
+  if (parsed.success) return null;
+  return parsed.error.issues[0]?.message ?? "Check this value.";
 }
 
 function websiteLabel(value: string): string {
@@ -30,7 +47,22 @@ export function createCompanyColumns(
       header: "Company name",
       enableSorting: false,
       cell: ({ row }) => (
-        <span className="font-medium text-black">{row.original.name}</span>
+        <EditableCell
+          value={row.original.name}
+          fieldLabel="company name"
+          rowLabel={row.original.name}
+          onSave={(value) => actions.onSaveField(row.original.id, "name", value)}
+          validate={(value) => validateField("name", value)}
+          maxLength={200}
+          displayClassName="font-medium text-black"
+          leading={
+            <ContactAvatar
+              name={row.original.name}
+              seed={row.original.id}
+              kind="company"
+            />
+          }
+        />
       ),
     },
     {
@@ -58,46 +90,44 @@ export function createCompanyColumns(
       accessorFn: (company) => company.location,
       header: "Location",
       enableSorting: false,
-      cell: ({ row }) => row.original.location ?? <EmptyCell />,
+      cell: ({ row }) => (
+        <EditableCell
+          value={row.original.location ?? ""}
+          fieldLabel="location"
+          rowLabel={row.original.name}
+          onSave={(value) =>
+            actions.onSaveField(row.original.id, "location", value)
+          }
+          validate={(value) => validateField("location", value)}
+          maxLength={200}
+          placeholder="City, state"
+        />
+      ),
     },
     {
       id: "size",
       accessorFn: (company) => company.size,
       header: "Size",
       enableSorting: false,
-      cell: ({ row }) => row.original.size ?? <EmptyCell />,
+      cell: ({ row }) => (
+        <EditableCell
+          value={row.original.size ?? ""}
+          fieldLabel="size"
+          rowLabel={row.original.name}
+          onSave={(value) => actions.onSaveField(row.original.id, "size", value)}
+          validate={(value) => validateField("size", value)}
+          maxLength={100}
+          placeholder="e.g. 10-50"
+        />
+      ),
     },
     {
       id: "tags",
       accessorFn: (company) => company.tags.map((tag) => tag.name).join(", "),
       header: "Custom tags",
       enableSorting: false,
-      cell: ({ row }) => {
-        const tags = row.original.tags;
-        if (tags.length === 0) return <EmptyCell />;
-        return (
-          <div className="flex flex-wrap gap-1">
-            {tags.map((tag) => (
-              <Badge key={tag.id} variant="secondary" className="font-normal">
-                {tag.name}
-              </Badge>
-            ))}
-          </div>
-        );
-      },
-    },
-    {
-      id: "actions",
-      header: () => <span className="sr-only">Actions</span>,
-      enableSorting: false,
       cell: ({ row }) => (
-        <div className="flex justify-end">
-          <CompanyRowActions
-            company={row.original}
-            onEdit={actions.onEdit}
-            onManageTags={actions.onManageTags}
-          />
-        </div>
+        <CompanyTagsCell company={row.original} allTags={actions.allTags} />
       ),
     },
   ];

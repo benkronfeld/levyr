@@ -1,5 +1,21 @@
-import { PlaceholderPage } from "@/components/placeholder-page";
+import type { Metadata } from "next";
 
-export default function TemplatesPage() {
-  return <PlaceholderPage title="Templates" milestone="M6" />;
+import { TemplatesWorkspace } from "@/components/templates/templates-workspace";
+import { requireOwner } from "@/lib/auth/current-user";
+import { listTemplates } from "@/lib/supabase/templates";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Templates" };
+
+export default async function TemplatesPage() {
+  await requireOwner();
+
+  const templates = await listTemplates();
+
+  return (
+    <div className="flex flex-col gap-5">
+      <TemplatesWorkspace templates={templates} />
+    </div>
+  );
 }

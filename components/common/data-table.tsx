@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-table";
 
 import { TablePagination } from "@/components/common/table-pagination";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Table,
   TableBody,
@@ -17,6 +18,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+
+export interface DataTableSelection<TData> {
+  selected: ReadonlySet<string>;
+  onChange: (ids: Set<string>) => void;
+  /** Accessible name for a row's checkbox. */
+  getRowLabel: (row: TData) => string;
+}
 
 interface DataTableProps<TData> {
   columns: ColumnDef<TData, unknown>[];
@@ -27,6 +35,8 @@ interface DataTableProps<TData> {
   onPageChange: (page: number) => void;
   emptyMessage: string;
   getRowId?: (row: TData) => string;
+  /** When present, a leading checkbox column selects rows on this page. */
+  selection?: DataTableSelection<TData>;
 }
 
 export function DataTable<TData>({
@@ -38,6 +48,7 @@ export function DataTable<TData>({
   onPageChange,
   emptyMessage,
   getRowId,
+  selection,
 }: DataTableProps<TData>) {
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const pagination = useMemo(
@@ -45,12 +56,60 @@ export function DataTable<TData>({
     [page, pageSize],
   );
 
+  const allColumns = useMemo<ColumnDef<TData, unknown>[]>(() => {
+    if (selection === undefined) return columns;
+
+    const selectColumn: ColumnDef<TData, unknown> = {
+      id: "__select",
+      enableSorting: false,
+      header: ({ table }) => {
+        const rows = table.getRowModel().rows;
+        const selectedCount = rows.filter((row) =>
+          selection.selected.has(row.id),
+        ).length;
+        const allSelected = rows.length > 0 && selectedCount === rows.length;
+
+        return (
+          <Checkbox
+            aria-label="Select all rows on this page"
+            checked={
+              allSelected ? true : selectedCount > 0 ? "indeterminate" : false
+            }
+            disabled={rows.length === 0}
+            onCheckedChange={(checked) => {
+              const next = new Set(selection.selected);
+              for (const row of rows) {
+                if (checked === true) next.add(row.id);
+                else next.delete(row.id);
+              }
+              selection.onChange(next);
+            }}
+          />
+        );
+      },
+      cell: ({ row }) => (
+        <Checkbox
+          aria-label={`Select ${selection.getRowLabel(row.original)}`}
+          checked={selection.selected.has(row.id)}
+          onCheckedChange={(checked) => {
+            const next = new Set(selection.selected);
+            if (checked === true) next.add(row.id);
+            else next.delete(row.id);
+            selection.onChange(next);
+          }}
+        />
+      ),
+    };
+
+    return [selectColumn, ...columns];
+  }, [columns, selection]);
+
   // TanStack Table is a required, manual-pagination data source; its API
   // cannot be memoized by React Compiler, so skipping this component is fine.
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data,
-    columns,
+    columns: allColumns,
     getCoreRowModel: getCoreRowModel(),
     manualPagination: true,
     manualFiltering: true,
@@ -72,7 +131,11 @@ export function DataTable<TData>({
                 className="border-b border-gray-200 bg-gray-50 hover:bg-gray-50"
               >
                 {headerGroup.headers.map((header) => (
-                  <TableHead key={header.id} scope="col">
+                  <TableHead
+                    key={header.id}
+                    scope="col"
+                    className={header.column.id === "__select" ? "w-12" : undefined}
+                  >
                     {header.isPlaceholder
                       ? null
                       : flexRender(
@@ -89,7 +152,10 @@ export function DataTable<TData>({
               table.getRowModel().rows.map((row) => (
                 <TableRow key={row.id}>
                   {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
+                    <TableCell
+                      key={cell.id}
+                      className={cell.column.id === "__select" ? "w-12" : undefined}
+                    >
                       {flexRender(
                         cell.column.columnDef.cell,
                         cell.getContext(),
@@ -101,7 +167,7 @@ export function DataTable<TData>({
             ) : (
               <TableRow className="hover:bg-transparent">
                 <TableCell
-                  colSpan={Math.max(columns.length, 1)}
+                  colSpan={Math.max(allColumns.length, 1)}
                   className="h-24 text-center text-sm text-gray-600"
                 >
                   {emptyMessage}

@@ -267,6 +267,7 @@ function CompanyForm({
         </Button>
         <Button
           type="submit"
+          variant={mode === "create" ? "brand" : "default"}
           disabled={pending || name.trim().length === 0}
         >
           {pending

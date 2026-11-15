@@ -412,7 +412,11 @@ function ListDialogForm({
         >
           Cancel
         </Button>
-        <Button type="submit" disabled={pending || name.trim().length === 0}>
+        <Button
+          type="submit"
+          variant={mode === "create" ? "brand" : "default"}
+          disabled={pending || name.trim().length === 0}
+        >
           {pending ? "Saving..." : mode === "create" ? "Create list" : "Save"}
         </Button>
       </DialogFooter>

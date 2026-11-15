@@ -1,7 +1,8 @@
-import { redirect } from "next/navigation";
+import type { Metadata } from "next";
 
 import { SidebarSlot } from "@/components/app-shell/sidebar-slot";
 import { CompaniesWorkspace } from "@/components/companies/companies-workspace";
+import { CanonicalListUrl } from "@/components/common/canonical-list-url";
 import { EmptyState } from "@/components/common/empty-state";
 import { ListPanel } from "@/components/lists/list-panel";
 import { requireOwner } from "@/lib/auth/current-user";
@@ -13,6 +14,8 @@ import { getListTree } from "@/lib/supabase/lists";
 import { listTags } from "@/lib/supabase/tags";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Companies" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -44,7 +47,7 @@ export default async function CompaniesPage({
           />
         </SidebarSlot>
         <div className="flex flex-col gap-5">
-          <h1 className="text-2xl font-medium tracking-tight text-black">
+          <h1 className="border-b border-gray-200 pb-3 text-2xl font-medium tracking-tight text-black">
             Companies
           </h1>
           <EmptyState
@@ -56,12 +59,10 @@ export default async function CompaniesPage({
     );
   }
 
-  // A missing or stale list id always resolves to a real list URL, so the
-  // sidebar, search, and pagination links stay consistent.
-  if (requestedId !== selectedList.id) {
-    redirect(`/leads/companies?list_id=${selectedList.id}`);
-  }
-
+  // A missing or stale list id renders the first list in the tree directly;
+  // CanonicalListUrl then rewrites the address bar without a second request
+  // (no server redirect round trip), so the sidebar, search, and pagination
+  // links stay consistent.
   const rawQ = first(params.q)?.trim().slice(0, 100) ?? undefined;
   const parsed = companyListQuerySchema.safeParse({
     list_id: selectedList.id,
@@ -80,13 +81,17 @@ export default async function CompaniesPage({
   ]);
 
   return (
-    <CompaniesWorkspace
-      tree={tree}
-      selectedList={selectedList}
-      data={data}
-      allTags={allTags}
-      q={q}
-      pageSize={pageSize}
-    />
+    <>
+      <CanonicalListUrl listId={selectedList.id} />
+      <CompaniesWorkspace
+        key={`${selectedList.id}:${q}:${data.page}`}
+        tree={tree}
+        selectedList={selectedList}
+        data={data}
+        allTags={allTags}
+        q={q}
+        pageSize={pageSize}
+      />
+    </>
   );
 }

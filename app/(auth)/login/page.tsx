@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import Image from "next/image";
 import { redirect } from "next/navigation";
 
 import { getOwner } from "@/lib/auth/current-user";
 import { safeNextPath } from "@/lib/auth/redirect";
 import { LoginForm } from "./login-form";
+
+export const metadata: Metadata = { title: "Log in" };
 
 type LoginPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
