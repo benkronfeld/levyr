@@ -1,0 +1,67 @@
+/**
+ * Pure Postgres error classification. Client-safe on purpose: route handlers
+ * and repositories both map database failures through this module.
+ */
+
+export type DataErrorCode =
+  | "duplicate_email"
+  | "lead_in_enrollments"
+  | "invalid_list"
+  | "invalid_folder"
+  | "list_not_found"
+  | "folder_not_found"
+  | "lead_not_found"
+  | "company_not_found"
+  | "tag_not_found"
+  | "member_not_found"
+  | "unknown";
+
+/** A database failure already translated into a product-level error code. */
+export class DataError extends Error {
+  readonly code: DataErrorCode;
+
+  constructor(code: DataErrorCode, message?: string) {
+    super(message ?? code);
+    this.name = "DataError";
+    this.code = code;
+  }
+}
+
+function pgErrorCode(error: unknown): string | null {
+  if (typeof error !== "object" || error === null) return null;
+  const code = (error as { code?: unknown }).code;
+  return typeof code === "string" ? code : null;
+}
+
+/** Postgres unique_violation. */
+export function isUniqueViolation(error: unknown): boolean {
+  return pgErrorCode(error) === "23505";
+}
+
+/** Postgres foreign_key_violation. */
+export function isForeignKeyViolation(error: unknown): boolean {
+  return pgErrorCode(error) === "23503";
+}
+
+const CONFLICT_CODES: ReadonlySet<DataErrorCode> = new Set<DataErrorCode>([
+  "duplicate_email",
+  "lead_in_enrollments",
+  "invalid_list",
+  "invalid_folder",
+]);
+
+const NOT_FOUND_CODES: ReadonlySet<DataErrorCode> = new Set<DataErrorCode>([
+  "list_not_found",
+  "folder_not_found",
+  "lead_not_found",
+  "company_not_found",
+  "tag_not_found",
+  "member_not_found",
+]);
+
+/** HTTP status for an error code: 409 conflict, 404 missing, 500 otherwise. */
+export function statusForDataError(code: DataErrorCode): number {
+  if (CONFLICT_CODES.has(code)) return 409;
+  if (NOT_FOUND_CODES.has(code)) return 404;
+  return 500;
+}

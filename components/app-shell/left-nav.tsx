@@ -21,13 +21,13 @@ interface LeftNavProps {
 }
 
 const LINK_BASE =
-  "flex h-10 items-center rounded-md text-base leading-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1";
+  "flex h-10 items-center rounded-md text-base leading-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1";
 
 const ACTIVE_LINK = "bg-gray-100 text-black";
 const INACTIVE_LINK = "text-gray-600 hover:bg-gray-50 hover:text-black";
 
 const LOGO_LINK =
-  "flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1";
+  "flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1";
 
 const LABEL =
   "truncate whitespace-nowrap transition-[max-width,opacity] duration-300 ease-in-out";

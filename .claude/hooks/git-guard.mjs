@@ -161,8 +161,24 @@ function isBackgroundMessage(text) {
     /^\[Subagent hand-back\]/i.test(t) ||
     /^Another Claude session sent a message:/i.test(t) ||
     /^<agent-message\b/i.test(t) ||
+    /^<task-notification\b/i.test(t) ||
     /^\[SYSTEM NOTIFICATION\b/i.test(t)
   );
+}
+
+/**
+ * Classify one transcript entry. Entries carry a structural `origin.kind`:
+ * peer and task notifications are model output, never Ben's prompt. A
+ * human-origin entry is always Ben's prompt, even when its text happens to
+ * begin with one of the prefixes above, so typing such text revokes approval
+ * instead of falling back to an older prompt. Entries with no origin (older
+ * transcripts, slash-command prompts) fall back to the text prefixes.
+ */
+function isBackgroundEntry(entry, text) {
+  const kind = entry?.origin?.kind;
+  if (kind === 'task-notification' || kind === 'peer') return true;
+  if (kind === 'human') return false;
+  return isBackgroundMessage(text);
 }
 
 /**
@@ -204,7 +220,7 @@ function latestUserPrompt(transcriptPath) {
       candidate = textParts.join('\n');
     }
     if (!candidate || !candidate.trim()) continue;
-    if (isBackgroundMessage(candidate)) continue;
+    if (isBackgroundEntry(entry, candidate)) continue;
     return candidate;
   }
   return null;

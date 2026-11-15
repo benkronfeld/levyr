@@ -1,5 +1,120 @@
-import { PlaceholderPage } from "@/components/placeholder-page";
+import { redirect } from "next/navigation";
 
-export default function PeoplePage() {
-  return <PlaceholderPage title="People" milestone="M2" />;
+import { LeadsWorkspace } from "@/components/leads/leads-workspace";
+import { requireOwner } from "@/lib/auth/current-user";
+import { leadListQuerySchema } from "@/lib/leads/schema";
+import type { LeadPage } from "@/lib/leads/types";
+import { sanitizeSearchTerm } from "@/lib/lists/search";
+import { resolveSelectedList } from "@/lib/lists/tree";
+import { DEFAULT_PAGE_SIZE, paginationSchema } from "@/lib/pagination";
+import { listLeads } from "@/lib/supabase/leads";
+import { getListTree } from "@/lib/supabase/lists";
+
+export const dynamic = "force-dynamic";
+
+type LeadsPageProps = {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+
+type SearchParams = Awaited<LeadsPageProps["searchParams"]>;
+
+interface LeadsQuery {
+  q: string;
+  page: number;
+  pageSize: number;
+}
+
+function firstParam(value: string | string[] | undefined): string | undefined {
+  const first = Array.isArray(value) ? value[0] : value;
+  const trimmed = first?.trim();
+  return trimmed ? trimmed : undefined;
+}
+
+/**
+ * Applies the list query conventions. A malformed paging value or an over-long
+ * search falls back field by field rather than failing the whole page.
+ */
+function parseQuery(params: SearchParams, listId: string | null): LeadsQuery {
+  if (listId !== null) {
+    const parsed = leadListQuerySchema.safeParse({
+      list_id: listId,
+      q: firstParam(params.q),
+      page: firstParam(params.page),
+      page_size: firstParam(params.page_size),
+    });
+    if (parsed.success) {
+      return {
+        q: parsed.data.q ?? "",
+        page: parsed.data.page,
+        pageSize: parsed.data.page_size,
+      };
+    }
+  }
+
+  const q = sanitizeSearchTerm(firstParam(params.q) ?? "") ?? "";
+  const paging = paginationSchema.safeParse({
+    page: firstParam(params.page),
+    page_size: firstParam(params.page_size),
+  });
+
+  if (paging.success) {
+    return { q, page: paging.data.page, pageSize: paging.data.page_size };
+  }
+
+  return { q, page: 1, pageSize: DEFAULT_PAGE_SIZE };
+}
+
+function emptyPage(query: LeadsQuery): LeadPage {
+  return {
+    leads: [],
+    page: query.page,
+    page_size: query.pageSize,
+    total: 0,
+    total_pages: 0,
+  };
+}
+
+export default async function LeadsPage({ searchParams }: LeadsPageProps) {
+  await requireOwner();
+
+  const params = await searchParams;
+  const tree = await getListTree("leads");
+  const requestedId = firstParam(params.list_id) ?? null;
+  const selected = resolveSelectedList(tree, requestedId);
+  const query = parseQuery(params, selected?.id ?? null);
+
+  // No leads lists exist: show the panel and the "create a list first" state.
+  if (selected === null) {
+    return (
+      <LeadsWorkspace
+        tree={tree}
+        selectedList={null}
+        data={emptyPage(query)}
+        q={query.q}
+        pageSize={query.pageSize}
+      />
+    );
+  }
+
+  // A missing or stale ?list_id resolves to the first list in the tree.
+  if (selected.id !== requestedId) {
+    redirect(`/leads?list_id=${selected.id}`);
+  }
+
+  const data = await listLeads({
+    listId: selected.id,
+    q: query.q,
+    page: query.page,
+    pageSize: query.pageSize,
+  });
+
+  return (
+    <LeadsWorkspace
+      tree={tree}
+      selectedList={selected}
+      data={data}
+      q={query.q}
+      pageSize={query.pageSize}
+    />
+  );
 }

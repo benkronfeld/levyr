@@ -17,6 +17,49 @@
 
 ---
 
+## 2026-11-15 — Create a folder from the new-list dialog
+
+- **Changed:** The Folder field in the New list and Rename list dialogs is now a searchable combobox instead of a plain select. Typing filters folders case-insensitively; when no folder has that exact name, a "Create folder "<name>"" row appears and `POST /api/folders` creates it, selects it, and leaves the dialog open. Typing the name of an existing folder (ignoring case and surrounding space) selects it instead of creating a duplicate. The sidebar picks the new folder up because the panel refreshes the tree.
+- **Added:** `components/ui/popover.tsx` (Radix popover, hand-copied in the existing shadcn style) and the pure helpers in `lib/lists/folder-picker.ts` (`mergePickerFolders`, `buildFolderPickerOptions`, `findFolderByExactName`) with tests in `lib/lists/folder-picker.test.ts`. `compareByName` is exported from `lib/lists/tree.ts` so the picker and the sidebar share one ordering.
+- **Why:** Requested: when the right folder did not exist, there was no way to attach the list to it without cancelling the dialog and creating the folder first.
+- **Verified locally (2026-11-15):** lint, typecheck, **285 tests in 24 files**, and build pass. No authenticated browser check and no deploy.
+- **Where:** `components/lists/{list-dialog,list-panel}.tsx`, `components/ui/popover.tsx`, `lib/lists/{folder-picker,folder-picker.test,tree}.ts`.
+
+## 2026-11-15 — Leads mini-nav merges People/Companies with the list tree
+
+- **Changed:** The Leads sub-nav is now one column: People and Companies sit side by side as a segmented control, and the folder/list tree (with the new-folder and new-list buttons) renders directly beneath them. The page supplies that panel to the app shell through a new `SidebarSlot` portal (`components/app-shell/sidebar-slot.tsx`), so the fetch stays in the page. On mobile, People/Companies stay side by side and the panel sits behind a "Lists" disclosure.
+- **Changed:** The old in-content `ExplorerLayout` sidebar is gone; the People and Companies tables now use the full content width, with a tighter header, full-width search placement, and roomier table cells/headers.
+- **Fixed:** Dialog and alert-dialog overlays no longer dim the page black; the page stays white behind a dialog. Dialog, alert-dialog, dropdown-menu, and select surfaces are explicitly white (`bg-white`) instead of relying on theme tokens, so a stale/missing token can no longer render a transparent popup.
+- **Why:** Requested UI cleanup: fewer stacked sidebars, horizontal audience tabs, no gray screen wash, opaque popups.
+- **Where:** `components/app-shell/{sub-nav,nav-config,sidebar-slot}.tsx`, `components/app-shell/app-shell.tsx`, `components/{leads,companies}/*`, `components/lists/list-panel.tsx`, `components/ui/{dialog,alert-dialog,dropdown-menu,select,button,table}.tsx`, `components/common/data-table.tsx`, `app/(app)/layout.tsx`, `app/(app)/leads/companies/page.tsx`; removed `components/lists/explorer-layout.tsx`.
+
+## 2026-11-15 — Application font changed to Inter
+
+- **Changed:** The app typeface is Inter instead of Outfit. `app/layout.tsx` loads Inter at weights 300/400/500/600/700 through `next/font/google` with the `--font-inter` variable, and `app/globals.css` points `--font-sans` and the `body` stack at it. Weight roles are unchanged: light → 300, normal → 400, medium → 500, bold → 700; 600 is loaded because `font-semibold` is used in existing components.
+- **Why:** Requested design change; Inter replaces Outfit as the only typeface.
+- **Where:** `app/layout.tsx`, `app/globals.css`; design references updated in `Core Documentation/CLAUDE.md`, `gatherer-project-spec.md` (§1.4, M1 criteria, §2.1), `project_status.md`, and `docs/reference/auth.md`. The spike console's `font-mono` code/ID styling is unchanged.
+
+## 2026-11-15 — M2 Leads and Companies implemented (local, uncommitted)
+
+- **Added:** List-scoped People (`/leads`) and Companies (`/leads/companies`) screens behind `requireOwner()`, with folder/list trees, folder and list dialogs, inline lead/company forms, company tags, debounced server-side search, and paginated TanStack Table v8 tables. Add lead requires at least one list; Add company adds to the selected list; deleting a list warns that records only in that list become unreachable.
+- **Added:** Owner-gated route handlers under `app/api/{folders,lists,leads,companies,tags}/**`: folder/list CRUD, list-member add/remove, lead CRUD, company CRUD, tag get-or-create, and company tag add/remove. Every method calls `apiOwnerGate()` and returns `json`/`apiError` with `no-store`; Postgres failures map through `DataError`/`statusForDataError`, with `invalid_list`/`invalid_folder` treated as 400.
+- **Added:** Audience repositories `lib/supabase/{folders,lists,leads,companies,tags,pg-errors}.ts` and pure modules `lib/{lists,leads,companies}/**`, `lib/api/{owner,responses}.ts`, `lib/pagination.ts`, `lib/validation/url.ts`, and `lib/utils.ts`. Lead rows are hydrated with all `list_ids` and a sending status derived from the latest enrollment; company rows are hydrated with tags and all `list_ids`.
+- **Added:** shadcn/ui primitives (hand-copied; the CLI failed with `EALLOWSCRIPTS`), `components.json`, `@tanstack/react-table` ^8.21.3, `radix-ui`, `lucide-react`, `class-variance-authority`, `clsx`, `tailwind-merge`, and `tw-animate-css`. `app/globals.css` gains shadcn CSS variables while keeping `#229DC8` as the brand/ring color.
+- **Added:** Migration `20261115140000_m2_indexes.sql` — additive indexes only: `lead_list_members(list_id, lead_id)`, `company_list_members(list_id, company_id)`, `lists(folder_id)`, `company_tags(tag_id)`, unique `tags(lower(name))`, and `leads`/`companies` `(created_at desc, id desc)`. No table, RLS, or grant changes. Applied to the linked project on 2026-11-15.
+- **Why:** M2 turns the M1 shell into working audience screens and establishes the list-scoped navigation, shared Zod/API/repository patterns, and shadcn/TanStack UI that later milestones reuse. It remains local-only until committed, reviewed, and deployed.
+- **Decision:** Strict lists-only UX — no All/Unlisted view; every page selects a list (or the first list in the tree). Lead create requires 1–50 unique `list_ids`; company create requires a `list_id`. Leads and companies remain separate audiences (`lists.type`), and search/pagination are server-side.
+- **Decision:** Multi-step writes use sequential Supabase queries with best-effort compensating deletes rather than a database RPC or transaction. Lead membership reconciliation adds before removing so a failure never leaves a lead with no lists; tag names are normalized and compared case-insensitively in JS, with the `lower(name)` unique index resolving concurrent creates.
+- **Verified locally (2026-11-15):** lint, typecheck, **275 tests in 23 files**, and build pass. Unauthenticated APIs return 401 and `/leads` redirects to `/login`; a direct PostgREST smoke test of the lead/company joins and comma/`%` search passed and was cleaned up; a 5,000-row temporary seed measured page 1 at 193ms, the last page at 85ms, and search at 95ms, then all rows/lists/folders were deleted with zero residue. **Not verified:** no authenticated browser check and no Vercel deploy of M2. M2 is in progress, not done.
+- **Where:** `app/(app)/leads/**`, `app/api/{folders,lists,leads,companies,tags}/**`, `components/{common,lists,leads,companies,ui}/**`, `lib/{api,lists,leads,companies}/**`, `lib/supabase/**`, `lib/pagination.ts`, `lib/validation/url.ts`, `lib/utils.ts`, `components.json`, `app/globals.css`, `package.json`, `supabase/migrations/20261115140000_m2_indexes.sql`.
+
+## 2026-11-15 — /git-main requires the code reviewer; guard skips background entries
+
+- **Added:** `/git-main` always delegates the branch diff to `feature-dev:code-reviewer`; an unavailable, erroring, or unusable reviewer report fails the review, and the pass/fail report must include the reviewer result. `Agent` was added to the command's allowed tools.
+- **Fixed:** The git guard skips background transcript entries by their structural `origin.kind` (`task-notification` and `peer`) as well as by text prefix (`<task-notification>`, subagent hand-backs, peer messages). A task notification arriving between `/git-main` and the merge previously revoked approval and failed closed.
+- **Fixed:** Human-origin prompts are never skipped, so a typed message that begins with a skipped prefix still revokes approval instead of falling back to an older `/git-main` approval.
+- **Why:** A post-merge review of the guard found both gaps; the reviewer pass is now mandatory, so `/git-main` gets an independent read of every branch.
+- **Where:** `.claude/commands/git-main.md`, `.claude/hooks/git-guard.mjs`, `Core Documentation/CLAUDE.md`.
+
 ## 2026-11-15 — Hard git guard: commits and pushes are user-only
 
 - **Added:** One `PreToolUse` hook on `Bash`/`PowerShell`, `.claude/hooks/git-guard.mjs`, wired in `.claude/settings.local.json`. It blocks `git commit`, `push`, `merge`, `rebase`, `pull`, `reset --hard`, `checkout`/`switch`, `restore`, `clean`, `update-ref`, `reflog expire`, `remote` changes, branch or tag creation/deletion, and `gh pr`/`gh release` mutations unless the latest user prompt in the session transcript is `/git-branch` or `/git-main`. No tokens, files, or timers: the typed command is the approval, and it stops applying as soon as Ben types something else.
@@ -28,6 +71,12 @@
 - **Added:** `app/icon.png` (512×512) and `app/apple-icon.png` (180×180) — the caveman mark cropped from the left of `public/Gatherer Caveman Logo (1).png`, with the white background removed and the mark recolored to the exact brand blue `#1C8EBD` sampled from the source.
 - **Why:** The browser tab had no identity; the wordmark is omitted so the mark stays legible at 16–32px. Next.js file conventions emit `<link rel="icon">` and `<link rel="apple-touch-icon">` automatically, so no metadata change was needed.
 - **Where:** `app/icon.png`, `app/apple-icon.png`.
+
+## 2026-11-15 — M1 merged to main
+
+- **Changed:** M1 (single-owner Supabase Auth, login, authenticated app shell/nav, Outfit theme, auth deep dive, and the grants-hardening migration) merged to `main` with `--no-ff` at `59f7e88`. The browser-review refinements merged at `e589349`; the repository README moved back to the root in the working tree.
+- **Why:** M1 replaces the temporary spike gate with the real owner login and establishes the shell, navigation, and visual identity later milestones build on. It is merged but not production-verified.
+- **Where:** `main`, `app/(auth)/**`, `app/(app)/**`, `components/app-shell/**`, `proxy.ts`, `lib/auth/**`, `lib/supabase/server.ts`, `Core Documentation/docs/reference/auth.md`, `README.md`.
 
 ## 2026-11-15 — M1 nav refinements from browser review
 

@@ -1,0 +1,66 @@
+import { z } from "zod";
+
+import { paginationSchema } from "@/lib/pagination";
+import { optionalHttpUrlSchema } from "@/lib/validation/url";
+
+const singleLine = (value: string) => !/[\r\n]/.test(value);
+
+const fullNameSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a name.")
+  .max(200, "Name must be 200 characters or fewer.")
+  .refine(singleLine, "Name must be a single line.");
+
+const emailSchema = z
+  .string()
+  .trim()
+  .transform((value) => value.toLowerCase())
+  .pipe(z.email("Enter a valid email address.").max(320));
+
+/** Optional text where an empty string means "not provided" (null). */
+const nullableText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, `Must be ${max} characters or fewer.`)
+    .refine(singleLine, "Must be a single line.")
+    .transform((value) => (value === "" ? null : value));
+
+const optionalWebsite = optionalHttpUrlSchema.nullable().optional();
+
+const listIdsSchema = z
+  .array(z.uuid("Choose a valid list."))
+  .min(1, "Choose at least one list.")
+  .max(50, "A lead can be in at most 50 lists.")
+  .refine((ids) => new Set(ids).size === ids.length, "Lists must be unique.");
+
+export const leadCreateSchema = z.object({
+  full_name: fullNameSchema,
+  email: emailSchema,
+  linkedin_url: optionalWebsite.transform((value) => value ?? null),
+  company: nullableText(200).optional().transform((value) => value ?? null),
+  job_title: nullableText(200).optional().transform((value) => value ?? null),
+  list_ids: listIdsSchema,
+});
+
+/** Every field optional; when `list_ids` is present it must stay non-empty. */
+export const leadUpdateSchema = z.object({
+  full_name: fullNameSchema.optional(),
+  email: emailSchema.optional(),
+  linkedin_url: optionalWebsite,
+  company: nullableText(200).optional(),
+  job_title: nullableText(200).optional(),
+  list_ids: listIdsSchema.optional(),
+});
+
+export const leadListQuerySchema = z
+  .object({
+    list_id: z.uuid("Choose a valid list."),
+    q: z.string().trim().max(100, "Search is too long.").optional(),
+  })
+  .extend(paginationSchema.shape);
+
+export type LeadCreateInput = z.infer<typeof leadCreateSchema>;
+export type LeadUpdateInput = z.infer<typeof leadUpdateSchema>;
+export type LeadListQueryInput = z.infer<typeof leadListQuerySchema>;

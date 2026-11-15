@@ -45,6 +45,9 @@ test-results/
 playwright-report/
 .eslintcache
 
+# Local-only verification scripts (perf seeds etc.)
+scripts/local/
+
 # Editor and OS files
 .vscode/
 .idea/
