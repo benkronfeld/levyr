@@ -1,7 +1,7 @@
 ---
-description: Review the newest /git-branch branch (or a named branch) for bugs, unhandled errors, and secrets, then merge it to main and push only if the review passes
+description: Review the newest /git-branch branch (or a named branch) with the code-reviewer subagent, then merge it to main and push only if the review passes
 argument-hint: [optional: branch to merge]
-allowed-tools: Read, Grep, Glob, Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git show:*), Bash(git rev-parse:*), Bash(git remote:*), Bash(git symbolic-ref:*), Bash(git fetch:*), Bash(git ls-files:*), Bash(git merge-base:*), Bash(git rev-list:*), Bash(git branch:*), Bash(git switch:*), Bash(git checkout:*), Bash(git pull:*), Bash(git merge:*), Bash(git push:*), Bash(npm run lint:*), Bash(npm run typecheck:*), Bash(npm test:*), Bash(npm run build:*)
+allowed-tools: Agent, Read, Grep, Glob, Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git show:*), Bash(git rev-parse:*), Bash(git remote:*), Bash(git symbolic-ref:*), Bash(git fetch:*), Bash(git ls-files:*), Bash(git merge-base:*), Bash(git rev-list:*), Bash(git branch:*), Bash(git switch:*), Bash(git checkout:*), Bash(git pull:*), Bash(git merge:*), Bash(git push:*), Bash(npm run lint:*), Bash(npm run typecheck:*), Bash(npm test:*), Bash(npm run build:*)
 ---
 
 # git main — review, then merge to main
@@ -15,6 +15,7 @@ User-named branch (may be empty): $ARGUMENTS
 - Never force-push, never `git reset --hard`, never discard uncommitted work.
 - Never delete the branch — locally or on `origin`. It is the backup.
 - Never merge with a dirty working tree, a failed check, or an unresolved finding.
+- **Always run the `feature-dev:code-reviewer` subagent on the branch diff. If it cannot run, errors, or returns no usable report, the review fails and nothing is merged.**
 - Stop and report on every failure; do not improvise around it.
 - Use only an existing local branch, verified with `git rev-parse --verify refs/heads/<branch>`; never interpolate unvalidated text into a git command.
 
@@ -98,7 +99,15 @@ Rules for findings:
 - Give `file:line`, what is wrong, and the concrete failure scenario.
 - Rank most severe first. If you cannot tell whether something is a real defect, mark it **Needs user decision** and do not merge.
 
-For an independent second pass you may delegate the diff to a reviewer subagent, but verify every finding yourself before it affects the decision.
+### Mandatory code-reviewer pass
+
+Always delegate the branch diff to the **`feature-dev:code-reviewer`** subagent using the `Agent` tool. This pass is required, not optional. Give it:
+
+- the base and branch names, and the full `git diff <base>...<branch>`,
+- the blocking checklist above and the project invariants in `CLAUDE.md`,
+- instructions to verify findings against the code and report `file:line`, the concrete failure scenario, and severity (Blocker / High / Medium / Low), with no edits.
+
+If the subagent is unavailable, errors, or returns no usable report, treat the review as **failed**: report that no merge happened. Verify every finding yourself against the code before it affects the decision; the subagent is a second opinion, not the decision-maker. Fold confirmed findings into the blocking list and attribute them to the reviewer pass.
 
 ## 5. Verify
 
@@ -142,6 +151,6 @@ git push origin <default>
 
 ## 7. Report
 
-**Pass:** the merge commit hash, that `<branch>` was kept (local and remote), the push result, and which checks ran.
+**Pass:** the merge commit hash, that `<branch>` was kept (local and remote), the push result, which checks ran, and the code-reviewer pass result (subagent ran; confirmed findings, if any).
 
-**Fail:** start with "Not merged", list the blocking findings with `file:line`, and confirm the branch and working tree are untouched. Tell the user to fix the findings and rerun `/git-main`; do not merge in the same run.
+**Fail:** start with "Not merged", list the blocking findings (yours and the reviewer's confirmed ones) with `file:line`, and confirm the branch and working tree are untouched. Tell the user to fix the findings and rerun `/git-main`; do not merge in the same run.
