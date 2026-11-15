@@ -92,20 +92,20 @@ M2 is **complete**: all five criteria were verified on the deployed Vercel app o
   - Owner-gated route handlers: `/api/folders`, `/api/lists`, `/api/lists/:id/members`, `/api/leads`, `/api/companies`, `/api/companies/:id/tags`, and `/api/tags`.
   - shadcn/ui primitives (hand-copied) and TanStack Table v8; `components.json`; `components/common/`, `components/lists/`, `components/leads/`, `components/companies/`, and `components/ui/`.
   - Migration `20261115140000_m2_indexes.sql` — indexes only, no table/RLS/grant changes — applied to the linked project on 2026-11-15.
-  - Local checks: lint, typecheck, **285 tests in 24 files**, and build pass. Unauthenticated APIs return 401 and `/leads` redirects to `/login`; a direct PostgREST smoke test of the lead/company joins and comma/`%` search passed; a 5,000-row temporary seed was measured and fully removed. **No authenticated browser check and no deploy of M2.**
+  - Local checks: lint, typecheck, **285 tests in 24 files**, and build pass. Unauthenticated APIs return 401 and `/leads` redirects to `/login`; a direct PostgREST smoke test of the lead/company joins and comma/`%` search passed; a 5,000-row temporary seed was measured and fully removed.
 - Feature deep dives: `Core Documentation/docs/reference/gmail-oauth.md` and `Core Documentation/docs/reference/auth.md`.
 
 ## What does not exist yet
 
 - **M3–M8 features.** No templates, sequences UI, `/api/cron/tick`, sending engine, inbox, engagement, finder, AI personalization, tracking pixel, or opt-out endpoint. Polling records on `spike_sends` only; it does not yet write `events`, update enrollments, or touch suppression.
 - **M1 verification is complete.** Owner login, non-owner rejection, disabled signups, unauthenticated redirects/401s, nav expansion, pinned Settings, sub-page column, Inter, brand color, and logo were verified on production on 2026-11-15. The `/spike` console is still temporary and requires the owner session.
-- **M2 verification is complete.** An authenticated Playwright run against production passed all 22 M2 interactions and the 5,000-lead pagination/search check; test data was removed with zero residue. M1 and M0 production checks remain.
+- **M2 verification is complete.** An authenticated Playwright run against production passed all 22 M2 interactions and the 5,000-lead pagination/search check; test data was removed with zero residue. M0 production checks remain.
 - shadcn/ui and TanStack Table v8 are installed for M2. Inter is loaded by M1 (since swapped from Outfit); no other typefaces are used.
-- No **production** runtime evidence: the M0 checks passed locally, but this code is not deployed, and the day-8 token check has not run.
+- No **M0 production** runtime evidence: the M0 checks passed locally, and the production mailbox round trip and day-8 token check have not run.
 
 ## Last stopping point
 
-Work to date was written and verified only by local checks:
+Work to date:
 
 1. Next.js 16.4.6 App Router scaffold completed with Tailwind v4, ESLint, TypeScript, and Vitest.
 2. Gmail adapter, crypto modules, Supabase helpers, spike schemas, and the `/spike` console implemented.
@@ -136,10 +136,10 @@ Work to date was written and verified only by local checks:
 - **Shared database between local and production:** both environments use the same linked Supabase project, so a connect from either overwrites the same `mailboxes` row and resets `token_issued_at`. The production connect is the authoritative one for sign-off; do not repeat it before day 8, or the survival evidence is lost.
 - **M0 production verification still pending:** M1 and M2 are verified on the deployed app, but the M0 production mailbox connect/round trip and the day-8 token check have not been recorded.
 - **Schema drift risk:** the applied schema is only reproducible if the migration files are committed. Avoid dashboard edits; use `supabase db diff -f` if any are made.
-- **Table privileges:** the M1 hardening migration `20261115120000_m1_auth_hardening.sql` is applied to the linked project. `has_table_privilege` confirms `authenticated` has SELECT only on app tables (no access to `app_owner`), `anon` has no access, and no write grants remain. Re-check on production before M1 sign-off.
+- **Table privileges:** the M1 hardening migration `20261115120000_m1_auth_hardening.sql` is applied to the linked project. `has_table_privilege` confirms `authenticated` has SELECT only on app tables (no access to `app_owner`), `anon` has no access, and no write grants remain. M1 sign-off is recorded; keep this check when privileges change.
 - **M1 proxy is optimistic only:** `proxy.ts` redirects and returns 401, but service-role writes bypass RLS. `app/(app)/layout.tsx` calls `requireOwner()`, and every mutating route handler and Server Action must re-check the owner. Do not treat the proxy as the authorization boundary.
 - **Auth response caching:** `lib/supabase/server.ts` captures the `@supabase/ssr` 0.12.7 `setAll` second `headers` argument and exposes `applyAuthResponseHeaders()`; `proxy.ts` applies them directly and marks its responses `no-store`. Next's Server Action responses already carry no-cache headers.
-- **M1 browser and production verification:** the code passes local automated checks and the unauthenticated boundary was exercised, but the nav/theme interactions, owner/non-owner login, and production behavior are not yet verified.
+- **M1 is production-verified:** owner login, non-owner rejection, disabled signups, unauthenticated boundaries, nav, and theme were verified on 2026-11-15.
 - **Hunter pricing:** API-only pricing for ~200 lookups/month is still unconfirmed (spec open item 1); the provider interface keeps this swappable.
 - **Milestone definition:** each milestone is done only when verified on the deployed production app.
 
