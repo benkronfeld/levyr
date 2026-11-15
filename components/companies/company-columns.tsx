@@ -27,7 +27,7 @@ export function createCompanyColumns(
     {
       id: "name",
       accessorFn: (company) => company.name,
-      header: "Company",
+      header: "Company name",
       enableSorting: false,
       cell: ({ row }) => (
         <span className="font-medium text-black">{row.original.name}</span>

@@ -13,13 +13,18 @@ const nameSchema = z
   .max(200, "Name must be 200 characters or fewer.")
   .refine(singleLine, "Name must be a single line.");
 
-/** Optional text where an empty string means "not provided" (null). */
+/**
+ * Optional text. Omitted stays undefined (PATCH leaves it untouched); null or
+ * an empty string become null (create stores NULL).
+ */
 const nullableText = (max: number) =>
   z
     .string()
     .trim()
     .max(max, `Must be ${max} characters or fewer.`)
     .refine(singleLine, "Must be a single line.")
+    .nullable()
+    .optional()
     .transform((value) => (value === "" ? null : value));
 
 const optionalWebsite = optionalHttpUrlSchema.nullable().optional();
@@ -29,8 +34,8 @@ const listIdSchema = z.uuid("Choose a valid list.");
 export const companyCreateSchema = z.object({
   name: nameSchema,
   website: optionalWebsite.transform((value) => value ?? null),
-  location: nullableText(200).optional().transform((value) => value ?? null),
-  size: nullableText(100).optional().transform((value) => value ?? null),
+  location: nullableText(200).transform((value) => value ?? null),
+  size: nullableText(100).transform((value) => value ?? null),
   list_id: listIdSchema,
 });
 
@@ -38,8 +43,8 @@ export const companyCreateSchema = z.object({
 export const companyUpdateSchema = z.object({
   name: nameSchema.optional(),
   website: optionalWebsite,
-  location: nullableText(200).optional(),
-  size: nullableText(100).optional(),
+  location: nullableText(200),
+  size: nullableText(100),
 });
 
 export const companyListQuerySchema = z
