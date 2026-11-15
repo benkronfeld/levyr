@@ -71,6 +71,10 @@ describe("companyCreateSchema", () => {
       location: null,
       size: null,
     });
+    expect(parseCreate({ location: null, size: null })).toMatchObject({
+      location: null,
+      size: null,
+    });
   });
 
   it("bounds location and size", () => {

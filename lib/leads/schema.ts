@@ -18,13 +18,18 @@ const emailSchema = z
   .transform((value) => value.toLowerCase())
   .pipe(z.email("Enter a valid email address.").max(320));
 
-/** Optional text where an empty string means "not provided" (null). */
+/**
+ * Optional text. Omitted stays undefined (PATCH leaves it untouched); null or
+ * an empty string become null (create stores NULL).
+ */
 const nullableText = (max: number) =>
   z
     .string()
     .trim()
     .max(max, `Must be ${max} characters or fewer.`)
     .refine(singleLine, "Must be a single line.")
+    .nullable()
+    .optional()
     .transform((value) => (value === "" ? null : value));
 
 const optionalWebsite = optionalHttpUrlSchema.nullable().optional();
@@ -39,8 +44,8 @@ export const leadCreateSchema = z.object({
   full_name: fullNameSchema,
   email: emailSchema,
   linkedin_url: optionalWebsite.transform((value) => value ?? null),
-  company: nullableText(200).optional().transform((value) => value ?? null),
-  job_title: nullableText(200).optional().transform((value) => value ?? null),
+  company: nullableText(200).transform((value) => value ?? null),
+  job_title: nullableText(200).transform((value) => value ?? null),
   list_ids: listIdsSchema,
 });
 
@@ -49,8 +54,8 @@ export const leadUpdateSchema = z.object({
   full_name: fullNameSchema.optional(),
   email: emailSchema.optional(),
   linkedin_url: optionalWebsite,
-  company: nullableText(200).optional(),
-  job_title: nullableText(200).optional(),
+  company: nullableText(200),
+  job_title: nullableText(200),
   list_ids: listIdsSchema.optional(),
 });
 

@@ -90,6 +90,11 @@ describe("leadCreateSchema", () => {
       company: null,
       job_title: null,
     });
+
+    expect(parseCreate({ company: null, job_title: null })).toMatchObject({
+      company: null,
+      job_title: null,
+    });
   });
 
   it("rejects multiline or oversized company fields", () => {
