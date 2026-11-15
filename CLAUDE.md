@@ -1,163 +1,28 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+**The full project instructions live in [`Core Documentation/CLAUDE.md`](Core%20Documentation/CLAUDE.md). Read that file in full before changing code.** This root file exists only so Claude Code sessions pick up the pointer automatically; the content there is authoritative.
 
-## Current state of the repo
+Core documentation is organized under `Core Documentation/`:
 
-This is a **pre-build** repository. The design work is done, the Supabase project is linked and migrated, and the Next.js application has **not been committed yet** (despite the checklist marking the scaffold as done). The repository contents are:
-
-- `gatherer-project-spec.md` — the source of truth for product, schema, API, and scheduling. Read the relevant section before changing behavior.
-- `gatherer-setup-checklist.md` — one-time infrastructure setup, marked DONE step by step.
-- `supabase/config.toml` — Supabase CLI config (project_id `Gatherer`).
-- `supabase/migrations/20261114052317_initial_schema.sql` — the entire schema, RLS, and `is_owner()` helper. Committed.
-- `public/Gatherer Caveman Logo (1).png` — supplied logo. Committed.
-- `.env.example` — variable names only. A populated `.env` exists locally and is git-ignored.
-
-There are no build, lint, or test scripts yet. Do not assume `npm run dev` works until the app is scaffolded.
-
-## Core Documentation
-
-Four living documents track the project alongside this file. They are maintained by hand, not generated — update the relevant one in the same change that makes it stale.
-
-| Document | Purpose and scope |
+| Document | Purpose |
 |---|---|
-| [architecture.md](architecture.md) | System design and component interactions: runtime components, flows, persistence, security boundaries, deployment, failure recovery. |
-| [changelog.md](changelog.md) | Timeline of major additions and modifications, newest first. Append an entry for every notable change. |
-| [project_status.md](project_status.md) | Milestones achieved, current progress, and the last stopping point. Update the snapshot date and next actions at the end of a work session. |
-| [reference_docs.md](reference_docs.md) | Index of feature-specific deep dives for complex logic (auth, sending, tracking, AI). Add a row when a `docs/reference/` document is created. |
+| [CLAUDE.md](Core%20Documentation/CLAUDE.md) | Standing instructions for Claude Code sessions |
+| [gatherer-project-spec.md](Core%20Documentation/gatherer-project-spec.md) | Product, schema, API, and scheduling source of truth |
+| [gatherer-setup-checklist.md](Core%20Documentation/gatherer-setup-checklist.md) | One-time infrastructure setup |
+| [architecture.md](Core%20Documentation/architecture.md) | System design and how components interact |
+| [changelog.md](Core%20Documentation/changelog.md) | Timeline of notable changes |
+| [project_status.md](Core%20Documentation/project_status.md) | Milestones, progress, last stopping point |
+| [reference_docs.md](Core%20Documentation/reference_docs.md) | Index of feature deep dives in `Core Documentation/docs/reference/` |
 
-The spec (`gatherer-project-spec.md`) remains the source of truth for requirements and design. These documents describe the system as built and how work is progressing.
+[README.md](README.md) is the repo overview at the root.
 
-## Project Goals
+Non-negotiables, also stated in the full file:
 
-Replace a ~$49/month Hunter.io subscription with a **private, single-user** outreach platform (no teams, no billing, no public signup) that does four things:
-
-1. **Find an email** (Hunter Email Finder, cached in `found_emails`, behind a swappable provider interface).
-2. **Organize leads** into folders, lists, companies, and tags.
-3. **Send sequenced follow-ups** that stop automatically when someone replies, bounces, or unsubscribes.
-4. **Show what worked** through replies, opens (soft signal), and per-template/per-sequence performance.
-
-It serves two campaign types from Ben's own mailboxes (personal Gmail, Lehigh Workspace):
-
-- **Networking / informational interviews** — low volume, high personalization, no opt-out line.
-- **B2B outreach for side ventures** — higher volume, opt-out line on.
-
-Target operating cost is well under $49/month, achieved by using APIs directly (Hunter, DeepSeek, Tavily) and owning the sending, tracking, and data. MVP success = all milestones M0–M8 verified on the deployed Vercel app, plus one real sequence sent, a week of runtime with no double-sends and no missed stop-on-reply, and tracked spend under $49/month. Explicit non-goals (spec §1.3, §1.7): multi-user/teams, billing, public signup, LinkedIn sequences, dashboard/home, linking companies to leads, an agentic AI companion, AI lead discovery, internship tracker.
-
-Core product invariants (spec §1.4):
-
-1. Very simple UI.
-2. Never double-send; never email someone who replied, bounced, or unsubscribed.
-3. Opens are a soft signal only — replies are the real metric.
-4. Nothing enters Leads without an explicit click.
-5. The finder provider stays swappable.
-
-## Commands
-
-Supabase CLI is a dev dependency (`npx supabase`).
-
-```bash
-npx supabase login
-npx supabase link --project-ref <ref>
-npx supabase migration new <name>     # create a new migration
-npx supabase db push                  # apply migrations to the linked project
-npx supabase db diff -f <name>        # capture dashboard changes as a migration
-npx supabase start                    # local stack: API :54321, DB :54322, Studio :54323, Mail :54324
-npx supabase db reset                 # rebuild local DB from migrations + seed
-```
-
-Schema changes go through migration files only — never edit the production schema in the dashboard without capturing it with `db diff`. `supabase/.temp/` is git-ignored, `supabase/migrations/` is not.
-
-Once the Next.js app exists, expect the conventional `npm run dev`, `npm run build`, `npm run lint`. Tests required by the spec: template renderer unit tests (M3) and the "lead cannot be in two active sequences" DB constraint test (M4).
-
-## Slash Commands
-
-Project commands live in `.claude/commands/` and are invoked by typing the name after `/`. Slash command names cannot contain spaces.
-
-| Command | File | What it does |
-|---|---|---|
-| `/change-docs` | `.claude/commands/change-docs.md` | `change docs` — after a feature or at the end of a session, brings `CLAUDE.md`, `project_status.md`, and `changelog.md` in line with the code. Facts come from the diff and git history only; edits are minimal, and each file keeps its own scope. |
-
-Use `/change-docs` after a meaningful feature lands or when a session wraps up, e.g. `/change-docs added the sequence wizard`. It never commits.
-
-**Adding or editing a command:** after creating or renaming a file in `.claude/commands/`, run `/reload-skills` in the session to re-scan command directories — no restart needed. If it still doesn't appear, the session was started from a different working directory, or with `--bare` / `--safe-mode`. Commands are only recognized at the start of a message, so `/change-docs` must lead the message, not follow other text.
-
-## Architecture Summary
-
-Single-user, private lead-gen and cold-email platform. One login only; no signup, no multi-tenancy, no billing. Next.js App Router on Vercel for the UI and route handlers; Supabase Postgres for data, Auth, and scheduling; external APIs for Gmail, email finding, and AI.
-
-### System layout
-
-```
-Browser (Next.js App Router)
-   │ Supabase Auth session
-   ▼
-Vercel route handlers ──► Supabase Postgres (queue + data, RLS)
-   │        ├─► Gmail API (send, history.list)
-   │        ├─► Hunter (finder), DeepSeek + Tavily (AI)
-   └─► Supabase (pg_cron + pg_net) calls /api/cron/* with CRON_SECRET
-
-Recipient ──► GET /api/t/o/{token}.png (pixel)   ──► GET /u/{token} (opt-out)
-```
-
-Vercel hosts only the app; **Supabase owns scheduling** because Vercel's free cron runs once a day. Two jobs: `/api/cron/tick` every minute, `/api/cron/poll` every 5 minutes.
-
-### Sending engine (the core of the system)
-
-- `messages` **is** the queue. Launching a sequence snapshots the audience into `enrollments` and creates `messages` rows; later list additions are not auto-enrolled.
-- The tick runs the claiming query from spec §2.3: only due messages whose enrollment and sequence are active, whose mailbox is active and past `next_send_not_before`, inside the sequence's ISO weekday and time window, and under the mailbox's `daily_cap`.
-- Claim with `FOR UPDATE SKIP LOCKED`, set status `sending`, and in the same transaction push `mailboxes.next_send_not_before = now() + random(min_gap_seconds..max_gap_seconds)`. This is what makes concurrent ticks safe and enforces the randomized 2–5 minute gap.
-- Before every send, re-check live: Gmail thread for replies/bounces, `suppression` (email or domain), and that the enrollment is still `active`.
-- Failures: 429/5xx back off exponentially (max 3 attempts); permanent bad address → message `failed`, enrollment `bounced`; revoked token → mailbox `paused`, queue halts.
-- Crash safety: rows stuck in `sending` >10 minutes are reconciled by searching Gmail Sent for the stored `rfc822_message_id` **before** any retry. Never send twice.
-- After a successful send, create the next step's row at `sent_at + days_after_previous`, moved into the next valid weekday/window.
-
-### Polling and tracking
-
-`/api/cron/poll` walks each active mailbox with `history.list` from the stored `history_id`, matches new messages to known `thread_id`s, ignores messages from our own mailboxes (including replies sent from Gatherer), classifies reply / bounce (mailer-daemon) / unsubscribe-by-keyword, writes `events`, updates enrollments and suppression, then advances `history_id`. A 404 on an expired history ID falls back to a full sync of recent threads.
-
-The open pixel is public and token-keyed, always returns a 1×1 GIF, records `events` with `probable_proxy` when the fetch looks proxied (Google image proxy, Apple Mail, or within seconds of send), and ignores Ben's own views. Opens are a soft signal; replies are the real metric.
-
-### Security model
-
-- RLS on every app table. `authenticated` gets **SELECT only**; all writes go through route handlers using `SUPABASE_SERVICE_ROLE_KEY`. Do not add client-side writes.
-- Owner identity is not hard-coded: the single `auth.users` row is copied into private `app_owner`, and policies call `is_owner()`. Policies exist on every table.
-- Gmail refresh tokens are encrypted AES-256-GCM with `TOKEN_ENCRYPTION_KEY`. **Never rotate that key** after tokens are stored; doing so forces both mailboxes to reconnect.
-- Cron endpoints authenticate with a constant-time check of `Authorization: Bearer $CRON_SECRET`.
-
-### Data model gotchas
-
-- Lead "sending status" is derived from the latest enrollment — never stored on `leads`.
-- A lead can be in many lists; `leads.email` is `citext` and globally unique.
-- `one_active_enrollment_per_lead` is a partial unique index, not application logic.
-- `sequence_steps` are editable only while the sequence is `draft`; after launch, reject edits.
-- `manual_replies` (Ben replying from the Inbox) is separate from sequence `messages`: no tracking pixel, no opt-out line, no daily-cap contribution, but it must send in the original Gmail thread with correct `threadId`, `In-Reply-To`, and `References` headers.
-- `found_emails` is both staging and cache, unique on `(lower(full_name), lower(domain), provider)`. Store every Hunter result; display only `valid` / `accept_all`. The three-sentence bio is cached on the same row so repeats cost no Tavily/DeepSeek calls.
-- `settings` is a single row constrained to `id = 1`; `default_daily_cap` applies to newly connected mailboxes, while each mailbox's `daily_cap` is the per-mailbox limit.
-
-### AI pipeline
-
-Tavily search → DeepSeek draft (model from `DEEPSEEK_MODEL`, confirmed `DeepSeek-V4.1-Flash-1017`) → humanize pass → return draft plus source URLs. Never invent facts, never auto-send, and fall back to the plain template when search returns nothing. The Finder bio uses the same plumbing with its own three-sentence prompt.
-
-## Design Style Guides
-
-The UI is deliberately minimal (spec §1.4, §1.5, §2.1). Match these when building any screen:
-
-- **Palette:** white background, black text, accent blue `#229DC8`. No other colors unless a status genuinely needs one.
-- **Typography:** Outfit (Google Font) at weights 300/400/500, loaded with `next/font/google`. No other typefaces.
-- **Brand:** the caveman logo sits at the top of the left nav. The nav is icon-only when collapsed and expands (on hover or expand) to icon + name; the "Gatherer" wordmark appears only when expanded.
-- **Global layout:** left nav with three main tabs — **Leads, Sequences, Finder** — and a **Settings** gear pinned at the bottom. Sub-pages render in a second column between the nav and the page content (e.g. under Sequences: All sequences, Inbox, Engagement, Templates).
-- **Login:** a single-account email + password screen. No signup screen and no account-switching affordances.
-- **Interaction style:** simple tables, inline pop-up forms, live search filtering, and a top-right primary action per page (e.g. **Add template**, **Add lead**). Keep chrome out of the way; there is no dashboard or home page in MVP.
-- **Wizard pattern:** the New Sequence flow is four explicit stages (Audience → Email content → Preview → Settings) with blocked/warned leads surfaced inline and unresolved template attributes flagged in preview.
-- **Editor pattern:** template and AI-personalization editors show a live preview against a sample lead; AI output is always shown for review and never sent unseen.
-- **Copy tone:** plain and short. No promotional filler in the UI or in generated email drafts (the humanize pass strips AI-writing tells).
-
-## Conventions
-
-- Validate all inputs with shared Zod schemas on both forms and route handlers.
-- Templates use `{{attribute|fallback}}` syntax with the six attributes in spec §1.5 (Templates: first name, last name, full name, company, job title, website).
-- Hunter stays behind a provider interface so the finder is swappable.
-- Environment variables: names and purposes are in `.env.example` and spec §2.7. All must be set in Vercel production as well as `.env`.
-- "Done" for each milestone (M0–M8) means verified on the deployed Vercel app, not just locally.
-- Build order is spec §2.8; M0 (Gmail OAuth spike) comes before any feature work.
+- Single user, private app. No signup, teams, billing, or multi-tenancy.
+- Never double-send; never email someone who replied, bounced, or unsubscribed.
+- Opens are a soft signal; replies are the real metric.
+- Nothing enters Leads without an explicit click.
+- The finder provider stays swappable.
+- RLS on every table; `authenticated` is SELECT-only. All writes use the service-role key server-side.
+- Gmail refresh tokens are AES-256-GCM encrypted with `TOKEN_ENCRYPTION_KEY`; never rotate that key after tokens exist.
+- A milestone is done only when verified on the deployed Vercel app.

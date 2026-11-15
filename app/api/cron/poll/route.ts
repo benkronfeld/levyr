@@ -1,0 +1,104 @@
+import { NextResponse } from "next/server";
+
+import { isCronAuthorized } from "@/lib/cron/auth";
+import { env } from "@/lib/env";
+import { checkMailbox, MailboxCheckError } from "@/lib/spike/check-mailbox";
+import { listMailboxes } from "@/lib/supabase/mailboxes";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+const NO_STORE = { "cache-control": "no-store" } as const;
+
+interface PolledMailbox {
+  mailbox_id: string;
+  address: string;
+  ok: boolean;
+  expired?: boolean;
+  truncated?: boolean;
+  inspected?: number;
+  replies?: number;
+  bounces?: number;
+  error?: string;
+  paused?: boolean;
+}
+
+/**
+ * Automatic reply/bounce poll. Supabase `pg_cron` calls this every five
+ * minutes with `Authorization: Bearer $CRON_SECRET`.
+ *
+ * This is the M0 spike-level poll: it records replies and bounces on
+ * `spike_sends`. M4/M6 extend the same mailbox check to enrollments, events,
+ * and suppression.
+ */
+export async function POST(request: Request): Promise<Response> {
+  if (!isCronAuthorized(request.headers.get("authorization"), env.cronSecret())) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401, headers: NO_STORE });
+  }
+
+  let mailboxes;
+  try {
+    mailboxes = (await listMailboxes()).filter((mailbox) => mailbox.status === "active");
+  } catch (error) {
+    console.error(
+      "POST /api/cron/poll failed to list mailboxes:",
+      error instanceof Error ? error.name : "unknown error",
+    );
+    return NextResponse.json({ error: "internal_error" }, { status: 500, headers: NO_STORE });
+  }
+
+  const results: PolledMailbox[] = [];
+
+  for (const mailbox of mailboxes) {
+    try {
+      const result = await checkMailbox(mailbox.id, { maxMessages: 50 });
+      results.push({
+        mailbox_id: mailbox.id,
+        address: mailbox.address,
+        ok: true,
+        expired: result.expired,
+        truncated: result.truncated,
+        inspected: result.messages.length,
+        replies: result.messages.filter(
+          (message) => message.kind === "reply" && message.spike_id !== null,
+        ).length,
+        bounces: result.messages.filter(
+          (message) => message.kind === "bounce" && message.spike_id !== null,
+        ).length,
+      });
+    } catch (error) {
+      if (error instanceof MailboxCheckError) {
+        // A paused/invalid mailbox should not stop the others.
+        results.push({
+          mailbox_id: mailbox.id,
+          address: mailbox.address,
+          ok: false,
+          error: error.code,
+          paused: error.paused,
+        });
+        continue;
+      }
+
+      console.error(
+        "POST /api/cron/poll mailbox failed:",
+        error instanceof Error ? error.name : "unknown error",
+      );
+      results.push({
+        mailbox_id: mailbox.id,
+        address: mailbox.address,
+        ok: false,
+        error: "internal_error",
+      });
+    }
+  }
+
+  return NextResponse.json(
+    {
+      ok: true,
+      checked_at: new Date().toISOString(),
+      mailboxes: results,
+    },
+    { headers: NO_STORE },
+  );
+}

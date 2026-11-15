@@ -17,6 +17,70 @@
 
 ---
 
+## 2026-11-15 — Pre-merge fixes: poll cursor progress and ambiguous sends
+
+- **Fixed:** `lib/spike/check-mailbox.ts` now advances the history cursor to the last fully inspected `history.list` record, so a backlog larger than the per-run cap continues on the next poll instead of replaying the same first batch. Whole records are processed together, so the cursor can never move past a partially handled record. `listHistory` preserves record ids, and `listRecentMessageRefs` paginates.
+- **Fixed:** the expired-history fallback no longer advances the cursor before the recent sweep completes. A failed or truncated sweep leaves the old cursor in place, so the next poll retries instead of silently skipping messages. The sweep is paginated up to the ref cap.
+- **Fixed:** the spike console treats a lost, timed-out, or unparseable send response as "status unknown" and requires an explicit "I checked Gmail Sent" confirmation before another send. Previously a lost response looked like a definite failure, and a retry could deliver a duplicate email.
+- **Fixed:** a reconciled ambiguous send now reports `persisted: false` when saving the Gmail ids fails, so the console shows its do-not-resend warning instead of success.
+- **Added:** `lib/gmail/history-slice.ts` and its tests cover the record-boundary selection that gives the cursor forward progress.
+- **Changed:** corrected the poll-truncation copy and a duplicated "bounces." line in the console.
+- **Where:** `lib/spike/check-mailbox.ts`, `lib/gmail/client.ts`, `lib/gmail/types.ts`, `lib/gmail/history-slice.ts`, `app/spike/dashboard.tsx`, `app/api/spike/send/route.ts`, tests.
+
+## 2026-11-15 — Automatic reply/bounce polling; M0 verified locally
+
+- **Added:** `POST /api/cron/poll` — Supabase `pg_cron` calls it every five minutes with `Authorization: Bearer $CRON_SECRET` (constant-time check in `lib/cron/auth.ts`). It runs the shared `checkMailbox` logic (`lib/spike/check-mailbox.ts`) for every active mailbox, up to 50 new messages each, and records replies and bounces on `spike_sends`. A paused or invalid mailbox is reported without stopping the others.
+- **Changed:** The `/spike` console refreshes itself every minute and on tab focus; "Check history" became "Check now" and is only a convenience. Reply and bounce tracking no longer depends on a manual click.
+- **Added:** `lib/cron/auth.test.ts`; the suite is now 130 tests in 8 files.
+- **Fixed:** `messages.send` is never retried automatically; ambiguous failures reconcile against Gmail by RFC 822 Message-ID and otherwise return 202 with a "status unknown, do not resend" warning. History checks that hit the message cap leave the cursor unadvanced (`truncated`). Vacation auto-replies are classified `ignore`, not `reply`. The GET unlock variant was removed so `CRON_SECRET` never appears in a URL.
+- **Fixed:** local OAuth now uses the localhost redirect URI, which was registered in Google Cloud after `redirect_uri_mismatch`; the connect route refuses a mismatched redirect origin in development with an actionable error.
+- **Verified locally (2026-11-15):** both mailboxes completed OAuth; a test email arrived; a reply was matched to the correct thread; a bounce was detected. Not verified on production; the day-8 check has not run.
+- **Where:** `app/api/cron/poll/`, `lib/spike/check-mailbox.ts`, `lib/cron/`, `app/spike/dashboard.tsx`, `app/api/spike/*`, `README.md`, `Core Documentation/`.
+
+## 2026-11-15 — `/git-main` merges only the newest change branch
+
+- **Changed:** `.claude/commands/git-main.md` now merges exactly one branch: the branch named by the user, otherwise the newest unmerged local branch whose name ends in `-YYYY-MM-DD-HHMMSS` (the most recent `/git-branch` output). It no longer falls back to whichever branch is checked out, and it stops instead of guessing when no matching branch exists.
+- **Why:** The normal flow is `/git-branch` immediately followed by `/git-main`; selecting the newest change branch removes the chance of merging an unrelated branch.
+- **Where:** `.claude/commands/git-main.md`, `README.md`, `Core Documentation/CLAUDE.md` (Slash Commands), `project_status.md`.
+
+## 2026-11-15 — `/git-branch` names branches after the change
+
+- **Changed:** `.claude/commands/git-branch.md` now names branches `<change-slug>-<YYYY-MM-DD-HHMMSS>`, for example `milestone-0-2026-11-15-143205`, instead of `wip/<timestamp>`. The slug comes from the user's note or the diff, includes the milestone when applicable, and is never date-only. The command reuses a branch only when its slug matches; otherwise it asks whether to continue on the current branch or create a new one. The timestamp moves to the suffix so branches stay unique and the start time stays visible.
+- **Why:** A descriptive branch name shows what the work is at a glance, while the timestamp preserves the safety and uniqueness of the old scheme.
+- **Where:** `.claude/commands/git-branch.md`, `README.md`, `Core Documentation/CLAUDE.md` (Slash Commands), `project_status.md`.
+
+## 2026-11-15 — M0 Gmail spike implemented; docs moved under `Core Documentation/`
+
+- **Added:** The M0 Gmail connection spike. `lib/gmail/` covers OAuth (`oauth.ts`), Gmail REST calls (`client.ts`), MIME/RFC 822 construction (`mime.ts`), history expiry and de-duplication (`history.ts`), message classification (`classify.ts`), spike matching (`match.ts`), typed errors, and shared types. `lib/crypto/` covers the AES-256-GCM token envelope (`v1:<iv>:<tag>:<ciphertext>`, AAD `gatherer:refresh-token:v1`), the lazily parsed server key, and the HMAC spike-gate token. `lib/spike/` holds the gate check, the 60-second access-token cache that pauses a mailbox on `invalid_grant` or a decryption failure, and Zod schemas. `lib/supabase/` holds the service-role client and mailbox/spike-send data access.
+- **Added:** Routes, all Node runtime and force-dynamic: `GET /api/mailboxes`, `GET /api/mailboxes/connect`, `GET /api/mailboxes/callback`, `GET|POST /api/spike/unlock`, `POST /api/spike/send`, `GET /api/spike/check`, `POST /api/spike/token-status`, plus the `GET /spike` console page and its client components. Everything except the OAuth callback requires an HMAC-signed `gatherer_spike` cookie derived from `CRON_SECRET`; the callback uses a 10-minute state cookie instead. `CRON_SECRET` therefore temporarily unlocks the console in M0 and is not otherwise used until the M4 cron endpoints.
+- **Added:** Migration `20261115054837_m0_spike.sql` (applied to the linked project): additive `mailboxes.token_issued_at` and the temporary `spike_sends` table with owner-only RLS and a SELECT grant to `authenticated`. `spike_sends` is folded into `messages` or dropped at M4.
+- **Added:** The Next.js 16.4.6 App Router scaffold: `app/`, `lib/`, `dev`/`build`/`start`/`lint`/`typecheck`/`test`/`test:watch` scripts, Tailwind v4 through Turbopack, ESLint, and Vitest using native tsconfig paths. shadcn/ui and TanStack Table are not installed; they remain planned for M1/M2.
+- **Added:** 124 unit tests across 7 files covering the token cipher, spike gate, OAuth URL/response handling, MIME building, history expiry, classification, and matching. `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` pass locally.
+- **Changed:** The living documents moved into `Core Documentation/` (folder name contains a space); `README.md` moved to the repository root, and a root `CLAUDE.md` shim points at `Core Documentation/CLAUDE.md`. Feature deep dives now live in `Core Documentation/docs/reference/`.
+- **Added:** [`docs/reference/gmail-oauth.md`](docs/reference/gmail-oauth.md) — the first feature deep dive: OAuth sequence and redirect matrix, token envelope and key immutability, mailbox lifecycle and pause reasons, access-token cache, history cursor and 404 fallback, classifier precedence, bounce-matching rationale, spike gate, temporary schema, M4/M6 reuse, day-8 runbook, and security notes.
+- **Why:** M0 is the gate before any feature work. The spike proves OAuth, send, reply detection, bounce detection, and refresh-token survival in one throwaway console.
+- **Where:** `app/`, `lib/`, `supabase/migrations/20261115054837_m0_spike.sql`, `package.json`, config files, `Core Documentation/`, `README.md`.
+- **Not verified:** No mailbox has completed OAuth, no test email has been sent, no reply or bounce has been observed, this code is not deployed to Vercel production, and the day-8 refresh-token check has not run. M0 is in progress, not done.
+
+## 2026-11-15 — Next.js App Router scaffold
+
+- **Added:** `app/layout.tsx`, `app/page.tsx`, `app/globals.css`, `next.config.ts`, `eslint.config.mjs`, `tsconfig.json`, and `dev`/`build`/`start`/`lint`/`typecheck`/`test` scripts in `package.json`. The root page redirects to `/spike`.
+- **Why:** The application layer is the remaining prerequisite for M0.
+- **Where:** the paths above; `README.md`, `CLAUDE.md` (Current state), `project_status.md`, `architecture.md` (then-current gaps section).
+
+## 2026-11-15 — README added
+
+- **Added:** `README.md` — the repository entry point: product summary, early-build status, stack, layout, environment variables, local and Supabase setup, documentation index, M0–M8 roadmap, security model, and project commands.
+- **Why:** The repository had no entry point for a new session or reader; the README states plainly that feature work has not started and M0 is next.
+- **Where:** `README.md`, `CLAUDE.md` (Current state), `project_status.md`.
+
+## 2026-11-15 — Git workflow commands `/git-branch` and `/git-main`
+
+- **Added:** `.claude/commands/git-branch.md` — stages all work, guards against credential files, secrets on added lines, and files over 5 MB, commits with a message written from the diff, and pushes to a dated `wip/<YYYY-MM-DD-HHMMSS>` branch. Reuses an existing `wip/` branch, asks before branching from unrelated work, never commits to or pushes the default branch, and never force-pushes.
+- **Added:** `.claude/commands/git-main.md` — requires a clean tree, a pushed branch with no unpushed commits, and nothing already merged. Reads the full `<base>...<branch>` diff and branch history, blocking the merge on bugs, unhandled errors, secrets, or broken project invariants; runs `lint`, `typecheck`, `test`, and `build` when those scripts exist. On a clean review it fast-forwards local `<default>`, merges with `--no-ff`, pushes, and keeps the branch locally and on `origin`.
+- **Why:** Restores the removed git workflow as project commands matching the current flow: a dated branch per work session and a reviewed, non-destructive merge to `main`.
+- **Where:** `.claude/commands/git-branch.md`, `.claude/commands/git-main.md`, `CLAUDE.md` (Slash Commands), `project_status.md`.
+
 ## 2026-11-14 — Local git and review tooling removed
 
 - **Removed:** `.claude/agents/code-reviewer.md`, `.claude/commands/git-acp.md`, `.claude/commands/git-branch.md`, `.claude/commands/git-main.md`, `.claude/hooks/secret-blocker.js`, `.claude/hooks/auto-code-review.js`, `.githooks/pre-commit`, and `.githooks/pre-merge-commit`. `.claude/settings.json` is empty; `/change-docs` remains the only project command.

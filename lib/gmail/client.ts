@@ -1,0 +1,426 @@
+import { GmailApiError } from "./errors";
+import type {
+  GmailMessageMeta,
+  GmailMessageRef,
+  GmailProfile,
+  HistoryListPage,
+  HistoryRecord,
+} from "./types";
+
+const GMAIL_API_BASE = "https://gmail.googleapis.com/gmail/v1/users/me";
+const REQUEST_TIMEOUT_MS = 15_000;
+
+/** Headers fetched for every message the spike inspects. */
+export const GMAIL_METADATA_HEADERS: readonly string[] = [
+  "From",
+  "To",
+  "Subject",
+  "Message-ID",
+  "In-Reply-To",
+  "References",
+  "Auto-Submitted",
+  "Content-Type",
+  "X-Failed-Recipients",
+  "Date",
+];
+
+interface RawMessage {
+  id?: unknown;
+  threadId?: unknown;
+  labelIds?: unknown;
+}
+
+interface RawAddedMessage {
+  message?: RawMessage;
+}
+
+interface RawHistoryEntry {
+  id?: unknown;
+  messagesAdded?: RawAddedMessage[];
+}
+
+interface RawHistoryResponse {
+  historyId?: unknown;
+  nextPageToken?: unknown;
+  history?: RawHistoryEntry[];
+}
+
+interface RawHeader {
+  name?: unknown;
+  value?: unknown;
+}
+
+interface RawMessageResource extends RawMessage {
+  snippet?: unknown;
+  payload?: { headers?: RawHeader[] };
+}
+
+interface RawMessageList {
+  messages?: RawMessage[];
+  nextPageToken?: unknown;
+}
+
+interface ParsedError {
+  message: string;
+  reason: string | null;
+  authError: boolean;
+}
+
+function asString(value: unknown): string | null {
+  if (typeof value === "string") return value;
+  if (typeof value === "number") return String(value);
+  return null;
+}
+
+function asStringArray(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const strings = value.filter((item): item is string => typeof item === "string");
+  return strings;
+}
+
+function parseErrorBody(
+  body: unknown,
+  rawText: string,
+  status: number,
+): ParsedError {
+  let reason: string | null = null;
+  let message = "";
+
+  if (body && typeof body === "object") {
+    const record = body as Record<string, unknown>;
+    const error = record.error;
+
+    if (typeof error === "string") {
+      reason = error;
+      if (typeof record.error_description === "string") {
+        message = record.error_description;
+      }
+    } else if (error && typeof error === "object") {
+      const errorObject = error as Record<string, unknown>;
+      if (typeof errorObject.message === "string") {
+        message = errorObject.message;
+      }
+      if (typeof errorObject.status === "string") {
+        reason = errorObject.status;
+      }
+      const details = errorObject.errors;
+      if (Array.isArray(details) && details.length > 0) {
+        const first = details[0] as Record<string, unknown> | null;
+        if (first && typeof first === "object") {
+          if (typeof first.reason === "string") reason = first.reason;
+          if (!message && typeof first.message === "string") {
+            message = first.message;
+          }
+        }
+      }
+    }
+  }
+
+  if (!message) {
+    message = rawText.slice(0, 300).trim() || `request failed with status ${status}`;
+  }
+
+  const detail = `${reason ?? ""} ${message}`;
+  const authError =
+    reason === "authError" ||
+    ((status === 401 || status === 403) &&
+      /invalid_grant|invalid_credentials/i.test(detail));
+
+  return {
+    message: `Gmail API error ${status}: ${message}`,
+    reason,
+    authError,
+  };
+}
+
+async function requestJson<T>(
+  accessToken: string,
+  path: string,
+  init: RequestInit = {},
+  options: { retry?: boolean } = {},
+): Promise<T> {
+  const url = `${GMAIL_API_BASE}${path}`;
+  const allowRetry = options.retry ?? true;
+  let attempt = 0;
+
+  for (;;) {
+    let response: Response;
+    try {
+      const headers = new Headers(init.headers);
+      headers.set("Authorization", `Bearer ${accessToken}`);
+      headers.set("Accept", "application/json");
+
+      response = await fetch(url, {
+        ...init,
+        headers,
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+    } catch {
+      if (allowRetry && attempt < 1) {
+        attempt += 1;
+        continue;
+      }
+      throw new GmailApiError("Gmail API request failed: network error", {
+        retryable: true,
+      });
+    }
+
+    const text = await response.text();
+    let body: unknown = null;
+    if (text) {
+      try {
+        body = JSON.parse(text);
+      } catch {
+        body = null;
+      }
+    }
+
+    if (!response.ok) {
+      const parsed = parseErrorBody(body, text, response.status);
+      const error = new GmailApiError(parsed.message, {
+        status: response.status,
+        reason: parsed.reason,
+        retryable: response.status === 429 || response.status >= 500,
+        authError: parsed.authError,
+      });
+
+      if (allowRetry && error.retryable && attempt < 1) {
+        attempt += 1;
+        continue;
+      }
+      throw error;
+    }
+
+    if (body === null || typeof body !== "object") {
+      throw new GmailApiError(
+        "Gmail API returned an invalid JSON response.",
+        { status: response.status },
+      );
+    }
+
+    return body as T;
+  }
+}
+
+export async function getProfile(accessToken: string): Promise<GmailProfile> {
+  const body = await requestJson<{
+    emailAddress?: unknown;
+    historyId?: unknown;
+    messagesTotal?: unknown;
+    threadsTotal?: unknown;
+  }>(accessToken, "/profile");
+
+  const emailAddress = asString(body.emailAddress);
+  const historyId = asString(body.historyId);
+  if (!emailAddress || !historyId) {
+    throw new GmailApiError(
+      "Gmail profile response is missing emailAddress or historyId.",
+      { status: 200 },
+    );
+  }
+
+  const profile: GmailProfile = { emailAddress, historyId };
+  if (typeof body.messagesTotal === "number") {
+    profile.messagesTotal = body.messagesTotal;
+  }
+  if (typeof body.threadsTotal === "number") {
+    profile.threadsTotal = body.threadsTotal;
+  }
+  return profile;
+}
+
+export async function sendMessage(
+  accessToken: string,
+  rawBase64Url: string,
+): Promise<{ id: string; threadId: string; labelIds?: string[] }> {
+  const body = await requestJson<{
+    id?: unknown;
+    threadId?: unknown;
+    labelIds?: unknown;
+  }>(
+    accessToken,
+    "/messages/send",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ raw: rawBase64Url }),
+    },
+    // Sending is not idempotent: never retry automatically. A lost response
+    // must be reconciled against Gmail Sent using the RFC 822 Message-ID.
+    { retry: false },
+  );
+
+  const id = asString(body.id);
+  const threadId = asString(body.threadId);
+  if (!id || !threadId) {
+    throw new GmailApiError(
+      "Gmail send response is missing id or threadId.",
+      { status: 200 },
+    );
+  }
+
+  const labelIds = asStringArray(body.labelIds);
+  return labelIds ? { id, threadId, labelIds } : { id, threadId };
+}
+
+/**
+ * Reconciliation for an ambiguous send: Gmail indexes `rfc822msgid:` searches,
+ * so this finds a message that may have been accepted even though the send
+ * response was lost. Never used to justify an automatic resend.
+ */
+export async function findMessageByRfc822Id(
+  accessToken: string,
+  rfc822MessageId: string,
+): Promise<GmailMessageRef | null> {
+  const id = rfc822MessageId.replace(/[<>]/g, "").trim();
+  if (id === "") return null;
+
+  const refs = await listRecentMessageIds(accessToken, `rfc822msgid:${id}`, 5);
+  return refs[0] ?? null;
+}
+
+export async function listHistory(
+  accessToken: string,
+  startHistoryId: string,
+  pageToken?: string,
+): Promise<HistoryListPage> {
+  const params = new URLSearchParams({
+    startHistoryId,
+    historyTypes: "messageAdded",
+    maxResults: "100",
+  });
+  if (pageToken) {
+    params.set("pageToken", pageToken);
+  }
+
+  const body = await requestJson<RawHistoryResponse>(
+    accessToken,
+    `/history?${params.toString()}`,
+  );
+
+  const messages: GmailMessageRef[] = [];
+  const records: HistoryRecord[] = [];
+  const seen = new Set<string>();
+
+  for (const entry of body.history ?? []) {
+    const recordId = asString(entry.id);
+    const recordMessages: GmailMessageRef[] = [];
+
+    for (const added of entry.messagesAdded ?? []) {
+      const message = added.message;
+      if (!message) continue;
+
+      const id = asString(message.id);
+      const threadId = asString(message.threadId);
+      if (!id || !threadId) continue;
+
+      const ref: GmailMessageRef = { id, threadId };
+      const labelIds = asStringArray(message.labelIds);
+      if (labelIds) ref.labelIds = labelIds;
+
+      recordMessages.push(ref);
+      if (!seen.has(id)) {
+        seen.add(id);
+        messages.push(ref);
+      }
+    }
+
+    records.push({ id: recordId, messages: recordMessages });
+  }
+
+  const page: HistoryListPage = { messages, records };
+  const historyId = asString(body.historyId);
+  if (historyId !== null) page.historyId = historyId;
+  if (typeof body.nextPageToken === "string") {
+    page.nextPageToken = body.nextPageToken;
+  }
+  return page;
+}
+
+export async function getMessageMetadata(
+  accessToken: string,
+  id: string,
+): Promise<GmailMessageMeta> {
+  const params = new URLSearchParams({ format: "metadata" });
+  for (const header of GMAIL_METADATA_HEADERS) {
+    params.append("metadataHeaders", header);
+  }
+
+  const body = await requestJson<RawMessageResource>(
+    accessToken,
+    `/messages/${encodeURIComponent(id)}?${params.toString()}`,
+  );
+
+  const messageId = asString(body.id);
+  const threadId = asString(body.threadId);
+  if (!messageId || !threadId) {
+    throw new GmailApiError(
+      "Gmail message response is missing id or threadId.",
+      { status: 200 },
+    );
+  }
+
+  const headers: Record<string, string> = {};
+  for (const header of body.payload?.headers ?? []) {
+    if (typeof header.name !== "string") continue;
+    headers[header.name.toLowerCase()] =
+      typeof header.value === "string" ? header.value : "";
+  }
+
+  return {
+    id: messageId,
+    threadId,
+    labelIds: asStringArray(body.labelIds) ?? [],
+    snippet: typeof body.snippet === "string" ? body.snippet : "",
+    headers,
+  };
+}
+
+export async function listRecentMessageRefs(
+  accessToken: string,
+  query: string,
+  maxResults?: number,
+  pageToken?: string,
+): Promise<{ messages: GmailMessageRef[]; nextPageToken?: string }> {
+  const params = new URLSearchParams({
+    q: query,
+    maxResults: String(maxResults ?? 50),
+  });
+  if (pageToken) {
+    params.set("pageToken", pageToken);
+  }
+
+  const body = await requestJson<RawMessageList>(
+    accessToken,
+    `/messages?${params.toString()}`,
+  );
+
+  const messages: GmailMessageRef[] = [];
+  for (const message of body.messages ?? []) {
+    const id = asString(message.id);
+    const threadId = asString(message.threadId);
+    if (!id || !threadId) continue;
+
+    const ref: GmailMessageRef = { id, threadId };
+    const labelIds = asStringArray(message.labelIds);
+    if (labelIds) ref.labelIds = labelIds;
+    messages.push(ref);
+  }
+
+  const result: { messages: GmailMessageRef[]; nextPageToken?: string } = {
+    messages,
+  };
+  if (typeof body.nextPageToken === "string") {
+    result.nextPageToken = body.nextPageToken;
+  }
+  return result;
+}
+
+export async function listRecentMessageIds(
+  accessToken: string,
+  query: string,
+  maxResults?: number,
+): Promise<GmailMessageRef[]> {
+  const page = await listRecentMessageRefs(accessToken, query, maxResults);
+  return page.messages;
+}

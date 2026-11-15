@@ -6,7 +6,7 @@ allowed-tools: Read, Grep, Glob, Edit, Bash(git status:*), Bash(git diff:*), Bas
 
 # change docs — keep the living documents true
 
-Bring `CLAUDE.md`, `project_status.md`, and `changelog.md` in line with what the code now does.
+Bring `Core Documentation/CLAUDE.md`, `Core Documentation/project_status.md`, and `Core Documentation/changelog.md` in line with what the code now does. The core documents live in `Core Documentation/`; the root `CLAUDE.md` is only a pointer to the full instructions.
 
 User's note (may be empty): $ARGUMENTS
 

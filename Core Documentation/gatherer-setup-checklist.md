@@ -35,9 +35,9 @@ Create both yourself, store them in your password manager, and add them as envir
 1. Enable the Gmail API. - DONE
 2. Configure the OAuth consent screen: user type **External**, publish status **In production** (not Testing: Testing refresh tokens expire after 7 days). Fill in the required fields: app name, user support email, developer contact email. - DONE
 3. Add scopes `gmail.send`, `gmail.readonly` (+ `gmail.modify` only if labeling). - DONE
-4. Create an OAuth client (Web). Authorized redirect URIs: `http://localhost:3000/api/mailboxes/callback` now, and the Vercel production callback URL after the first deploy (section E). - DONE
+4. Create an OAuth client (Web). Authorized redirect URIs: `http://localhost:3000/api/mailboxes/callback` now, and the Vercel production callback URL after the first deploy (section E). - **DONE (2026-11-15):** the production callback was registered; the localhost URI was added after Google returned `redirect_uri_mismatch`, and local consent then succeeded.
 5. Expect an "unverified app" warning screen for a personal app; acceptable for a single user. Confirm it does not block the connection. - DONE
-6. Connecting both mailboxes (including the Lehigh address, known to allow OAuth) is part of M0. - DONE
+6. Connecting both mailboxes (including the Lehigh address, known to allow OAuth) is part of M0. - **Verifying under M0:** local OAuth succeeded on 2026-11-15 after the redirect URI was registered. Confirm both addresses are `active` locally and repeat on production.
 
 ## E. Vercel environment variables and first deploy
 1. Set every variable in the spec's environment variables table (section 2.7) in Vercel (production) and in `.env`. Add `.env` to `.gitignore` (create-next-app only ignores `.env*.local` by default). Commit a `.env.example` with names only, no values. - DONE
@@ -46,11 +46,11 @@ Create both yourself, store them in your password manager, and add them as envir
 4. Add the caveman logo to the app's `public` folder when you have it. - DONE
 
 ## F. Scheduler jobs (after the first deploy)
-1. In the Supabase SQL editor, create the two cron jobs from spec section 2.7 (tick every minute, poll every 5 minutes). - DONE
+1. In the Supabase SQL editor, create the two cron jobs from spec section 2.7 (tick every minute, poll every 5 minutes). - DONE. `gatherer-poll` is now useful: `/api/cron/poll` exists and records replies/bounces automatically. Verify after deploy that it points at the production URL and that `cron.job_run_details` shows 200s. `gatherer-tick` still 404s until M4.
 2. The spec's SQL shows `<APP_URL>` and `<CRON_SECRET>` as placeholders. Replace them with Vault lookups (or paste the values directly). Check Supabase's Vault docs for the current syntax. - DONE
 
 ## G. Local development
-- Next.js app scaffolded with TypeScript, Tailwind, shadcn/ui; `.env` mirrors the spec's environment variables table. - DONE
+- Next.js app scaffolded with TypeScript and Tailwind v4 (Turbopack); `.env` mirrors the spec's environment variables table. The original claim that this included shadcn/ui was **not true at the time**; the scaffold now exists, but shadcn/ui and TanStack Table are deferred to M1/M2 and are not installed. - DONE (scaffold only)
 - Supabase CLI for migrations; local and production schemas kept in sync through migration files only. - DONE
 - Use a separate test Gmail address and 2-3 throwaway recipient addresses for M0 and M4 testing. - DONE
 
@@ -61,6 +61,12 @@ Create both yourself, store them in your password manager, and add them as envir
 - [ ] **Gmail scope status:** confirm how Google classifies `gmail.readonly` and whether "In production" needs anything extra. - DONE
 
 ## I. Exit criteria (setup is done when all are true)
+
+**Not ticked as of 2026-11-15.** The app is currently an M0 spike console, not the login app.
+
+- **Verifiable now:** Gmail OAuth redirect from localhost (the connect/callback flow exists); the required variables are present locally; both secrets are saved in the password manager (operational checks, not code checks).
+- **Not yet verifiable:** the login page and single-account sign-in (M1); `/api/cron/tick` returning 200/401 (the endpoint arrives in M4); the production OAuth redirect until this code is deployed.
+
 - [ ] App deploys to Vercel and shows the login page.
 - [ ] Ben can log in with email and password; a second account cannot (signups are disabled).
 - [ ] `CRON_SECRET` and `TOKEN_ENCRYPTION_KEY` are generated and saved in the password manager.
