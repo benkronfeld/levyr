@@ -17,6 +17,13 @@
 
 ---
 
+## 2026-11-15 — Public demo site requirement and isolation plan recorded
+
+- **Added:** The final MVP building step is a separate public demo for friends and recruiters: a shareable link with fictional fixtures, its own deployment, no production Supabase project or secrets, no Gmail sending/mailbox/cron/pixel/opt-out, and no server-side storage of visitor input. It must not be able to reach or affect the production app or database.
+- **Added:** [`docs/reference/demo-site.md`](docs/reference/demo-site.md) — hard constraints, the recommended `DEMO_MODE` separate-project architecture and data seam, options considered (an ephemeral demo database is rejected under the no-storage rule), a work breakdown, and an isolation checklist. Spec §1.6 now carries the acceptance checklist; the README roadmap and project status list the demo as the final step after MVP acceptance.
+- **Why:** Ben wants to show the finished app to friends and potential recruiters without exposing real data, mailboxes, or the production database.
+- **Where:** `Core Documentation/gatherer-project-spec.md` §1.6, `Core Documentation/docs/reference/demo-site.md`, `Core Documentation/reference_docs.md`, `Core Documentation/project_status.md`, `Core Documentation/architecture.md`, `Core Documentation/CLAUDE.md`, `README.md`.
+
 ## 2026-11-15 — Primary buttons use the Gatherer turquoise
 
 - **Changed:** The Button `default` variant now uses the brand turquoise (`bg-brand text-white hover:bg-brand-hover`) instead of the black primary. `brand` remains an explicit alias, so create/add call sites are unchanged. Save, non-destructive confirm actions, dialog submits, and any future unlabeled primary button are now turquoise; destructive buttons stay red, and outline/secondary/ghost/link are unchanged.

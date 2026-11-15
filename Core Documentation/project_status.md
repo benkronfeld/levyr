@@ -25,6 +25,7 @@
 | M7 | Finder | **Not started** |
 | M8 | DeepSeek personalization | **Not started** |
 | MVP complete | M0–M8 + one real sequence + a week of clean runtime + spend < $49/mo | **Not started** |
+| Demo site | Public shareable demo: separate deployment, fictional fixtures, no production DB/secrets, no sending, no visitor storage (final step after MVP) | **Not started** |
 
 ### M0 criteria (spec §1.6)
 
@@ -160,6 +161,7 @@ Work to date:
 2. On production, unlock `/spike` and connect both mailboxes once. That connect is authoritative and restarts the 8-day token window; do not reconnect either mailbox afterwards.
 3. Repeat the M0 round trip on production (send, reply, bounce) and confirm the automatic poll records them. Confirm Supabase's `gatherer-poll` job points at the production URL every five minutes and check `cron.job_run_details` for 200s.
 4. On day 8 or later after the production connect (earliest 2026-11-23 if connected on 2026-11-15), run Test refresh token for both mailboxes and confirm `refresh_ok: true` with `age_days > 7`. Only then is M0 done.
+5. After M4–M8 and MVP acceptance, build the public demo site (spec §1.6, `docs/reference/demo-site.md`): a separate Vercel project with `DEMO_MODE`, no production Supabase project or secrets, fictional fixtures with per-browser state, sending/mailbox/cron/pixel/opt-out disabled, no visitor storage, `noindex`; then run the isolation checklist and share the link.
 
 ## Blockers and risks
 

@@ -107,6 +107,7 @@ Scheduling lives in Supabase because Vercel's free cron runs only once a day: `/
 | M6 | Inbox and engagement |
 | M7 | Finder |
 | M8 | DeepSeek personalization |
+| Demo | Public share-and-tell site: separate deployment, fictional data, no production database or secrets, no sending, no stored visitor input — the final step after MVP acceptance |
 
 A milestone is "done" only when verified on the deployed Vercel app. MVP success also requires one real sequence, a week of clean runtime, and spend under $49/month.
 

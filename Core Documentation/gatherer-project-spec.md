@@ -176,6 +176,18 @@ Each milestone is done only when every checkbox is true on the deployed (Vercel)
 ### MVP complete
 All of M0-M8 done, plus: 1 real sequence sent to real recipients, a week of runtime with no double-sends, no missed stop-on-reply, and monthly spend under $49 (tracked).
 
+### Final step: public demo site (after MVP complete)
+The last build step is a shareable demo for friends and recruiters. It is not part of M0-M8 and never changes the production app or data.
+- [ ] A separate public deployment and shareable link opens without an owner account and shows the finished UI with fictional data.
+- [ ] It cannot reach the production database, mailboxes, or any production secret; creating, breaking, or deleting the demo cannot affect production.
+- [ ] Sending, mailboxes, cron, the open pixel, and opt-out are disabled; the UI clearly says the demo does not send.
+- [ ] Nothing a visitor enters is stored server-side or shared; demo state is per-browser and resets.
+- [ ] Add/edit/delete and navigation are explorable against fixtures; destructive or sending actions are blocked or session-local.
+- [ ] The demo is `noindex` and shows a "Demo — nothing is saved or sent" notice.
+- [ ] The demo can be taken down without touching the production app.
+
+Details and the recommended architecture: [`docs/reference/demo-site.md`](docs/reference/demo-site.md).
+
 ## 1.7 Later versions (not in MVP)
 - **V1:** Dashboard/home (greeting, new leads, emails sent/opened/replied, day/week/month stats by category and account), sequence visuals (active, sent today, replies, scheduled), LinkedIn sequences, linking company records to leads.
 - **V2:** Agentic AI companion (bottom right), AI lead/company discovery, signals, internship tracker, more integrations with other apps and software.

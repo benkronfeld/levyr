@@ -56,7 +56,7 @@ It serves two campaign types from Ben's own mailboxes (personal Gmail, Lehigh Wo
 - **Networking / informational interviews** — low volume, high personalization, no opt-out line.
 - **B2B outreach for side ventures** — higher volume, opt-out line on.
 
-Target operating cost is well under $49/month, achieved by using APIs directly (Hunter, DeepSeek, Tavily) and owning the sending, tracking, and data. MVP success = all milestones M0–M8 verified on the deployed Vercel app, plus one real sequence sent, a week of runtime with no double-sends and no missed stop-on-reply, and tracked spend under $49/month. Explicit non-goals (spec §1.3, §1.7): multi-user/teams, billing, public signup, LinkedIn sequences, dashboard/home, linking companies to leads, an agentic AI companion, AI lead discovery, internship tracker.
+Target operating cost is well under $49/month, achieved by using APIs directly (Hunter, DeepSeek, Tavily) and owning the sending, tracking, and data. MVP success = all milestones M0–M8 verified on the deployed Vercel app, plus one real sequence sent, a week of runtime with no double-sends and no missed stop-on-reply, and tracked spend under $49/month. The final MVP step is a **separate public demo site** (spec §1.6, [`docs/reference/demo-site.md`](docs/reference/demo-site.md)): a shareable link for friends and recruiters with fictional fixtures, no production database or secrets, no sending, and no server-side storage of visitor input. It must never touch the production app or database. Explicit non-goals (spec §1.3, §1.7): multi-user/teams, billing, public signup, LinkedIn sequences, dashboard/home, linking companies to leads, an agentic AI companion, AI lead discovery, internship tracker.
 
 Core product invariants (spec §1.4):
 

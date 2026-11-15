@@ -171,6 +171,7 @@ Notable constraints:
 - **Supabase:** hosted Postgres + Auth + scheduler; migrations applied only via `supabase/migrations/`. Local development and the deployed app share the same linked project, so they read and write the same `mailboxes` rows.
 - **Google Cloud:** OAuth client with exact redirect URIs for both environments: `http://localhost:3000/api/mailboxes/callback` and the production callback. Each environment sets `GOOGLE_REDIRECT_URI` to its own value.
 - **Env:** every variable from `.env.example` must exist in Vercel production.
+- **Demo (planned, final step):** a separate Vercel project with `DEMO_MODE`, fictional fixtures, and no production database or secrets. Sending, mailboxes, cron, pixel, and opt-out are disabled, and visitor input is per-browser only. See [`docs/reference/demo-site.md`](docs/reference/demo-site.md).
 
 ## Failure and recovery
 
