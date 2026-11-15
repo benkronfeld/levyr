@@ -17,6 +17,15 @@
 
 ---
 
+## 2026-11-15 — M1 nav refinements from browser review
+
+- **Changed:** The left nav no longer has a collapse toggle; it expands on hover and collapses when the pointer leaves, including after a mouse click. Keyboard focus still expands it (window-level input-modality tracking), so tabbing in works without pinning it open after a click.
+- **Changed:** Width and motion: expanded rail/drawer narrowed from `w-60` to `w-44` (11rem), enough for the longest label plus a small margin; the expand/collapse transition is 300ms `ease-in-out` with labels animating `max-width`/`opacity` instead of mounting abruptly.
+- **Changed:** The logo is one `h-8` image in an overflow-hidden wrapper that animates from `w-6` (caveman mark) to `w-24` (full 3:1 lockup), so the icon no longer shrinks when expanded; the wordmark slides in at constant icon size.
+- **Changed:** Nav labels use `text-base leading-5` to match the 20px icons; the owner email is no longer displayed in the rail or mobile header; Sign out moved out of the rail into a new Account section on the Settings page.
+- **Why:** Browser review of M1 found the toggle unnecessary, the expansion too abrupt and too wide, the logo shrinking, the text/icons mismatched, and the email/sign-out misplaced.
+- **Where:** `components/app-shell/left-nav.tsx`, `logo.tsx`, `app-shell.tsx`, `app/(app)/layout.tsx`, `app/(app)/settings/page.tsx`.
+
 ## 2026-11-15 — M1 auth, app shell, nav, and Outfit theme (in progress)
 
 - **Added:** Single-owner Supabase Auth on `@supabase/ssr` 0.12.7. `lib/supabase/server.ts` creates the per-request client; `lib/supabase/cookie-options.ts` sets httpOnly, SameSite=Lax auth cookies. `lib/auth/` holds the pure owner allowlist (`owner.ts`), safe `next` validation (`redirect.ts`), the shared Zod login schema (`schema.ts`), the `signIn`/`signOut` server actions (`actions.ts`), and the server-only `getOwner()`/`requireOwner()` helpers (`current-user.ts`). A non-owner account is signed out and rejected after a valid password check. No browser Supabase client is used in M1.
