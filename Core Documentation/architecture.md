@@ -155,7 +155,7 @@ Notable constraints:
 
 ## Deployment topology
 
-- **Vercel:** one Next.js deployment, production branch `main`; app routes, cron endpoints, pixel, and opt-out all served from the same origin. M2 is merged and verified on the deployed app (2026-11-15); M0 and M1 remain merged but not production-verified.
+- **Vercel:** one Next.js deployment, production branch `main`; app routes, cron endpoints, pixel, and opt-out all served from the same origin. M1 and M2 are merged and verified on the deployed app (2026-11-15); M0 remains merged but in progress pending its production mailbox round trip and day-8 token check.
 - **Supabase:** hosted Postgres + Auth + scheduler; migrations applied only via `supabase/migrations/`. Local development and the deployed app share the same linked project, so they read and write the same `mailboxes` rows.
 - **Google Cloud:** OAuth client with exact redirect URIs for both environments: `http://localhost:3000/api/mailboxes/callback` and the production callback. Each environment sets `GOOGLE_REDIRECT_URI` to its own value.
 - **Env:** every variable from `.env.example` must exist in Vercel production.

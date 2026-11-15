@@ -54,7 +54,7 @@ The callback route is the one M0 route not gated by the spike cookie. It is prot
 | Local | `http://localhost:3000/api/mailboxes/callback` | local `.env` |
 | Production | `https://<production-domain>/api/mailboxes/callback` | Vercel environment variables |
 
-The setup checklist records both URIs as configured (D.4); the production leg cannot be exercised until this code is deployed. The callback route constructs its redirect target from the incoming request origin, but the OAuth redirect URI itself always comes from the environment and is never derived from request headers.
+The setup checklist records both URIs as configured (D.4). The app is now deployed; the local OAuth leg has been exercised, and the production leg is ready for the M0 production mailbox round trip. The callback route constructs its redirect target from the incoming request origin, but the OAuth redirect URI itself always comes from the environment and is never derived from request headers.
 
 Two failure modes look different:
 
