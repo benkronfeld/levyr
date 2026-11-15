@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state of the repo
 
-This is an **early-build** repository. The design work is done, the Supabase project is linked and migrated, the Next.js 16.4.6 App Router scaffold exists, and the **M0 Gmail spike is implemented** — but everything is in the **working tree, not committed yet**, and M0 has no runtime verification. The repository contents are:
+This is an **early-build** repository. The design work is done, the Supabase project is linked and migrated, the Next.js 16.4.6 App Router scaffold exists, and the **M0 Gmail spike is implemented** — committed on `m0-gmail-connection-spike-2026-11-15-011025` and pushed, but **not merged or deployed**, and M0 has no runtime verification. The repository contents are:
 
 - `Core Documentation/` — this file, `gatherer-project-spec.md` (the source of truth for product, schema, API, and scheduling — read the relevant section before changing behavior), `gatherer-setup-checklist.md`, `architecture.md`, `changelog.md`, `project_status.md`, and `reference_docs.md`. Feature deep dives live in `Core Documentation/docs/reference/`.
 - `README.md` (repository root) — project overview, stack, setup, documentation index, and roadmap.

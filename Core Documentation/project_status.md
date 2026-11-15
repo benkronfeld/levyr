@@ -8,7 +8,7 @@
 
 **Snapshot:** 2026-11-15
 **Phase:** M0 implemented — runtime verification pending
-**Branch:** `main`
+**Branch:** `m0-gmail-connection-spike-2026-11-15-011025` (pushed; not merged to `main`)
 
 ## Milestones
 
@@ -51,7 +51,7 @@
 - Scheduler jobs created in Supabase (checklist F), though the `/api/cron/*` endpoints they will call do not exist until M4.
 - Caveman logo in `public/`.
 - Local Claude Code tooling in `.claude/`: the `/change-docs`, `/git-branch`, and `/git-main` commands. `.claude/settings.json` is empty.
-- Next.js 16.4.6 App Router scaffold and M0 code in the working tree (uncommitted):
+- Next.js 16.4.6 App Router scaffold and M0 code committed on the M0 branch (not merged or deployed):
   - `app/` — root layout, a root page that redirects to `/spike`, the `/spike` console page, and the M0 route handlers.
   - `lib/` — `env.ts`; `crypto/` (token cipher, server key, spike gate); `gmail/` (OAuth, REST client, MIME, history, classifier, matcher, errors, types); `spike/` (gate, access-token cache, schemas); `supabase/` (service-role client, mailbox and spike-send data access).
   - Config: `next.config.ts` (Tailwind v4 through Turbopack), `eslint.config.mjs`, `tsconfig.json`, `vitest.config.mts`.
@@ -74,7 +74,7 @@ M0 code was written and verified only by local checks:
 4. 124 tests added across 7 files; `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` pass locally.
 5. Local smoke test: `/spike` returns 200 with the unlock form; `/api/mailboxes`, `/api/spike/check`, and a wrong unlock key return 401.
 6. Documentation reorganized into `Core Documentation/`; README moved to the root; root `CLAUDE.md` shim added; Gmail deep dive written.
-7. Nothing committed. No OAuth connection, send, reply, bounce, deployment, or day-8 check has happened.
+7. Committed as `c516cfc` on `m0-gmail-connection-spike-2026-11-15-011025` and pushed to `origin`. Not merged; no OAuth connection, send, reply, bounce, deployment, or day-8 check has happened.
 
 ## Next actions (in order)
 
