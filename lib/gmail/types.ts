@@ -1,0 +1,93 @@
+export type MailboxStatus = "active" | "paused" | "disconnected";
+
+/** Mailbox fields safe to hand to the browser. */
+export interface MailboxPublic {
+  id: string;
+  address: string;
+  status: MailboxStatus;
+  daily_cap: number;
+  history_id: string | null;
+  token_issued_at: string;
+  created_at: string;
+}
+
+/** Server-only mailbox row, including the encrypted refresh token. */
+export interface Mailbox extends MailboxPublic {
+  refresh_token_enc: string;
+}
+
+export type SpikeSendStatus = "sending" | "sent" | "failed";
+
+export interface SpikeSend {
+  id: string;
+  mailbox_id: string;
+  to_email: string;
+  subject: string;
+  rfc822_message_id: string;
+  gmail_message_id: string | null;
+  thread_id: string | null;
+  status: SpikeSendStatus;
+  error: string | null;
+  reply_detected_at: string | null;
+  reply_thread_id: string | null;
+  bounce_detected_at: string | null;
+  bounce_gmail_message_id: string | null;
+  created_at: string;
+}
+
+export interface OAuthTokenSet {
+  accessToken: string;
+  refreshToken?: string;
+  /** Epoch milliseconds. */
+  expiresAt?: number;
+  /** Space-separated scopes granted. */
+  scope?: string;
+  tokenType?: string;
+}
+
+export interface GmailProfile {
+  emailAddress: string;
+  historyId: string;
+  messagesTotal?: number;
+  threadsTotal?: number;
+}
+
+export interface GmailMessageRef {
+  id: string;
+  threadId: string;
+  labelIds?: string[];
+}
+
+/** Header keys are lowercase. */
+export interface GmailMessageMeta {
+  id: string;
+  threadId: string;
+  labelIds: string[];
+  snippet: string;
+  headers: Record<string, string>;
+}
+
+export interface HistoryListPage {
+  historyId?: string;
+  nextPageToken?: string;
+  messages: GmailMessageRef[];
+}
+
+export type ClassifiedKind = "own" | "bounce" | "unsubscribe" | "reply" | "ignore";
+
+export interface Classification {
+  kind: ClassifiedKind;
+  senderEmail: string | null;
+  reason: string;
+  matchedRule: string;
+}
+
+/** Minimal spike-send shape the matcher needs. */
+export interface SpikeCandidate {
+  id: string;
+  to_email: string;
+  subject: string;
+  rfc822_message_id: string;
+  thread_id: string | null;
+  created_at: string;
+}

@@ -19,14 +19,14 @@ Do **not** create one for straightforward CRUD. Link the spec section instead.
 
 ## Layout
 
-Detailed docs live in `docs/reference/<topic>.md`. This file is the index; keep it current.
+Detailed docs live in `docs/reference/<topic>.md`, relative to this folder (`Core Documentation/docs/reference/`). This file is the index; keep it current.
 
 ## Feature docs
 
 | Topic | Document | Status | Current source of detail |
 |---|---|---|---|
 | Auth and identity (single-owner login, middleware, RLS, `is_owner()`) | `docs/reference/auth.md` | To write | Spec §2.1, §2.5; migration `20261114052317_initial_schema.sql` |
-| Gmail OAuth, token encryption, and mailbox lifecycle | `docs/reference/gmail-oauth.md` | To write | Spec §2.2, §2.5; checklist §D–E |
+| Gmail OAuth, token encryption, mailbox lifecycle, history cursor, classifier, and the M0 spike | [`docs/reference/gmail-oauth.md`](docs/reference/gmail-oauth.md) | Written (M0) | `lib/gmail/**`, `lib/crypto/**`, `lib/spike/**`, `app/api/mailboxes/**`, `app/api/spike/**`, migration `20261115054837_m0_spike.sql`; spec §1.6 M0, §2.2, §2.5 |
 | Sending engine: claiming, gaps, daily caps, retries, crash reconciliation | `docs/reference/sending-engine.md` | To write | Spec §2.2–§2.3; `architecture.md` Sending engine |
 | Reply/bounce polling and enrollment state transitions | `docs/reference/polling.md` | To write | Spec §2.2 |
 | Manual inbox replies and Gmail threading | `docs/reference/manual-replies.md` | To write | Spec §1.5 Inbox, §2.4 |
@@ -37,7 +37,7 @@ Detailed docs live in `docs/reference/<topic>.md`. This file is the index; keep 
 
 ## When a doc is added
 
-1. Write it in `docs/reference/<topic>.md` with a purpose/scope header like the core docs.
+1. Write it in `docs/reference/<topic>.md` (under `Core Documentation/`) with a purpose/scope header like the core docs.
 2. Add a row to the table above with the real path and status.
 3. Cross-link it from `architecture.md` where the flow is summarized.
 4. Record the addition in `changelog.md`.

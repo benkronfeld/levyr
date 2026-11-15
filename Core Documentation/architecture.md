@@ -1,0 +1,154 @@
+# Architecture
+
+> **Purpose:** Detail the system design and how components interact.
+>
+> **Scope:** Runtime components, request and data flows, persistence, scheduling, security boundaries, deployment topology, and external integrations. Product requirements live in `gatherer-project-spec.md`; milestone tracking lives in `project_status.md`; deep dives on individual complex flows live in `docs/reference/` and are indexed in `reference_docs.md`.
+>
+> **Maintenance:** Update this file whenever a component is added or removed, a boundary moves, or a data flow changes. Keep it descriptive of the system as built, not as planned — note planned pieces explicitly as such.
+
+## Constraints that shape the design
+
+- **Single user, private.** One Supabase Auth account (Ben). No signup, no teams, no roles.
+- **Vercel free cron runs once a day**, so scheduling cannot live on Vercel. Supabase `pg_cron` + `pg_net` own it and call back into Vercel.
+- **Postgres is the queue.** There is no external job runner or message broker. Claiming, retries, gaps, and limits are all expressed in SQL and table state.
+- **Never double-send.** The claim path plus crash reconciliation are designed around this invariant.
+- **Provider boundaries** — Hunter sits behind an interface; Gmail, DeepSeek, and Tavily are called through small server-side adapters.
+
+## Component map
+
+| Component | Technology | Responsibility |
+|---|---|---|
+| Web UI | Next.js 16 App Router, React 19, Tailwind v4 (Turbopack) | Currently the temporary `/spike` console only. Feature screens and the left-nav shell arrive in M1–M8; shadcn/ui and TanStack Table are planned, not installed. |
+| Route handlers | Next.js server (single Vercel deployment) | Auth checks, Zod validation, service-role DB writes, orchestration of external APIs |
+| Database | Supabase Postgres with RLS | All durable state: queue, enrollments, events, cache, suppression |
+| Auth | Supabase Auth (email + password) — planned for M1 | Session issuance; `app_owner` + `is_owner()` enforce the single owner. M0 uses a temporary spike gate instead. |
+| Scheduler | Supabase `pg_cron` + `pg_net` — planned for M4 | `POST /api/cron/tick` every minute, `POST /api/cron/poll` every 5 minutes |
+| Crypto | `lib/crypto/*` | AES-256-GCM refresh-token envelope, lazily parsed key, HMAC spike-gate token |
+| Gmail adapter | Google OAuth 2.0 + Gmail API through `lib/gmail/*` | OAuth exchange/refresh, MIME construction, send, profile, `history.list`, metadata, classification and spike matching |
+| M0 spike routes | Next.js Node-runtime handlers under `app/api/mailboxes/**` and `app/api/spike/**` | Connect/callback, gate unlock, MIME send, history check, forced token refresh; force-dynamic with `no-store` responses |
+| Finder | Hunter Email Finder (swappable provider) — planned for M7 | Email lookup, cached in `found_emails` |
+| AI | DeepSeek + Tavily — planned for M8 | Research → draft → humanize; Finder bios |
+| Tracking | Public token-keyed endpoints — planned for M4 | Open pixel and opt-out link |
+
+## Interaction flows
+
+Flows 1–7 below describe the specified M1–M8 behavior; they are not implemented yet. Flow 0 is the only flow that exists.
+
+### 0. M0 Gmail spike (temporary)
+
+The spike is a throwaway console that proves OAuth, send, reply detection, bounce detection, and token survival before feature work. Full detail is in [`docs/reference/gmail-oauth.md`](docs/reference/gmail-oauth.md).
+
+1. Ben opens `/spike` and unlocks it with `CRON_SECRET`. The unlock route compares the key in constant time and sets an HMAC-signed `gatherer_spike` cookie (12 hours). Every M0 route except the unlock route and the OAuth callback rejects requests without a valid cookie.
+2. `GET /api/mailboxes/connect` redirects to Google with the frozen `gmail.send` + `gmail.readonly` scopes, `access_type=offline`, and a state nonce stored in the `gatherer_oauth_state` cookie (path `/api/mailboxes`, 10 minutes).
+3. `GET /api/mailboxes/callback` verifies the state, exchanges the code, requires a refresh token and both scopes, reads `users.getProfile` for the address and initial `historyId`, encrypts the refresh token, and upserts the mailbox. Reconnecting preserves `daily_cap`, `created_at`, `next_send_not_before`, and an existing `history_id`.
+4. `POST /api/spike/send` builds the MIME message locally with a generated RFC 822 `Message-ID`, records a `spike_sends` row with status `sending` **before** calling Gmail, sends, then marks the row `sent`. A send that succeeds but fails to persist returns 200 with `persisted: false` and is never retried automatically.
+5. `GET /api/spike/check` walks `history.list` from the stored cursor, fetches metadata, classifies each message (own → bounce → unsubscribe → reply → ignore), matches replies and bounces to spike sends, and records reply/bounce timestamps. The cursor advances by compare-and-swap. An expired cursor (404) is reset from the profile and followed by an `in:anywhere newer_than:2d` sweep.
+6. `POST /api/spike/token-status` forces a refresh and reports the token age so the day-8 check can be run.
+
+### 1. Sequence launch
+
+1. UI submits the wizard's audience snapshot, step content, and settings.
+2. Route handler creates `enrollments` (status `active`) and one `messages` row per enrollment for step 0, with `scheduled_at` inside the sequence window.
+3. Steps become immutable; the sequence moves from `draft` to `active` and records `launched_at`.
+
+### 2. Send tick (`/api/cron/tick`, every minute)
+
+1. Authenticate with `Authorization: Bearer $CRON_SECRET` (constant-time compare).
+2. Run the claiming query (spec §2.3) in one transaction: active enrollment + active sequence + active mailbox, due `scheduled_at`, past `next_send_not_before`, inside ISO weekday and local send window, under the mailbox's `daily_cap`.
+3. Claim with `FOR UPDATE SKIP LOCKED`, set `status='sending'`, and set `mailboxes.next_send_not_before = now() + random(min_gap_seconds..max_gap_seconds)` in the same transaction.
+4. Re-check live before send: existing Gmail thread for replies/bounces, `suppression` by email or domain, enrollment still `active`.
+5. Render subject/body (attributes + fallbacks + optional opt-out + pixel), send via Gmail API, persist `gmail_message_id`, `thread_id`, `rfc822_message_id`, set `sent`, create the next step's message.
+6. On failure apply the retry policy (exponential backoff for 429/5xx; permanent failure → `failed`/`bounced`; revoked token → mailbox `paused`).
+
+### 3. Reply and bounce poll (`/api/cron/poll`, every 5 minutes)
+
+1. For each active mailbox, call `history.list` from the stored `history_id`.
+2. Match new messages to known `thread_id`s, ignoring mail sent from our own mailboxes (including Gatherer manual replies).
+3. Classify: reply, bounce (mailer-daemon), or unsubscribe/stop by keyword.
+4. Write `events`, update enrollments (`replied`/`bounced`/`stopped`), add suppression where required, advance `history_id`.
+5. On an expired history ID (404), fall back to a full recent-thread sync for active enrollments.
+
+### 4. Manual reply from Inbox
+
+1. UI requests the thread live from Gmail (`GET /api/inbox/threads/:threadId`).
+2. `POST .../reply` sends from the original mailbox in the same thread, preserving subject and setting `threadId`, `In-Reply-To`, and `References`.
+3. Record in `manual_replies` (no pixel, no opt-out, no daily-cap contribution). A failure keeps the draft and surfaces an error.
+
+### 5. Open pixel and opt-out
+
+- `GET /api/t/o/{token}.png` records an `open` event, flags `probable_proxy` (early fetch, Google image proxy, Apple Mail privacy relay), ignores Ben's own views, and always returns a 1×1 GIF.
+- `GET /u/{token}` adds the recipient to suppression and confirms.
+
+### 6. Finder lookup
+
+1. Check `found_emails` by normalized (name, domain, provider). Hit = no credit spent.
+2. Miss → call the provider adapter, store the result regardless of status.
+3. Return only `valid` / `accept_all`; other statuses stay stored but hidden.
+4. For a shown result, generate (or return cached) a three-sentence bio via Tavily → DeepSeek. Bio failure is non-fatal.
+5. "Add to list" is the only path from Finder into `leads`.
+
+### 7. AI personalization
+
+Lead context → Tavily search → DeepSeek draft → humanize pass → return draft + source URLs. Nothing is persisted or sent until Ben confirms. Empty search degrades to the plain template.
+
+## Persistence overview
+
+| Group | Tables |
+|---|---|
+| Sending | `mailboxes`, `templates`, `sequences`, `sequence_steps` |
+| Audience | `folders`, `lists`, `leads`, `lead_list_members`, `companies`, `tags`, `company_tags`, `company_list_members` |
+| Engine | `enrollments`, `messages`, `events`, `manual_replies`, `suppression` |
+| Finder | `found_emails` |
+| Config / identity | `settings` (single row, `id = 1`), `app_owner` |
+| Temporary (M0) | `spike_sends`; `mailboxes.token_issued_at` is an additive column |
+
+`spike_sends` exists only so the M0 console can match replies and bounces to the email that produced them across serverless restarts. It is owner-only under RLS with a SELECT grant to `authenticated`, and is folded into `messages` or dropped when M4 lands. `mailboxes.token_issued_at` is not in spec §2.3; it records when the current refresh token was stored so the day-8 check can report its age. Reconnecting a mailbox refreshes it.
+
+Key relationships: `sequences.mailbox_id → mailboxes`; `sequence_steps.sequence_id → sequences`; `enrollments(sequence_id, lead_id)`; `messages.enrollment_id → enrollments`, `messages.step_id → sequence_steps`; `events.message_id/enrollment_id`; `manual_replies.enrollment_id` nullable.
+
+Notable constraints:
+
+- `one_active_enrollment_per_lead` — partial unique index on `enrollments(lead_id) where status='active'`.
+- `messages_due` — partial index on `scheduled_at where status='scheduled'`.
+- `found_emails_lookup` — unique on `(lower(full_name), lower(domain), provider)`.
+- `leads.email` is `citext` and globally unique.
+
+## Security boundaries
+
+| Boundary | Control |
+|---|---|
+| Browser → app (planned, M1) | Supabase session; middleware compares session email to `OWNER_EMAIL` |
+| Browser → M0 spike routes (temporary) | HMAC-signed `gatherer_spike` cookie derived from `CRON_SECRET`; 12-hour expiry; constant-time key comparison at unlock; in-process 5/minute rate limit. Not a substitute for M1 auth. |
+| Google OAuth callback | State nonce in the `gatherer_oauth_state` cookie, httpOnly, `SameSite=Lax`, path `/api/mailboxes`, 10-minute expiry; every callback response clears it |
+| Browser → database | `authenticated` role has **SELECT only**; RLS policies call `is_owner()` |
+| Server → database | Service-role key, server-only |
+| Supabase scheduler → Vercel (planned, M4) | `Authorization: Bearer $CRON_SECRET`, constant-time compare |
+| Recipient → app (planned, M4) | Token-keyed public pixel/opt-out endpoints; no data leakage |
+| Secrets at rest | Gmail refresh tokens AES-256-GCM with AAD `gatherer:refresh-token:v1`; key in env and never rotated after first connect |
+| Secrets in transit to the browser | `GET /api/mailboxes` serializes an explicit public shape; `refresh_token_enc` never leaves the server |
+| Third-party | Hunter, DeepSeek, Tavily keys server-only |
+
+## Deployment topology
+
+- **Vercel:** one Next.js deployment, production branch `main`; app routes, cron endpoints, pixel, and opt-out all served from the same origin. The M0 code exists only in the working tree and has not been deployed, so production still serves the pre-M0 build.
+- **Supabase:** hosted Postgres + Auth + scheduler; migrations applied only via `supabase/migrations/`. Local development and the deployed app share the same linked project, so they read and write the same `mailboxes` rows.
+- **Google Cloud:** OAuth client with exact redirect URIs for both environments: `http://localhost:3000/api/mailboxes/callback` and the production callback. Each environment sets `GOOGLE_REDIRECT_URI` to its own value.
+- **Env:** every variable from `.env.example` must exist in Vercel production.
+
+## Failure and recovery
+
+| Failure | Response |
+|---|---|
+| Crash after claim, before/after send (M4 design) | Rows in `sending` >10 min reconciled by Gmail Sent search on `rfc822_message_id` before retry |
+| Crash between `spike_sends` insert and Gmail call (M0) | The row stays `sending`; nothing retries it automatically, and M0 has no reconciliation sweep |
+| Gmail send succeeds, `spike_sends` update fails (M0) | Route returns 200 with `persisted: false` and the Gmail ids; the UI warns never to resend |
+| 429 / 5xx from Gmail | Retryable error surfaced; the M0 adapter retries a network failure or 429/5xx once, and M4 adds exponential backoff |
+| Permanent bad address | `failed` message, `bounced` enrollment, remaining steps cancelled (M4) |
+| Revoked/expired token or `invalid_grant` on refresh | Mailbox set to `paused`; the UI shows Reconnect; send/check return `mailbox_not_active` |
+| Token decryption failure (`TOKEN_ENCRYPTION_KEY` changed or envelope corrupt) | `TokenCipherError`; mailbox set to `paused`; token-status returns 409 `token_unreadable` |
+| Expired Gmail history ID (404 or `invalidArgument` naming `startHistoryId`) | Cursor reset from a fresh profile `historyId`, then an `in:anywhere newer_than:2d` sweep (up to 100 messages) |
+| Tavily/DeepSeek unavailable (M8) | Bio omitted; personalization falls back to template |
+
+## Remaining gaps
+
+The app, the Gmail adapter, and the temporary M0 spike routes exist and pass lint, typecheck, the unit suite, and a production build locally. M0 has not been verified at runtime: no mailbox has completed OAuth, no test email has been sent, no reply or bounce has been observed, nothing has been deployed, and the day-8 token check has not run. M1–M8 are unimplemented: there is no login, layout shell, leads, templates, scheduler, sequences UI, inbox, finder, AI personalization, tracking pixel, or cron endpoint. The deployment topology above describes the target; production does not yet serve this code. See `project_status.md` for the milestone state and next actions.

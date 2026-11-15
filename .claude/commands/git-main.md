@@ -1,0 +1,134 @@
+---
+description: Review a branch for bugs, unhandled errors, and secrets, then merge it to main and push only if the review passes
+argument-hint: [optional: branch to merge]
+allowed-tools: Read, Grep, Glob, Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git show:*), Bash(git rev-parse:*), Bash(git remote:*), Bash(git symbolic-ref:*), Bash(git fetch:*), Bash(git ls-files:*), Bash(git merge-base:*), Bash(git rev-list:*), Bash(git branch:*), Bash(git switch:*), Bash(git checkout:*), Bash(git pull:*), Bash(git merge:*), Bash(git push:*), Bash(npm run lint:*), Bash(npm run typecheck:*), Bash(npm test:*), Bash(npm run build:*)
+---
+
+# git main — review, then merge to main
+
+This is the only path to the default branch. Review first; merge only on a clean review. Any blocking finding means **no merge**, and the branch is left untouched.
+
+User-named branch (may be empty): $ARGUMENTS
+
+## Hard rules
+
+- Never force-push, never `git reset --hard`, never discard uncommitted work.
+- Never delete the branch — locally or on `origin`. It is the backup.
+- Never merge with a dirty working tree, a failed check, or an unresolved finding.
+- Stop and report on every failure; do not improvise around it.
+- Use only an existing local branch, verified with `git rev-parse --verify refs/heads/<branch>`; never interpolate unvalidated text into a git command.
+
+## 1. Preconditions
+
+| Check | Command | Required result |
+|---|---|---|
+| Repository | `git rev-parse --is-inside-work-tree` | `true` |
+| Remote exists | `git remote` | includes `origin` |
+| Clean tree | `git status --porcelain` | empty |
+| No operation in progress | `git status` | no merge, rebase, cherry-pick, or revert |
+| Remote state | `git fetch origin` | succeeds |
+
+If the tree is dirty, stop and list the files; do not commit, stash, or discard them.
+
+Default branch: `git symbolic-ref --short refs/remotes/origin/HEAD` gives `origin/main` (or `origin/master`). Fall back to `main`. Use `<default>` for the branch name and `<base>` for `origin/<default>` in the checks and diff below, so the review is against the current remote `main`, not a stale local one.
+
+## 2. Pick the branch to merge
+
+- If the user named a branch above, use it.
+- Else if `git branch --show-current` is not the default branch, use the current branch.
+- Else list candidates with `git branch --no-merged <default> --sort=-committerdate` and ask the user with AskUserQuestion. Do not guess.
+
+Validate it:
+
+```bash
+git log --oneline <base>..<branch>           # empty → nothing to merge; stop
+git merge-base --is-ancestor <branch> <base> # true → already merged; stop
+git rev-parse --abbrev-ref <branch>@{u}      # must resolve to a remote branch
+git rev-list --count <branch>@{u}..<branch>  # must be 0
+```
+
+If the branch has no upstream or has unpushed commits, stop and tell the user to run `/git-branch` first so the branch is backed up on `origin`. Do not merge an unpushed branch.
+
+## 3. Read the diff
+
+```bash
+git diff --stat <base>...<branch>
+git diff <base>...<branch>
+git log --oneline <base>..<branch>
+git log -p <base>..<branch>    # catch secrets added and later removed
+```
+
+Read the full diff. For a large branch, read it per file (`git diff <base>...<branch> -- <path>`) and open each changed file in full for context. An unavailable or unreadable diff is a failed review.
+
+## 4. Review — blocking checklist
+
+Review only what this branch changes. Report pre-existing issues separately and keep them out of the pass/fail decision.
+
+**Any one of these blocks the merge:**
+
+1. **Bugs** — wrong logic or conditions, off-by-one, null/undefined dereference, broken imports or types, incorrect state updates, race conditions, data loss.
+2. **Unhandled errors** — unawaited promises, missing `await`, uncaught async errors, I/O without `try/catch`, unchecked `response.ok`/status, route handlers with no error path, swallowed errors, a missing `return` after an error response, unhandled rejections, a missing error boundary where needed.
+3. **Secrets** — any real credential anywhere in the branch history or diff: private keys, API keys, tokens, passwords, database URLs with passwords, `.env` contents, `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`, `TOKEN_ENCRYPTION_KEY`. Confirm no real env file is tracked:
+
+   ```bash
+   git ls-files | grep -E '(^|/)\.env'
+   ```
+
+   Only `.env.example` may appear.
+4. **Project invariants broken** (see `CLAUDE.md`) — client-side writes instead of service-role route handlers, Gmail tokens not encrypted, hard-coded owner identity, or a schema change made outside a migration.
+5. **Verification failures** — any check in step 5 failed.
+
+**Not blockers:** style, naming, comments, refactors, and pre-existing issues outside the branch diff. List them separately and briefly.
+
+Rules for findings:
+- Verify each finding against the code before reporting it; do not report speculation.
+- Give `file:line`, what is wrong, and the concrete failure scenario.
+- Rank most severe first. If you cannot tell whether something is a real defect, mark it **Needs user decision** and do not merge.
+
+For an independent second pass you may delegate the diff to a reviewer subagent, but verify every finding yourself before it affects the decision.
+
+## 5. Verify
+
+Read `package.json` and run each script that exists, stopping at the first failure:
+
+| Script | Command |
+|---|---|
+| `lint` | `npm run lint` |
+| `typecheck` | `npm run typecheck` |
+| `test` | `CI=1 npm test` (PowerShell: `$env:CI='1'; npm test`) |
+| `build` | `npm run build` |
+
+If `package.json` or these scripts do not exist, skip and say so — that is not a failure. A failing check is a failed review: report the command and output, do not fix, and do not merge.
+
+## 6. Merge — only if every check passed
+
+```bash
+git switch <default>
+git pull --ff-only origin <default>
+git merge --no-ff <branch> -m "Merge branch '<branch>'"
+```
+
+- If `git switch` fails, stop.
+- If `git pull --ff-only` fails, local `<default>` has diverged from `origin`; stop and report. Do not reset.
+- If the merge conflicts, abort and return to the branch, then report the conflicting files. Do not resolve conflicts automatically:
+
+  ```bash
+  git merge --abort
+  git switch <branch>
+  ```
+
+Push:
+
+```bash
+git push origin <default>
+```
+
+- Never `--force`. If rejected, report and stop; the local merge commit is safe.
+- Do not delete `<branch>` locally or on `origin`.
+- Leave the repository on `<default>`.
+
+## 7. Report
+
+**Pass:** the merge commit hash, that `<branch>` was kept (local and remote), the push result, and which checks ran.
+
+**Fail:** start with "Not merged", list the blocking findings with `file:line`, and confirm the branch and working tree are untouched. Tell the user to fix the findings and rerun `/git-main`; do not merge in the same run.
