@@ -69,7 +69,7 @@ M1 is **not done**: every item must pass on the deployed Vercel app, and no depl
   - Scripts: `dev`, `build`, `start`, `lint`, `typecheck`, `test`, `test:watch`. Vitest runs 161 tests in 12 files.
 - **M1 implementation in the working tree on branch `m1-auth-shell-nav-2026-11-15-021016` (uncommitted):**
   - Single-owner Supabase Auth: `lib/supabase/server.ts` (per-request client), `lib/supabase/cookie-options.ts` (httpOnly cookie settings), `lib/auth/` (owner allowlist, safe `next` redirect, login schema, `signIn`/`signOut` actions, `getOwner`/`requireOwner`), and root `proxy.ts` (Next 16 Proxy) protecting pages and APIs.
-  - M1 hardening migration `20261115120000_m1_auth_hardening.sql`: revokes writes from `anon`/`authenticated` and keeps `SELECT` for `authenticated`. Not yet applied to the linked project.
+  - M1 hardening migration `20261115120000_m1_auth_hardening.sql`: revokes writes from `anon`/`authenticated` and keeps `SELECT` for `authenticated`. Applied to the linked project on 2026-11-15; verified with `has_table_privilege`.
   - `/login` under `app/(auth)/`, the authenticated `app/(app)/` route group with placeholder pages, and the app shell/nav/sub-nav under `components/app-shell/`.
   - Outfit via `next/font/google` and the `#229DC8` theme tokens in `app/layout.tsx` and `app/globals.css`.
   - The temporary `/spike` console remains, now behind both the owner session and its existing `CRON_SECRET` gate, until the day-8 sign-off.
@@ -100,7 +100,7 @@ M0 code was written and verified only by local checks:
 ## Next actions (in order)
 
 1. Commit the integrated M1 branch and complete the browser checks: owner vs non-owner sign-in, safe `next`, nav collapse/expand, sub-page highlighting, Outfit, logo, and `/spike` behind both the owner session and the spike gate.
-2. Apply `20261115120000_m1_auth_hardening.sql` to the linked Supabase project, confirm `app_owner` contains the login user, and re-verify table privileges with `has_table_privilege`.
+2. Table privileges are applied and verified; confirm `app_owner` still matches the login user and re-check privileges on production before M1 sign-off.
 3. Merge M1 to `main` and let Vercel deploy.
 4. Merge M1 to `main` and let Vercel deploy. That deploy also ships the M0 code, so repeat the M1 checks and then the M0 round trip on production.
 5. On production, unlock `/spike` and connect both mailboxes once. That connect is authoritative and restarts the 8-day token window; do not reconnect either mailbox afterwards.
@@ -116,7 +116,7 @@ M0 code was written and verified only by local checks:
 - **Shared database between local and production:** both environments use the same linked Supabase project, so a connect from either overwrites the same `mailboxes` row and resets `token_issued_at`. The production connect is the authoritative one for sign-off; do not repeat it before day 8, or the survival evidence is lost.
 - **No deployed code:** production still serves the pre-M0 build; the M0 code is merged to `main` but not deployed, so no milestone can be signed off until the deploy.
 - **Schema drift risk:** the applied schema is only reproducible if the migration files are committed. Avoid dashboard edits; use `supabase db diff -f` if any are made.
-- **Table privileges before M1:** the M1 hardening migration `20261115120000_m1_auth_hardening.sql` revokes writes from `anon`/`authenticated` and keeps `SELECT` for `authenticated`. It is not yet applied to the linked project; apply it before production, then verify with `has_table_privilege`.
+- **Table privileges:** the M1 hardening migration `20261115120000_m1_auth_hardening.sql` is applied to the linked project. `has_table_privilege` confirms `authenticated` has SELECT only on app tables (no access to `app_owner`), `anon` has no access, and no write grants remain. Re-check on production before M1 sign-off.
 - **M1 proxy is optimistic only:** `proxy.ts` redirects and returns 401, but service-role writes bypass RLS. `app/(app)/layout.tsx` calls `requireOwner()`, and every mutating route handler and Server Action must re-check the owner. Do not treat the proxy as the authorization boundary.
 - **Auth response caching:** `lib/supabase/server.ts` captures the `@supabase/ssr` 0.12.7 `setAll` second `headers` argument and exposes `applyAuthResponseHeaders()`; `proxy.ts` applies them directly and marks its responses `no-store`. Next's Server Action responses already carry no-cache headers.
 - **M1 browser and production verification:** the code passes local automated checks and the unauthenticated boundary was exercised, but the nav/theme interactions, owner/non-owner login, and production behavior are not yet verified.
@@ -139,3 +139,4 @@ M0 code was written and verified only by local checks:
 | 2026-11-15 | Merged the M0 branch to `main` (`4dba866`); branch kept at `ea6d6c7`. Moved `README.md` into `Core Documentation/` and removed setup and application-run instructions. |
 | 2026-11-15 | Started M1 on branch `m1-auth-shell-nav-2026-11-15-021016`: single-owner Supabase Auth (`lib/auth/`, server client, cookie options), root `proxy.ts`, `/login`, the authenticated route group, app shell/nav, Outfit and `#229DC8` theme, the auth deep dive, and the M1 grants-hardening migration. Local and production verification pending. |
 | 2026-11-15 | Integrated M1: auth/proxy/login, app shell/nav, Outfit theme, auth deep dive, and the grants-hardening migration. Lint, typecheck, 161 tests in 12 files, and build pass; unauthenticated redirects and 401s verified locally. Not committed or deployed. |
+| 2026-11-15 | Applied the M1 auth hardening migration to the linked project. `has_table_privilege` confirms authenticated SELECT only, no writes, and no anon access. |

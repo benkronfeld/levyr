@@ -9,14 +9,12 @@ import { SubNav } from "./sub-nav";
 
 interface AppShellProps {
   children: ReactNode;
-  /** Shown in the nav footer and mobile bar when available. */
-  ownerEmail?: string | null;
 }
 
 const MOBILE_ICON_BUTTON =
   "inline-flex h-9 w-9 items-center justify-center rounded-md text-gray-600 transition-colors hover:bg-gray-100 hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1";
 
-export function AppShell({ children, ownerEmail }: AppShellProps) {
+export function AppShell({ children }: AppShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
@@ -71,7 +69,7 @@ export function AppShell({ children, ownerEmail }: AppShellProps) {
         Skip to content
       </a>
 
-      <LeftNav variant="rail" ownerEmail={ownerEmail} />
+      <LeftNav variant="rail" />
 
       <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-gray-200 bg-white px-3 md:hidden">
         <button
@@ -91,11 +89,6 @@ export function AppShell({ children, ownerEmail }: AppShellProps) {
         >
           <Logo expanded priority />
         </Link>
-        {ownerEmail ? (
-          <span className="ml-auto min-w-0 truncate text-xs text-gray-500" title={ownerEmail}>
-            {ownerEmail}
-          </span>
-        ) : null}
       </header>
 
       <div className="md:pl-16">
@@ -125,7 +118,7 @@ export function AppShell({ children, ownerEmail }: AppShellProps) {
             role="dialog"
             aria-modal="true"
             aria-label="Navigation"
-            className="absolute inset-y-0 left-0 flex w-60 flex-col bg-white shadow-xl"
+            className="absolute inset-y-0 left-0 flex w-44 flex-col bg-white shadow-xl"
           >
             <button
               ref={closeButtonRef}
@@ -138,7 +131,6 @@ export function AppShell({ children, ownerEmail }: AppShellProps) {
             </button>
             <LeftNav
               variant="drawer"
-              ownerEmail={ownerEmail}
               onNavigate={closeDrawer}
               className="min-h-0 flex-1"
             />
