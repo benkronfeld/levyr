@@ -35,7 +35,7 @@ Create both yourself, store them in your password manager, and add them as envir
 1. Enable the Gmail API. - DONE
 2. Configure the OAuth consent screen: user type **External**, publish status **In production** (not Testing: Testing refresh tokens expire after 7 days). Fill in the required fields: app name, user support email, developer contact email. - DONE
 3. Add scopes `gmail.send`, `gmail.readonly` (+ `gmail.modify` only if labeling). - DONE
-4. Create an OAuth client (Web). Authorized redirect URIs: `http://localhost:3000/api/mailboxes/callback` now, and the Vercel production callback URL after the first deploy (section E). - DONE
+4. Create an OAuth client (Web). Authorized redirect URIs: `http://localhost:3000/api/mailboxes/callback` now, and the Vercel production callback URL after the first deploy (section E). - **PARTIAL (2026-11-15):** the production callback is registered, but the localhost URI is not. Google returned `Error 400: redirect_uri_mismatch` for `http://localhost:3000/api/mailboxes/callback`. Add it under the OAuth client's **Authorized redirect URIs** before testing locally.
 5. Expect an "unverified app" warning screen for a personal app; acceptable for a single user. Confirm it does not block the connection. - DONE
 6. Connecting both mailboxes (including the Lehigh address, known to allow OAuth) is part of M0. - **PENDING — not done before M0.** The connect/callback flow now exists, but neither mailbox has completed OAuth. Verify under M0.
 

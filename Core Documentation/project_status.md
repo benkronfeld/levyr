@@ -74,20 +74,21 @@ M0 code was written and verified only by local checks:
 4. 124 tests added across 7 files; `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` pass locally.
 5. Local smoke test: `/spike` returns 200 with the unlock form; `/api/mailboxes`, `/api/spike/check`, and a wrong unlock key return 401.
 6. Documentation reorganized into `Core Documentation/`; README moved to the root; root `CLAUDE.md` shim added; Gmail deep dive written.
-7. Committed as `c516cfc` on `m0-gmail-connection-spike-2026-11-15-011025` and pushed to `origin`. Not merged; no OAuth connection, send, reply, bounce, deployment, or day-8 check has happened.
+7. Committed on `m0-gmail-connection-spike-2026-11-15-011025` (`c516cfc`, `f0dca60`, `ae34f60`) and pushed to `origin`. Not merged; no OAuth connection, send, reply, bounce, deployment, or day-8 check has happened. Local OAuth is currently blocked by the missing localhost redirect URI registration in Google Cloud.
 
 ## Next actions (in order)
 
-1. Unlock `/spike` locally and connect both mailboxes (personal Gmail and Lehigh Workspace) through the OAuth flow. Confirm each row is `active` with a `history_id` and a fresh `token_issued_at`.
-2. Run the M0 round trip: send a test email and confirm it lands in the inbox (not spam); reply from the recipient and run Check history to confirm the reply and matching thread ID; send to a deliberately bad address and confirm a detectable mailer-daemon bounce. Record the evidence from the `/spike` M0 evidence panel.
-3. Commit via `/git-branch`, review and merge via `/git-main`, deploy the M0 code to Vercel production, then repeat the same checks on the deployed app. If the mailboxes are connected again from production, that connect is the authoritative one and starts a new 8-day window; after it, do not reconnect either mailbox in either environment.
-4. On day 8 or later after the authoritative connect, run Test refresh token for both mailboxes and confirm `refresh_ok: true` with `age_days > 7`. Only then is M0 done.
+1. **Google Cloud:** add `http://localhost:3000/api/mailboxes/callback` to the OAuth client's Authorized redirect URIs. Google currently returns `Error 400: redirect_uri_mismatch` for it (the production URI is registered; the localhost one is not).
+2. Unlock `/spike` locally and connect both mailboxes (personal Gmail and Lehigh Workspace) through the OAuth flow. Confirm each row is `active` with a `history_id` and a fresh `token_issued_at`.
+3. Run the M0 round trip: send a test email and confirm it lands in the inbox (not spam); reply from the recipient and run Check history to confirm the reply and matching thread ID; send to a deliberately bad address and confirm a detectable mailer-daemon bounce. Record the evidence from the `/spike` M0 evidence panel.
+4. The M0 code is on branch `m0-gmail-connection-spike-2026-11-15-011025` and pushed. Review and merge via `/git-main`, deploy to Vercel production, then repeat the same checks on the deployed app. If the mailboxes are connected again from production, that connect is the authoritative one and starts a new 8-day window; after it, do not reconnect either mailbox in either environment.
+5. On day 8 or later after the authoritative connect, run Test refresh token for both mailboxes and confirm `refresh_ok: true` with `age_days > 7`. Only then is M0 done.
 
 ## Blockers and risks
 
 - **Google app not yet exercised:** the OAuth client, consent screen (“In production”), scopes, and unverified-app warning have not been tested against this code.
 - **Lehigh admin policy:** the Lehigh Workspace may block the OAuth app with `admin_policy_enforced`; the checklist says the address allows OAuth, but that is unverified for this client.
-- **Redirect URI mismatch:** `GOOGLE_REDIRECT_URI` must exactly match an authorized URI. Local and production use different values, and the production value cannot be tested until this code deploys.
+- **Redirect URI mismatch — active blocker (2026-11-15):** Google returns `Error 400: redirect_uri_mismatch` for `http://localhost:3000/api/mailboxes/callback`; the localhost URI is not registered on the OAuth client. The production URI is registered (an earlier attempt reached the old production deploy and 404'd there). Register the localhost URI before local OAuth can succeed. Local and production must each use their own origin, because the OAuth state cookie is host-scoped.
 - **Token key immutability:** `TOKEN_ENCRYPTION_KEY` must never change after the first mailbox connects. A change pauses both mailboxes and forces reconnection.
 - **Shared database between local and production:** both environments use the same linked Supabase project, so a connect from either overwrites the same `mailboxes` row and resets `token_issued_at`. The production connect is the authoritative one for sign-off; do not repeat it before day 8, or the survival evidence is lost.
 - **No deployed code:** production still serves the pre-M0 build, so no milestone can be signed off until the M0 code is committed, merged, and deployed.
@@ -107,3 +108,4 @@ M0 code was written and verified only by local checks:
 | 2026-11-14 | Removed the local git-command and review tooling; `/change-docs` remains. Stopped before scaffolding the app. |
 | 2026-11-15 | Added the `/git-branch` and `/git-main` commands: change-named branches with a date-time suffix, pre-merge review, branch kept after merge. Added `README.md`. Next.js App Router scaffold added to the working tree (uncommitted). |
 | 2026-11-15 | Implemented the M0 Gmail spike: Gmail adapter, AES-256-GCM token encryption, spike gate, `/spike` console, M0 routes, and the `m0_spike` migration. Added 124 tests; lint, typecheck, tests, and build pass locally. Reorganized docs into `Core Documentation/`, moved README to the root, added the Gmail OAuth deep dive, and corrected checklist D.6/G. Nothing committed; no runtime verification yet. |
+| 2026-11-15 | `/git-main` now merges only the newest `/git-branch` branch (or an explicitly named one); it no longer falls back to the checked-out branch. |

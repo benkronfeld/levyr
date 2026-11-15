@@ -17,6 +17,12 @@
 
 ---
 
+## 2026-11-15 — `/git-main` merges only the newest change branch
+
+- **Changed:** `.claude/commands/git-main.md` now merges exactly one branch: the branch named by the user, otherwise the newest unmerged local branch whose name ends in `-YYYY-MM-DD-HHMMSS` (the most recent `/git-branch` output). It no longer falls back to whichever branch is checked out, and it stops instead of guessing when no matching branch exists.
+- **Why:** The normal flow is `/git-branch` immediately followed by `/git-main`; selecting the newest change branch removes the chance of merging an unrelated branch.
+- **Where:** `.claude/commands/git-main.md`, `README.md`, `Core Documentation/CLAUDE.md` (Slash Commands), `project_status.md`.
+
 ## 2026-11-15 — `/git-branch` names branches after the change
 
 - **Changed:** `.claude/commands/git-branch.md` now names branches `<change-slug>-<YYYY-MM-DD-HHMMSS>`, for example `milestone-0-2026-11-15-143205`, instead of `wip/<timestamp>`. The slug comes from the user's note or the diff, includes the milestone when applicable, and is never date-only. The command reuses a branch only when its slug matches; otherwise it asks whether to continue on the current branch or create a new one. The timestamp moves to the suffix so branches stay unique and the start time stays visible.

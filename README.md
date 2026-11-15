@@ -176,6 +176,6 @@ A milestone is "done" only when verified on the deployed Vercel app. MVP success
 
 - `/change-docs` — after a feature or at the end of a session, sync `CLAUDE.md`, `project_status.md`, and `changelog.md` with the code.
 - `/git-branch` — stage, commit, and push all work to a branch named for the change, suffixed with the date and time.
-- `/git-main` — review the branch for bugs, unhandled errors, and secrets; merge to `main` and push only if the review passes. The branch is kept.
+- `/git-main` — review the newest `/git-branch` branch (or one you name) for bugs, unhandled errors, and secrets; merge to `main` and push only if the review passes. The branch is kept.
 
 This is a private, single-user project: no public signup, no teams, and no billing.

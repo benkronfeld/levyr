@@ -97,7 +97,7 @@ Project commands live in `.claude/commands/` and are invoked by typing the name 
 |---|---|---|
 | `/change-docs` | `.claude/commands/change-docs.md` | `change docs` — after a feature or at the end of a session, brings `CLAUDE.md`, `project_status.md`, and `changelog.md` in line with the code. Facts come from the diff and git history only; edits are minimal, and each file keeps its own scope. |
 | `/git-branch` | `.claude/commands/git-branch.md` | `git branch` — stages, guards against credential files and secrets, commits with a message from the diff, and pushes to `<change-slug>-<YYYY-MM-DD-HHMMSS>`, named from the work (for example `milestone-0-2026-11-15-143205`). Reuses a branch with the same slug, asks otherwise; never touches the default branch; never force-pushes. |
-| `/git-main` | `.claude/commands/git-main.md` | `git main` — reviews a branch's diff for bugs, unhandled errors, and secrets, runs `lint`/`typecheck`/`test`/`build` when defined, then merges to `main` with `--no-ff` and pushes. A blocking finding stops the merge. The branch is never deleted. |
+| `/git-main` | `.claude/commands/git-main.md` | `git main` — merges only the branch named by the user, otherwise the newest unmerged change branch (`<slug>-YYYY-MM-DD-HHMMSS`); reviews its diff for bugs, unhandled errors, and secrets, runs `lint`/`typecheck`/`test`/`build` when defined, then merges to `main` with `--no-ff` and pushes. A blocking finding stops the merge. The branch is never deleted. |
 
 Use `/change-docs` after a meaningful feature lands or when a session wraps up, e.g. `/change-docs added the sequence wizard`. It never commits. Use `/git-branch` to checkpoint work on a branch named for the change and `/git-main` to review and merge it.
 

@@ -1,12 +1,12 @@
 ---
-description: Review a branch for bugs, unhandled errors, and secrets, then merge it to main and push only if the review passes
+description: Review the newest /git-branch branch (or a named branch) for bugs, unhandled errors, and secrets, then merge it to main and push only if the review passes
 argument-hint: [optional: branch to merge]
 allowed-tools: Read, Grep, Glob, Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git show:*), Bash(git rev-parse:*), Bash(git remote:*), Bash(git symbolic-ref:*), Bash(git fetch:*), Bash(git ls-files:*), Bash(git merge-base:*), Bash(git rev-list:*), Bash(git branch:*), Bash(git switch:*), Bash(git checkout:*), Bash(git pull:*), Bash(git merge:*), Bash(git push:*), Bash(npm run lint:*), Bash(npm run typecheck:*), Bash(npm test:*), Bash(npm run build:*)
 ---
 
 # git main — review, then merge to main
 
-This is the only path to the default branch. Review first; merge only on a clean review. Any blocking finding means **no merge**, and the branch is left untouched.
+This is the only path to the default branch. Select one branch, review it, and merge only on a clean review. Any blocking finding means **no merge**, and the branch is left untouched.
 
 User-named branch (may be empty): $ARGUMENTS
 
@@ -34,9 +34,22 @@ Default branch: `git symbolic-ref --short refs/remotes/origin/HEAD` gives `origi
 
 ## 2. Pick the branch to merge
 
+This command merges **exactly one** branch. Never merge multiple branches, and never fall back to whichever branch happens to be checked out.
+
 - If the user named a branch above, use it.
-- Else if `git branch --show-current` is not the default branch, use the current branch.
-- Else list candidates with `git branch --no-merged <default> --sort=-committerdate` and ask the user with AskUserQuestion. Do not guess.
+- Otherwise select the newest branch created by `/git-branch`. List unmerged candidates, newest first:
+
+  ```bash
+  git branch --no-merged <base> --sort=-committerdate --format='%(refname:short)'
+  ```
+
+  Take the first name that ends in `-YYYY-MM-DD-HHMMSS` (regex `-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}$`). That is the most recent `/git-branch` output.
+
+- If no branch matches, stop and report. Do not guess, and do not merge the current branch just because it is checked out.
+
+State the selection in your report before reviewing, for example:
+
+`Selected branch: m0-gmail-connection-spike-2026-11-15-011025 (most recent /git-branch branch)`
 
 Validate it:
 
