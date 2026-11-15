@@ -17,6 +17,27 @@
 
 ---
 
+## 2026-11-15 — M1 auth, app shell, nav, and Outfit theme (in progress)
+
+- **Added:** Single-owner Supabase Auth on `@supabase/ssr` 0.12.7. `lib/supabase/server.ts` creates the per-request client; `lib/supabase/cookie-options.ts` sets httpOnly, SameSite=Lax auth cookies. `lib/auth/` holds the pure owner allowlist (`owner.ts`), safe `next` validation (`redirect.ts`), the shared Zod login schema (`schema.ts`), the `signIn`/`signOut` server actions (`actions.ts`), and the server-only `getOwner()`/`requireOwner()` helpers (`current-user.ts`). A non-owner account is signed out and rejected after a valid password check. No browser Supabase client is used in M1.
+- **Added:** Root `proxy.ts` (Next 16 Proxy, Node runtime) protects application pages and APIs. Pages redirect to `/login?next=<path>`; APIs return a JSON 401 with `no-store`; `/login`, `/api/cron/*`, `/api/mailboxes/callback`, and future recipient endpoints stay public. The proxy is optimistic only: the `(app)` layout and every mutating handler re-check the owner because service-role writes bypass RLS.
+- **Added:** `/login` under `app/(auth)/` — a single email + password card with a generic invalid-credentials message, no signup or account switching. The authenticated route group `app/(app)/` renders placeholder pages for Leads, Sequences, Finder, and Settings behind `requireOwner()`. The M0 `/spike` console now also requires the owner session in addition to its `CRON_SECRET` gate, and is kept until the day-8 sign-off.
+- **Added:** The left-nav app shell (`components/app-shell/**`): icon rail that expands on hover/focus and an explicit toggle, "Gatherer" wordmark only when expanded, Settings gear pinned at the bottom, a second sub-page column, and a mobile drawer. No shadcn/ui or TanStack Table in M1.
+- **Added:** Outfit via `next/font/google` at weights 300/400/500 with `display: "swap"` and the `--font-outfit` variable on `<body>`; Tailwind v4 `@theme` tokens `--color-accent: #229dc8` and `--color-accent-hover: #1b87ae`. The M0 console's hard-coded colors are unchanged.
+- **Added:** [`docs/reference/auth.md`](docs/reference/auth.md) — login and sign-out sequences, the proxy public/protected contract, the owner allowlist and authoritative check, session/cookie failure modes, the spike-gate transition, and local/production verification runbooks.
+- **Added:** `supabase/migrations/20261115120000_m1_auth_hardening.sql` — revokes write privileges from `anon`/`authenticated` and keeps `SELECT` for `authenticated`; apply to the linked project before exposing authenticated sessions.
+- **Why:** M1 replaces the temporary spike gate with the real single-owner login and establishes the shell, navigation, and visual identity every later milestone builds on.
+- **Where:** `proxy.ts`, `lib/auth/**`, `lib/supabase/server.ts`, `lib/supabase/cookie-options.ts`, `app/(auth)/**`, `app/(app)/**`, `components/app-shell/**`, `app/layout.tsx`, `app/globals.css`, `lib/env.ts`, `package.json`, `supabase/migrations/20261115120000_m1_auth_hardening.sql`, `Core Documentation/docs/reference/auth.md`, `reference_docs.md`, `Core Documentation/CLAUDE.md`, `project_status.md`, `Core Documentation/README.md`.
+- **Verified locally (2026-11-15):** `npm run lint`, `npm run typecheck`, `CI=1 npm test` (161 tests in 12 files), and `npm run build` pass. Unauthenticated pages redirect to `/login?next=...`, protected APIs return JSON 401, `/login` renders, the OAuth callback and cron stay public, and static assets serve. **Not verified:** owner/non-owner sign-in in a browser, the nav/theme interactions visually, or any production Vercel check. M1 is in progress, not done.
+
+## 2026-11-15 — M0 merged to `main`; README moved and trimmed
+
+- **Changed:** The M0 branch was reviewed and merged to `main` with `--no-ff` (merge commit `4dba866`) and pushed. The branch is kept locally and on `origin` at `ea6d6c7`, whose tip is an ancestor of `main`.
+- **Changed:** `README.md` moved into `Core Documentation/` and now covers the project, stack, layout, documentation index, roadmap, security model, and workflow only. It no longer contains install, environment, Supabase, or application-run instructions; the setup checklist remains the setup reference.
+- **Why:** The repository is single-user; the README is an overview, not a setup guide. Keeping the branch preserves the reviewed backup.
+- **Where:** `main`, `Core Documentation/README.md`, `Core Documentation/CLAUDE.md`, `project_status.md`.
+- **Not verified:** not deployed to Vercel; M0 production and day-8 token checks remain.
+
 ## 2026-11-15 — Pre-merge fixes: poll cursor progress and ambiguous sends
 
 - **Fixed:** `lib/spike/check-mailbox.ts` now advances the history cursor to the last fully inspected `history.list` record, so a backlog larger than the per-run cap continues on the next poll instead of replaying the same first batch. Whole records are processed together, so the cursor can never move past a partially handled record. `listHistory` preserves record ids, and `listRecentMessageRefs` paginates.

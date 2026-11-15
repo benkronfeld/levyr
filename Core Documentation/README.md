@@ -2,25 +2,26 @@
 
 A private, single-user outreach platform for finding emails, organizing leads, sending sequenced follow-ups, and tracking what works — built to replace a ~$49/month Hunter.io subscription.
 
-![Gatherer caveman logo](<public/Gatherer Caveman Logo (1).png>)
+![Gatherer caveman logo](<../public/Gatherer Caveman Logo (1).png>)
 
-## Status: M0 verified locally — production and day-8 pending
+## Status: M1 implemented locally — M0 merged and verified locally; production and day-8 pending
 
-The design, Supabase schema, one-time infrastructure setup, Next.js App Router scaffold, and the **M0 Gmail spike** are in place. M0 criteria 1–4 passed **locally** on 2026-11-15: both mailboxes completed OAuth, a test email arrived, a reply was detected with the correct thread ID, and a bounce was detected. M0 is **not done**: this code is not deployed to production, and the day-8 refresh-token check has not run. Feature work (M1–M8) has not started.
+The design, Supabase schema, one-time infrastructure setup, Next.js App Router scaffold, and the **M0 Gmail spike** are in place. M0 criteria 1–4 passed **locally** on 2026-11-15: both mailboxes completed OAuth, a test email arrived, a reply was detected with the correct thread ID, and a bounce was detected. The M0 branch was reviewed and merged to `main` (`4dba866`). M0 is **not done**: this code is not deployed to production, and the day-8 refresh-token check has not run.
+
+**M1** (single-owner Supabase Auth, app shell/nav, Outfit theme) is implemented on branch `m1-auth-shell-nav-2026-11-15-021016`; local lint, typecheck, tests, and build pass. It is not committed or deployed, and the browser and production checks remain. M2–M8 have not started.
 
 What exists today:
 
 - Product and engineering spec, setup checklist, and living documentation under `Core Documentation/` (linked below).
 - The full Postgres schema, RLS policies, and `is_owner()` helper in `supabase/migrations/`, plus the M0 migration (`mailboxes.token_issued_at`, temporary `spike_sends`).
 - A linked Supabase project with both migrations applied.
-- A Next.js 16.4.6 App Router scaffold with TypeScript, Tailwind v4, ESLint, and Vitest, plus the `dev`, `build`, `start`, `lint`, `typecheck`, `test`, and `test:watch` scripts.
+- A Next.js 16.4.6 App Router scaffold with TypeScript, Tailwind v4, ESLint, and Vitest.
 - The M0 Gmail adapter (`lib/gmail/`), token encryption (`lib/crypto/`), spike helpers (`lib/spike/`), and temporary `/spike` console with its API routes.
+- **M1 auth and shell (implemented locally):** single-owner Supabase Auth with `proxy.ts`, `/login`, and `lib/auth/`; the authenticated route group with placeholder pages; the left-nav/sub-nav app shell; and Outfit with the `#229DC8` theme.
 - **Automatic reply/bounce polling:** `POST /api/cron/poll` runs every five minutes from Supabase, authenticated with `CRON_SECRET`; the console refreshes itself, so no manual click is needed.
-- 130 unit tests in 8 files; lint, typecheck, tests, and build pass locally.
+- 161 unit tests in 12 files; lint, typecheck, tests, and build pass locally.
 - Environment template and a populated local `.env` (git-ignored).
 - The supplied logo in `public/`.
-
-The `/spike` console is unlocked temporarily with `CRON_SECRET`. It is not the app's login and is replaced by the single-account login in M1.
 
 ## What it does
 
@@ -50,13 +51,16 @@ Scheduling lives in Supabase because Vercel's free cron runs only once a day: `/
 .
 ├── .claude/                     Project commands (/change-docs, /git-branch, /git-main)
 ├── .env.example                 Environment variable names and purposes
-├── app/                         Next.js App Router: /spike console and M0 API routes
-├── lib/                         Env, crypto, Gmail adapter, spike helpers, Supabase access
+├── app/                         Next.js App Router: (auth)/login, (app) shell pages, /spike, API routes
+├── components/                  App shell: left nav, sub-nav, icons, logo
+├── lib/                         Env, auth, crypto, Gmail adapter, spike helpers, Supabase access
+├── proxy.ts                     Next 16 Proxy: optimistic auth gate
 ├── public/                      Supplied caveman logo
 ├── supabase/
 │   ├── config.toml              Supabase CLI config
-│   └── migrations/              Schema, RLS, is_owner(), and the M0 spike tables
+│   └── migrations/              Schema, RLS, is_owner(), the M0 spike tables, and M1 auth hardening
 ├── Core Documentation/
+│   ├── README.md                This file
 │   ├── CLAUDE.md                Instructions for Claude Code sessions
 │   ├── architecture.md          System design and component interactions
 │   ├── changelog.md             Timeline of notable changes
@@ -70,89 +74,29 @@ Scheduling lives in Supabase because Vercel's free cron runs only once a day: `/
 ├── eslint.config.mjs            ESLint configuration
 ├── next.config.ts               Next.js configuration (Tailwind v4 via Turbopack)
 ├── package.json                 Dependencies and npm scripts
-├── README.md                    This file
 ├── tsconfig.json                TypeScript configuration
 └── vitest.config.mts            Vitest configuration
 ```
-
-## Getting started
-
-### Prerequisites
-
-- Node.js and npm
-- A Supabase account with access to the linked project
-- Accounts and keys for Google Cloud (Gmail API), Hunter, DeepSeek, and Tavily — see the setup checklist
-
-### Install
-
-```bash
-npm install
-```
-
-### Environment
-
-```bash
-cp .env.example .env
-```
-
-Fill every value in `.env`. The full list and purpose of each variable is in `.env.example` and spec §2.7. Never commit `.env`; only the names in `.env.example` belong in the repository. Set the same variables in Vercel for production.
-
-Two values deserve care:
-
-- `TOKEN_ENCRYPTION_KEY` encrypts Gmail refresh tokens with AES-256-GCM. **Never rotate it** after a mailbox is connected.
-- `CRON_SECRET` authenticates the Supabase-triggered cron endpoints and, until M1, also unlocks the temporary `/spike` console. `poll` is live in M0; `tick` arrives in M4.
-- `GOOGLE_REDIRECT_URI` must match the origin you are actually using, because the OAuth state cookie is host-scoped. Local `.env`: `http://localhost:3000/api/mailboxes/callback`. Vercel production: `https://<production-domain>/api/mailboxes/callback`. Both URIs must be authorized on the Google OAuth client. A production URI in a local `.env` sends the callback to the old deployment and returns 404.
-
-### Supabase
-
-```bash
-npx supabase login
-npx supabase link --project-ref <ref>
-npx supabase db push        # apply migrations to the linked project
-```
-
-Local stack (API :54321, DB :54322, Studio :54323, Mail :54324):
-
-```bash
-npx supabase start
-npx supabase db reset       # rebuild local DB from migrations
-```
-
-Schema changes go through `supabase/migrations/` only. If a change is made in the dashboard, capture it with `npx supabase db diff -f <name>` before committing.
-
-### Running the app
-
-After `npm install`:
-
-```bash
-npm run dev        # development server
-npm run build      # production build
-npm run lint       # ESLint
-npm run typecheck  # tsc --noEmit
-npm test           # Vitest (130 tests in 8 files)
-```
-
-Open `http://localhost:3000/spike` and enter `CRON_SECRET` to unlock the temporary M0 console. It is replaced by the single-account login in M1. In production, Supabase polls replies and bounces every five minutes and the console refreshes itself; "Check now" is only for an immediate answer. Locally there is no cron, so use "Check now" or call `/api/cron/poll` with the secret.
 
 ## Documentation
 
 | Document | Read it for |
 |---|---|
-| [gatherer-project-spec.md](Core%20Documentation/gatherer-project-spec.md) | Product requirements, schema, API, scheduling — the source of truth |
-| [gatherer-setup-checklist.md](Core%20Documentation/gatherer-setup-checklist.md) | One-time infrastructure setup, step by step |
-| [architecture.md](Core%20Documentation/architecture.md) | Runtime components, flows, persistence, security boundaries, failure recovery |
-| [project_status.md](Core%20Documentation/project_status.md) | Milestones, current progress, and the last stopping point |
-| [reference_docs.md](Core%20Documentation/reference_docs.md) | Index of feature-specific deep dives |
-| [changelog.md](Core%20Documentation/changelog.md) | Timeline of notable changes |
-| [CLAUDE.md](Core%20Documentation/CLAUDE.md) | Standing instructions for Claude Code sessions |
+| [gatherer-project-spec.md](gatherer-project-spec.md) | Product requirements, schema, API, scheduling — the source of truth |
+| [gatherer-setup-checklist.md](gatherer-setup-checklist.md) | One-time infrastructure setup, step by step |
+| [architecture.md](architecture.md) | Runtime components, flows, persistence, security boundaries, failure recovery |
+| [project_status.md](project_status.md) | Milestones, current progress, and the last stopping point |
+| [reference_docs.md](reference_docs.md) | Index of feature-specific deep dives |
+| [changelog.md](changelog.md) | Timeline of notable changes |
+| [CLAUDE.md](CLAUDE.md) | Standing instructions for Claude Code sessions |
 
 ## Roadmap
 
 | Milestone | Scope |
 |---|---|
 | Setup | Accounts, secrets, Supabase, Google Cloud, Vercel, scheduler — **complete** |
-| M0 | Gmail connection spike: OAuth both mailboxes, send, reply and bounce detection — **code complete, runtime verification pending** |
-| M1 | Auth, layout, nav, Outfit theme |
+| M0 | Gmail connection spike: OAuth both mailboxes, send, reply and bounce detection — **verified locally; production repeat and day-8 check pending** |
+| M1 | Auth, layout, nav, Outfit theme — **implemented locally; browser and production verification pending** |
 | M2 | Leads and companies |
 | M3 | Templates |
 | M4 | Scheduler and sending engine + settings |
@@ -168,7 +112,7 @@ A milestone is "done" only when verified on the deployed Vercel app. MVP success
 - RLS on every app table; the `authenticated` role has **SELECT only**. All writes go through route handlers with the server-only service-role key.
 - The single owner is identified by `is_owner()` against private `app_owner`, not a hard-coded ID.
 - Gmail refresh tokens are encrypted at rest with AES-256-GCM and `TOKEN_ENCRYPTION_KEY`; the encrypted token never reaches the browser.
-- The temporary M0 `/spike` console is gated by an HMAC cookie derived from `CRON_SECRET`. It is not app auth and is removed when M1 adds the login.
+- M1 adds single-owner Supabase Auth (email + password, signups disabled) with an `OWNER_EMAIL` allowlist. `proxy.ts` is an optimistic gate; protected layouts and mutating handlers re-check the owner because service-role writes bypass RLS. The temporary M0 `/spike` console is gated by an HMAC cookie derived from `CRON_SECRET` and now also requires the owner session; it is removed after the day-8 sign-off.
 - The OAuth callback is CSRF-protected by a short-lived state cookie.
 - The cron endpoints require a constant-time check of `Authorization: Bearer $CRON_SECRET` (poll in M0, tick in M4).
 - Open tracking is a soft signal; replies are the real metric.

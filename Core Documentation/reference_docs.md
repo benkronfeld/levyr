@@ -25,7 +25,7 @@ Detailed docs live in `docs/reference/<topic>.md`, relative to this folder (`Cor
 
 | Topic | Document | Status | Current source of detail |
 |---|---|---|---|
-| Auth and identity (single-owner login, middleware, RLS, `is_owner()`) | `docs/reference/auth.md` | To write | Spec §2.1, §2.5; migration `20261114052317_initial_schema.sql` |
+| Auth and identity (single-owner login, proxy, RLS, `is_owner()`) | [`docs/reference/auth.md`](docs/reference/auth.md) | Written (M1) | `proxy.ts`, `lib/auth/**`, `lib/supabase/{server,cookie-options}.ts`, `app/(auth)/login/**`, `app/(app)/layout.tsx`; spec §2.1, §2.5; migrations `20261114052317_initial_schema.sql`, `20261115120000_m1_auth_hardening.sql` |
 | Gmail OAuth, token encryption, mailbox lifecycle, history cursor, classifier, and the M0 spike | [`docs/reference/gmail-oauth.md`](docs/reference/gmail-oauth.md) | Written (M0) | `lib/gmail/**`, `lib/crypto/**`, `lib/spike/**`, `app/api/mailboxes/**`, `app/api/spike/**`, migration `20261115054837_m0_spike.sql`; spec §1.6 M0, §2.2, §2.5 |
 | Sending engine: claiming, gaps, daily caps, retries, crash reconciliation | `docs/reference/sending-engine.md` | To write | Spec §2.2–§2.3; `architecture.md` Sending engine |
 | Reply/bounce polling and enrollment state transitions | `docs/reference/polling.md` | To write | Spec §2.2 |

@@ -21,7 +21,9 @@ export function requireEnv(name: string): string {
 
 export const env = {
   supabaseUrl: () => requireEnv("NEXT_PUBLIC_SUPABASE_URL"),
+  supabaseAnonKey: () => requireEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY"),
   supabaseServiceRoleKey: () => requireEnv("SUPABASE_SERVICE_ROLE_KEY"),
+  ownerEmail: () => requireEnv("OWNER_EMAIL"),
   googleClientId: () => requireEnv("GOOGLE_CLIENT_ID"),
   googleClientSecret: () => requireEnv("GOOGLE_CLIENT_SECRET"),
   googleRedirectUri: () => requireEnv("GOOGLE_REDIRECT_URI"),

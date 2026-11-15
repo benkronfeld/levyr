@@ -18,10 +18,11 @@
 
 | Component | Technology | Responsibility |
 |---|---|---|
-| Web UI | Next.js 16 App Router, React 19, Tailwind v4 (Turbopack) | Currently the temporary `/spike` console only. Feature screens and the left-nav shell arrive in M1–M8; shadcn/ui and TanStack Table are planned, not installed. |
-| Route handlers | Next.js server (single Vercel deployment) | Auth checks, Zod validation, service-role DB writes, orchestration of external APIs |
+| Web UI | Next.js 16 App Router, React 19, Tailwind v4 (Turbopack) | The M1 app shell (collapsible left nav, sub-page column, placeholder routes) and the temporary `/spike` console. Feature screens arrive in M2–M8; shadcn/ui and TanStack Table are planned, not installed. |
+| Route handlers | Next.js server (single Vercel deployment) | Authoritative owner checks (`requireOwner`/`getOwner`), Zod validation, service-role DB writes, orchestration of external APIs. `proxy.ts` is an optimistic gate, not the authorization boundary. |
 | Database | Supabase Postgres with RLS | All durable state: queue, enrollments, events, cache, suppression |
-| Auth | Supabase Auth (email + password) — planned for M1 | Session issuance; `app_owner` + `is_owner()` enforce the single owner. M0 uses a temporary spike gate instead. |
+| Auth | Supabase Auth (email + password), M1 | Session issuance through `proxy.ts` and the server Supabase client; single-owner `OWNER_EMAIL` allowlist; `app_owner` + `is_owner()` enforce owner-only RLS reads. The M0 spike gate remains alongside it temporarily. |
+| App shell | Client components under `components/app-shell/` | Collapsible left nav, sub-page column, mobile drawer, Settings pinned at the bottom, owner email and sign-out |
 | Scheduler | Supabase `pg_cron` + `pg_net` | `POST /api/cron/poll` exists now (M0 spike-level reply/bounce polling, every 5 minutes); `POST /api/cron/tick` and the event/enrollment side of polling are planned for M4 |
 | Crypto | `lib/crypto/*` | AES-256-GCM refresh-token envelope, lazily parsed key, HMAC spike-gate token |
 | Gmail adapter | Google OAuth 2.0 + Gmail API through `lib/gmail/*` | OAuth exchange/refresh, MIME construction, send, profile, `history.list`, metadata, classification and spike matching |
@@ -32,9 +33,16 @@
 
 ## Interaction flows
 
-Flows 1–7 below describe the specified M1–M8 behavior. Flow 0 exists, and the spike-level part of flow 3 (mailbox history polling that records replies and bounces on `spike_sends`) also exists; the event/enrollment/suppression steps of flow 3 and the rest of flows 1–7 do not.
+Flows 1–7 below describe the specified M2–M8 behavior. M1 authentication and the app shell exist; flow 0 (the temporary spike) exists, and the spike-level part of flow 3 (mailbox history polling that records replies and bounces on `spike_sends`) also exists. The event/enrollment/suppression steps of flow 3 and the rest of flows 1–7 do not.
 
-### 0. M0 Gmail spike (temporary)
+### 0. Authentication and app shell (M1)
+
+1. `GET /login` renders the single-account email + password form. The `signIn` Server Action validates with the shared Zod schema, calls `signInWithPassword` through the server Supabase client, rejects a non-owner account, and redirects to a validated `next` path or `/leads`.
+2. `proxy.ts` (Next 16 Proxy, Node runtime) refreshes the Supabase session cookies on every non-static request. It leaves `/login`, `/api/cron/*`, `/api/mailboxes/callback`, and future recipient endpoints public; returns JSON 401 for other APIs; and redirects other pages to `/login?next=...`.
+3. `app/(app)/layout.tsx` calls `requireOwner()` (`auth.getUser()` plus the `OWNER_EMAIL` allowlist) before rendering the shell. Every mutating route handler and Server Action re-checks the owner because service-role writes bypass RLS.
+4. The shell renders the collapsible left nav, the section sub-page column, and placeholder pages; Settings is pinned at the bottom and sign-out clears the session.
+
+### 0.1 M0 Gmail spike (temporary)
 
 The spike is a throwaway console that proves OAuth, send, reply detection, bounce detection, and token survival before feature work. Full detail is in [`docs/reference/gmail-oauth.md`](docs/reference/gmail-oauth.md).
 
@@ -120,12 +128,12 @@ Notable constraints:
 
 | Boundary | Control |
 |---|---|
-| Browser → app (planned, M1) | Supabase session; middleware compares session email to `OWNER_EMAIL` |
-| Browser → M0 spike routes (temporary) | HMAC-signed `gatherer_spike` cookie derived from `CRON_SECRET`; 12-hour expiry; constant-time key comparison at unlock; in-process 5/minute rate limit. Not a substitute for M1 auth. |
+| Browser → app (M1) | Supabase session; `proxy.ts` performs an optimistic redirect/401 and `app/(app)/layout.tsx` performs the authoritative `getUser()` + `OWNER_EMAIL` check. No signup route; the email allowlist is a second gate. |
+| Browser → M0 spike routes (temporary) | M1 adds the owner session. The HMAC-signed `gatherer_spike` cookie derived from `CRON_SECRET` remains the second layer: 12-hour expiry, constant-time key comparison at unlock, in-process 5/minute rate limit. |
 | Google OAuth callback | State nonce in the `gatherer_oauth_state` cookie, httpOnly, `SameSite=Lax`, path `/api/mailboxes`, 10-minute expiry; every callback response clears it |
-| Browser → database | `authenticated` role has **SELECT only**; RLS policies call `is_owner()` |
-| Server → database | Service-role key, server-only |
-| Supabase scheduler → Vercel (planned, M4) | `Authorization: Bearer $CRON_SECRET`, constant-time compare |
+| Browser → database | `authenticated` role has **SELECT only**; RLS policies call `is_owner()`. The M1 hardening migration revokes write privileges that Supabase default privileges may have granted. |
+| Server → database | Service-role key, server-only; every mutation re-checks the owner because RLS does not apply |
+| Supabase scheduler → Vercel | `/api/cron/poll` exists (M0) with `Authorization: Bearer $CRON_SECRET` and a constant-time compare; `/api/cron/tick` arrives with M4 |
 | Recipient → app (planned, M4) | Token-keyed public pixel/opt-out endpoints; no data leakage |
 | Secrets at rest | Gmail refresh tokens AES-256-GCM with AAD `gatherer:refresh-token:v1`; key in env and never rotated after first connect |
 | Secrets in transit to the browser | `GET /api/mailboxes` serializes an explicit public shape; `refresh_token_enc` never leaves the server |
@@ -133,7 +141,7 @@ Notable constraints:
 
 ## Deployment topology
 
-- **Vercel:** one Next.js deployment, production branch `main`; app routes, cron endpoints, pixel, and opt-out all served from the same origin. The M0 code is committed and pushed on the M0 branch but not merged, so production still serves the pre-M0 build.
+- **Vercel:** one Next.js deployment, production branch `main`; app routes, cron endpoints, pixel, and opt-out all served from the same origin. The M0 code is merged to `main` but not deployed; M1 is implemented on a branch and has not been merged or deployed, so production still serves the pre-M0 build.
 - **Supabase:** hosted Postgres + Auth + scheduler; migrations applied only via `supabase/migrations/`. Local development and the deployed app share the same linked project, so they read and write the same `mailboxes` rows.
 - **Google Cloud:** OAuth client with exact redirect URIs for both environments: `http://localhost:3000/api/mailboxes/callback` and the production callback. Each environment sets `GOOGLE_REDIRECT_URI` to its own value.
 - **Env:** every variable from `.env.example` must exist in Vercel production.
@@ -154,4 +162,4 @@ Notable constraints:
 
 ## Remaining gaps
 
-The app, the Gmail adapter, the temporary M0 spike routes, and `POST /api/cron/poll` exist and pass lint, typecheck, the unit suite, and a production build locally. M0 criteria 1–4 were verified **locally**: both mailboxes completed OAuth, test email arrived, a reply was detected with the correct thread, and a bounce was detected. Production deployment and the day-8 token check remain. M1–M8 are unimplemented: there is no login, layout shell, leads, templates, `/api/cron/tick`, sequences UI, inbox, finder, AI personalization, or tracking pixel; polling does not yet write events, update enrollments, or touch suppression. The deployment topology above describes the target; production does not yet serve this code. See `project_status.md` for the milestone state and next actions.
+The app, the Gmail adapter, the temporary M0 spike routes, `POST /api/cron/poll`, and the M1 auth/shell layer exist and pass lint, typecheck, the unit suite, and a production build locally. M0 criteria 1–4 were verified **locally**: both mailboxes completed OAuth, test email arrived, a reply was detected with the correct thread, and a bounce was detected. M1 is implemented locally but not yet verified in a browser or on production. Production deployment and the day-8 token check remain. M2–M8 are unimplemented: there are no leads/companies CRUD, templates, sequences UI, `/api/cron/tick`, sending engine, inbox, engagement, finder, AI personalization, tracking pixel, or opt-out endpoint; polling does not yet write events, update enrollments, or touch suppression. The deployment topology above describes the target; production does not yet serve this code. See `project_status.md` for the milestone state and next actions.
