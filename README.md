@@ -6,7 +6,7 @@ A private, single-user outreach platform for finding emails, organizing leads, s
 
 ## Status: M1 and M2 complete and production-verified — M0 production/day-8 checks pending
 
-The design, Supabase schema, one-time infrastructure setup, Next.js App Router scaffold, and the **M0 Gmail spike** are in place. M0 criteria 1–4 passed **locally** on 2026-11-15: both mailboxes completed OAuth, a test email arrived, a reply was detected with the correct thread ID, and a bounce was detected. The M0 branch was reviewed and merged to `main` (`4dba866`). M0 is **not done**: this code is not deployed to production, and the day-8 refresh-token check has not run.
+The design, Supabase schema, one-time infrastructure setup, Next.js App Router scaffold, and the **M0 Gmail spike** are in place. M0 criteria 1–4 passed **locally** on 2026-11-15: both mailboxes completed OAuth, a test email arrived, a reply was detected with the correct thread ID, and a bounce was detected. The M0 branch was reviewed and merged to `main` (`4dba866`). M0 is **not done**: the production mailbox round trip and the day-8 refresh-token check have not run.
 
 **M1** (single-owner Supabase Auth, app shell/nav, Inter theme) and **M2** (Leads and Companies) are merged and **verified on the deployed Vercel app** on 2026-11-15. M1’s login/non-owner/signup-boundary and nav/theme checks passed; all five M2 criteria passed, including a 5,000-lead pagination/search run, with test data removed. Only M0’s production mailbox round trip and day-8 token check remain. Local lint, typecheck, 285 tests, and build pass. M3–M8 have not started.
 
