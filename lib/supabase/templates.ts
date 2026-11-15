@@ -181,19 +181,36 @@ async function hydrateOpenRates(
 }
 
 /** Every template, sorted by name then id, with its open rate attached. */
-export async function listTemplates(): Promise<TemplateRow[]> {
-  const { data, error } = await supabaseAdmin()
-    .from("templates")
-    .select(TEMPLATE_COLUMNS)
-    .order("name", { ascending: true })
-    .order("id", { ascending: true });
+/**
+ * Every template, sorted by name then id. Pages past the response cap like the
+ * open-rate helper; `withRates: false` skips the three extra query chains when
+ * the caller (the list page) does not display open rates.
+ */
+export async function listTemplates(
+  options: { withRates?: boolean } = {},
+): Promise<TemplateRow[]> {
+  const rows: TemplateBaseRow[] = [];
 
-  if (error) throw repositoryError("listTemplates", error.message);
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await supabaseAdmin()
+      .from("templates")
+      .select(TEMPLATE_COLUMNS)
+      .order("name", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
 
-  return hydrateOpenRates(
-    (data ?? []) as unknown as TemplateBaseRow[],
-    "listTemplates",
-  );
+    if (error) throw repositoryError("listTemplates", error.message);
+
+    const page = (data ?? []) as unknown as TemplateBaseRow[];
+    rows.push(...page);
+    if (page.length < PAGE_SIZE) break;
+  }
+
+  if (options.withRates === false) {
+    return rows.map((row) => ({ ...row, open_rate: emptyOpenRate() }));
+  }
+
+  return hydrateOpenRates(rows, "listTemplates");
 }
 
 /** A single template with its open rate attached, or null when missing. */

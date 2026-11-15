@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Templates" };
 export default async function TemplatesPage() {
   await requireOwner();
 
-  const templates = await listTemplates();
+  const templates = await listTemplates({ withRates: false });
 
   return (
     <div className="flex flex-col gap-5">

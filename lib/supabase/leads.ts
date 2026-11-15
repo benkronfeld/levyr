@@ -394,8 +394,9 @@ export async function deleteLeads(
 
   for (const outcome of settled) {
     if (outcome.status === "fulfilled") {
-      // A missing row is already deleted; treat it as success.
-      result.deleted += 1;
+      // Only rows that actually existed when deleted count; a row that was
+      // already gone is neither a deletion nor a failure.
+      if (outcome.value) result.deleted += 1;
     } else if (
       outcome.reason instanceof DataError &&
       outcome.reason.code === "lead_in_enrollments"

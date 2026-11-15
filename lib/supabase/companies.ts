@@ -337,8 +337,13 @@ export async function deleteCompanies(
   const result: CompanyBulkDeleteResult = { deleted: 0, failed: 0 };
 
   for (const outcome of settled) {
-    if (outcome.status === "fulfilled") result.deleted += 1;
-    else result.failed += 1;
+    if (outcome.status === "fulfilled") {
+      // Only rows that actually existed when deleted count; a row that was
+      // already gone is neither a deletion nor a failure.
+      if (outcome.value) result.deleted += 1;
+    } else {
+      result.failed += 1;
+    }
   }
 
   return result;

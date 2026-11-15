@@ -17,6 +17,13 @@
 
 ---
 
+## 2026-11-15 — M3 review follow-ups: template paging, cheaper list, honest bulk counts
+
+- **Fixed:** `listTemplates()` now pages past Supabase's 1,000-row response cap, and accepts `{ withRates: false }`. The Templates page uses that option, so loading the list no longer runs the `sequence_steps → messages → events` open-rate chain it never displays; `GET /api/templates` still returns rates.
+- **Fixed:** Bulk delete results count only rows that actually existed. A repeated or stale id is neither deleted nor failed, for both leads and companies.
+- **Verified locally (2026-11-15):** lint, typecheck, **380 tests in 31 files**, and build pass. An authenticated Playwright run seeded 1,005 templates and confirmed both `GET /api/templates` and the Templates page return all 1,005; bulk-delete API calls with one real and one missing id returned `{deleted:1, failed:0}`, and a missing-only request returned zero. Zero seeded residue and the session was revoked. The M3 checklist passed 25/25 and the inline company-tag check 8/8.
+- **Where:** `lib/supabase/templates.ts`, `app/(app)/sequences/templates/page.tsx`, `lib/supabase/leads.ts`, `lib/supabase/companies.ts`.
+
 ## 2026-11-15 — M3 templates and Leads polish merged to main
 
 - **Changed:** Merged `m3-templates-and-leads-polish-2026-11-15-182643` into `main` with `--no-ff` at `c24f819`. It brings M3 Templates (the pure renderer and schemas, owner-gated template CRUD/preview APIs, the **Email template** / **Created** list with name/subject/created rows and a chevron row link, the TipTap email composer with no preview and Delete on the edit page) and the Leads/Companies polish (compact single-line headers, contact avatars, inline field editing, inline company tags in the Custom tags cell, page-scoped selection with bulk delete and list membership, user-selectable folder colors with two additive migrations, and per-route browser tab titles).
