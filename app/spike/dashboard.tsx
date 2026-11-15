@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import type { MailboxPublic, SpikeSend, SpikeSendStatus } from "@/lib/gmail/types";
 
@@ -325,6 +325,26 @@ function EvidenceItem({
 export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
   const router = useRouter();
 
+  // The data is collected automatically every five minutes; keep the page in
+  // sync without asking the user to reload.
+  useEffect(() => {
+    const interval = window.setInterval(() => router.refresh(), 60_000);
+
+    const refreshOnFocus = () => router.refresh();
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") router.refresh();
+    };
+
+    window.addEventListener("focus", refreshOnFocus);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refreshOnFocus);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
+  }, [router]);
+
   const [busy, setBusy] = useState<Record<string, RequestKind | undefined>>({});
   const [checkResults, setCheckResults] = useState<
     Record<string, CheckMessageRow[] | undefined>
@@ -408,7 +428,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
       }
       if (record.truncated === true) {
         notes.push(
-          "Only the first 100 new messages were inspected, so the cursor was not advanced. Run Check history again to continue.",
+          "Only the first 100 new messages were inspected, so the cursor was not advanced. Run Check now again to continue.",
         );
       }
 
@@ -549,6 +569,13 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
               </span>
               .
             </p>
+            <p className="mt-2 rounded border border-[#229DC8]/30 bg-[#229DC8]/5 px-2 py-1 text-xs text-gray-700">
+              Replies and bounces are polled automatically every 5 minutes by
+              Supabase (<span className="font-mono">/api/cron/poll</span>). This page
+              refreshes itself every minute, so there is nothing to click;{" "}
+              <span className="font-medium">Check now</span> is only for an immediate
+              answer.
+            </p>
           </div>
           <button
             type="button"
@@ -630,7 +657,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
                       disabled={disabled}
                       className={SECONDARY_BUTTON}
                     >
-                      {busyKind === "check" ? "Checking…" : "Check history"}
+                      {busyKind === "check" ? "Checking…" : "Check now"}
                     </button>
                     <button
                       type="button"
@@ -683,7 +710,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
 
                   {rows !== undefined ? (
                     <div className="mt-3">
-                      <p className="text-xs font-medium text-gray-700">History check</p>
+                      <p className="text-xs font-medium text-gray-700">Latest check</p>
                       {rows.length === 0 ? (
                         <p className="mt-1 text-xs text-gray-600">
                           No new messages since the last check.
@@ -890,7 +917,8 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
       <section className="rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
         <h2 className="text-base font-semibold">Recent sends</h2>
         <p className="mt-1 text-sm text-gray-600">
-          Newest 25 spike emails. Reload after checking history to see replies and
+          Newest 25 spike emails. Automatic polling updates replies and bounces
+          every 5 minutes; reload to see the latest.
           bounces.
         </p>
 
@@ -996,7 +1024,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
                 ? "No replies detected yet."
                 : `${repliedSends.length} reply(s) detected; ${matchingReplies.length} with reply_thread_id equal to the sent thread_id.`
             }
-            instruction="Reply from the non-connected test account, then run Check history. The reply must arrive via history.list and keep the same threadId as the send. Replies from a connected mailbox are classified `own` and ignored by design."
+            instruction="Reply from the non-connected test account. The automatic poll picks it up within ~5 minutes; reload, or use Check now to confirm immediately. The reply must keep the same threadId as the send. Replies from a connected mailbox are classified `own` and ignored by design."
           />
 
           <EvidenceItem
@@ -1008,7 +1036,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
                 ? "No bounces detected yet."
                 : `${bouncedSends.length} bounce(s) detected.`
             }
-            instruction="Send to a deliberately invalid address, then run Check history. The mailer-daemon message often arrives in a separate thread."
+            instruction="Send to a deliberately invalid address. The automatic poll records the bounce within ~5 minutes; reload, or use Check now. The mailer-daemon message often arrives in a separate thread."
           />
 
           <EvidenceItem

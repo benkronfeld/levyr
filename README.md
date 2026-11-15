@@ -4,9 +4,9 @@ A private, single-user outreach platform for finding emails, organizing leads, s
 
 ![Gatherer caveman logo](<public/Gatherer Caveman Logo (1).png>)
 
-## Status: M0 implemented — runtime verification pending
+## Status: M0 verified locally — production and day-8 pending
 
-The design, Supabase schema, one-time infrastructure setup, Next.js App Router scaffold, and the **M0 Gmail spike** are in place. M0 is **not done**: no mailbox has completed OAuth, no test email, reply, or bounce has been observed, this code is not deployed to production, and the day-8 refresh-token check has not run. Feature work (M1–M8) has not started.
+The design, Supabase schema, one-time infrastructure setup, Next.js App Router scaffold, and the **M0 Gmail spike** are in place. M0 criteria 1–4 passed **locally** on 2026-11-15: both mailboxes completed OAuth, a test email arrived, a reply was detected with the correct thread ID, and a bounce was detected. M0 is **not done**: this code is not deployed to production, and the day-8 refresh-token check has not run. Feature work (M1–M8) has not started.
 
 What exists today:
 
@@ -15,7 +15,8 @@ What exists today:
 - A linked Supabase project with both migrations applied.
 - A Next.js 16.4.6 App Router scaffold with TypeScript, Tailwind v4, ESLint, and Vitest, plus the `dev`, `build`, `start`, `lint`, `typecheck`, `test`, and `test:watch` scripts.
 - The M0 Gmail adapter (`lib/gmail/`), token encryption (`lib/crypto/`), spike helpers (`lib/spike/`), and temporary `/spike` console with its API routes.
-- 124 unit tests in 7 files; lint, typecheck, tests, and build pass locally.
+- **Automatic reply/bounce polling:** `POST /api/cron/poll` runs every five minutes from Supabase, authenticated with `CRON_SECRET`; the console refreshes itself, so no manual click is needed.
+- 130 unit tests in 8 files; lint, typecheck, tests, and build pass locally.
 - Environment template and a populated local `.env` (git-ignored).
 - The supplied logo in `public/`.
 
@@ -128,10 +129,10 @@ npm run dev        # development server
 npm run build      # production build
 npm run lint       # ESLint
 npm run typecheck  # tsc --noEmit
-npm test           # Vitest (124 tests in 7 files)
+npm test           # Vitest (130 tests in 8 files)
 ```
 
-Open `http://localhost:3000/spike` and enter `CRON_SECRET` to unlock the temporary M0 console. It is replaced by the single-account login in M1.
+Open `http://localhost:3000/spike` and enter `CRON_SECRET` to unlock the temporary M0 console. It is replaced by the single-account login in M1. In production, Supabase polls replies and bounces every five minutes and the console refreshes itself; "Check now" is only for an immediate answer. Locally there is no cron, so use "Check now" or call `/api/cron/poll` with the secret.
 
 ## Documentation
 

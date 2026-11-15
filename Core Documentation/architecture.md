@@ -22,17 +22,17 @@
 | Route handlers | Next.js server (single Vercel deployment) | Auth checks, Zod validation, service-role DB writes, orchestration of external APIs |
 | Database | Supabase Postgres with RLS | All durable state: queue, enrollments, events, cache, suppression |
 | Auth | Supabase Auth (email + password) — planned for M1 | Session issuance; `app_owner` + `is_owner()` enforce the single owner. M0 uses a temporary spike gate instead. |
-| Scheduler | Supabase `pg_cron` + `pg_net` — planned for M4 | `POST /api/cron/tick` every minute, `POST /api/cron/poll` every 5 minutes |
+| Scheduler | Supabase `pg_cron` + `pg_net` | `POST /api/cron/poll` exists now (M0 spike-level reply/bounce polling, every 5 minutes); `POST /api/cron/tick` and the event/enrollment side of polling are planned for M4 |
 | Crypto | `lib/crypto/*` | AES-256-GCM refresh-token envelope, lazily parsed key, HMAC spike-gate token |
 | Gmail adapter | Google OAuth 2.0 + Gmail API through `lib/gmail/*` | OAuth exchange/refresh, MIME construction, send, profile, `history.list`, metadata, classification and spike matching |
-| M0 spike routes | Next.js Node-runtime handlers under `app/api/mailboxes/**` and `app/api/spike/**` | Connect/callback, gate unlock, MIME send, history check, forced token refresh; force-dynamic with `no-store` responses |
+| M0 spike routes | Next.js Node-runtime handlers under `app/api/mailboxes/**`, `app/api/spike/**`, and `app/api/cron/poll/**` | Connect/callback, gate unlock, MIME send, history check, forced token refresh, and the automatic `CRON_SECRET`-authenticated poll; force-dynamic with `no-store` responses |
 | Finder | Hunter Email Finder (swappable provider) — planned for M7 | Email lookup, cached in `found_emails` |
 | AI | DeepSeek + Tavily — planned for M8 | Research → draft → humanize; Finder bios |
 | Tracking | Public token-keyed endpoints — planned for M4 | Open pixel and opt-out link |
 
 ## Interaction flows
 
-Flows 1–7 below describe the specified M1–M8 behavior; they are not implemented yet. Flow 0 is the only flow that exists.
+Flows 1–7 below describe the specified M1–M8 behavior. Flow 0 exists, and the spike-level part of flow 3 (mailbox history polling that records replies and bounces on `spike_sends`) also exists; the event/enrollment/suppression steps of flow 3 and the rest of flows 1–7 do not.
 
 ### 0. M0 Gmail spike (temporary)
 
@@ -44,6 +44,7 @@ The spike is a throwaway console that proves OAuth, send, reply detection, bounc
 4. `POST /api/spike/send` builds the MIME message locally with a generated RFC 822 `Message-ID`, records a `spike_sends` row with status `sending` **before** calling Gmail, sends, then marks the row `sent`. A send that succeeds but fails to persist returns 200 with `persisted: false` and is never retried automatically.
 5. `GET /api/spike/check` walks `history.list` from the stored cursor, fetches metadata, classifies each message (own → bounce → unsubscribe → reply → ignore), matches replies and bounces to spike sends, and records reply/bounce timestamps. The cursor advances by compare-and-swap. An expired cursor (404) is reset from the profile and followed by an `in:anywhere newer_than:2d` sweep.
 6. `POST /api/spike/token-status` forces a refresh and reports the token age so the day-8 check can be run.
+7. Automatic polling: Supabase `pg_cron` calls `POST /api/cron/poll` every five minutes with `Authorization: Bearer $CRON_SECRET` (constant-time check). It runs the same mailbox check as `/api/spike/check` for every active mailbox, up to 50 new messages each, and records replies and bounces on `spike_sends`. The `/spike` page refreshes itself every minute, so no manual click is needed; "Check now" is only for an immediate result.
 
 ### 1. Sequence launch
 
@@ -61,6 +62,8 @@ The spike is a throwaway console that proves OAuth, send, reply detection, bounc
 6. On failure apply the retry policy (exponential backoff for 429/5xx; permanent failure → `failed`/`bounced`; revoked token → mailbox `paused`).
 
 ### 3. Reply and bounce poll (`/api/cron/poll`, every 5 minutes)
+
+**M0 status:** the endpoint exists and performs steps 1–3 for every active mailbox, recording the result on `spike_sends`. Steps 4–5 (events, enrollments, suppression) arrive with M4/M6, along with the full-sync fallback for active enrollments.
 
 1. For each active mailbox, call `history.list` from the stored `history_id`.
 2. Match new messages to known `thread_id`s, ignoring mail sent from our own mailboxes (including Gatherer manual replies).
@@ -130,7 +133,7 @@ Notable constraints:
 
 ## Deployment topology
 
-- **Vercel:** one Next.js deployment, production branch `main`; app routes, cron endpoints, pixel, and opt-out all served from the same origin. The M0 code exists only in the working tree and has not been deployed, so production still serves the pre-M0 build.
+- **Vercel:** one Next.js deployment, production branch `main`; app routes, cron endpoints, pixel, and opt-out all served from the same origin. The M0 code is committed and pushed on the M0 branch but not merged, so production still serves the pre-M0 build.
 - **Supabase:** hosted Postgres + Auth + scheduler; migrations applied only via `supabase/migrations/`. Local development and the deployed app share the same linked project, so they read and write the same `mailboxes` rows.
 - **Google Cloud:** OAuth client with exact redirect URIs for both environments: `http://localhost:3000/api/mailboxes/callback` and the production callback. Each environment sets `GOOGLE_REDIRECT_URI` to its own value.
 - **Env:** every variable from `.env.example` must exist in Vercel production.
@@ -151,4 +154,4 @@ Notable constraints:
 
 ## Remaining gaps
 
-The app, the Gmail adapter, and the temporary M0 spike routes exist and pass lint, typecheck, the unit suite, and a production build locally. M0 has not been verified at runtime: no mailbox has completed OAuth, no test email has been sent, no reply or bounce has been observed, nothing has been deployed, and the day-8 token check has not run. M1–M8 are unimplemented: there is no login, layout shell, leads, templates, scheduler, sequences UI, inbox, finder, AI personalization, tracking pixel, or cron endpoint. The deployment topology above describes the target; production does not yet serve this code. See `project_status.md` for the milestone state and next actions.
+The app, the Gmail adapter, the temporary M0 spike routes, and `POST /api/cron/poll` exist and pass lint, typecheck, the unit suite, and a production build locally. M0 criteria 1–4 were verified **locally**: both mailboxes completed OAuth, test email arrived, a reply was detected with the correct thread, and a bounce was detected. Production deployment and the day-8 token check remain. M1–M8 are unimplemented: there is no login, layout shell, leads, templates, `/api/cron/tick`, sequences UI, inbox, finder, AI personalization, or tracking pixel; polling does not yet write events, update enrollments, or touch suppression. The deployment topology above describes the target; production does not yet serve this code. See `project_status.md` for the milestone state and next actions.

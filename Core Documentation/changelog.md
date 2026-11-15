@@ -17,6 +17,16 @@
 
 ---
 
+## 2026-11-15 — Automatic reply/bounce polling; M0 verified locally
+
+- **Added:** `POST /api/cron/poll` — Supabase `pg_cron` calls it every five minutes with `Authorization: Bearer $CRON_SECRET` (constant-time check in `lib/cron/auth.ts`). It runs the shared `checkMailbox` logic (`lib/spike/check-mailbox.ts`) for every active mailbox, up to 50 new messages each, and records replies and bounces on `spike_sends`. A paused or invalid mailbox is reported without stopping the others.
+- **Changed:** The `/spike` console refreshes itself every minute and on tab focus; "Check history" became "Check now" and is only a convenience. Reply and bounce tracking no longer depends on a manual click.
+- **Added:** `lib/cron/auth.test.ts`; the suite is now 130 tests in 8 files.
+- **Fixed:** `messages.send` is never retried automatically; ambiguous failures reconcile against Gmail by RFC 822 Message-ID and otherwise return 202 with a "status unknown, do not resend" warning. History checks that hit the message cap leave the cursor unadvanced (`truncated`). Vacation auto-replies are classified `ignore`, not `reply`. The GET unlock variant was removed so `CRON_SECRET` never appears in a URL.
+- **Fixed:** local OAuth now uses the localhost redirect URI, which was registered in Google Cloud after `redirect_uri_mismatch`; the connect route refuses a mismatched redirect origin in development with an actionable error.
+- **Verified locally (2026-11-15):** both mailboxes completed OAuth; a test email arrived; a reply was matched to the correct thread; a bounce was detected. Not verified on production; the day-8 check has not run.
+- **Where:** `app/api/cron/poll/`, `lib/spike/check-mailbox.ts`, `lib/cron/`, `app/spike/dashboard.tsx`, `app/api/spike/*`, `README.md`, `Core Documentation/`.
+
 ## 2026-11-15 — `/git-main` merges only the newest change branch
 
 - **Changed:** `.claude/commands/git-main.md` now merges exactly one branch: the branch named by the user, otherwise the newest unmerged local branch whose name ends in `-YYYY-MM-DD-HHMMSS` (the most recent `/git-branch` output). It no longer falls back to whichever branch is checked out, and it stops instead of guessing when no matching branch exists.

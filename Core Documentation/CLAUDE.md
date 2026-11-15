@@ -4,14 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state of the repo
 
-This is an **early-build** repository. The design work is done, the Supabase project is linked and migrated, the Next.js 16.4.6 App Router scaffold exists, and the **M0 Gmail spike is implemented** — committed on `m0-gmail-connection-spike-2026-11-15-011025` and pushed, but **not merged or deployed**, and M0 has no runtime verification. The repository contents are:
+This is an **early-build** repository. The design work is done, the Supabase project is linked and migrated, the Next.js 16.4.6 App Router scaffold exists, and the **M0 Gmail spike is implemented and verified locally** — committed and pushed on `m0-gmail-connection-spike-2026-11-15-011025`, but **not merged or deployed**. Production verification and the day-8 refresh-token check remain. The repository contents are:
 
 - `Core Documentation/` — this file, `gatherer-project-spec.md` (the source of truth for product, schema, API, and scheduling — read the relevant section before changing behavior), `gatherer-setup-checklist.md`, `architecture.md`, `changelog.md`, `project_status.md`, and `reference_docs.md`. Feature deep dives live in `Core Documentation/docs/reference/`.
 - `README.md` (repository root) — project overview, stack, setup, documentation index, and roadmap.
-- `app/` — root layout and a root page that redirects to `/spike`; the temporary M0 console at `app/spike/`; and the M0 route handlers under `app/api/mailboxes/` and `app/api/spike/`.
-- `lib/` — `env.ts` (lazy required env); `crypto/` (`token-cipher.ts` AES-256-GCM envelope, `server-key.ts`, `spike-gate.ts` HMAC gate); `gmail/` (`oauth.ts`, `client.ts`, `mime.ts`, `history.ts`, `classify.ts`, `match.ts`, `errors.ts`, `types.ts`); `spike/` (`guard.ts`, `access.ts` access-token cache, `schema.ts` Zod); `supabase/` (`admin.ts`, `mailboxes.ts`, `spike-sends.ts`).
+- `app/` — root layout and a root page that redirects to `/spike`; the temporary M0 console at `app/spike/`; the M0 route handlers under `app/api/mailboxes/` and `app/api/spike/`; and the automatic reply/bounce poll at `app/api/cron/poll/`.
+- `lib/` — `env.ts` (lazy required env); `crypto/` (`token-cipher.ts` AES-256-GCM envelope, `server-key.ts`, `spike-gate.ts` HMAC gate); `cron/` (constant-time bearer auth); `gmail/` (`oauth.ts`, `client.ts`, `mime.ts`, `history.ts`, `classify.ts`, `match.ts`, `errors.ts`, `types.ts`); `spike/` (`guard.ts`, `access.ts` access-token cache, `check-mailbox.ts` shared poll logic, `schema.ts` Zod); `supabase/` (`admin.ts`, `mailboxes.ts`, `spike-sends.ts`).
 - `package.json` — Next.js 16.4.6, React 19, `@supabase/supabase-js`, `server-only`, Zod 4; dev dependencies include Tailwind 4 through `@tailwindcss/turbopack`, ESLint, TypeScript, Vitest, and the Supabase CLI. It defines `dev`, `build`, `start`, `lint`, `typecheck` (`tsc --noEmit`), `test` (`vitest run`), and `test:watch`. Run `npm install` first.
-- `eslint.config.mjs`, `next.config.ts` (Tailwind v4 via Turbopack), `tsconfig.json`, `vitest.config.mts` (Node environment, native tsconfig paths, `lib/**/*.test.ts`). Uncommitted.
+- `eslint.config.mjs`, `next.config.ts` (Tailwind v4 via Turbopack), `tsconfig.json`, `vitest.config.mts` (Node environment, native tsconfig paths, `lib/**/*.test.ts`).
 - `supabase/config.toml` — Supabase CLI config (project_id `Gatherer`).
 - `supabase/migrations/20261114052317_initial_schema.sql` — the entire schema, RLS, and `is_owner()` helper. Committed.
 - `supabase/migrations/20261115054837_m0_spike.sql` — **additive deviation from spec §2.3**: `mailboxes.token_issued_at` (token-age tracking for the day-8 check) and the temporary `spike_sends` table (owner-only RLS, SELECT grant to `authenticated`). Applied to the linked project. `spike_sends` is folded into `messages` or dropped at M4; `token_issued_at` is intended to stay.
@@ -19,9 +19,9 @@ This is an **early-build** repository. The design work is done, the Supabase pro
 - `public/Gatherer Caveman Logo (1).png` — supplied logo. Committed.
 - `.env.example` — variable names only. A populated `.env` exists locally and is git-ignored.
 
-M0 is **in progress**, not done: no mailbox has completed OAuth, no test email has been sent, no reply or bounce has been observed, this code is not deployed, and the day-8 refresh-token check has not run. The `/spike` console is temporary and is gated by a `CRON_SECRET`-derived cookie, not by real auth. M1–M8 features do not exist. See `project_status.md`.
+M0 is **in progress**, not done: both mailboxes completed OAuth locally, and test sends, a reply with the matching thread, and a bounce were observed locally on 2026-11-15. This code is not deployed, and the day-8 refresh-token check has not run. **Reply and bounce tracking is automatic**: Supabase calls `/api/cron/poll` every five minutes, and the `/spike` page refreshes itself; the "Check now" button is only for an immediate answer. The `/spike` console is temporary and is gated by a `CRON_SECRET`-derived cookie, not by real auth. M1–M8 features do not exist. See `project_status.md`.
 
-The test suite is `npm test`: 124 tests in 7 files covering the token cipher, spike gate, OAuth URL/response handling, MIME building, history expiry, classification, and matching. `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` pass locally.
+The test suite is `npm test`: 130 tests in 8 files covering the token cipher, spike gate, cron bearer auth, OAuth URL/response handling, MIME building, history expiry, classification, and matching. `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` pass locally.
 
 ## Core Documentation
 
@@ -87,7 +87,7 @@ npm run typecheck
 npm test            # vitest run
 ```
 
-`npm test` currently runs 124 tests in 7 files for the M0 modules. Tests still required by the spec: template renderer unit tests (M3) and the "lead cannot be in two active sequences" DB constraint test (M4).
+`npm test` currently runs 130 tests in 8 files for the M0 modules. Tests still required by the spec: template renderer unit tests (M3) and the "lead cannot be in two active sequences" DB constraint test (M4).
 
 ## Slash Commands
 
@@ -123,7 +123,7 @@ Recipient ──► GET /api/t/o/{token}.png (pixel)   ──► GET /u/{token} 
 
 Vercel hosts only the app; **Supabase owns scheduling** because Vercel's free cron runs once a day. Two jobs: `/api/cron/tick` every minute, `/api/cron/poll` every 5 minutes. Neither cron endpoint exists yet (M4).
 
-**M0 status:** the only implemented runtime surface is the temporary `/spike` console and its routes (`/api/mailboxes`, `/api/mailboxes/connect`, `/api/mailboxes/callback`, `/api/spike/unlock`, `/api/spike/send`, `/api/spike/check`, `/api/spike/token-status`). All are Node runtime and force-dynamic. Everything except the unlock route and the OAuth callback requires the HMAC `gatherer_spike` cookie derived from `CRON_SECRET`; the callback uses the `gatherer_oauth_state` cookie for CSRF. The M0 deep dive is [`docs/reference/gmail-oauth.md`](docs/reference/gmail-oauth.md).
+**M0 status:** the implemented runtime surface is the temporary `/spike` console, its routes (`/api/mailboxes`, `/api/mailboxes/connect`, `/api/mailboxes/callback`, `/api/spike/unlock`, `/api/spike/send`, `/api/spike/check`, `/api/spike/token-status`), and the automatic `POST /api/cron/poll`. All are Node runtime and force-dynamic. Everything except the unlock route and the OAuth callback requires the HMAC `gatherer_spike` cookie derived from `CRON_SECRET`; the callback uses the `gatherer_oauth_state` cookie for CSRF. `/api/cron/poll` instead requires `Authorization: Bearer $CRON_SECRET` and runs every five minutes from Supabase; it records replies and bounces on `spike_sends`. The M0 deep dive is [`docs/reference/gmail-oauth.md`](docs/reference/gmail-oauth.md).
 
 ### Sending engine (the core of the system)
 

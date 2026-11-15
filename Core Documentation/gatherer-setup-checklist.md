@@ -35,9 +35,9 @@ Create both yourself, store them in your password manager, and add them as envir
 1. Enable the Gmail API. - DONE
 2. Configure the OAuth consent screen: user type **External**, publish status **In production** (not Testing: Testing refresh tokens expire after 7 days). Fill in the required fields: app name, user support email, developer contact email. - DONE
 3. Add scopes `gmail.send`, `gmail.readonly` (+ `gmail.modify` only if labeling). - DONE
-4. Create an OAuth client (Web). Authorized redirect URIs: `http://localhost:3000/api/mailboxes/callback` now, and the Vercel production callback URL after the first deploy (section E). - **PARTIAL (2026-11-15):** the production callback is registered, but the localhost URI is not. Google returned `Error 400: redirect_uri_mismatch` for `http://localhost:3000/api/mailboxes/callback`. Add it under the OAuth client's **Authorized redirect URIs** before testing locally.
+4. Create an OAuth client (Web). Authorized redirect URIs: `http://localhost:3000/api/mailboxes/callback` now, and the Vercel production callback URL after the first deploy (section E). - **DONE (2026-11-15):** the production callback was registered; the localhost URI was added after Google returned `redirect_uri_mismatch`, and local consent then succeeded.
 5. Expect an "unverified app" warning screen for a personal app; acceptable for a single user. Confirm it does not block the connection. - DONE
-6. Connecting both mailboxes (including the Lehigh address, known to allow OAuth) is part of M0. - **PENDING — not done before M0.** The connect/callback flow now exists, but neither mailbox has completed OAuth. Verify under M0.
+6. Connecting both mailboxes (including the Lehigh address, known to allow OAuth) is part of M0. - **Verifying under M0:** local OAuth succeeded on 2026-11-15 after the redirect URI was registered. Confirm both addresses are `active` locally and repeat on production.
 
 ## E. Vercel environment variables and first deploy
 1. Set every variable in the spec's environment variables table (section 2.7) in Vercel (production) and in `.env`. Add `.env` to `.gitignore` (create-next-app only ignores `.env*.local` by default). Commit a `.env.example` with names only, no values. - DONE
@@ -46,7 +46,7 @@ Create both yourself, store them in your password manager, and add them as envir
 4. Add the caveman logo to the app's `public` folder when you have it. - DONE
 
 ## F. Scheduler jobs (after the first deploy)
-1. In the Supabase SQL editor, create the two cron jobs from spec section 2.7 (tick every minute, poll every 5 minutes). - DONE
+1. In the Supabase SQL editor, create the two cron jobs from spec section 2.7 (tick every minute, poll every 5 minutes). - DONE. `gatherer-poll` is now useful: `/api/cron/poll` exists and records replies/bounces automatically. Verify after deploy that it points at the production URL and that `cron.job_run_details` shows 200s. `gatherer-tick` still 404s until M4.
 2. The spec's SQL shows `<APP_URL>` and `<CRON_SECRET>` as placeholders. Replace them with Vault lookups (or paste the values directly). Check Supabase's Vault docs for the current syntax. - DONE
 
 ## G. Local development

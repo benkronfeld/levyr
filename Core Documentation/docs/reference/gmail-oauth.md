@@ -103,7 +103,18 @@ A successful refresh does not rotate the stored refresh token; Google's refresh 
 
 Metadata is fetched with a fixed header list: `From`, `To`, `Subject`, `Message-ID`, `In-Reply-To`, `References`, `Auto-Submitted`, `Content-Type`, `X-Failed-Recipients`, `Date`. Message bodies are never fetched. Snippets come from Gmail's metadata response and are truncated to 300 characters in the check response.
 
-Known spike limits: the check route records reply/bounce timestamps on `spike_sends` but does not write `events`; it has no de-duplication beyond the cursor, so re-running a check after a manual cursor reset can re-record the same detection. Both are expected to be replaced by the M4/M6 polling design.
+Known spike limits: polling records reply/bounce timestamps on `spike_sends` but does not write `events`, update enrollments, or touch suppression; it has no de-duplication beyond the cursor, so re-running a check after a manual cursor reset can re-record the same detection. Both are expected to be replaced by the M4/M6 polling design.
+
+## Automatic polling
+
+Reply and bounce tracking is automatic — the manual button exists only for an immediate answer.
+
+- `POST /api/cron/poll` authenticates with `Authorization: Bearer $CRON_SECRET` using a constant-time comparison (`lib/cron/auth.ts`); a missing or wrong header returns 401.
+- Supabase `pg_cron` calls it every five minutes. For each mailbox with status `active`, it runs the same `checkMailbox` function as `/api/spike/check`, capped at 50 new messages per mailbox per run to stay inside the function time limit.
+- Replies and bounces are matched and persisted on `spike_sends`. A mailbox that is paused or has an invalid grant is reported in the JSON summary and does not stop the other mailboxes.
+- The response is a per-mailbox summary (`ok`, `expired`, `truncated`, `inspected`, `replies`, `bounces`, or an error code). The endpoint always returns JSON with `no-store`.
+- The `/spike` page refreshes itself every minute and when the tab regains focus, so the operator never has to press Reload. "Check now" is a convenience, not a requirement.
+- Local development has no Supabase cron reaching it; use "Check now" or call the endpoint with the secret when testing locally.
 
 ## Classifier precedence
 
@@ -113,9 +124,10 @@ Known spike limits: the check route records reply/bounce timestamps on `spike_se
 |---|---|---|
 | 1 | `own` | `SENT` label; message id equals a spike's `gmail_message_id`; sender address is one of the connected mailboxes |
 | 2 | `bounce` | From contains “mail delivery subsystem”; sender local-part is `mailer-daemon` or `postmaster`; `X-Failed-Recipients` present; `Content-Type: multipart/report` with `report-type=delivery-status` or `failure`; subject matches a delivery-failure pattern |
-| 3 | `unsubscribe` | Subject, then snippet, matches opt-out language (`unsubscribe`, `opt out`, `remove me`, `do not email`, `take me off`) |
-| 4 | `reply` | `In-Reply-To` or `References` present; subject starts with `Re:`; message is in a thread we recorded |
-| 5 | `ignore` | No signal |
+| 3 | `ignore` (automatic) | `Auto-Submitted` present with any value other than `no` — vacation responders and read receipts |
+| 4 | `unsubscribe` | Subject, then snippet, matches opt-out language (`unsubscribe`, `opt out`, `remove me`, `do not email`, `take me off`) |
+| 5 | `reply` | `In-Reply-To` or `References` present; subject starts with `Re:`; message is in a thread we recorded |
+| 6 | `ignore` | No signal |
 
 Consequences worth remembering:
 
@@ -150,8 +162,9 @@ Ordering is the safety property:
 1. Build the message and insert a `spike_sends` row with status `sending` **before** calling Gmail. The row stores the RFC 822 `Message-ID`.
 2. Refresh/read the access token and send through `users.messages.send`.
 3. On success, mark the row `sent` with Gmail's `id` and `threadId`.
-4. On a Gmail failure, best-effort mark the row `failed` with a sanitized reason and return 502.
-5. If the send succeeds but the persistence update fails, return **200** with `persisted: false` plus the Gmail ids and RFC 822 id. The UI shows a red “was sent but not saved” warning and tells the operator not to resend. This is the no-double-send rule applied to the spike.
+4. `users.messages.send` is **never retried automatically** — a lost response to a non-idempotent send could deliver twice.
+5. A definite failure (4xx) marks the row `failed` and returns 502. An **ambiguous** failure (network error, timeout, 429, 5xx) is reconciled first by searching Gmail for the stored `rfc822msgid:`; if found, the row is marked `sent` and the route returns 200 with `reconciled: true`. If not found, the row stays `sending`, the UI shows a prominent “status unknown, do not resend” warning, and the route returns 202 with `ambiguous: true`.
+6. If the send succeeds but the persistence update fails, return **200** with `persisted: false` plus the Gmail ids and RFC 822 id. The UI shows a red “was sent but not saved” warning and tells the operator not to resend. This is the no-double-send rule applied to the spike.
 
 A crash between the insert and the Gmail call leaves a `sending` row with no Gmail ids. Nothing in M0 reconciles those rows; the M4 crash-recovery path (search Gmail Sent for the stored `rfc822_message_id` before retrying) is the design for that case.
 
@@ -166,7 +179,7 @@ The M0 console is temporary and is not the M1 auth boundary. It is gated by a si
 
 Every other M0 route (`/api/mailboxes`, `/api/mailboxes/connect`, `/api/spike/send`, `/api/spike/check`, `/api/spike/token-status`, and the `/spike` page's data load) checks the gate and returns 401 `{ "error": "locked" }` when it is absent. All responses are `Cache-Control: no-store`.
 
-`CRON_SECRET` is used for this temporary gate only in M0. It becomes the shared secret for the real cron endpoints in M4; the gate and the cron auth are independent checks even though they use the same value.
+In M0, `CRON_SECRET` serves two independent checks: the temporary spike gate and the `Authorization: Bearer` auth on `/api/cron/poll`. The gate and the cron auth are separate code paths even though they use the same value; rotating the secret invalidates both. In M4 the same cron auth guards `/api/cron/tick`.
 
 ## Temporary schema additions
 
