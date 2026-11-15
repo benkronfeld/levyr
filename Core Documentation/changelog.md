@@ -17,6 +17,14 @@
 
 ---
 
+## 2026-11-15 — M2 merged to main
+
+- **Changed:** M2 (Leads and Companies) merged to `main` with `--no-ff` at `8366177`. The branch added list-scoped People and Companies pages, folder/list/member/lead/company/tag APIs, audience repositories, shadcn/ui + TanStack Table v8, the M2 audience indexes, the Inter theme, the segmented Leads sub-nav, and the searchable folder picker.
+- **Verified:** the mandatory `feature-dev:code-reviewer` pass found no blocking findings; lint, typecheck, 285 tests in 24 files, and build pass. Local DB smoke tests and a cleaned-up 5,000-row timing are recorded in `project_status.md`.
+- **Why:** M2 is the first real feature milestone and the data foundation for sequences and outreach.
+- **Where:** `main` at `8366177`; `app/(app)/leads/**`, `app/api/{folders,lists,leads,companies,tags}/**`, `lib/{lists,leads,companies,api}/**`, `components/{common,lists,leads,companies,ui}/**`, `supabase/migrations/20261115140000_m2_indexes.sql`.
+- **Not verified:** no authenticated M2 browser check, no deployed 5k re-run, and no Vercel deploy of this merge. M2 remains in progress.
+
 ## 2026-11-15 — Create a folder from the new-list dialog
 
 - **Changed:** The Folder field in the New list and Rename list dialogs is now a searchable combobox instead of a plain select. Typing filters folders case-insensitively; when no folder has that exact name, a "Create folder "<name>"" row appears and `POST /api/folders` creates it, selects it, and leaves the dialog open. Typing the name of an existing folder (ignoring case and surrounding space) selects it instead of creating a duplicate. The sidebar picks the new folder up because the panel refreshes the tree.
