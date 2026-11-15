@@ -1,12 +1,12 @@
 ---
-description: Review the newest /git-branch branch (or a named branch) with the code-reviewer subagent, then merge it to main and push only if the review passes
+description: Review the newest /git-branch branch (or a named branch) with the code-reviewer subagent, then merge it to main, update the living docs to reflect the merge, and push only if the review passes
 argument-hint: [optional: branch to merge]
-allowed-tools: Agent, Read, Grep, Glob, Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git show:*), Bash(git rev-parse:*), Bash(git remote:*), Bash(git symbolic-ref:*), Bash(git fetch:*), Bash(git ls-files:*), Bash(git merge-base:*), Bash(git rev-list:*), Bash(git branch:*), Bash(git switch:*), Bash(git checkout:*), Bash(git pull:*), Bash(git merge:*), Bash(git push:*), Bash(npm run lint:*), Bash(npm run typecheck:*), Bash(npm test:*), Bash(npm run build:*)
+allowed-tools: Agent, Read, Grep, Glob, Edit, Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git show:*), Bash(git rev-parse:*), Bash(git remote:*), Bash(git symbolic-ref:*), Bash(git fetch:*), Bash(git ls-files:*), Bash(git merge-base:*), Bash(git rev-list:*), Bash(git branch:*), Bash(git switch:*), Bash(git checkout:*), Bash(git pull:*), Bash(git merge:*), Bash(git add:*), Bash(git commit:*), Bash(git push:*), Bash(npm run lint:*), Bash(npm run typecheck:*), Bash(npm test:*), Bash(npm run build:*)
 ---
 
 # git main — review, then merge to main
 
-This is the only path to the default branch. Select one branch, review it, and merge only on a clean review. Any blocking finding means **no merge**, and the branch is left untouched.
+This is the only path to the default branch. Select one branch, review it, and merge only on a clean review. Any blocking finding means **no merge**, and the branch is left untouched. After the merge, update the living docs so they reflect it, then commit them to the default branch before pushing.
 
 User-named branch (may be empty): $ARGUMENTS
 
@@ -15,6 +15,8 @@ User-named branch (may be empty): $ARGUMENTS
 - Never force-push, never `git reset --hard`, never discard uncommitted work.
 - Never delete the branch — locally or on `origin`. It is the backup.
 - Never merge with a dirty working tree, a failed check, or an unresolved finding.
+- The only commit this command creates on the default branch is the post-merge documentation commit in step 7; it never commits anything else there.
+- **Never run the change-docs step unless the review passed with no blocking findings, every check passed, and the merge succeeded.** If Ben needs to fix anything, nothing is merged and the docs are not touched.
 - **Always run the `feature-dev:code-reviewer` subagent on the branch diff. If it cannot run, errors, or returns no usable report, the review fails and nothing is merged.**
 - Stop and report on every failure; do not improvise around it.
 - Use only an existing local branch, verified with `git rev-parse --verify refs/heads/<branch>`; never interpolate unvalidated text into a git command.
@@ -139,18 +141,38 @@ git merge --no-ff <branch> -m "Merge branch '<branch>'"
   git switch <branch>
   ```
 
+## 7. Update the living docs — after the merge
+
+You reach this step only because step 6 merged, and step 6 merges only when the review passed with no blocking findings and every check passed. If anything needed fixing, you stopped before step 6: nothing was merged, and you must not touch the docs or skip ahead to this step.
+
+The merge commit is now on local `<default>`, so the docs must describe the merged state. Run the `/change-docs` workflow now: read `.claude/commands/change-docs.md` and follow it exactly, passing `merged <branch> into <default>` as the description of what changed. It updates `Core Documentation/changelog.md`, `Core Documentation/project_status.md`, and `Core Documentation/CLAUDE.md`.
+
+- Do not skip this because the branch was small. If change-docs' own rules find nothing to record, make no commit and go to the push below — report that.
+- Do not commit, push, or stage anything while change-docs runs; it forbids those, and this step stages afterwards.
+- If change-docs fails or cannot finish, stop and report. Do not push; leave the local merge commit in place for Ben to inspect.
+
+Stage only the three living documents, review what is staged, and commit on `<default>`:
+
+```bash
+git add "Core Documentation/changelog.md" "Core Documentation/project_status.md" "Core Documentation/CLAUDE.md"
+git diff --cached --stat
+git commit -m "Update docs for merge of '<branch>'"
+```
+
+Never `git add -A` on the default branch. If nothing is staged, skip the commit.
+
 Push:
 
 ```bash
 git push origin <default>
 ```
 
-- Never `--force`. If rejected, report and stop; the local merge commit is safe.
+- Never `--force`. If rejected, report and stop; the local merge commit and doc commit are safe.
 - Do not delete `<branch>` locally or on `origin`.
 - Leave the repository on `<default>`.
 
-## 7. Report
+## 8. Report
 
-**Pass:** the merge commit hash, that `<branch>` was kept (local and remote), the push result, which checks ran, and the code-reviewer pass result (subagent ran; confirmed findings, if any).
+**Pass:** the merge commit hash, the documentation commit hash (or that no docs changed), that `<branch>` was kept (local and remote), the push result, which checks ran, and the code-reviewer pass result (subagent ran; confirmed findings, if any).
 
-**Fail:** start with "Not merged", list the blocking findings (yours and the reviewer's confirmed ones) with `file:line`, and confirm the branch and working tree are untouched. Tell the user to fix the findings and rerun `/git-main`; do not merge in the same run.
+**Fail:** start with "Not merged", list the blocking findings (yours and the reviewer's confirmed ones) with `file:line`, and confirm the branch and working tree are untouched and **no documentation was updated** (the change-docs step never ran). Tell the user to fix the findings and rerun `/git-main`; do not merge in the same run.

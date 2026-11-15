@@ -1,7 +1,7 @@
 import { signOut } from "@/lib/auth/actions";
 
 const SIGN_OUT_BUTTON =
-  "inline-flex items-center justify-center rounded border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-black transition-colors hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1";
+  "inline-flex items-center justify-center rounded border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-black transition-colors hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1";
 
 const SECTION_CARD = "mt-5 rounded-lg border border-gray-200 bg-white p-6";
 

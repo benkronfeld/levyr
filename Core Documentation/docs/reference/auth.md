@@ -110,7 +110,7 @@ Local:
 4. Login and logout responses carry the no-store cache headers; session cookies are httpOnly and `Secure` in production.
 5. Confirm `app_owner` contains the login user in the Supabase SQL editor. The M1 hardening migration is applied to the linked project (2026-11-15); re-verify with `has_table_privilege` on production: `authenticated` may SELECT, and neither `anon` nor `authenticated` may write.
 6. The nav collapses and expands (hover, focus, and explicit toggle), the wordmark appears only expanded, the Settings gear is pinned, the active tab and sub-page are correct, and every placeholder route renders.
-7. Outfit is computed on `<body>`; only white, black, and `#229DC8` are used; the logo renders; sign-out clears the session.
+7. Inter is computed on `<body>`; only white, black, and `#229DC8` are used; the logo renders; sign-out clears the session.
 8. `/spike` still works after owner login plus the `CRON_SECRET` unlock: connect, send, check, and token status.
 
 Production (M1 done):

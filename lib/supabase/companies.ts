@@ -1,0 +1,340 @@
+import "server-only";
+
+import type {
+  CompanyCreateInput,
+  CompanyUpdateInput,
+} from "@/lib/companies/schema";
+import type { CompanyPage, CompanyRow, Tag } from "@/lib/companies/types";
+import {
+  buildOrIlikeFilter,
+  COMPANY_SEARCH_COLUMNS,
+  sanitizeSearchTerm,
+} from "@/lib/lists/search";
+import { pageRange, totalPages } from "@/lib/pagination";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { getList } from "@/lib/supabase/lists";
+import { DataError } from "@/lib/supabase/pg-errors";
+import { getTag } from "@/lib/supabase/tags";
+
+const COMPANY_FIELDS =
+  "id,name,website,location,size,created_at,company_tags(tag_id,tags(id,name))";
+
+/** Inner join so the list filter also limits the returned rows. */
+const COMPANY_IN_LIST_FIELDS = `${COMPANY_FIELDS},company_list_members!inner(list_id)`;
+
+interface CompanyTagRecord {
+  tag_id: string;
+  tags:
+    | { id: string; name: string }
+    | { id: string; name: string }[]
+    | null;
+}
+
+interface CompanyRecord {
+  id: string;
+  name: string;
+  website: string | null;
+  location: string | null;
+  size: string | null;
+  created_at: string;
+  company_tags: CompanyTagRecord[] | null;
+}
+
+function compareTags(a: Tag, b: Tag): number {
+  const left = a.name.toLowerCase();
+  const right = b.name.toLowerCase();
+  if (left < right) return -1;
+  if (left > right) return 1;
+  if (a.name < b.name) return -1;
+  if (a.name > b.name) return 1;
+  return 0;
+}
+
+function tagFromRecord(record: CompanyTagRecord): Tag | null {
+  const tag = Array.isArray(record.tags) ? record.tags[0] : record.tags;
+  if (tag === null || tag === undefined) return null;
+  return { id: tag.id, name: tag.name };
+}
+
+function hydrateCompany(record: CompanyRecord, listIds: readonly string[]): CompanyRow {
+  const tagsById = new Map<string, Tag>();
+
+  for (const row of record.company_tags ?? []) {
+    const tag = tagFromRecord(row);
+    if (tag !== null) tagsById.set(tag.id, tag);
+  }
+
+  return {
+    id: record.id,
+    name: record.name,
+    website: record.website,
+    location: record.location,
+    size: record.size,
+    created_at: record.created_at,
+    tags: [...tagsById.values()].sort(compareTags),
+    list_ids: [...new Set(listIds)].sort(),
+  };
+}
+
+/**
+ * All list memberships for the given companies, keyed by company id. A
+ * company can be in many lists, so the list page must not infer `list_ids`
+ * from the filtered join alone.
+ */
+async function getListIdsForCompanies(
+  companyIds: readonly string[],
+): Promise<Map<string, string[]>> {
+  const ids = [...new Set(companyIds)];
+  const result = new Map<string, string[]>();
+  if (ids.length === 0) return result;
+
+  const { data, error } = await supabaseAdmin()
+    .from("company_list_members")
+    .select("company_id,list_id")
+    .in("company_id", ids);
+
+  if (error) throw new Error(`getListIdsForCompanies failed: ${error.message}`);
+
+  const rows = (data ?? []) as unknown as {
+    company_id: string;
+    list_id: string;
+  }[];
+
+  for (const row of rows) {
+    const current = result.get(row.company_id);
+    if (current === undefined) result.set(row.company_id, [row.list_id]);
+    else if (!current.includes(row.list_id)) current.push(row.list_id);
+  }
+
+  for (const listIds of result.values()) listIds.sort();
+  return result;
+}
+
+export interface ListCompaniesInput {
+  listId: string;
+  q?: string | null;
+  page: number;
+  pageSize: number;
+}
+
+/** Newest first, stable on id, filtered to one list. */
+export async function listCompanies(
+  input: ListCompaniesInput,
+): Promise<CompanyPage> {
+  const { from, to } = pageRange(input.page, input.pageSize);
+
+  let query = supabaseAdmin()
+    .from("companies")
+    .select(COMPANY_IN_LIST_FIELDS, { count: "exact" })
+    .eq("company_list_members.list_id", input.listId);
+
+  const term = input.q ? sanitizeSearchTerm(input.q) : null;
+  if (term !== null) {
+    query = query.or(buildOrIlikeFilter(COMPANY_SEARCH_COLUMNS, term));
+  }
+
+  const { data, error, count } = await query
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .range(from, to);
+
+  if (error) throw new Error(`listCompanies failed: ${error.message}`);
+
+  const records = (data ?? []) as unknown as CompanyRecord[];
+  const listIdsByCompany = await getListIdsForCompanies(
+    records.map((record) => record.id),
+  );
+
+  const companies = records.map((record) =>
+    hydrateCompany(record, listIdsByCompany.get(record.id) ?? []),
+  );
+  const total = count ?? 0;
+
+  return {
+    companies,
+    page: input.page,
+    page_size: input.pageSize,
+    total,
+    total_pages: totalPages(total, input.pageSize),
+  };
+}
+
+/** One hydrated company, or null when it does not exist. */
+export async function getCompany(id: string): Promise<CompanyRow | null> {
+  const { data, error } = await supabaseAdmin()
+    .from("companies")
+    .select(COMPANY_FIELDS)
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) throw new Error(`getCompany failed: ${error.message}`);
+  if (data === null) return null;
+
+  const listIdsByCompany = await getListIdsForCompanies([id]);
+  return hydrateCompany(
+    data as unknown as CompanyRecord,
+    listIdsByCompany.get(id) ?? [],
+  );
+}
+
+/**
+ * Creates the company and its first list membership. The list must exist and
+ * belong to the companies audience. If the membership insert fails, the
+ * company row is removed so no orphan is left behind.
+ */
+export async function createCompany(
+  input: CompanyCreateInput,
+): Promise<CompanyRow> {
+  const list = await getList(input.list_id);
+  if (list === null) throw new DataError("list_not_found");
+  if (list.type !== "companies") throw new DataError("invalid_list");
+
+  const admin = supabaseAdmin();
+  const { data, error } = await admin
+    .from("companies")
+    .insert({
+      name: input.name,
+      website: input.website,
+      location: input.location,
+      size: input.size,
+    })
+    .select("id")
+    .single();
+
+  if (error) throw new Error(`createCompany insert failed: ${error.message}`);
+
+  const companyId = (data as { id?: string } | null)?.id;
+  if (companyId === undefined) {
+    throw new Error("createCompany could not read the new company id");
+  }
+
+  const { error: membershipError } = await admin
+    .from("company_list_members")
+    .insert({ company_id: companyId, list_id: input.list_id });
+
+  if (membershipError) {
+    try {
+      await admin.from("companies").delete().eq("id", companyId);
+    } catch {
+      // Best effort: the original failure is the one that matters.
+    }
+    throw new Error(
+      `createCompany membership failed: ${membershipError.message}`,
+    );
+  }
+
+  const company = await getCompany(companyId);
+  if (company === null) {
+    throw new Error("createCompany could not read the created company");
+  }
+  return company;
+}
+
+/** Updates the company's own fields only; membership is unchanged. */
+export async function updateCompany(
+  id: string,
+  input: CompanyUpdateInput,
+): Promise<CompanyRow | null> {
+  const updates: {
+    name?: string;
+    website?: string | null;
+    location?: string | null;
+    size?: string | null;
+  } = {};
+
+  if (input.name !== undefined) updates.name = input.name;
+  if (input.website !== undefined) updates.website = input.website;
+  if (input.location !== undefined) updates.location = input.location;
+  if (input.size !== undefined) updates.size = input.size;
+
+  if (Object.keys(updates).length > 0) {
+    const { data, error } = await supabaseAdmin()
+      .from("companies")
+      .update(updates)
+      .eq("id", id)
+      .select("id")
+      .maybeSingle();
+
+    if (error) throw new Error(`updateCompany failed: ${error.message}`);
+    if (data === null) return null;
+  }
+
+  return getCompany(id);
+}
+
+/** Deletes a company and, by cascade, its memberships and tags. */
+export async function deleteCompany(id: string): Promise<boolean> {
+  const { data, error } = await supabaseAdmin()
+    .from("companies")
+    .delete()
+    .eq("id", id)
+    .select("id");
+
+  if (error) throw new Error(`deleteCompany failed: ${error.message}`);
+  return (data?.length ?? 0) > 0;
+}
+
+/**
+ * Applies a tag to a company. Idempotent: tagging twice is a no-op and still
+ * returns the tag.
+ */
+export async function addCompanyTag(
+  companyId: string,
+  tagId: string,
+): Promise<Tag> {
+  const [companyResult, tag] = await Promise.all([
+    supabaseAdmin()
+      .from("companies")
+      .select("id")
+      .eq("id", companyId)
+      .maybeSingle(),
+    getTag(tagId),
+  ]);
+
+  if (companyResult.error) {
+    throw new Error(`addCompanyTag lookup failed: ${companyResult.error.message}`);
+  }
+  if (companyResult.data === null) throw new DataError("company_not_found");
+  if (tag === null) throw new DataError("tag_not_found");
+
+  const { error } = await supabaseAdmin()
+    .from("company_tags")
+    .upsert(
+      { company_id: companyId, tag_id: tagId },
+      { onConflict: "company_id,tag_id", ignoreDuplicates: true },
+    );
+
+  if (error) throw new Error(`addCompanyTag failed: ${error.message}`);
+  return tag;
+}
+
+/** Removes a tag from a company. Idempotent: a missing link is not an error. */
+export async function removeCompanyTag(
+  companyId: string,
+  tagId: string,
+): Promise<void> {
+  const [companyResult, tag] = await Promise.all([
+    supabaseAdmin()
+      .from("companies")
+      .select("id")
+      .eq("id", companyId)
+      .maybeSingle(),
+    getTag(tagId),
+  ]);
+
+  if (companyResult.error) {
+    throw new Error(
+      `removeCompanyTag lookup failed: ${companyResult.error.message}`,
+    );
+  }
+  if (companyResult.data === null) throw new DataError("company_not_found");
+  if (tag === null) throw new DataError("tag_not_found");
+
+  const { error } = await supabaseAdmin()
+    .from("company_tags")
+    .delete()
+    .eq("company_id", companyId)
+    .eq("tag_id", tagId);
+
+  if (error) throw new Error(`removeCompanyTag failed: ${error.message}`);
+}

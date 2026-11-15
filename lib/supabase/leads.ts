@@ -1,0 +1,358 @@
+import "server-only";
+
+import type { LeadCreateInput, LeadUpdateInput } from "@/lib/leads/schema";
+import {
+  deriveSendingStatus,
+  pickLatestEnrollment,
+  type EnrollmentRow,
+  type EnrollmentStatus,
+} from "@/lib/leads/status";
+import type { LeadPage, LeadRow } from "@/lib/leads/types";
+import {
+  buildOrIlikeFilter,
+  LEAD_SEARCH_COLUMNS,
+  sanitizeSearchTerm,
+} from "@/lib/lists/search";
+import { pageRange, totalPages } from "@/lib/pagination";
+import {
+  DataError,
+  isForeignKeyViolation,
+  isUniqueViolation,
+} from "@/lib/supabase/pg-errors";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+
+const LEAD_COLUMNS =
+  "id,full_name,email,linkedin_url,company,job_title,created_at";
+
+/** The lead columns before memberships and sending status are attached. */
+interface LeadBaseRow {
+  id: string;
+  full_name: string;
+  email: string;
+  linkedin_url: string | null;
+  company: string | null;
+  job_title: string | null;
+  created_at: string;
+}
+
+interface MembershipRow {
+  lead_id: string;
+  list_id: string;
+}
+
+interface EnrollmentDbRow {
+  id: string;
+  lead_id: string;
+  status: EnrollmentStatus;
+  created_at: string;
+}
+
+export interface ListLeadsParams {
+  listId: string;
+  /** Raw search box value; sanitized here. */
+  q?: string | null;
+  page: number;
+  pageSize: number;
+}
+
+function repositoryError(operation: string, message: string): Error {
+  return new Error(`${operation} failed: ${message}`);
+}
+
+/**
+ * Attaches `list_ids` and the derived `sending_status` to a page of lead rows
+ * using two batched queries rather than per-row lookups.
+ */
+async function hydrateLeads(
+  rows: readonly LeadBaseRow[],
+): Promise<LeadRow[]> {
+  if (rows.length === 0) return [];
+
+  const leadIds = rows.map((row) => row.id);
+
+  const [memberships, enrollments] = await Promise.all([
+    supabaseAdmin()
+      .from("lead_list_members")
+      .select("lead_id,list_id")
+      .in("lead_id", leadIds),
+    supabaseAdmin()
+      .from("enrollments")
+      .select("id,lead_id,status,created_at")
+      .in("lead_id", leadIds),
+  ]);
+
+  if (memberships.error) {
+    throw repositoryError("hydrateLeads", memberships.error.message);
+  }
+  if (enrollments.error) {
+    throw repositoryError("hydrateLeads", enrollments.error.message);
+  }
+
+  const listIdsByLead = new Map<string, string[]>();
+  for (const row of (memberships.data ?? []) as unknown as MembershipRow[]) {
+    const current = listIdsByLead.get(row.lead_id);
+    if (current === undefined) listIdsByLead.set(row.lead_id, [row.list_id]);
+    else current.push(row.list_id);
+  }
+
+  const enrollmentsByLead = new Map<string, EnrollmentRow[]>();
+  for (const row of (enrollments.data ??
+    []) as unknown as EnrollmentDbRow[]) {
+    const enrollment: EnrollmentRow = {
+      id: row.id,
+      status: row.status,
+      created_at: row.created_at,
+    };
+    const current = enrollmentsByLead.get(row.lead_id);
+    if (current === undefined) enrollmentsByLead.set(row.lead_id, [enrollment]);
+    else current.push(enrollment);
+  }
+
+  return rows.map((row) => ({
+    id: row.id,
+    full_name: row.full_name,
+    email: row.email,
+    linkedin_url: row.linkedin_url,
+    company: row.company,
+    job_title: row.job_title,
+    created_at: row.created_at,
+    list_ids: [...(listIdsByLead.get(row.id) ?? [])].sort(),
+    sending_status: deriveSendingStatus(
+      pickLatestEnrollment(enrollmentsByLead.get(row.id) ?? []),
+    ),
+  }));
+}
+
+/**
+ * One page of leads in a list, newest first. Search is a sanitized ILIKE across
+ * the fixed lead columns; pagination is applied with a deterministic
+ * `created_at desc, id desc` order so pages never overlap.
+ */
+export async function listLeads({
+  listId,
+  q,
+  page,
+  pageSize,
+}: ListLeadsParams): Promise<LeadPage> {
+  const { from, to } = pageRange(page, pageSize);
+  const term = sanitizeSearchTerm(q ?? "");
+
+  const base = supabaseAdmin()
+    .from("leads")
+    .select(`${LEAD_COLUMNS},lead_list_members!inner(list_id)`, {
+      count: "exact",
+    })
+    .eq("lead_list_members.list_id", listId);
+
+  const filtered =
+    term === null
+      ? base
+      : base.or(buildOrIlikeFilter(LEAD_SEARCH_COLUMNS, term));
+
+  const { data, error, count } = await filtered
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .range(from, to);
+
+  if (error) throw repositoryError("listLeads", error.message);
+
+  const leads = await hydrateLeads((data ?? []) as unknown as LeadBaseRow[]);
+  const total = count ?? 0;
+
+  return {
+    leads,
+    page,
+    page_size: pageSize,
+    total,
+    total_pages: totalPages(total, pageSize),
+  };
+}
+
+/** A single lead with memberships and derived sending status, or null. */
+export async function getLead(id: string): Promise<LeadRow | null> {
+  const { data, error } = await supabaseAdmin()
+    .from("leads")
+    .select(LEAD_COLUMNS)
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) throw repositoryError("getLead", error.message);
+  if (data === null) return null;
+
+  const [lead] = await hydrateLeads([data as unknown as LeadBaseRow]);
+  return lead ?? null;
+}
+
+/**
+ * Every provided list must exist and hold leads. The companies audience is a
+ * separate type, so a company list is rejected the same as a missing one.
+ */
+async function assertLeadLists(listIds: readonly string[]): Promise<void> {
+  const uniqueIds = [...new Set(listIds)];
+  if (uniqueIds.length === 0) throw new DataError("invalid_list");
+
+  const { data, error } = await supabaseAdmin()
+    .from("lists")
+    .select("id")
+    .in("id", uniqueIds)
+    .eq("type", "leads");
+
+  if (error) throw repositoryError("assertLeadLists", error.message);
+
+  const found = new Set(
+    ((data ?? []) as unknown as { id: string }[]).map((row) => row.id),
+  );
+  if (found.size !== uniqueIds.length) throw new DataError("invalid_list");
+}
+
+/** Inserts the lead, then its list memberships; a failed membership insert undoes the lead. */
+export async function createLead(input: LeadCreateInput): Promise<LeadRow> {
+  await assertLeadLists(input.list_ids);
+
+  const { data, error } = await supabaseAdmin()
+    .from("leads")
+    .insert({
+      full_name: input.full_name,
+      email: input.email,
+      linkedin_url: input.linkedin_url,
+      company: input.company,
+      job_title: input.job_title,
+    })
+    .select("id")
+    .single();
+
+  if (error) {
+    if (isUniqueViolation(error)) throw new DataError("duplicate_email");
+    throw repositoryError("createLead", error.message);
+  }
+
+  const leadId = (data as unknown as { id: string }).id;
+  const memberships = input.list_ids.map((listId) => ({
+    lead_id: leadId,
+    list_id: listId,
+  }));
+
+  const { error: membershipError } = await supabaseAdmin()
+    .from("lead_list_members")
+    .insert(memberships);
+
+  if (membershipError) {
+    // Best effort: leave no lead behind when its memberships could not be saved.
+    await supabaseAdmin().from("leads").delete().eq("id", leadId);
+    throw repositoryError("createLead", membershipError.message);
+  }
+
+  const lead = await getLead(leadId);
+  if (lead === null) {
+    throw new Error("createLead failed: inserted lead could not be read back");
+  }
+  return lead;
+}
+
+async function leadExists(id: string): Promise<boolean> {
+  const { data, error } = await supabaseAdmin()
+    .from("leads")
+    .select("id")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) throw repositoryError("leadExists", error.message);
+  return data !== null;
+}
+
+/**
+ * Updates the provided fields and reconciles memberships when `list_ids` is
+ * present. Missing memberships are added before removed ones are deleted, so a
+ * failure never leaves the lead with no lists.
+ */
+export async function updateLead(
+  id: string,
+  input: LeadUpdateInput,
+): Promise<LeadRow | null> {
+  // Reject a bad audience before touching the lead, so an invalid list id
+  // cannot leave the field update applied but the memberships rejected.
+  if (input.list_ids !== undefined) await assertLeadLists(input.list_ids);
+
+  const patch: Record<string, string | null> = {};
+  if (input.full_name !== undefined) patch.full_name = input.full_name;
+  if (input.email !== undefined) patch.email = input.email;
+  if (input.linkedin_url !== undefined) patch.linkedin_url = input.linkedin_url;
+  if (input.company !== undefined) patch.company = input.company;
+  if (input.job_title !== undefined) patch.job_title = input.job_title;
+
+  if (Object.keys(patch).length > 0) {
+    const { data, error } = await supabaseAdmin()
+      .from("leads")
+      .update(patch)
+      .eq("id", id)
+      .select("id")
+      .maybeSingle();
+
+    if (error) {
+      if (isUniqueViolation(error)) throw new DataError("duplicate_email");
+      throw repositoryError("updateLead", error.message);
+    }
+    if (data === null) return null;
+  } else if (!(await leadExists(id))) {
+    return null;
+  }
+
+  if (input.list_ids !== undefined) {
+    const { data: currentRows, error: currentError } = await supabaseAdmin()
+      .from("lead_list_members")
+      .select("list_id")
+      .eq("lead_id", id);
+
+    if (currentError) {
+      throw repositoryError("updateLead", currentError.message);
+    }
+
+    const requested = new Set(input.list_ids);
+    const current = new Set(
+      ((currentRows ?? []) as unknown as { list_id: string }[]).map(
+        (row) => row.list_id,
+      ),
+    );
+    const toAdd = [...requested].filter((listId) => !current.has(listId));
+    const toRemove = [...current].filter((listId) => !requested.has(listId));
+
+    if (toAdd.length > 0) {
+      const { error: addError } = await supabaseAdmin()
+        .from("lead_list_members")
+        .insert(toAdd.map((listId) => ({ lead_id: id, list_id: listId })));
+
+      if (addError) throw repositoryError("updateLead", addError.message);
+    }
+
+    if (toRemove.length > 0) {
+      const { error: removeError } = await supabaseAdmin()
+        .from("lead_list_members")
+        .delete()
+        .eq("lead_id", id)
+        .in("list_id", toRemove);
+
+      if (removeError) throw repositoryError("updateLead", removeError.message);
+    }
+  }
+
+  return getLead(id);
+}
+
+/** Deletes a lead unless an enrollment still references it. */
+export async function deleteLead(id: string): Promise<boolean> {
+  const { data, error } = await supabaseAdmin()
+    .from("leads")
+    .delete()
+    .eq("id", id)
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    if (isForeignKeyViolation(error)) {
+      throw new DataError("lead_in_enrollments");
+    }
+    throw repositoryError("deleteLead", error.message);
+  }
+
+  return data !== null;
+}

@@ -18,6 +18,11 @@ export interface NavSection {
   href: string;
   icon: NavIconKey;
   children: NavChild[];
+  /**
+   * Render children side by side as a segmented control instead of a vertical
+   * list. Used by sections with exactly two top-level views (Leads).
+   */
+  inlineChildren?: boolean;
   /** Pinned sections render at the bottom of the rail, above sign out. */
   pinned?: boolean;
 }
@@ -32,6 +37,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: "People", href: "/leads", index: true },
       { label: "Companies", href: "/leads/companies", index: false },
     ],
+    inlineChildren: true,
   },
   {
     key: "sequences",

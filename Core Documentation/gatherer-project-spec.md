@@ -24,7 +24,7 @@ One user: Ben. He sends outreach from his own mailboxes (personal Gmail, Lehigh 
 Multi-user or teams, billing, public signup, LinkedIn sequences, dashboard/home, linking companies to leads, agentic AI companion, AI lead discovery, internship tracker. (See Section 1.7.)
 
 ## 1.4 Principles
-1. Very simple UI: white background, black text, blue `#229DC8`, Outfit font.
+1. Very simple UI: white background, black text, blue `#229DC8`, Inter font.
 2. Never double-send. Never email someone who replied, bounced or unsubscribed.
 3. Opens are a soft signal only. Replies are the real metric.
 4. Nothing enters Leads without an explicit click.
@@ -118,7 +118,7 @@ Each milestone is done only when every checkbox is true on the deployed (Vercel)
 ### M1. Auth, layout, nav, theme
 - [ ] Only Ben's account can log in with email and password; signups are disabled; unauthenticated requests to any page or API are rejected.
 - [ ] Left nav collapses to icons and expands on hover; the Settings gear sits at the bottom; sub-page column renders.
-- [ ] Outfit (a Google Font; weights 300/400/500) loads via `next/font/google`; theme color `#229DC8`; logo placeholder in place.
+- [ ] Inter (a Google Font; weights 300/400/500/600/700) loads via `next/font/google`; theme color `#229DC8`; logo placeholder in place.
 
 ### M2. Leads and Companies
 - [ ] Create/rename/delete folders and lists (people and companies, kept separate). Unfiled lists display.
@@ -196,7 +196,7 @@ All of M0-M8 done, plus: 1 real sequence sent to real recipients, a week of runt
 |---|---|
 | Language | TypeScript everywhere |
 | Frontend | Next.js (App Router), React, Tailwind CSS, shadcn/ui, TanStack Table |
-| Fonts/theme | Outfit (Google Font; 300, 400, 500) via `next/font/google`; white background, black text, accent `#229DC8` |
+| Fonts/theme | Inter (Google Font; 300, 400, 500, 600, 700) via `next/font/google`; white background, black text, accent `#229DC8` |
 | Backend | Next.js route handlers (no separate server) |
 | Validation | Zod (shared schemas for forms and API) |
 | Database | Supabase Postgres, Row Level Security on; server-side writes via service role |
