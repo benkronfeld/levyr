@@ -22,6 +22,7 @@
 - **Fixed:** `listTemplates()` now pages past Supabase's 1,000-row response cap, and accepts `{ withRates: false }`. The Templates page uses that option, so loading the list no longer runs the `sequence_steps → messages → events` open-rate chain it never displays; `GET /api/templates` still returns rates.
 - **Fixed:** Bulk delete results count only rows that actually existed. A repeated or stale id is neither deleted nor failed, for both leads and companies.
 - **Verified locally (2026-11-15):** lint, typecheck, **380 tests in 31 files**, and build pass. An authenticated Playwright run seeded 1,005 templates and confirmed both `GET /api/templates` and the Templates page return all 1,005; bulk-delete API calls with one real and one missing id returned `{deleted:1, failed:0}`, and a missing-only request returned zero. Zero seeded residue and the session was revoked. The M3 checklist passed 25/25 and the inline company-tag check 8/8.
+- **Merged:** `main` with `--no-ff` at `756c2e7`; the mandatory reviewer pass found no blocking findings (four Low notes: a duplicated JSDoc line on `listTemplates`, the shared 1,000-row Max Rows assumption, multi-page read isolation, and a log wording nit).
 - **Where:** `lib/supabase/templates.ts`, `app/(app)/sequences/templates/page.tsx`, `lib/supabase/leads.ts`, `lib/supabase/companies.ts`.
 
 ## 2026-11-15 — M3 templates and Leads polish merged to main
