@@ -31,14 +31,60 @@ export async function getList(id: string): Promise<AudienceList | null> {
   return (data as unknown as AudienceList | null) ?? null;
 }
 
-/** Folders and lists fetched in parallel, then grouped for the sidebar. */
+/**
+ * Member counts per list, keyed by list id. The membership rows are scanned
+ * once for the whole tree (id only) and counted in JS; the single-user data
+ * set is small enough that this beats one count query per list.
+ */
+async function listMemberCounts(
+  type: ListType,
+): Promise<Map<string, number>> {
+  const table =
+    type === "leads" ? "lead_list_members" : "company_list_members";
+  const memberColumn = type === "leads" ? "lead_id" : "company_id";
+
+  // PostgREST caps an un-ranged response (1,000 rows by default), so page
+  // through with a stable order. The common case is a single request.
+  const PAGE_SIZE = 1000;
+  const counts = new Map<string, number>();
+
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    const { data, error } = await supabaseAdmin()
+      .from(table)
+      .select("list_id")
+      .order("list_id")
+      .order(memberColumn)
+      .range(offset, offset + PAGE_SIZE - 1);
+
+    if (error) throw new Error(`listMemberCounts failed: ${error.message}`);
+
+    const rows = (data ?? []) as unknown as { list_id: string }[];
+    for (const row of rows) {
+      counts.set(row.list_id, (counts.get(row.list_id) ?? 0) + 1);
+    }
+    if (rows.length < PAGE_SIZE) return counts;
+  }
+}
+
+/**
+ * Folders, lists, and per-list member counts fetched in parallel, then grouped
+ * for the sidebar. Every list carries `member_count` so the panel can show the
+ * quantity beside its name.
+ */
 export async function getListTree(type: ListType): Promise<ListTree> {
-  const [folders, lists] = await Promise.all([
+  const [folders, lists, counts] = await Promise.all([
     listFolders(type),
     listLists(type),
+    listMemberCounts(type),
   ]);
 
-  return groupListTree(folders, lists);
+  return groupListTree(
+    folders,
+    lists.map((list) => ({
+      ...list,
+      member_count: counts.get(list.id) ?? 0,
+    })),
+  );
 }
 
 /** Lists for the given ids, sorted by name. Unknown ids are simply absent. */

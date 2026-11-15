@@ -3,6 +3,8 @@
  * Client-safe: no server-only imports.
  */
 
+import type { FolderColorName } from "./folder-color";
+
 /** A list holds either leads or companies; the two never mix. */
 export type ListType = "leads" | "companies";
 
@@ -10,6 +12,8 @@ export interface Folder {
   id: string;
   name: string;
   type: ListType;
+  /** Null means automatic: the color is derived from the folder id. */
+  color: FolderColorName | null;
 }
 
 export interface AudienceList {
@@ -18,6 +22,8 @@ export interface AudienceList {
   type: ListType;
   /** Null means the list is unfiled. */
   folder_id: string | null;
+  /** Total members; populated by the sidebar tree fetch. */
+  member_count?: number;
 }
 
 export interface FolderGroup {

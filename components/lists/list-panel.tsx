@@ -6,10 +6,12 @@ import { useRouter } from "next/navigation";
 import {
   ChevronDownIcon,
   ChevronRightIcon,
+  CircleDashedIcon,
   FolderIcon,
   FolderPlusIcon,
   ListIcon,
   MoreHorizontalIcon,
+  PaletteIcon,
   PencilIcon,
   PlusIcon,
   Trash2Icon,
@@ -23,9 +25,20 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
+import {
+  FOLDER_COLORS,
+  folderColor,
+  isFolderColorName,
+} from "@/lib/lists/folder-color";
+import type { FolderColor, FolderColorName } from "@/lib/lists/folder-color";
 import type {
   AudienceList,
   Folder,
@@ -100,6 +113,9 @@ export function ListPanel({
   const [dialogPending, setDialogPending] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [deletePending, setDeletePending] = useState(false);
+  const [colorPendingFolderId, setColorPendingFolderId] = useState<
+    string | null
+  >(null);
   const [error, setError] = useState<string | null>(null);
 
   // The tree is already scoped by type; filter defensively so the picker can
@@ -127,6 +143,43 @@ export function ListPanel({
   function openRenameFolder(folder: Folder) {
     setDialogError(null);
     setFolderDialog({ mode: "rename", folder });
+  }
+
+  /**
+   * Persists a folder color from the actions submenu. "auto" sends null, which
+   * clears the stored color and falls back to the deterministic id hash. The
+   * tree re-reads the stored value after `router.refresh()`.
+   */
+  async function updateFolderColor(folder: Folder, value: string) {
+    if ((folder.color ?? "auto") === value) return;
+    if (colorPendingFolderId === folder.id) return;
+
+    let color: FolderColorName | null;
+    if (value === "auto") {
+      color = null;
+    } else if (isFolderColorName(value)) {
+      color = value;
+    } else {
+      return;
+    }
+
+    setColorPendingFolderId(folder.id);
+    setError(null);
+    try {
+      const result = await apiRequest<{ folder: Folder }>(
+        `/api/folders/${folder.id}`,
+        "PATCH",
+        { color },
+      );
+      if (!result?.folder) {
+        throw new Error("The folder color could not be saved. Try again.");
+      }
+      router.refresh();
+    } catch (mutationError) {
+      setError(messageFrom(mutationError));
+    } finally {
+      setColorPendingFolderId(null);
+    }
   }
 
   function openNewList() {
@@ -254,7 +307,7 @@ export function ListPanel({
     }
   }
 
-  function renderListRow(list: AudienceList) {
+  function renderListRow(list: AudienceList, color?: FolderColor) {
     const selected = list.id === selectedListId;
     return (
       <li key={list.id}>
@@ -275,8 +328,14 @@ export function ListPanel({
                 : "text-gray-600 hover:text-black",
             )}
           >
-            <ListIcon aria-hidden="true" className="size-4 shrink-0" />
+            <ListIcon
+              aria-hidden="true"
+              className={cn("size-4 shrink-0", color?.nestedIcon)}
+            />
             <span className="truncate">{list.name}</span>
+            <span className="ml-auto shrink-0 pl-1 text-xs tabular-nums text-gray-500">
+              {list.member_count ?? 0}
+            </span>
           </Link>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -331,7 +390,7 @@ export function ListPanel({
             aria-label="New folder"
             title="New folder"
             onClick={openNewFolder}
-            className="text-gray-600 hover:text-black"
+            className="text-brand hover:text-brand-hover"
           >
             <FolderPlusIcon aria-hidden="true" />
           </Button>
@@ -342,7 +401,7 @@ export function ListPanel({
             aria-label="New list"
             title="New list"
             onClick={openNewList}
-            className="text-gray-600 hover:text-black"
+            className="text-brand hover:text-brand-hover"
           >
             <PlusIcon aria-hidden="true" />
           </Button>
@@ -367,6 +426,7 @@ export function ListPanel({
       <div className="space-y-1">
         {tree.folders.map((group) => {
           const collapsed = collapsedFolderIds.includes(group.folder.id);
+          const color = folderColor(group.folder.id, group.folder.color);
           return (
             <div key={group.folder.id} className="space-y-1">
               <div className="flex items-center gap-0.5 rounded-md hover:bg-gray-50">
@@ -392,7 +452,11 @@ export function ListPanel({
                   )}
                   <FolderIcon
                     aria-hidden="true"
-                    className="size-4 shrink-0 text-gray-500"
+                    className={cn(
+                      "size-4 shrink-0",
+                      color.icon,
+                      collapsed && "fill-current",
+                    )}
                   />
                   <span className="truncate">{group.folder.name}</span>
                 </button>
@@ -415,6 +479,46 @@ export function ListPanel({
                       <PencilIcon aria-hidden="true" />
                       Rename
                     </DropdownMenuItem>
+                    <DropdownMenuSub>
+                      <DropdownMenuSubTrigger>
+                        <PaletteIcon aria-hidden="true" />
+                        Color
+                      </DropdownMenuSubTrigger>
+                      <DropdownMenuSubContent>
+                        <DropdownMenuRadioGroup
+                          value={group.folder.color ?? "auto"}
+                          onValueChange={(value) =>
+                            void updateFolderColor(group.folder, value)
+                          }
+                        >
+                          <DropdownMenuRadioItem
+                            value="auto"
+                            disabled={colorPendingFolderId === group.folder.id}
+                          >
+                            <CircleDashedIcon
+                              aria-hidden="true"
+                              className="text-gray-400"
+                            />
+                            <span>Automatic</span>
+                          </DropdownMenuRadioItem>
+                          {FOLDER_COLORS.map((entry) => (
+                            <DropdownMenuRadioItem
+                              key={entry.name}
+                              value={entry.name}
+                              disabled={
+                                colorPendingFolderId === group.folder.id
+                              }
+                            >
+                              <span
+                                aria-hidden="true"
+                                className={cn("size-2 rounded-full", entry.dot)}
+                              />
+                              <span className="capitalize">{entry.name}</span>
+                            </DropdownMenuRadioItem>
+                          ))}
+                        </DropdownMenuRadioGroup>
+                      </DropdownMenuSubContent>
+                    </DropdownMenuSub>
                     <DropdownMenuItem
                       variant="destructive"
                       onSelect={() =>
@@ -428,17 +532,24 @@ export function ListPanel({
                 </DropdownMenu>
               </div>
 
-              {collapsed ? null : (
-                <ul className="space-y-0.5 pl-4">
+              <div
+                className={cn(
+                  "grid transition-[grid-template-rows] duration-150 ease-out motion-reduce:transition-none",
+                  collapsed ? "grid-rows-[0fr]" : "grid-rows-[1fr]",
+                )}
+                inert={collapsed || undefined}
+                aria-hidden={collapsed || undefined}
+              >
+                <ul className="min-h-0 overflow-hidden space-y-0.5 pl-4">
                   {group.lists.length > 0 ? (
-                    group.lists.map(renderListRow)
+                    group.lists.map((list) => renderListRow(list, color))
                   ) : (
                     <li className="px-2 py-1 text-sm text-gray-500">
                       No lists
                     </li>
                   )}
                 </ul>
-              )}
+              </div>
             </div>
           );
         })}
@@ -448,7 +559,9 @@ export function ListPanel({
             <p className="px-2 text-xs font-medium uppercase tracking-wide text-gray-500">
               Unfiled
             </p>
-            <ul className="space-y-0.5">{tree.unfiled.map(renderListRow)}</ul>
+            <ul className="space-y-0.5">
+              {tree.unfiled.map((list) => renderListRow(list))}
+            </ul>
           </div>
         ) : null}
       </div>

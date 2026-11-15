@@ -14,6 +14,8 @@ export type DataErrorCode =
   | "company_not_found"
   | "tag_not_found"
   | "member_not_found"
+  | "template_not_found"
+  | "template_in_use"
   | "unknown";
 
 /** A database failure already translated into a product-level error code. */
@@ -48,6 +50,7 @@ const CONFLICT_CODES: ReadonlySet<DataErrorCode> = new Set<DataErrorCode>([
   "lead_in_enrollments",
   "invalid_list",
   "invalid_folder",
+  "template_in_use",
 ]);
 
 const NOT_FOUND_CODES: ReadonlySet<DataErrorCode> = new Set<DataErrorCode>([
@@ -57,6 +60,7 @@ const NOT_FOUND_CODES: ReadonlySet<DataErrorCode> = new Set<DataErrorCode>([
   "company_not_found",
   "tag_not_found",
   "member_not_found",
+  "template_not_found",
 ]);
 
 /** HTTP status for an error code: 409 conflict, 404 missing, 500 otherwise. */

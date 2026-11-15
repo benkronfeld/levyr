@@ -13,7 +13,7 @@ import {
 import { pageRange, totalPages } from "@/lib/pagination";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { getList } from "@/lib/supabase/lists";
-import { DataError } from "@/lib/supabase/pg-errors";
+import { DataError, isForeignKeyViolation } from "@/lib/supabase/pg-errors";
 import { getTag } from "@/lib/supabase/tags";
 
 const COMPANY_FIELDS =
@@ -260,6 +260,88 @@ export async function updateCompany(
   }
 
   return getCompany(id);
+}
+
+/**
+ * Every provided list must exist and hold companies. The leads audience is a
+ * separate type, so a lead list is rejected the same as a missing one.
+ */
+async function assertCompanyLists(listIds: readonly string[]): Promise<void> {
+  const uniqueIds = [...new Set(listIds)];
+  if (uniqueIds.length === 0) throw new DataError("invalid_list");
+
+  const { data, error } = await supabaseAdmin()
+    .from("lists")
+    .select("id")
+    .in("id", uniqueIds)
+    .eq("type", "companies");
+
+  if (error) throw new Error(`assertCompanyLists failed: ${error.message}`);
+
+  const found = new Set(
+    ((data ?? []) as unknown as { id: string }[]).map((row) => row.id),
+  );
+  if (found.size !== uniqueIds.length) throw new DataError("invalid_list");
+}
+
+/**
+ * Adds every company to every list in one upsert. Idempotent: an existing
+ * membership is left alone.
+ */
+export async function addCompaniesToLists(
+  companyIds: readonly string[],
+  listIds: readonly string[],
+): Promise<void> {
+  await assertCompanyLists(listIds);
+
+  const rows = companyIds.flatMap((companyId) =>
+    listIds.map((listId) => ({ company_id: companyId, list_id: listId })),
+  );
+
+  const { error } = await supabaseAdmin()
+    .from("company_list_members")
+    .upsert(rows, { onConflict: "company_id,list_id", ignoreDuplicates: true });
+
+  if (error) {
+    if (isForeignKeyViolation(error)) throw new DataError("member_not_found");
+    throw new Error(`addCompaniesToLists failed: ${error.message}`);
+  }
+}
+
+/** Removes every company from every list in one statement. Idempotent. */
+export async function removeCompaniesFromLists(
+  companyIds: readonly string[],
+  listIds: readonly string[],
+): Promise<void> {
+  await assertCompanyLists(listIds);
+
+  const { error } = await supabaseAdmin()
+    .from("company_list_members")
+    .delete()
+    .in("company_id", [...companyIds])
+    .in("list_id", [...listIds]);
+
+  if (error) throw new Error(`removeCompaniesFromLists failed: ${error.message}`);
+}
+
+export interface CompanyBulkDeleteResult {
+  deleted: number;
+  failed: number;
+}
+
+/** Deletes each company independently and reports partial failures. */
+export async function deleteCompanies(
+  ids: readonly string[],
+): Promise<CompanyBulkDeleteResult> {
+  const settled = await Promise.allSettled(ids.map((id) => deleteCompany(id)));
+  const result: CompanyBulkDeleteResult = { deleted: 0, failed: 0 };
+
+  for (const outcome of settled) {
+    if (outcome.status === "fulfilled") result.deleted += 1;
+    else result.failed += 1;
+  }
+
+  return result;
 }
 
 /** Deletes a company and, by cascade, its memberships and tags. */

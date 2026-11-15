@@ -4,11 +4,11 @@ A private, single-user outreach platform for finding emails, organizing leads, s
 
 ![Gatherer caveman logo](<public/Gatherer Caveman Logo (1).png>)
 
-## Status: M1 and M2 complete and production-verified — M0 production/day-8 checks pending
+## Status: M1 and M2 complete and production-verified — M3 implemented locally; M0/M3 production checks pending
 
 The design, Supabase schema, one-time infrastructure setup, Next.js App Router scaffold, and the **M0 Gmail spike** are in place. M0 criteria 1–4 passed **locally** on 2026-11-15: both mailboxes completed OAuth, a test email arrived, a reply was detected with the correct thread ID, and a bounce was detected. The M0 branch was reviewed and merged to `main` (`4dba866`). M0 is **not done**: the production mailbox round trip and the day-8 refresh-token check have not run.
 
-**M1** (single-owner Supabase Auth, app shell/nav, Inter theme) and **M2** (Leads and Companies) are merged and **verified on the deployed Vercel app** on 2026-11-15. M1’s login/non-owner/signup-boundary and nav/theme checks passed; all five M2 criteria passed, including a 5,000-lead pagination/search run, with test data removed. Only M0’s production mailbox round trip and day-8 token check remain. Local lint, typecheck, 285 tests, and build pass. M3–M8 have not started.
+**M1** (single-owner Supabase Auth, app shell/nav, Inter theme) and **M2** (Leads and Companies) are merged and **verified on the deployed Vercel app** on 2026-11-15. M1’s login/non-owner/signup-boundary and nav/theme checks passed; all five M2 criteria passed, including a 5,000-lead pagination/search run, with test data removed. **M3** (Templates) is implemented and locally verified in the working tree: a Name/Created list, a single email composer (subject, rich HTML body, formatting, link/image insert, attribute insert) with no preview — attribute preview belongs to the sequence wizard — plus the pure renderer and preview API. It is uncommitted and not yet deployed. Only M0’s production mailbox round trip and day-8 token check remain. Local lint, typecheck, 370 tests, and build pass. M4–M8 have not started.
 
 What exists today:
 
@@ -19,8 +19,9 @@ What exists today:
 - The M0 Gmail adapter (`lib/gmail/`), token encryption (`lib/crypto/`), spike helpers (`lib/spike/`), and temporary `/spike` console with its API routes.
 - **M1 auth and shell (merged):** single-owner Supabase Auth with `proxy.ts`, `/login`, and `lib/auth/`; the authenticated route group; the left-nav/sub-nav app shell; and Inter with the `#229DC8` theme.
 - **M2 Leads and Companies (merged and production-verified):** list-scoped People (`/leads`) and Companies (`/leads/companies`) screens with folder/list management, lead and company CRUD, company tags, server-side search, and pagination; owner-gated APIs under `app/api/{folders,lists,leads,companies,tags}/**`; shadcn/ui primitives and TanStack Table v8.
+- **M3 Templates (local only, uncommitted):** Name/Created list, dedicated create/edit pages at `/sequences/templates/{new,[id]}` with a TipTap email composer (formatting, links, images, attribute insert), the pure renderer in `lib/templates/render.ts`, and owner-gated `/api/templates`, `/api/templates/:id`, and `/api/templates/preview`.
 - **Automatic reply/bounce polling:** `POST /api/cron/poll` runs every five minutes from Supabase, authenticated with `CRON_SECRET`; the console refreshes itself, so no manual click is needed.
-- 285 unit tests in 24 files; lint, typecheck, tests, and build pass locally.
+- 370 unit tests in 31 files; lint, typecheck, tests, and build pass locally.
 - Environment template and a populated local `.env` (git-ignored).
 - The supplied logo in `public/`.
 
@@ -37,7 +38,7 @@ The product targets two campaign types: networking and informational interviews 
 
 | Layer | Technology |
 |---|---|
-| Web app | Next.js App Router, React 19, Tailwind v4, shadcn/ui, TanStack Table v8 |
+| Web app | Next.js App Router, React 19, Tailwind v4, shadcn/ui, TanStack Table v8, TipTap |
 | Data, auth, scheduling | Supabase Postgres + Auth + `pg_cron` + `pg_net` |
 | Email | Gmail API (OAuth 2.0) |
 | Email finding | Hunter (swappable provider) |
@@ -52,10 +53,10 @@ Scheduling lives in Supabase because Vercel's free cron runs only once a day: `/
 .
 ├── .claude/                     Project commands (/change-docs, /git-branch, /git-main)
 ├── .env.example                 Environment variable names and purposes
-├── app/                         Next.js App Router: (auth)/login, (app) Leads/Companies pages, /spike, API routes
-├── components/                  App shell, common table/search primitives, list/lead/company workspaces, shadcn/ui
+├── app/                         Next.js App Router: (auth)/login, (app) Leads/Companies/Templates pages, /spike, API routes
+├── components/                  App shell, common table/search primitives, list/lead/company workspaces, template editor/preview, shadcn/ui
 ├── components.json              shadcn/ui configuration
-├── lib/                         Env, auth, crypto, Gmail adapter, spike helpers, audience repositories, API helpers, Supabase access
+├── lib/                         Env, auth, crypto, Gmail adapter, spike helpers, audience repositories, template renderer, API helpers, Supabase access
 ├── proxy.ts                     Next 16 Proxy: optimistic auth gate
 ├── public/                      Supplied caveman logo
 ├── supabase/
@@ -100,12 +101,13 @@ Scheduling lives in Supabase because Vercel's free cron runs only once a day: `/
 | M0 | Gmail connection spike: OAuth both mailboxes, send, reply and bounce detection — **verified locally; production repeat and day-8 check pending** |
 | M1 | Auth, layout, nav, Inter theme — **complete; verified on production 2026-11-15** |
 | M2 | Leads and companies — **complete; verified on production 2026-11-15** |
-| M3 | Templates |
+| M3 | Templates — **implemented and locally verified; not merged or deployed** |
 | M4 | Scheduler and sending engine + settings |
 | M5 | Sequences UI |
 | M6 | Inbox and engagement |
 | M7 | Finder |
 | M8 | DeepSeek personalization |
+| Demo | Public share-and-tell site: separate deployment, fictional data, no production database or secrets, no sending, no stored visitor input — the final step after MVP acceptance |
 
 A milestone is "done" only when verified on the deployed Vercel app. MVP success also requires one real sequence, a week of clean runtime, and spend under $49/month.
 

@@ -47,6 +47,7 @@ describe("statusForDataError", () => {
     "lead_in_enrollments",
     "invalid_list",
     "invalid_folder",
+    "template_in_use",
   ];
   const missing: DataErrorCode[] = [
     "list_not_found",
@@ -55,6 +56,7 @@ describe("statusForDataError", () => {
     "company_not_found",
     "tag_not_found",
     "member_not_found",
+    "template_not_found",
   ];
 
   it("maps conflicts to 409", () => {

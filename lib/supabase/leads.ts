@@ -338,6 +338,77 @@ export async function updateLead(
   return getLead(id);
 }
 
+/**
+ * Adds every lead to every list in one upsert. Idempotent: an existing
+ * membership is left alone.
+ */
+export async function addLeadsToLists(
+  leadIds: readonly string[],
+  listIds: readonly string[],
+): Promise<void> {
+  await assertLeadLists(listIds);
+
+  const rows = leadIds.flatMap((leadId) =>
+    listIds.map((listId) => ({ lead_id: leadId, list_id: listId })),
+  );
+
+  const { error } = await supabaseAdmin()
+    .from("lead_list_members")
+    .upsert(rows, { onConflict: "lead_id,list_id", ignoreDuplicates: true });
+
+  if (error) {
+    if (isForeignKeyViolation(error)) throw new DataError("member_not_found");
+    throw repositoryError("addLeadsToLists", error.message);
+  }
+}
+
+/** Removes every lead from every list in one statement. Idempotent. */
+export async function removeLeadsFromLists(
+  leadIds: readonly string[],
+  listIds: readonly string[],
+): Promise<void> {
+  await assertLeadLists(listIds);
+
+  const { error } = await supabaseAdmin()
+    .from("lead_list_members")
+    .delete()
+    .in("lead_id", [...leadIds])
+    .in("list_id", [...listIds]);
+
+  if (error) throw repositoryError("removeLeadsFromLists", error.message);
+}
+
+export interface BulkDeleteResult {
+  deleted: number;
+  /** Leads that still belong to an enrollment. */
+  blocked: number;
+  failed: number;
+}
+
+/** Deletes each lead independently so one enrollment cannot stop the batch. */
+export async function deleteLeads(
+  ids: readonly string[],
+): Promise<BulkDeleteResult> {
+  const settled = await Promise.allSettled(ids.map((id) => deleteLead(id)));
+  const result: BulkDeleteResult = { deleted: 0, blocked: 0, failed: 0 };
+
+  for (const outcome of settled) {
+    if (outcome.status === "fulfilled") {
+      // A missing row is already deleted; treat it as success.
+      result.deleted += 1;
+    } else if (
+      outcome.reason instanceof DataError &&
+      outcome.reason.code === "lead_in_enrollments"
+    ) {
+      result.blocked += 1;
+    } else {
+      result.failed += 1;
+    }
+  }
+
+  return result;
+}
+
 /** Deletes a lead unless an enrollment still references it. */
 export async function deleteLead(id: string): Promise<boolean> {
   const { data, error } = await supabaseAdmin()

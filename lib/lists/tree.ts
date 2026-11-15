@@ -48,12 +48,53 @@ export function groupListTree(
   return { folders: groups, unfiled };
 }
 
+export interface ListGroup {
+  key: string;
+  label: string;
+  lists: AudienceList[];
+}
+
+/**
+ * Picker groups: every non-empty folder, then unfiled lists. Empty folders
+ * carry nothing to choose, so they are left out.
+ */
+export function listGroups(tree: ListTree): ListGroup[] {
+  const groups: ListGroup[] = tree.folders
+    .filter((group) => group.lists.length > 0)
+    .map((group) => ({
+      key: group.folder.id,
+      label: group.folder.name,
+      lists: group.lists,
+    }));
+
+  if (tree.unfiled.length > 0) {
+    groups.push({ key: "unfiled", label: "Unfiled", lists: tree.unfiled });
+  }
+
+  return groups;
+}
+
 /** Every list in tree order: folder contents first, then unfiled. */
 export function flattenLists(tree: ListTree): AudienceList[] {
   const flattened: AudienceList[] = [];
   for (const group of tree.folders) flattened.push(...group.lists);
   flattened.push(...tree.unfiled);
   return flattened;
+}
+
+/**
+ * The name of the folder a list is filed in, or null when the list is unfiled
+ * or its folder is no longer in the tree.
+ */
+export function folderNameForList(
+  tree: ListTree,
+  list: AudienceList,
+): string | null {
+  if (list.folder_id === null) return null;
+  return (
+    tree.folders.find((group) => group.folder.id === list.folder_id)?.folder
+      .name ?? null
+  );
 }
 
 /**

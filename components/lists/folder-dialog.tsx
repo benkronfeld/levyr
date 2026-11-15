@@ -66,7 +66,9 @@ function FolderDialogForm({
     }
 
     setFieldError(null);
-    onSubmit({ name: parsed.data.name });
+    // `name` is always supplied here; the update schema also allows a
+    // color-only patch, so TypeScript sees it as optional.
+    onSubmit({ name: parsed.data.name ?? name.trim() });
   }
 
   return (
@@ -96,7 +98,11 @@ function FolderDialogForm({
         >
           Cancel
         </Button>
-        <Button type="submit" disabled={pending || name.trim().length === 0}>
+        <Button
+          type="submit"
+          variant={mode === "create" ? "brand" : "default"}
+          disabled={pending || name.trim().length === 0}
+        >
           {pending ? "Saving..." : mode === "create" ? "Create folder" : "Save"}
         </Button>
       </DialogFooter>

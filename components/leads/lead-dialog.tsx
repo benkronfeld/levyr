@@ -17,7 +17,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { leadCreateSchema, leadUpdateSchema } from "@/lib/leads/schema";
 import type { LeadRow } from "@/lib/leads/types";
-import type { AudienceList, ListTree } from "@/lib/lists/types";
+import { listGroups } from "@/lib/lists/tree";
+import type { ListTree } from "@/lib/lists/types";
 
 const DUPLICATE_EMAIL =
   "A lead with this email already exists.";
@@ -31,12 +32,6 @@ interface LeadDialogProps {
   tree: ListTree;
   currentListId: string | null;
   onSaved: (lead: LeadRow) => void;
-}
-
-interface ListGroup {
-  key: string;
-  label: string;
-  lists: AudienceList[];
 }
 
 interface ParsedApiError {
@@ -86,23 +81,6 @@ function readSavedLead(value: unknown): LeadRow | null {
   if (typeof value.lead.id !== "string") return null;
   if (typeof value.lead.full_name !== "string") return null;
   return value.lead as unknown as LeadRow;
-}
-
-/** Folder groups with their selectable lists, plus unfiled lists last. */
-function listGroups(tree: ListTree): ListGroup[] {
-  const groups: ListGroup[] = tree.folders
-    .filter((group) => group.lists.length > 0)
-    .map((group) => ({
-      key: group.folder.id,
-      label: group.folder.name,
-      lists: group.lists,
-    }));
-
-  if (tree.unfiled.length > 0) {
-    groups.push({ key: "unfiled", label: "Unfiled", lists: tree.unfiled });
-  }
-
-  return groups;
 }
 
 export function LeadDialog({
@@ -440,7 +418,11 @@ export function LeadDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={pending}>
+            <Button
+              type="submit"
+              variant={mode === "create" ? "brand" : "default"}
+              disabled={pending}
+            >
               {pending
                 ? "Saving..."
                 : mode === "create"

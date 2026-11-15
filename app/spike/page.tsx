@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import type { MailboxPublic, SpikeSend } from "@/lib/gmail/types";
 import { isSpikeUnlocked } from "@/lib/spike/guard";
@@ -7,6 +8,8 @@ import { Dashboard } from "./dashboard";
 import { UnlockForm } from "./unlock-form";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Spike" };
 
 const PAGE_NOTE =
   "Temporary console for the M0 Gmail spike. It will be replaced by the single-account login in M1.";

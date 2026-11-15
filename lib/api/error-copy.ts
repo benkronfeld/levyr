@@ -14,6 +14,9 @@ const COPY: Record<string, string> = {
   lead_not_found: "That lead no longer exists.",
   company_not_found: "That company no longer exists.",
   tag_not_found: "That tag no longer exists.",
+  template_not_found: "That template no longer exists.",
+  template_in_use:
+    "This template is used by a sequence step and cannot be deleted.",
   duplicate_email: "A lead with this email already exists.",
   lead_in_enrollments: "This lead belongs to an enrollment and cannot be deleted.",
   unauthorized: "Your session expired. Sign in again.",

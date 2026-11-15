@@ -1,5 +1,6 @@
-import { redirect } from "next/navigation";
+import type { Metadata } from "next";
 
+import { CanonicalListUrl } from "@/components/common/canonical-list-url";
 import { LeadsWorkspace } from "@/components/leads/leads-workspace";
 import { requireOwner } from "@/lib/auth/current-user";
 import { leadListQuerySchema } from "@/lib/leads/schema";
@@ -11,6 +12,8 @@ import { listLeads } from "@/lib/supabase/leads";
 import { getListTree } from "@/lib/supabase/lists";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "People" };
 
 type LeadsPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -87,6 +90,7 @@ export default async function LeadsPage({ searchParams }: LeadsPageProps) {
   if (selected === null) {
     return (
       <LeadsWorkspace
+        key={`none:${query.q}:${query.page}`}
         tree={tree}
         selectedList={null}
         data={emptyPage(query)}
@@ -96,11 +100,9 @@ export default async function LeadsPage({ searchParams }: LeadsPageProps) {
     );
   }
 
-  // A missing or stale ?list_id resolves to the first list in the tree.
-  if (selected.id !== requestedId) {
-    redirect(`/leads?list_id=${selected.id}`);
-  }
-
+  // A missing or stale ?list_id renders the first list in the tree directly;
+  // CanonicalListUrl then rewrites the address bar without a second request
+  // (no server redirect round trip).
   const data = await listLeads({
     listId: selected.id,
     q: query.q,
@@ -109,12 +111,16 @@ export default async function LeadsPage({ searchParams }: LeadsPageProps) {
   });
 
   return (
-    <LeadsWorkspace
-      tree={tree}
-      selectedList={selected}
-      data={data}
-      q={query.q}
-      pageSize={query.pageSize}
-    />
+    <>
+      <CanonicalListUrl listId={selected.id} />
+      <LeadsWorkspace
+        key={`${selected.id}:${query.q}:${data.page}`}
+        tree={tree}
+        selectedList={selected}
+        data={data}
+        q={query.q}
+        pageSize={query.pageSize}
+      />
+    </>
   );
 }

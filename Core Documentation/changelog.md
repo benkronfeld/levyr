@@ -17,6 +17,136 @@
 
 ---
 
+## 2026-11-15 — Public demo site requirement and isolation plan recorded
+
+- **Added:** The final MVP building step is a separate public demo for friends and recruiters: a shareable link with fictional fixtures, its own deployment, no production Supabase project or secrets, no Gmail sending/mailbox/cron/pixel/opt-out, and no server-side storage of visitor input. It must not be able to reach or affect the production app or database.
+- **Added:** [`docs/reference/demo-site.md`](docs/reference/demo-site.md) — hard constraints, the recommended `DEMO_MODE` separate-project architecture and data seam, options considered (an ephemeral demo database is rejected under the no-storage rule), a work breakdown, and an isolation checklist. Spec §1.6 now carries the acceptance checklist; the README roadmap and project status list the demo as the final step after MVP acceptance.
+- **Why:** Ben wants to show the finished app to friends and potential recruiters without exposing real data, mailboxes, or the production database.
+- **Where:** `Core Documentation/gatherer-project-spec.md` §1.6, `Core Documentation/docs/reference/demo-site.md`, `Core Documentation/reference_docs.md`, `Core Documentation/project_status.md`, `Core Documentation/architecture.md`, `Core Documentation/CLAUDE.md`, `README.md`.
+
+## 2026-11-15 — Primary buttons use the Gatherer turquoise
+
+- **Changed:** The Button `default` variant now uses the brand turquoise (`bg-brand text-white hover:bg-brand-hover`) instead of the black primary. `brand` remains an explicit alias, so create/add call sites are unchanged. Save, non-destructive confirm actions, dialog submits, and any future unlabeled primary button are now turquoise; destructive buttons stay red, and outline/secondary/ghost/link are unchanged.
+- **Why:** Requested: every black button should use the Gatherer accent, now and going forward.
+- **Verified locally (2026-11-15):** the template editor’s `default`-variant Save computes to `rgb(34, 157, 200)` with white text in the authenticated browser; Cancel/Delete remain white outline (Delete red). Typecheck, lint, **377 tests in 31 files**, and build pass.
+- **Where:** `components/ui/button.tsx`, `Core Documentation/CLAUDE.md` (design style).
+
+## 2026-11-15 — Templates header is just the title; subject restored again
+
+- **Changed:** The Templates page header now reads only **Templates**; the `/ N templates` breadcrumb and its `countLabel` were removed.
+- **Changed:** The second line under each template name is the subject again. The working file had reverted to the body preview a second time (an outside concurrent write — the file is untracked); the row now renders `template.subject` unconditionally and no longer imports `templateBodyText`.
+- **Why:** Requested: the count is noise in the header, and the subject — not the body — should identify each template under its name.
+- **Verified locally (2026-11-15):** an authenticated browser screenshot shows the plain **Templates** title, the Email template / Created column titles, and name/subject rows; typecheck, lint, **377 tests in 31 files**, and build pass.
+- **Where:** `components/templates/templates-workspace.tsx`.
+
+## 2026-11-15 — People search placeholder fits
+
+- **Changed:** The People placeholder ("Search by name, email, company, or title") now renders at 12px instead of 14px, using a new `SearchInput` `inputClassName` hook so the change stays scoped to this search. An empty search also releases the right padding reserved for the clear/spinner controls, and the People search width is `sm:w-72` (previously `sm:w-64 lg:w-72`).
+- **Why:** Requested: the placeholder was cut off at "company". Only 192px of the 288px input was available for text while empty.
+- **Verified locally (2026-11-15):** measured in the authenticated browser at 1440px and 800px — the 230px placeholder fits in 242px of content; typing restores the 64px right padding and shows the clear button. Typecheck, lint, **377 tests in 31 files**, and build pass.
+- **Where:** `components/common/search-input.tsx`, `components/leads/leads-workspace.tsx`.
+
+## 2026-11-15 — Company tags are edited directly in the cell
+
+- **Changed:** The Custom tags cell is now the tag editor. Clicking it opens a popover with a “Search or create a tag” field: typing filters existing tags, choosing one attaches it, and a name that does not exist offers **Create “<name>”** (case-insensitive reuse still applies). Applied tags appear as removable chips inside the popover, and each attach/remove saves immediately through `POST|DELETE /api/companies/:id/tags`.
+- **Removed:** The Tags action in the selection toolbar and the `CompanyTagsDialog` (file deleted). Edit, Delete, Add to list, and Remove from list remain in the toolbar.
+- **Why:** Requested: add tags straight from the cell rather than through a menu and dialog.
+- **Verified locally (2026-11-15):** typecheck, lint, **377 tests in 31 files**, and build pass. An authenticated Playwright run against the local dev server created a temporary company, confirmed the toolbar has no Tags action, opened the cell, created a tag, confirmed it in the database, reloaded to confirm persistence, removed it, and confirmed the cell returned to “—” with zero residue; the temporary session was revoked.
+- **Where:** `components/companies/company-tags-cell.tsx`, `components/companies/company-columns.tsx`, `components/companies/companies-workspace.tsx`.
+
+## 2026-11-15 — Templates list has Email template and Created column titles
+
+- **Added:** Two column titles above the templates rows: **Email template** over the name/subject block and **Created** over the date. They use the table-header style (`text-xs font-medium tracking-wide text-gray-500`), share the row's `px-2`/`gap-8` rhythm, and the created column has a fixed 7rem width so the date sits under its title.
+- **Changed:** The row's second line is the subject again; the file had reverted to the body preview. The templates loading skeleton now reserves the same column-title and date width.
+- **Why:** Requested: label the two data columns so the list reads like a table without adding column rules.
+- **Verified locally (2026-11-15):** lint, typecheck, **377 tests in 31 files**, and build pass. Not browser-verified (the dev server requires owner login) and not deployed.
+- **Where:** `components/templates/templates-workspace.tsx`, `app/(app)/sequences/templates/loading.tsx`.
+
+## 2026-11-15 — Browser tab title follows the current page
+
+- **Changed:** Every route exports its own `metadata.title`, so the browser tab names the page instead of always reading “Gatherer”: People, Companies, Sequences, Inbox, Engagement, Templates, New template, Edit template, Finder, Settings, Defaults, Suppression, Log in, and Spike. The root layout keeps “Gatherer” as the default (for example the root redirect).
+- **Why:** Requested: the tab should make it obvious which page is open.
+- **Verified locally (2026-11-15):** typecheck, lint, and build pass; an authenticated Playwright run read each expected title on nine routes and confirmed “Edit template” after navigating from the list.
+- **Where:** `app/**/page.tsx`, `app/layout.tsx` (default title).
+
+## 2026-11-15 — Page headers sit on one line above a gray rule
+
+- **Changed:** People, Companies, and Templates share one header band: the title plus context (list name or template count), search, and the add button are on one line, followed by a gray bottom rule (`border-b border-gray-200`) and a little space before the table or list.
+- **Changed:** The title and context share one typographic treatment: the folder name (or the page name when the list is unfiled), a gray forward slash, and the list name are all `text-lg font-medium` in black, so they read as one heading (for example `Lehigh / Delta Upsilon`, falling back to `People / Delta Upsilon` when unfiled; Templates shows `Templates / 2 templates`); with no list selected only the page name shows. The Companies "no list" header gets the same rule, and the loading skeletons mirror it.
+- **Why:** Requested: add actions belong on the page header line, and the header should be visibly separated from the content below it.
+- **Verified locally (2026-11-15):** lint, typecheck, **377 tests in 31 files**, and build pass. Not browser-verified (the dev server requires owner login) and not deployed.
+- **Where:** `components/leads/leads-workspace.tsx`, `components/companies/companies-workspace.tsx`, `components/templates/templates-workspace.tsx`, `app/(app)/leads/loading.tsx`, `app/(app)/leads/companies/{loading,page}.tsx`, `app/(app)/sequences/templates/loading.tsx`.
+
+## 2026-11-15 — Templates list shows the subject and separates rows with gray lines
+
+- **Changed:** The second line under each template name is now the template subject (for example, name "cold outreach to founders" with the subject "Lehigh student looking to learn more"), not the visible opening of the body. The list no longer imports `templateBodyText`; `lib/templates/body.ts` still serves the body schema's content check.
+- **Changed:** Rows are separated by a gray horizontal rule (`divide-y divide-gray-200`). There are no vertical/column rules, keeping the list's columns line-free.
+- **Why:** Requested: the subject identifies a template more usefully than the body opening, and the rows needed visible separation.
+- **Verified locally (2026-11-15):** lint, typecheck, **377 tests in 31 files**, and build pass. Not browser-verified (the dev server requires owner login) and not deployed.
+- **Where:** `components/templates/templates-workspace.tsx`.
+
+## 2026-11-15 — Row selection and bulk actions replace the per-row 3-dot menus
+
+- **Changed:** People and Companies now open with a checkbox column at the far left, aligned with the other columns' text inset, instead of a 3-dot menu on the right. Selecting rows drops a bar in above the table that reads "N selected", lists the actions inline, and offers a clear (×) button. The bar keeps the single-record actions (Edit for People; Edit and Tags for Companies, enabled with exactly one selected row) and adds bulk Delete and Add to list / Remove from list for any selection. The header checkbox selects or clears the whole page and shows an indeterminate state for a partial selection.
+- **Added:** `POST /api/leads/bulk` and `POST /api/companies/bulk`, owner-gated like every other audience handler, with `delete`, `add_lists`, and `remove_lists` over up to 100 unique ids in one request. Memberships are one `upsert` (add) or one `delete` (remove); bulk lead delete reports `deleted` / `blocked` / `failed`, because a lead in an enrollment is still refused. The add/remove picker groups lists by folder, excludes the current list when adding, and offers only lists a selected row belongs to when removing.
+- **Changed:** Selection is page-scoped and resets when the list, search, or page changes (the server page keys the workspace by those values). The old `lead-row-actions.tsx` and `company-row-actions.tsx` are deleted; nothing renders a per-row menu any more.
+- **Why:** Requested: select one or many rows from the left and act on them from a single bar, including editing several records at once.
+- **Verified locally (2026-11-15):** lint, typecheck, **377 tests in 31 files** (new `listGroups` and bulk-schema cases), and build pass. Not browser-verified — the local dev server requires owner login — and not deployed.
+- **Where:** `components/common/{data-table,selection-toolbar}.tsx`, `components/ui/checkbox.tsx`, `components/lists/list-membership-dialog.tsx`, `components/{leads,companies}/**`, `app/(app)/leads{,/companies}/page.tsx`, `app/api/{leads,companies}/bulk/route.ts`, `lib/supabase/{leads,companies}.ts`, `lib/lists/{schema,tree}.ts`.
+
+## 2026-11-15 — List member counts moved into the sidebar
+
+- **Changed:** Each list in the People/Companies mini sidebar now shows its total member count as a plain number to the right of the name. The count comes from one per-type membership scan attached in `getListTree`, and refreshes with the tree after adds, deletes, or list-membership changes.
+- **Removed:** The `N people` / `N companies` count beside the list name in the page header; the header now shows just the list name.
+- **Note:** The sidebar number is the unfiltered total for the list, so a table search does not change it.
+- **Why:** Requested: the quantity belongs next to the list it describes, not above the table.
+- **Verified locally (2026-11-15):** typecheck, lint, **370 tests in 31 files**, and build pass.
+- **Where:** `lib/lists/types.ts` (`AudienceList.member_count`), `lib/supabase/lists.ts` (`listMemberCounts`, `getListTree`), `components/lists/list-panel.tsx`, `components/{leads,companies}/*-workspace.tsx`.
+
+## 2026-11-15 — Create/add actions use the brand accent
+
+- **Changed:** Added a `brand` Button variant (`bg-brand text-white hover:bg-brand-hover`) and applied it to create/add actions: Add lead, Add company, Add template, the create-mode submit buttons in the lead, company, folder, and list dialogs, Create tag, and the New folder/New list icon buttons. Edit-mode Save buttons remain the default black primary.
+- **Why:** Requested: any button that adds something (`new`, `add`, `create`) should use the Gatherer accent blue `#229DC8`.
+- **Verified locally (2026-11-15):** typecheck, lint, and build pass; the compiled CSS includes `.bg-brand`. A concurrent M3 body-test assertion was failing at the time and was fixed later the same day.
+- **Where:** `components/ui/button.tsx`, `components/{leads,companies}/{*-workspace,*dialog,company-tags-dialog}.tsx`, `components/lists/{folder-dialog,list-dialog,list-panel}.tsx`, `components/templates/templates-workspace.tsx`.
+
+## 2026-11-15 — Leads table refinements: folder icons, brown, avatars, compact header
+
+- **Changed:** A collapsed folder's icon is now filled with its color; expanding returns it to the outline style. The small colored dot beside the folder name is gone.
+- **Added:** A brown folder color (`#8a5a2b`) in the Color submenu. Migration `20261115172000_folder_color_brown.sql` replaces `folders_color_check` to include `'brown'` (no RLS/grant changes), applied to the linked project on 2026-11-15. Automatic assignment still hashes over the original ten hues, so existing automatic colors do not shift; brown is opt-in.
+- **Added:** Circular contact avatars next to lead and company names. Person initials use the first and last name words ("Adam Wax" → "AW"); companies use the first letter ("Nardello & Co." → "N"). The pastel tone is an FNV-1a hash of the record id (`lib/contacts/avatar.ts`), so it is stable per record. `EditableCell` gained an optional `leading` slot and the whole cell stays click-to-edit.
+- **Changed:** The People and Companies headers are compact: the title is `text-lg`, search sits in the same row as the title and Add button (label visually hidden), and the record count moved to the right of the list name ("Networking · 23 people"). The separate count sentence and search row are gone; both loading skeletons mirror the layout.
+- **Why:** Requested folder-state clarity and a brown option, contact recognition in the tables, and more vertical room for the table.
+- **Verified locally (2026-11-15):** lint, typecheck, **361 tests in 29 files** (14 avatar tests and new brown palette cases), and build pass. No authenticated browser check and no deploy; the code is uncommitted.
+- **Where:** `components/lists/list-panel.tsx`, `lib/lists/folder-color{,.test}.ts`, `supabase/migrations/20261115172000_folder_color_brown.sql`, `lib/contacts/avatar{,.test}.ts`, `components/common/{contact-avatar,editable-cell,search-input}.tsx`, `components/{leads,companies}/{lead-columns,company-columns,*-workspace}.tsx`, `app/(app)/leads/**/loading.tsx`.
+
+## 2026-11-15 — M3 Templates implemented (not yet merged or deployed)
+
+- **Added:** Template CRUD at `/sequences/templates`. The list uses the compact header style (title and **Add template** top right) and a relaxed row layout under **Email template** / **Created** titles: a large template name with its subject on one truncated line beneath it, the created date, and a chevron that links the whole row into editing. There is no 3-dot menu and no open-rate column; Delete lives on the edit page. Editing uses dedicated routes (`/sequences/templates/new` and `/sequences/templates/[id]`).
+- **Added:** The editor is a single email composer rather than separate fields. The template name sits above a mail-style card with a subject row, a formatting toolbar (bold, italic, underline, bulleted/numbered lists, link, image, undo/redo), a rich HTML body, and an **Insert attribute** popover at the bottom that lists each of the six attributes with an optional fallback field beside it. Images and links are inserted by URL (email cannot reference local files). There is deliberately **no preview**: the sequence wizard previews rendered emails and flags unresolved attributes in M5.
+- **Added:** `lib/templates/render.ts`, the pure renderer shared by `/api/templates/preview` and the future sequence preview. It scans with `indexOf` (no regex), resolves the six spec §1.5 attributes, derives first/last name from `full_name`, and treats everything after the first pipe as the fallback (`{{a|b|c}}` → `b|c`). An empty value without a fallback and an unknown attribute render as empty text and are reported in `unresolved`; a raw token is never emitted, including when a fallback contains braces.
+- **Added:** Shared schemas in `lib/templates/schema.ts` (name 200 single-line, subject 200 single-line, HTML body 20,000 that must contain text or an image), HTML-body helpers in `body.ts`, the created-date formatter in `format.ts`, the built-in sample lead in `sample.ts`, and the pure open-rate aggregator in `open-rate.ts`. TipTap (`@tiptap/react`, `@tiptap/pm`, `@tiptap/starter-kit`, `@tiptap/extension-image`) provides the composer.
+- **Added:** `GET|POST /api/templates`, `PATCH|DELETE /api/templates/:id`, and stateless `POST /api/templates/preview` per spec §2.4, all owner-gated with no-store responses. New error codes `template_not_found` (404) and `template_in_use` (409) are added to `lib/supabase/pg-errors.ts` and `lib/api/error-copy.ts`.
+- **Added:** Open rate, computed as distinct `messages` with `status = 'sent'` joined through `sequence_steps.template_id` against messages with any `type = 'open'` event. `probable_proxy` opens count, override steps still attribute to their template, and `rate` is `null` when nothing was sent. Hydration is four batched queries (100 ids per `.in()`), never per template, paged past the project's 1,000-row response cap. Nothing sends until M4, and the list does not display it yet.
+- **Changed:** The `/sequences/templates` placeholder claiming milestone M6 is gone; every route boundary has its `loading.tsx`/`error.tsx`.
+- **Fixed after review:** open-rate hydration pages every `.in()` batch, because Supabase silently caps responses at the project Max Rows (1,000) and a sequence with more sent messages would otherwise report a wrong rate. A fallback containing braces is treated as absent so a raw token can never be reassembled into rendered output, and `sample_lead: null` now means the default sample.
+- **Why:** Spec §1.6 M3 — reusable openers and follow-ups with attribute personalization — with Ben's UI revision: a minimal Name/Created list and one email composer; attribute preview belongs to the sequence wizard.
+- **Verified locally (2026-11-15):** lint, typecheck, **370 tests in 31 files** (new `templates/{render,schema,open-rate,body,format}` suites), and build pass; the route manifest lists `/api/templates`, `/api/templates/[id]`, and `/api/templates/preview`. Unauthenticated APIs return 401 and `/sequences/templates` redirects to `/login`. An authenticated Playwright run against the local dev server (temporary admin-minted session, revoked afterwards, template deleted) passed 16/16 checks: compact header, the name/body-opening/created/chevron row, bold/attribute/image insertion, HTML persistence, row-link edit, delete from the editor, and no horizontal overflow at 375px. **Not merged or verified on production; no new migration.**
+- **Where:** `lib/templates/**`, `lib/supabase/templates.ts`, `app/api/templates/**`, `app/(app)/sequences/templates/**`, `components/templates/**`, `lib/supabase/pg-errors.ts`, `lib/api/error-copy.ts`, `package.json`.
+
+## 2026-11-15 — Leads table and sidebar interaction polish
+
+- **Changed:** The People/Companies segmented control animates a white pill between the tabs. The pill is measured from the active tab, transitions `transform`/`width` over 200ms, and is disabled under `prefers-reduced-motion`. A click moves it optimistically and the pathname resyncs it; both tab links use `prefetch`.
+- **Changed:** Lead `full_name`, `email`, `company`, and `job_title` cells and company `name`, `location`, and `size` cells are click-to-edit. Enter or blur saves that one field through the existing `PATCH /api/leads/:id` or `PATCH /api/companies/:id` using the shared Zod schema; Escape cancels; a failure reverts the optimistic value and shows the API message. Saves call `router.refresh()`. URLs, sending status, tags, and the 3-dot dialogs are unchanged.
+- **Added:** Rainbow folder colors. A folder without a stored color is hashed (FNV-1a) into a 10-hue static-class palette; the folder icon and dot use the color and nested list icons use a softer tint. The folder 3-dot menu now has a **Color** submenu with Automatic plus the 10 colors, and the choice is stored on the folder.
+- **Added:** Migration `20261115165000_folder_color.sql` — additive nullable `folders.color text` plus a `folders_color_check` constraint over the 10 palette names. No table/RLS/grant changes; applied to the linked project on 2026-11-15. `PATCH /api/folders/:id` now accepts `{ color }` (or `{ color: null }` to return to Automatic), and `folderUpdateSchema` requires at least a name or a color.
+- **Changed:** Table rows, headers, and footers use explicit `border-gray-200` horizontal rules, and every column after the first now has a gray vertical separator (`border-l`, first column excluded).
+- **Changed:** Expanding or collapsing a folder slides its list group with a 150ms `grid-template-rows` transition; collapsed lists are `inert` and `aria-hidden`.
+- **Changed:** Faster People/Companies switching. The server `redirect()` that canonicalized a missing or stale `?list_id` is gone; each page renders the resolved list on the first request and a client `CanonicalListUrl` rewrites the address bar with `history.replaceState` (no second request; `q`, `page`, and `page_size` are preserved). `next.config.ts` sets `experimental.staleTimes` to 30s for dynamic and static client-router entries, and the Companies loading boundary mirrors the People one.
+- **Why:** Requested: animate the audience toggle, remove the extra 3-dot step for common edits, distinguish folders by color, soften the row rules, and reduce the perceived latency between the two tables.
+- **Verified locally (2026-11-15):** `npm run lint`, `npm run typecheck`, **301 tests in 25 files**, and `npm run build` pass. No authenticated browser check and no deploy; the code changes are uncommitted (the `folders.color` migration is applied).
+- **Where:** `components/app-shell/sub-nav.tsx`, `components/common/{editable-cell,canonical-list-url}.tsx`, `components/{leads,companies}/*`, `components/lists/{list-panel,folder-dialog}.tsx`, `components/ui/table.tsx`, `lib/lists/{types,schema,folder-color}*.ts`, `lib/supabase/folders.ts`, `app/(app)/leads/**`, `next.config.ts`, `supabase/migrations/20261115165000_folder_color.sql`.
+
 ## 2026-11-15 — M1 verified on production
 
 - **Verified:** all three M1 criteria passed on the deployed Vercel app: owner email/password login succeeded; a temporary non-owner account was rejected with the generic error (then deleted); Supabase `disable_signup` is true and a public signup attempt returned 422; unauthenticated pages redirect and APIs return 401; the left nav expands 64px → 176px on hover, Settings is pinned at the bottom, the People/Companies sub-page column renders, and the mobile drawer opens; body font is Inter, `--brand` is `#229DC8`, and the 32px logo lockup renders.

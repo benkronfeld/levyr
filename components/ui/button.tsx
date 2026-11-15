@@ -8,7 +8,10 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
+        // The primary button is the Gatherer turquoise; `brand` remains an
+        // explicit alias so create/add call sites can stay self-documenting.
+        default: "bg-brand text-white hover:bg-brand-hover",
+        brand: "bg-brand text-white hover:bg-brand-hover",
         destructive:
           "bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/20",
         outline:

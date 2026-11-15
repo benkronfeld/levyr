@@ -6,6 +6,7 @@ import { Loader2Icon, SearchIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 
 interface SearchInputProps {
   value: string;
@@ -13,6 +14,10 @@ interface SearchInputProps {
   placeholder?: string;
   label?: string;
   pending?: boolean;
+  /** Keep the label as the input's accessible name without rendering it visibly. */
+  hideLabel?: boolean;
+  /** Extra classes for the input, e.g. a smaller placeholder. */
+  inputClassName?: string;
 }
 
 const DEBOUNCE_MS = 300;
@@ -23,6 +28,8 @@ export function SearchInput({
   placeholder = "Search",
   label = "Search",
   pending = false,
+  hideLabel = false,
+  inputClassName,
 }: SearchInputProps) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -80,7 +87,10 @@ export function SearchInput({
 
   return (
     <div className="w-full" aria-busy={pending}>
-      <Label htmlFor={inputId} className="mb-1.5 text-xs text-gray-600">
+      <Label
+        htmlFor={inputId}
+        className={hideLabel ? "sr-only" : "mb-1.5 text-xs text-gray-600"}
+      >
         {label}
       </Label>
       <div className="relative">
@@ -104,7 +114,13 @@ export function SearchInput({
               commit(draft);
             }
           }}
-          className="pr-16 pl-8"
+          className={cn(
+            "pl-8",
+            // The clear button and spinner only exist while typing or pending;
+            // an empty search only needs the icon, so the placeholder gets the room.
+            draft.length === 0 && !pending ? "pr-3" : "pr-16",
+            inputClassName,
+          )}
         />
         <div className="absolute top-1/2 right-1 flex -translate-y-1/2 items-center gap-0.5">
           {pending ? (

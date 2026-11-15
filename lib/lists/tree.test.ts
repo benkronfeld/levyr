@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { flattenLists, groupListTree, resolveSelectedList } from "./tree";
+import {
+  flattenLists,
+  folderNameForList,
+  groupListTree,
+  listGroups,
+  resolveSelectedList,
+} from "./tree";
 import type { AudienceList, Folder } from "./types";
 
 function folder(id: string, name: string): Folder {
-  return { id, name, type: "leads" };
+  return { id, name, type: "leads", color: null };
 }
 
 function list(id: string, name: string, folderId: string | null): AudienceList {
@@ -22,6 +28,25 @@ const lBeta = list("l-beta", "Beta", fZulu.id);
 const lUnfiledA = list("l-unfiled-a", "unfiled a", null);
 const lUnfiledB = list("l-unfiled-b", "unfiled B", null);
 const lUnknownFolder = list("l-orphan", "orphan", "missing-folder");
+
+describe("folderNameForList", () => {
+  const tree = groupListTree(
+    [fAlpha, fMike],
+    [lApple, lUnfiledA, lUnknownFolder],
+  );
+
+  it("returns the folder name for a filed list", () => {
+    expect(folderNameForList(tree, lApple)).toBe("alpha");
+  });
+
+  it("returns null for an unfiled list", () => {
+    expect(folderNameForList(tree, lUnfiledA)).toBeNull();
+  });
+
+  it("returns null when the folder is missing", () => {
+    expect(folderNameForList(tree, lUnknownFolder)).toBeNull();
+  });
+});
 
 describe("groupListTree", () => {
   it("sorts folders and lists by name with unfiled last", () => {
@@ -77,6 +102,42 @@ describe("groupListTree", () => {
       "apple",
       "unfiled B",
     ]);
+  });
+});
+
+describe("listGroups", () => {
+  it("returns non-empty folders, then unfiled lists", () => {
+    const empty = folder("f-empty", "Empty");
+    const tree = groupListTree(
+      [fZulu, empty, fAlpha],
+      [lZebra, lUnfiledB, lBeta, lApple, lUnfiledA],
+    );
+
+    const groups = listGroups(tree);
+
+    expect(groups.map((group) => group.label)).toEqual([
+      "alpha",
+      "Zulu",
+      "Unfiled",
+    ]);
+    expect(groups[0].lists.map((entry) => entry.name)).toEqual([
+      "apple",
+      "Zebra",
+    ]);
+    expect(groups[2].lists.map((entry) => entry.name)).toEqual([
+      "unfiled a",
+      "unfiled B",
+    ]);
+  });
+
+  it("omits unfiled when there is nothing unfiled", () => {
+    const groups = listGroups(groupListTree([fAlpha], [lApple]));
+
+    expect(groups.map((group) => group.label)).toEqual(["alpha"]);
+  });
+
+  it("returns an empty array for an empty tree", () => {
+    expect(listGroups(groupListTree([], []))).toEqual([]);
   });
 });
 
