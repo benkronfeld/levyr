@@ -26,3 +26,4 @@ Non-negotiables, also stated in the full file:
 - RLS on every table; `authenticated` is SELECT-only. All writes use the service-role key server-side.
 - Gmail refresh tokens are AES-256-GCM encrypted with `TOKEN_ENCRYPTION_KEY`; never rotate that key after tokens exist.
 - A milestone is done only when verified on the deployed Vercel app.
+- **Claude never runs `git commit`, `git push`, `git merge`, `git rebase`, `git reset`, branch/tag changes, or any other history- or remote-changing git command unless Ben explicitly runs `/git-branch` or `/git-main` himself.** Enforced by hooks in `.claude/settings.local.json`; never work around a block. See the full file for details.

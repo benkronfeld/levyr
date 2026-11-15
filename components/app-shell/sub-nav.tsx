@@ -4,8 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { isNavChildActive, sectionForPathname } from "./nav-config";
 
-const ACTIVE_CHILD = "bg-accent/10 font-medium text-accent";
-const INACTIVE_CHILD = "text-gray-600 hover:bg-gray-100 hover:text-black";
+const ACTIVE_CHILD = "bg-gray-100 font-medium text-black";
+const INACTIVE_CHILD = "text-gray-600 hover:bg-gray-50 hover:text-black";
 
 const CHILD_LINK =
   "rounded-md text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1";

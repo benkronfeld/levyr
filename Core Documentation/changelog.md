@@ -17,6 +17,18 @@
 
 ---
 
+## 2026-11-15 — Hard git guard: commits and pushes are user-only
+
+- **Added:** One `PreToolUse` hook on `Bash`/`PowerShell`, `.claude/hooks/git-guard.mjs`, wired in `.claude/settings.local.json`. It blocks `git commit`, `push`, `merge`, `rebase`, `pull`, `reset --hard`, `checkout`/`switch`, `restore`, `clean`, `update-ref`, `reflog expire`, `remote` changes, branch or tag creation/deletion, and `gh pr`/`gh release` mutations unless the latest user prompt in the session transcript is `/git-branch` or `/git-main`. No tokens, files, or timers: the typed command is the approval, and it stops applying as soon as Ben types something else.
+- **Why:** Work was being committed and pushed — including directly to `main` — without Ben running the command himself. Instructions alone had not held; the guard makes it mechanical rather than advisory.
+- **Where:** `.claude/settings.local.json` (git-ignored, personal), `.claude/hooks/git-guard.mjs`, `CLAUDE.md`, `Core Documentation/CLAUDE.md`.
+
+## 2026-11-15 — Favicon from the logo mark
+
+- **Added:** `app/icon.png` (512×512) and `app/apple-icon.png` (180×180) — the caveman mark cropped from the left of `public/Gatherer Caveman Logo (1).png`, with the white background removed and the mark recolored to the exact brand blue `#1C8EBD` sampled from the source.
+- **Why:** The browser tab had no identity; the wordmark is omitted so the mark stays legible at 16–32px. Next.js file conventions emit `<link rel="icon">` and `<link rel="apple-touch-icon">` automatically, so no metadata change was needed.
+- **Where:** `app/icon.png`, `app/apple-icon.png`.
+
 ## 2026-11-15 — M1 nav refinements from browser review
 
 - **Changed:** The left nav no longer has a collapse toggle; it expands on hover and collapses when the pointer leaves, including after a mouse click. Keyboard focus still expands it (window-level input-modality tracking), so tabbing in works without pinning it open after a click.
