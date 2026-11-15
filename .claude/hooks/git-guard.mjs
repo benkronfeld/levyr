@@ -151,9 +151,25 @@ function violation(invocation) {
 }
 
 /**
+ * Subagent hand-backs and background-task notifications are user-role
+ * transcript entries but not Ben's prompt. Skipping them keeps a /git-main
+ * run approved across the mandatory reviewer pass that runs inside it.
+ */
+function isBackgroundMessage(text) {
+  const t = text.trimStart();
+  return (
+    /^\[Subagent hand-back\]/i.test(t) ||
+    /^Another Claude session sent a message:/i.test(t) ||
+    /^<agent-message\b/i.test(t) ||
+    /^\[SYSTEM NOTIFICATION\b/i.test(t)
+  );
+}
+
+/**
  * The latest real user prompt in the transcript. Tool results (including
- * AskUserQuestion answers) are skipped, so a question asked mid-command does
- * not cancel the approval the command itself carries.
+ * AskUserQuestion answers) and background messages are skipped, so neither a
+ * mid-command question nor a subagent report cancels the approval the command
+ * itself carries.
  */
 function latestUserPrompt(transcriptPath) {
   let text;
@@ -188,6 +204,7 @@ function latestUserPrompt(transcriptPath) {
       candidate = textParts.join('\n');
     }
     if (!candidate || !candidate.trim()) continue;
+    if (isBackgroundMessage(candidate)) continue;
     return candidate;
   }
   return null;
