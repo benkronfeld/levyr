@@ -7,7 +7,12 @@ export interface BuildMessageInput {
   from: string;
   to: string;
   subject: string;
+  /** Plain-text body. Unchanged text-only path when `html` is absent. */
   body: string;
+  /** Optional plain-text part for the multipart message; defaults to `body`. */
+  text?: string;
+  /** Optional HTML part. When present, emits multipart/alternative. */
+  html?: string;
   rfc822MessageId?: string;
   inReplyTo?: string;
   references?: string[];
@@ -97,14 +102,47 @@ export function buildMessage(input: BuildMessageInput): {
     headers.push(`References: ${references.join(" ")}`);
   }
 
-  headers.push(
-    "MIME-Version: 1.0",
-    'Content-Type: text/plain; charset="UTF-8"',
-    "Content-Transfer-Encoding: base64",
-  );
+  let mime: string;
 
-  const encodedBody = wrapBase64(Buffer.from(body, "utf8").toString("base64"));
-  const mime = `${headers.join(CRLF)}${CRLF}${CRLF}${encodedBody}${CRLF}`;
+  if (typeof input.html === "string" && input.html !== "") {
+    // multipart/alternative: the client picks text/html when it can and falls
+    // back to text/plain otherwise. Part order is text then HTML.
+    const boundary = `gatherer-${randomUUID()}`;
+    headers.push(
+      "MIME-Version: 1.0",
+      `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    );
+
+    const plain = input.text ?? body;
+    const parts = [
+      `--${boundary}`,
+      'Content-Type: text/plain; charset="UTF-8"',
+      "Content-Transfer-Encoding: base64",
+      "",
+      wrapBase64(Buffer.from(plain, "utf8").toString("base64")),
+      `--${boundary}`,
+      'Content-Type: text/html; charset="UTF-8"',
+      "Content-Transfer-Encoding: base64",
+      "",
+      wrapBase64(Buffer.from(input.html, "utf8").toString("base64")),
+      `--${boundary}--`,
+      "",
+    ].join(CRLF);
+
+    mime = `${headers.join(CRLF)}${CRLF}${CRLF}${parts}`;
+  } else {
+    // Existing text-only path, unchanged.
+    headers.push(
+      "MIME-Version: 1.0",
+      'Content-Type: text/plain; charset="UTF-8"',
+      "Content-Transfer-Encoding: base64",
+    );
+
+    const encodedBody = wrapBase64(
+      Buffer.from(body, "utf8").toString("base64"),
+    );
+    mime = `${headers.join(CRLF)}${CRLF}${CRLF}${encodedBody}${CRLF}`;
+  }
 
   return {
     mime,

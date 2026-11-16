@@ -19,17 +19,17 @@ import type {
   HistoryRecord,
   SpikeCandidate,
 } from "@/lib/gmail/types";
+import type { EnrollmentStatus } from "@/lib/leads/status";
+import { decidePollAction } from "@/lib/poll/decide";
+import { matchEnrollment } from "@/lib/poll/match";
 import { getMailboxAccess } from "@/lib/spike/access";
 import {
   getMailbox,
   getMailboxAddressSet,
   updateHistoryIdIfCurrent,
 } from "@/lib/supabase/mailboxes";
-import {
-  listSpikeSends,
-  recordSpikeBounce,
-  recordSpikeReply,
-} from "@/lib/supabase/spike-sends";
+import { applyPollAction, getPollContext } from "@/lib/supabase/poll";
+import { recordSpikeBounce, recordSpikeReply } from "@/lib/supabase/spike-sends";
 
 const MAX_PAGES = 20;
 const MAX_REFS = 500;
@@ -45,6 +45,9 @@ export interface CheckedMessage {
   snippet: string;
   spike_id: string | null;
   to_email: string | null;
+  enrollment_id: string | null;
+  event_applied: boolean;
+  enrollment_status: EnrollmentStatus | null;
 }
 
 export interface CheckMailboxResult {
@@ -54,6 +57,10 @@ export interface CheckMailboxResult {
   truncated: boolean;
   history_id: string;
   messages: CheckedMessage[];
+  replied: number;
+  bounced: number;
+  stopped: number;
+  applied: number;
 }
 
 export type MailboxCheckErrorCode =
@@ -90,12 +97,14 @@ function isSent(ref: { labelIds?: string[] }): boolean {
 
 /**
  * One mailbox poll: `history.list` from the stored cursor, classify new mail,
- * match replies/bounces to spike sends, persist the evidence, and advance the
- * cursor to the last history record fully inspected.
+ * match replies/bounces to spike sends and sequence enrollments, persist the
+ * evidence (spike timestamps, events, enrollment status, suppression,
+ * cancellations), and advance the cursor to the last history record fully
+ * inspected.
  *
  * Shared by the manual `/api/spike/check` route and the automatic
- * `/api/cron/poll` job. Enrollment/event handling arrives with M4/M6; this
- * version records into `spike_sends`.
+ * `/api/cron/poll` job. The M0 spike matching is preserved until the day-8
+ * sign-off.
  */
 export async function checkMailbox(
   mailboxId: string,
@@ -127,30 +136,15 @@ export async function checkMailbox(
   const accessToken = access.accessToken;
   const current = access.mailbox;
 
-  const [spikes, mailboxAddresses] = await Promise.all([
-    listSpikeSends(undefined, 200),
+  const [context, mailboxAddresses] = await Promise.all([
+    getPollContext(mailbox.id),
     getMailboxAddressSet(),
   ]);
 
-  const candidates: SpikeCandidate[] = spikes.map((spike) => ({
-    id: spike.id,
-    to_email: spike.to_email,
-    subject: spike.subject,
-    rfc822_message_id: spike.rfc822_message_id,
-    thread_id: spike.thread_id,
-    created_at: spike.created_at,
-  }));
-
-  const ownMessageIds = new Set(
-    spikes
-      .map((spike) => spike.gmail_message_id)
-      .filter((id): id is string => id !== null && id !== ""),
-  );
-  const knownThreadIds = new Set(
-    spikes
-      .map((spike) => spike.thread_id)
-      .filter((id): id is string => id !== null && id !== ""),
-  );
+  const candidates: SpikeCandidate[] = context.spikeCandidates;
+  const enrollmentCandidates = context.candidates;
+  const ownMessageIds = context.ownMessageIds;
+  const knownThreadIds = context.knownThreadIds;
 
   const messages: CheckedMessage[] = [];
   const seen = new Set<string>();
@@ -191,6 +185,46 @@ export async function checkMailbox(
       }
     }
 
+    // M4: apply the signal to enrollments, events, suppression, and the
+    // remaining queue. Metadata is already fetched, so this adds no Gmail calls.
+    let enrollmentId: string | null = null;
+    let eventApplied = false;
+    let enrollmentStatus: EnrollmentStatus | null = null;
+
+    if (
+      classification.kind === "reply" ||
+      classification.kind === "bounce" ||
+      classification.kind === "unsubscribe"
+    ) {
+      const matched = matchEnrollment(
+        {
+          kind: classification.kind,
+          senderEmail: classification.senderEmail,
+          threadId: meta.threadId ?? null,
+          headers: meta.headers ?? {},
+          snippet: meta.snippet ?? "",
+          subject: headerValue(meta.headers, "subject"),
+        },
+        enrollmentCandidates,
+      );
+
+      const action = decidePollAction({
+        kind: classification.kind,
+        matched,
+        currentStatus: matched?.enrollmentStatus ?? null,
+        senderEmail: classification.senderEmail,
+      });
+
+      const applied = await applyPollAction(action, matched, {
+        sourceMessageId: meta.id,
+        snippet: meta.snippet ?? "",
+      });
+
+      enrollmentId = matched?.enrollmentId ?? null;
+      eventApplied = applied.eventInserted;
+      enrollmentStatus = applied.enrollmentStatus;
+    }
+
     messages.push({
       id: meta.id,
       thread_id: meta.threadId,
@@ -201,6 +235,9 @@ export async function checkMailbox(
       snippet: (meta.snippet ?? "").slice(0, SNIPPET_LIMIT),
       spike_id: spikeId,
       to_email: toEmail,
+      enrollment_id: enrollmentId,
+      event_applied: eventApplied,
+      enrollment_status: enrollmentStatus,
     });
   }
 
@@ -357,6 +394,17 @@ export async function checkMailbox(
     await updateHistoryIdIfCurrent(current.id, null, historyId);
   }
 
+  const replied = messages.filter(
+    (message) => message.kind === "reply" && message.event_applied,
+  ).length;
+  const bounced = messages.filter(
+    (message) => message.kind === "bounce" && message.event_applied,
+  ).length;
+  const stopped = messages.filter(
+    (message) => message.kind === "unsubscribe" && message.event_applied,
+  ).length;
+  const applied = messages.filter((message) => message.event_applied).length;
+
   return {
     mailbox_id: current.id,
     checked_at: new Date().toISOString(),
@@ -364,6 +412,10 @@ export async function checkMailbox(
     truncated,
     history_id: historyId,
     messages,
+    replied,
+    bounced,
+    stopped,
+    applied,
   };
 }
 

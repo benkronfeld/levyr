@@ -259,9 +259,46 @@ describe("classifyMessage unsubscribes", () => {
     expect(result.matchedRule).toBe("unsubscribe.snippet");
   });
 
-  it("does not treat a bare 'stop' as an opt-out", () => {
+  it("treats a bare 'stop' as an opt-out", () => {
     const result = classify({ headers: { from: OTHER, subject: "stop" } });
+    expect(result.kind).toBe("unsubscribe");
+    expect(result.matchedRule).toBe("unsubscribe.subject");
+  });
+
+  it("treats 'please stop emailing me' as an opt-out", () => {
+    const result = classify({
+      headers: { from: OTHER, subject: "Re: hello" },
+      snippet: "please stop emailing me",
+    });
+    expect(result.kind).toBe("unsubscribe");
+    expect(result.matchedRule).toBe("unsubscribe.snippet");
+  });
+
+  it("does not treat 'stop by the office' as an opt-out", () => {
+    const result = classify({
+      headers: { from: OTHER, subject: "I'll stop by the office" },
+    });
     expect(result.kind).toBe("ignore");
+  });
+
+  it.each(["nonstop", "unstoppable"])(
+    "does not treat the %s substring as an opt-out",
+    (word) => {
+      const result = classify({ headers: { from: OTHER, subject: word } });
+      expect(result.kind).toBe("ignore");
+    },
+  );
+
+  it("keeps Auto-Submitted ahead of a stop keyword", () => {
+    const result = classify({
+      headers: {
+        from: OTHER,
+        subject: "stop",
+        "auto-submitted": "auto-replied",
+      },
+    });
+    expect(result.kind).toBe("ignore");
+    expect(result.matchedRule).toBe("auto.auto_submitted");
   });
 });
 

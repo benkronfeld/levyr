@@ -1,0 +1,198 @@
+import "server-only";
+
+import type { GmailMessageRef } from "@/lib/gmail/types";
+import { findMessageByRfc822Id } from "@/lib/gmail/client";
+import { markSentAndAdvance, runAfterSend } from "@/lib/engine/after-send";
+import type { ClaimedMessage } from "@/lib/engine/types";
+import { getMailboxAccess } from "@/lib/spike/access";
+import { setEnrollmentStatus } from "@/lib/supabase/enrollments";
+import {
+  cancelRemainingMessages,
+  failMessage,
+  getAfterSendPendingMessages,
+  getClaimedMessageByRfc822Id,
+  getStuckSendingMessages,
+  incrementReconcileAttempts,
+  markMessageSent,
+  type MessageRow,
+} from "@/lib/supabase/messages";
+
+/** Rows stuck in `sending` are reconciled after this many minutes. */
+const STUCK_AFTER_MINUTES = 10;
+/** After this many failed lookups the send is declared unconfirmed. */
+const MAX_RECONCILE_ATTEMPTS = 3;
+
+export interface ReconcileResult {
+  reconciled: number;
+  failed: number;
+  pending: number;
+}
+
+type RowOutcome = "reconciled" | "failed" | "pending";
+
+function errorName(error: unknown): string {
+  return error instanceof Error ? error.name : "unknown error";
+}
+
+/**
+ * A row whose RFC 822 Message-ID was not found in Gmail has not been proven
+ * sent. Count the attempt; at the limit, fail it and stop the enrollment.
+ * Never resend.
+ */
+async function markUnconfirmed(row: MessageRow): Promise<RowOutcome> {
+  const attempts = await incrementReconcileAttempts(row.id);
+  if (attempts !== null && attempts >= MAX_RECONCILE_ATTEMPTS) {
+    await failMessage(row.id, "send_unconfirmed");
+    await cancelRemainingMessages(row.enrollment_id, "send_unconfirmed");
+    await setEnrollmentStatus(row.enrollment_id, "stopped");
+    return "failed";
+  }
+  return "pending";
+}
+
+/**
+ * Reconciles one stuck row: search Gmail by the stored RFC 822 Message-ID.
+ * Found → persist the real Gmail ids and run after-send; not found → increment
+ * the counter; at the limit the send is declared unconfirmed. Gmail and token
+ * errors leave the row untouched for the next tick.
+ */
+async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
+  if (row.mailbox_id === null || row.rfc822_message_id === null) {
+    return markUnconfirmed(row);
+  }
+
+  let accessToken: string;
+  try {
+    const access = await getMailboxAccess(row.mailbox_id);
+    accessToken = access.accessToken;
+  } catch (error) {
+    console.error("tick reconcile mailbox access failed:", errorName(error));
+    return "pending";
+  }
+
+  let ref: GmailMessageRef | null;
+  try {
+    ref = await findMessageByRfc822Id(accessToken, row.rfc822_message_id);
+  } catch (error) {
+    console.error("tick reconcile lookup failed:", errorName(error));
+    return "pending";
+  }
+
+  if (ref === null) {
+    return markUnconfirmed(row);
+  }
+
+  const sentAt = new Date().toISOString();
+  const renderedSubject = row.rendered_subject ?? "";
+  const renderedBody = row.rendered_body ?? "";
+  const renderedBodyText = row.rendered_body_text ?? "";
+
+  let message: ClaimedMessage | null = null;
+  try {
+    message = await getClaimedMessageByRfc822Id(row.rfc822_message_id);
+  } catch (error) {
+    console.error("tick reconcile context failed:", errorName(error));
+  }
+
+  if (message !== null) {
+    try {
+      await markSentAndAdvance(message, {
+        gmailMessageId: ref.id,
+        threadId: ref.threadId,
+        sentAt,
+        renderedSubject,
+        renderedBody,
+        renderedBodyText,
+      });
+      return "reconciled";
+    } catch (error) {
+      console.error("tick reconcile persist failed:", errorName(error));
+      return "pending";
+    }
+  }
+
+  // The message was accepted by Gmail but its full context is gone. Record the
+  // truth so it is never resent; after-send cannot run without that context.
+  try {
+    await markMessageSent(row.id, {
+      gmailMessageId: ref.id,
+      threadId: ref.threadId,
+      sentAt,
+      renderedSubject,
+      renderedBody,
+      renderedBodyText,
+    });
+    console.error("tick reconcile context missing; after-send skipped");
+    return "reconciled";
+  } catch (error) {
+    console.error("tick reconcile persist failed:", errorName(error));
+    return "pending";
+  }
+}
+
+/**
+ * Reconciles a bounded batch of messages stuck in `sending` past the cutoff.
+ * Runs before every claim in the tick. Always leaves a row `sending` unless it
+ * can prove the send succeeded or exhausts the unconfirmed attempts.
+ */
+export async function reconcileStuckMessages(
+  limit = 5,
+): Promise<ReconcileResult> {
+  const rows = await getStuckSendingMessages(STUCK_AFTER_MINUTES, limit);
+  const result: ReconcileResult = {
+    reconciled: 0,
+    failed: 0,
+    pending: 0,
+  };
+
+  for (const row of rows) {
+    try {
+      const outcome = await reconcileRow(row);
+      result[outcome] += 1;
+    } catch (error) {
+      console.error("tick reconcile row failed:", errorName(error));
+      result.pending += 1;
+    }
+  }
+
+  return result;
+}
+
+export interface ResumeAfterSendResult {
+  resumed: number;
+  pending: number;
+}
+
+/**
+ * Re-runs after-send for messages whose send was persisted but whose next-step
+ * scheduling or completion did not finish. `createNextMessage` is idempotent
+ * per (enrollment, step), so a repeated resume cannot duplicate a follow-up.
+ */
+export async function resumePendingAfterSend(
+  limit = 5,
+): Promise<ResumeAfterSendResult> {
+  const rows = await getAfterSendPendingMessages(limit);
+  const result: ResumeAfterSendResult = { resumed: 0, pending: 0 };
+
+  for (const row of rows) {
+    if (row.rfc822_message_id === null) {
+      result.pending += 1;
+      continue;
+    }
+
+    try {
+      const message = await getClaimedMessageByRfc822Id(row.rfc822_message_id);
+      if (message === null) {
+        result.pending += 1;
+        continue;
+      }
+      await runAfterSend(message, row.sent_at ?? new Date().toISOString());
+      result.resumed += 1;
+    } catch (error) {
+      console.error("tick after-send resume failed:", errorName(error));
+      result.pending += 1;
+    }
+  }
+
+  return result;
+}

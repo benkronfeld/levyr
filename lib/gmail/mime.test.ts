@@ -35,6 +35,46 @@ function messageBody(mime: string): string {
   return mime.slice(separator + 4).replace(/\r\n/g, "");
 }
 
+function multipartBoundary(mime: string): string {
+  const header = headerValue(mime, "Content-Type") ?? "";
+  const match = /boundary="([^"]+)"/.exec(header);
+  if (match === null) throw new Error("Expected a multipart boundary.");
+  return match[1];
+}
+
+interface MimePart {
+  contentType: string;
+  body: string;
+}
+
+function multipartParts(mime: string): MimePart[] {
+  const boundary = multipartBoundary(mime);
+  const body = mime.slice(mime.indexOf("\r\n\r\n") + 4);
+  const chunks = body.split(`--${boundary}`);
+  const parts: MimePart[] = [];
+
+  for (const chunk of chunks.slice(1, -1)) {
+    const trimmed = chunk.replace(/^\r\n/, "").replace(/\r\n$/, "");
+    const separator = trimmed.indexOf("\r\n\r\n");
+    const headerBlock = trimmed.slice(0, separator);
+    const partBody = trimmed.slice(separator + 4);
+    const contentTypeLine = headerBlock
+      .split("\r\n")
+      .find((line) => line.toLowerCase().startsWith("content-type:"));
+    const contentType =
+      contentTypeLine === undefined
+        ? ""
+        : contentTypeLine.slice(contentTypeLine.indexOf(":") + 1).trim();
+    parts.push({ contentType, body: partBody });
+  }
+
+  return parts;
+}
+
+function decodePart(part: MimePart): string {
+  return Buffer.from(part.body.replace(/\r\n/g, ""), "base64").toString("utf8");
+}
+
 describe("createMessageId", () => {
   it("builds an angle-bracketed UUID at the sender domain", () => {
     const id = createMessageId("ben@example.com");
@@ -208,5 +248,109 @@ describe("buildMessage", () => {
         }),
       ).toThrow(/References/i);
     });
+  });
+});
+
+describe("buildMessage multipart/alternative", () => {
+  const textBody = "Hi Jane & Ben";
+  const htmlBody = "<p>Hi <strong>Jane</strong> &amp; Ben</p>";
+
+  it("uses a gatherer-prefixed boundary and one terminator", () => {
+    const { mime } = buildMessage({
+      ...baseInput,
+      text: textBody,
+      html: htmlBody,
+    });
+
+    expect(headerValue(mime, "Content-Type")).toMatch(
+      /^multipart\/alternative; boundary="gatherer-[0-9a-f-]{36}"$/i,
+    );
+
+    const boundary = multipartBoundary(mime);
+    expect(mime.split(`--${boundary}--`)).toHaveLength(2);
+    expect(mime.endsWith(`--${boundary}--\r\n`)).toBe(true);
+    expect(mime.endsWith("\r\n")).toBe(true);
+  });
+
+  it("emits text/plain then text/html parts that decode exactly", () => {
+    const { mime } = buildMessage({
+      ...baseInput,
+      text: textBody,
+      html: htmlBody,
+    });
+
+    const parts = multipartParts(mime);
+    expect(parts).toHaveLength(2);
+    expect(parts[0]?.contentType).toBe('text/plain; charset="UTF-8"');
+    expect(parts[1]?.contentType).toBe('text/html; charset="UTF-8"');
+    expect(decodePart(parts[0] as MimePart)).toBe(textBody);
+    expect(decodePart(parts[1] as MimePart)).toBe(htmlBody);
+  });
+
+  it("defaults the plain part to body when text is omitted", () => {
+    const { mime } = buildMessage({ ...baseInput, html: htmlBody });
+    const parts = multipartParts(mime);
+
+    expect(decodePart(parts[0] as MimePart)).toBe(baseInput.body);
+  });
+
+  it("wraps each base64 part at 76 characters", () => {
+    const long = "x".repeat(300) + "é".repeat(20);
+    const { mime } = buildMessage({
+      ...baseInput,
+      text: long,
+      html: `<p>${long}</p>`,
+    });
+
+    for (const part of multipartParts(mime)) {
+      for (const line of part.body.split("\r\n")) {
+        expect(line.length).toBeLessThanOrEqual(76);
+      }
+    }
+  });
+
+  it("keeps the existing text-only path when html is absent", () => {
+    const { mime } = buildMessage({ ...baseInput, text: "ignored" });
+
+    expect(headerValue(mime, "Content-Type")).toBe(
+      'text/plain; charset="UTF-8"',
+    );
+    expect(mime).not.toContain("multipart/alternative");
+    expect(Buffer.from(messageBody(mime), "base64").toString("utf8")).toBe(
+      baseInput.body,
+    );
+  });
+
+  it("keeps the RFC 2047 subject and injection checks", () => {
+    const subject = "Réunion demain — café";
+    const { mime } = buildMessage({
+      ...baseInput,
+      subject,
+      text: textBody,
+      html: htmlBody,
+    });
+
+    const header = headerValue(mime, "Subject");
+    expect(header).toMatch(/^=\?UTF-8\?B\?.+\?=$/);
+    expect(encodedWordBody(header as string)).toBe(subject);
+
+    expect(() =>
+      buildMessage({
+        ...baseInput,
+        subject: "Hi\r\nBcc: evil@example.com",
+        text: textBody,
+        html: htmlBody,
+      }),
+    ).toThrow(/Subject/i);
+  });
+
+  it("returns raw as base64url of the multipart MIME", () => {
+    const { mime, raw } = buildMessage({
+      ...baseInput,
+      text: textBody,
+      html: htmlBody,
+    });
+
+    expect(Buffer.from(raw, "base64url").toString("utf8")).toBe(mime);
   });
 });

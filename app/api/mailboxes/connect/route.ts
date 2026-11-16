@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { isSpikeUnlocked, lockedResponse } from "@/lib/spike/guard";
+import { apiOwnerGate } from "@/lib/api/owner";
 import { buildAuthUrl, createStateNonce } from "@/lib/gmail/oauth";
 import { env } from "@/lib/env";
 
@@ -24,7 +24,8 @@ function parseLoginHint(raw: string | null): string | undefined {
 }
 
 export async function GET(request: Request): Promise<Response> {
-  if (!(await isSpikeUnlocked())) return lockedResponse();
+  const gate = await apiOwnerGate();
+  if (gate !== null) return gate;
 
   const loginHint = parseLoginHint(new URL(request.url).searchParams.get("login_hint"));
 

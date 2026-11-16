@@ -46,7 +46,7 @@ Create both yourself, store them in your password manager, and add them as envir
 4. Add the caveman logo to the app's `public` folder when you have it. - DONE
 
 ## F. Scheduler jobs (after the first deploy)
-1. In the Supabase SQL editor, create the two cron jobs from spec section 2.7 (tick every minute, poll every 5 minutes). - DONE. `gatherer-poll` is now useful: `/api/cron/poll` exists and records replies/bounces automatically. Verify after deploy that it points at the production URL and that `cron.job_run_details` shows 200s. `gatherer-tick` still 404s until M4.
+1. In the Supabase SQL editor, create the two cron jobs from spec section 2.7 (tick every minute, poll every 5 minutes). - DONE. `gatherer-poll` records replies/bounces automatically; `gatherer-tick` reaches `/api/cron/tick`, which now exists (M4) and returns 200/401. Verify after deploy that both point at the production URL and that `cron.job_run_details` shows 200s.
 2. The spec's SQL shows `<APP_URL>` and `<CRON_SECRET>` as placeholders. Replace them with Vault lookups (or paste the values directly). Check Supabase's Vault docs for the current syntax. - DONE
 
 ## G. Local development
@@ -64,7 +64,7 @@ Create both yourself, store them in your password manager, and add them as envir
 
 **Partially verified as of 2026-11-15.** The app is deployed and the M1 login/shell and M2 leads/companies screens passed their production checks.
 - **Verified on production (2026-11-15):** the app deploys and shows the login page; Ben can log in and a non-owner is rejected; the M1 shell/nav/theme and M2 screens work; the Gmail OAuth redirect works from localhost.
-- **Still pending:** the M0 production mailbox round trip and day-8 token check; `/api/cron/tick` returning 200/401 (the endpoint arrives in M4); a fresh audit of every Vercel environment variable.
+- **Still pending:** the M0 production mailbox round trip and day-8 token check; `/api/cron/tick` returning 200/401 on production (the endpoint now exists); a fresh audit of every Vercel environment variable.
 
 - [ ] App deploys to Vercel and shows the login page.
 - [ ] Ben can log in with email and password; a second account cannot (signups are disabled).

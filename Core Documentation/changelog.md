@@ -17,6 +17,31 @@
 
 ---
 
+## 2026-11-15 — M4 sending engine and Settings implemented (live Gmail verification deferred to M5)
+
+- **Added:** Migration `20261115190000_m4_sending_engine.sql` (applied to the linked project): `messages.mailbox_id/to_email/rendered_body/rendered_body_text/claimed_at/reconcile_attempts`, a DB default for `tracking_token`, `events.source_message_id`, claim-supporting indexes, unique event/suppression keys, and `public.claim_due_message()` — a `SECURITY DEFINER` function executable only by `service_role` that locks `messages` and `mailboxes`, enforces the sequence weekday/window (sequence timezone), the per-mailbox daily cap (settings timezone), the mailbox gap, and marks the row `sending` with a generated RFC 822 id and a randomized next-send gap.
+- **Added:** The sending engine: `app/api/cron/tick` (cron-secret), `lib/engine/{send,preflight,reconcile,after-send}.ts`, and `lib/engine/{retry,time-window,render}.ts`. One message per tick; never auto-retried; ambiguous sends reconcile by RFC 822 Message-ID; retries back off 60s then 300s up to 3 attempts; stuck `sending` rows are proven before retry; revoked tokens pause the mailbox; suppression and a prior-thread reply check run immediately before every send; the next step is scheduled using that step's `days_after_previous` inside the sequence window.
+- **Added:** HTML email support in `lib/gmail/mime.ts` (`multipart/alternative` with plain-text + HTML), HTML-escaped attribute interpolation in `lib/engine/render.ts`, and the open pixel at `/api/t/o/[token]` (always a 1×1 GIF; records `open` events with proxy/own-view heuristics).
+- **Changed:** The poll now writes `events`, stops enrollments (`replied`/`bounced`/`stopped`), adds suppression, and cancels remaining steps, using a new `lib/poll/{match,decide,optout-text}.ts`; `spike_sends` recording continues until the M0 day-8 sign-off.
+- **Added:** Settings: owner-gated `GET|PATCH /api/settings`, `PATCH|DELETE /api/mailboxes/:id`, `GET|POST /api/suppression`, `DELETE /api/suppression/:id`; rebuilt Mailboxes (status, token age, inline daily cap, Reconnect, Disconnect), Suppression (search, add, remove), and Defaults (timezone, default cap, gaps) pages. Mailbox connect is owner-gated and the OAuth callback lands on `/settings`; `/spike` still works.
+- **Deferred by Ben:** the `/u/<token>` opt-out link/page and the `include_optout` line (M5), and live Gmail send/reply/bounce verification (M5).
+- **Fixed after review (2026-11-15):** the mandatory reviewer found a double-send path and several hardening gaps, all fixed:
+  - **Never-retry classification corrected:** a network error/timeout (no HTTP status), a 408, or a 5xx is now **ambiguous** (reconcile by RFC 822, never resend); 429 remains retryable; 401 and permission 403 pause the mailbox; a 403 rate limit retries; only recipient-level 4xx failures bounce.
+  - **Concurrent reconciliation hardened:** `messages(enrollment_id, step_id)` is unique and `createNextMessage` is an idempotent upsert; `messages.after_send_pending` marks sent rows whose next-step scheduling has not finished, and the tick resumes them, so a transient DB failure cannot stall a sequence or duplicate a follow-up.
+  - **Metrics:** replies and bounces matched to a `completed` enrollment now record their `events` row without changing the status.
+  - **“Stop” detection:** only a bare stop, an explicit “stop emailing/sending/contacting…”, or the existing unsubscribe phrases count; ordinary prose containing “stop” is a reply.
+  - Scheduling never places a next step on a weekend the claim cannot send; a duplicate suppression race returns 409; the /spike OAuth anchor is lint-exempt because it needs a full document navigation.
+  - New migration `20261115200000_m4_engine_hardening.sql` adds `messages.after_send_pending`, its index, and the unique `(enrollment_id, step_id)` index. **Applied to the linked project on 2026-11-15 with Ben's approval** (the messages table was empty, so the unique index applied cleanly).
+- **Verified locally (2026-11-15):** lint, typecheck, **525 tests in 39 files**, and build pass. A seeded claim check passed 12/12 (weekday/window, zero and reached daily caps, mailbox gap, two concurrent claims never duplicating, one-active-enrollment 409). A runtime check passed 17/17 (pixel GIF/benign/proxy/owner-cookie/unknown/HEAD, tick 401, mailboxes cap + disconnect, suppression add/remove, defaults save, `/spike` renders). Zero seeded residue; settings restored.
+- **Where:** `supabase/migrations/20261115190000_m4_sending_engine.sql`, `lib/engine/**`, `lib/poll/**`, `lib/settings/**`, `lib/supabase/{messages,enrollments,settings,suppression,tracking}.ts`, `app/api/cron/tick/route.ts`, `app/api/t/o/[token]/route.ts`, `app/api/{settings,mailboxes,suppression}/**`, `app/(app)/settings/**`, `components/settings/**`, `lib/gmail/{mime,client,types}.ts`, `lib/spike/check-mailbox.ts`.
+
+## 2026-11-15 — M3 verified on production
+
+- **Verified:** all five M3 criteria passed on the deployed Vercel app with authenticated Playwright runs against `main`: **25/25** checks (browser tab titles on nine routes; the compact Templates header and **Email template** / **Created** rows with name/subject/created/chevron; composer formatting, link and image insert, attribute insert with fallback; saved HTML persistence; prefilled edit; delete; 375px layout) and **8/8** Companies inline-tag checks. Unauthenticated `/api/templates` returns 401 and `/sequences/templates` redirects to `/login`.
+- **Cleanup:** every temporary template, company, list, and tag was deleted with zero residue, and the admin-minted sessions were revoked.
+- **Why:** M3 is done only when the deployed app passes its criteria, not just local checks.
+- **Where:** production `main` (review fixes at `756c2e7`); evidence in `Core Documentation/project_status.md`.
+
 ## 2026-11-15 — M3 review follow-ups: template paging, cheaper list, honest bulk counts
 
 - **Fixed:** `listTemplates()` now pages past Supabase's 1,000-row response cap, and accepts `{ withRates: false }`. The Templates page uses that option, so loading the list no longer runs the `sequence_steps → messages → events` open-rate chain it never displays; `GET /api/templates` still returns rates.

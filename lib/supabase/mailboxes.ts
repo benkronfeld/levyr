@@ -1,10 +1,11 @@
 import "server-only";
 
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { getSettings } from "@/lib/supabase/settings";
 import type { Mailbox, MailboxPublic, MailboxStatus } from "@/lib/gmail/types";
 
 const PUBLIC_COLUMNS =
-  "id,address,status,daily_cap,history_id,token_issued_at,created_at";
+  "id,address,status,daily_cap,history_id,next_send_not_before,token_issued_at,created_at";
 const FULL_COLUMNS = `${PUBLIC_COLUMNS},refresh_token_enc`;
 
 /** All mailboxes without secrets. Safe to render. */
@@ -32,8 +33,9 @@ export async function getMailbox(id: string): Promise<Mailbox | null> {
 
 /**
  * Inserts a newly connected mailbox, or refreshes an existing connection.
- * Never touches daily_cap, created_at, or next_send_not_before. An existing
- * history_id is preserved so reconnecting does not skip events.
+ * Never changes an existing mailbox's daily_cap, created_at, or
+ * next_send_not_before; a brand-new row starts at `settings.default_daily_cap`.
+ * An existing history_id is preserved so reconnecting does not skip events.
  */
 export async function upsertMailboxFromOAuth(input: {
   address: string;
@@ -80,6 +82,9 @@ export async function upsertMailboxFromOAuth(input: {
       status: "active",
       history_id: input.historyId,
       token_issued_at: now,
+      // A newly connected mailbox starts at the default cap; a reconnect above
+      // only updates the token, so an existing cap is always preserved.
+      daily_cap: (await getSettings()).default_daily_cap,
     })
     .select(PUBLIC_COLUMNS)
     .single();
@@ -88,6 +93,41 @@ export async function upsertMailboxFromOAuth(input: {
     throw new Error(`upsertMailboxFromOAuth insert failed: ${error.message}`);
   }
   return data as unknown as MailboxPublic;
+}
+
+/**
+ * Sets one mailbox's per-mailbox daily cap. Returns the updated public row, or
+ * null when the id does not exist.
+ */
+export async function updateMailboxDailyCap(
+  id: string,
+  dailyCap: number,
+): Promise<MailboxPublic | null> {
+  const { data, error } = await supabaseAdmin()
+    .from("mailboxes")
+    .update({ daily_cap: dailyCap })
+    .eq("id", id)
+    .select(PUBLIC_COLUMNS)
+    .maybeSingle();
+
+  if (error) throw new Error(`updateMailboxDailyCap failed: ${error.message}`);
+  return (data as unknown as MailboxPublic | null) ?? null;
+}
+
+/**
+ * Soft-disconnects a mailbox: it stops sending and its pending gap is cleared.
+ * The row and token stay so the address can be reconnected. Returns false when
+ * the id does not exist.
+ */
+export async function disconnectMailbox(id: string): Promise<boolean> {
+  const { data, error } = await supabaseAdmin()
+    .from("mailboxes")
+    .update({ status: "disconnected", next_send_not_before: null })
+    .eq("id", id)
+    .select("id");
+
+  if (error) throw new Error(`disconnectMailbox failed: ${error.message}`);
+  return (data?.length ?? 0) > 0;
 }
 
 export async function setMailboxStatus(

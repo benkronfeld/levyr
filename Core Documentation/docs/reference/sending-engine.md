@@ -1,0 +1,62 @@
+# Sending engine (M4)
+
+How a queued sequence message becomes an email, how failures are handled, and how replies/bounces stop a sequence. Product rules: spec §1.4 and §2.2; milestone criteria: spec §1.6 M4.
+
+## Components
+
+| Piece | Path | Responsibility |
+|---|---|---|
+| Claim RPC | `supabase/migrations/20261115190000_m4_sending_engine.sql` | One transaction selects, locks, marks `sending`, stamps the RFC 822 Message-ID, and pushes the mailbox gap. |
+| Tick | `app/api/cron/tick/route.ts` | Cron-secret endpoint: reconcile stuck sends, claim, send, report. |
+| Preflight | `lib/engine/preflight.ts` | Enrollment still active, suppression, prior-thread reply re-check, recipient shape. |
+| Render | `lib/engine/render.ts` | Attribute substitution with HTML escaping, subject sanitation, plain-text fallback, pixel. |
+| Send | `lib/engine/send.ts` | Fetch access token, build MIME, call Gmail, map outcomes. Never retries blindly. |
+| After-send | `lib/engine/after-send.ts` | Persist ids, advance `current_step`, schedule the next step or complete the enrollment. |
+| Reconcile | `lib/engine/reconcile.ts` | Rows stuck in `sending` > 10 minutes are proven sent/not sent by RFC 822 lookup. |
+| Poll upgrade | `lib/spike/check-mailbox.ts`, `lib/poll/*` | Writes `events`, stops enrollments, suppresses on reply/bounce/unsubscribe. |
+| Pixel | `app/api/t/o/[token]/route.ts`, `lib/tracking/*` | Public 1×1 GIF, open events, proxy heuristic, own-view suppression. |
+
+## Claim guarantees
+
+`claim_due_message()` is `SECURITY DEFINER` and executable only by `service_role`. It only returns a message whose enrollment and sequence are `active`, whose mailbox is `active`, that is due (`scheduled_at`, `next_attempt_at`), outside the mailbox gap, inside the sequence's ISO weekday and send window (sequence timezone, end-exclusive, Mon–Fri), and under the mailbox's daily cap counted in the global settings timezone. It locks `messages` and `mailboxes` with `FOR UPDATE OF m, mb SKIP LOCKED`, sets `status='sending'`, increments `attempts`, records `claimed_at` and `mailbox_id`, generates `rfc822_message_id` when absent, and sets `next_send_not_before = now() + random(min..max gap)`.
+
+One message is claimed per tick. At the default 2–5 minute gap this is already above the per-mailbox ceiling and avoids bursts.
+
+## Send and failure policy
+
+- Record-before-send: the claim already persisted `sending` and the RFC 822 id.
+- `sendMessage` never auto-retries. Outcome mapping:
+  - success → persist `gmail_message_id`, `thread_id`, `sent_at`, rendered subject/body/text, and `after_send_pending=true`; then schedule.
+  - **429** → retry at +60s/+300s (three attempts total; nothing was accepted).
+  - **network error/timeout (no status), 408, 5xx** → **ambiguous**: one RFC 822 lookup; found → sent; not found → the row stays `sending` for reconciliation. Never resent.
+  - **401 or a permission 403** → mailbox `paused`, message requeued without consuming an attempt. A **403 rate limit** is retried.
+  - other recipient-level 4xx → `failed`, remaining cancelled; a permanent rejection also sets the enrollment `bounced` and adds suppression.
+- Reconciliation: rows `sending` with `claimed_at` older than 10 minutes are looked up in Gmail Sent by `rfc822msgid:`. Found → marked sent and advanced; after three failed confirmations → `failed` (`send_unconfirmed`) and the enrollment stops. Never resent.
+- After-send recovery: the next step is inserted with an idempotent upsert keyed on `(enrollment_id, step_id)`, so overlapping reconciliation cannot duplicate a follow-up. A sent row keeps `after_send_pending=true` until scheduling or completion finishes; the tick re-runs after-send for those rows, so a transient DB failure cannot silently stall a sequence.
+
+## Rendering
+
+Step overrides win over the template. The six template attributes are resolved once; **only interpolated attribute values are HTML-escaped** (authored HTML and fallbacks are trusted). The subject is single-line, whitespace-collapsed, capped at 250. The body is sent as `multipart/alternative` (plain text from `templateBodyText` plus the HTML), with the tracking pixel appended last when `PIXEL_BASE_URL` is set. The opt-out line and `/u/:token` page are deferred to M5 by Ben's direction; reply-text “stop”/“unsubscribe” is the M4 unsubscribe path.
+
+## Polling
+
+One poller and one history cursor per mailbox. The existing cursor logic (`sliceHistoryRecords`, CAS `updateHistoryIdIfCurrent`) is unchanged. For each classified message the poll matches a recent sent message/enrollment (thread id → threading headers → sender email → failed-recipient email → snippet → normalized subject), then:
+
+- reply → `events(reply)`, enrollment `replied`, remaining steps cancelled;
+- bounce → `events(bounce)`, enrollment `bounced`, suppression, cancel;
+- unsubscribe/“stop” → `events(unsubscribe)`, enrollment `stopped`, suppression, cancel;
+- `own` and auto-replies are ignored.
+
+A reply or bounce matched to a **completed** enrollment records the event but never changes the status. The “stop” matcher requires a bare stop or an explicit “stop emailing/sending/contacting…”, so ordinary prose is not treated as an opt-out. `events(source_message_id)` is unique so overlapping polls cannot duplicate an event. `spike_sends` continues to be recorded until the M0 day-8 sign-off.
+
+## Open pixel
+
+`/api/t/o/<token>` always returns a 43-byte transparent GIF (unknown or malformed token included), strips an optional `.png`, and writes an `open` event only when the token matches a message. Requests carrying an owner Supabase cookie are not recorded. `probable_proxy` is set for known proxy user agents, prefetch/preview purpose headers, or a fetch within 15 seconds of send. `HEAD` never writes. The proxy already treats `/api/t/o` and `/u` as public; opt-out is not implemented yet.
+
+## Operational notes
+
+- Supabase cron: `gatherer-tick` every minute and `gatherer-poll` every five minutes, both with `Authorization: Bearer $CRON_SECRET`.
+- Settings (mailbox caps, timezone, gaps) are read live by the claim, so an edit applies to the next tick.
+- `PIXEL_BASE_URL` must be set for pixels to render; without it no pixel is injected.
+- `20261115200000_m4_engine_hardening.sql` (after-send flag, its index, and the unique next-step key) is applied to the linked project.
+- M4 was verified without sending real email (claim RPC, seeded poll application, pixel, Settings, DB constraint). Live send, stop-on-reply, bounce, and retry verification is deferred to M5.

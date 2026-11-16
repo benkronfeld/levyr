@@ -7,6 +7,7 @@ export interface MailboxPublic {
   status: MailboxStatus;
   daily_cap: number;
   history_id: string | null;
+  next_send_not_before: string | null;
   token_issued_at: string;
   created_at: string;
 }
@@ -65,6 +66,23 @@ export interface GmailMessageMeta {
   labelIds: string[];
   snippet: string;
   headers: Record<string, string>;
+}
+
+/** One message inside a thread fetched with `format=metadata`. */
+export interface GmailThreadMessage {
+  id: string;
+  threadId: string;
+  labelIds: string[];
+  snippet: string;
+  /** Header keys are lowercase. */
+  headers: Record<string, string>;
+}
+
+/** `threads.get` result used by the send preflight reply re-check. */
+export interface GmailThreadMetadata {
+  id: string;
+  historyId: string | null;
+  messages: GmailThreadMessage[];
 }
 
 /** One `history.list` record; `id` is the mailbox sequence id. */

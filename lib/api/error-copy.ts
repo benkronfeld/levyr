@@ -15,6 +15,8 @@ const COPY: Record<string, string> = {
   company_not_found: "That company no longer exists.",
   tag_not_found: "That tag no longer exists.",
   template_not_found: "That template no longer exists.",
+  suppression_not_found: "That suppression entry no longer exists.",
+  mailbox_not_found: "That mailbox no longer exists.",
   template_in_use:
     "This template is used by a sequence step and cannot be deleted.",
   duplicate_email: "A lead with this email already exists.",

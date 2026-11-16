@@ -20,6 +20,10 @@ interface PolledMailbox {
   inspected?: number;
   replies?: number;
   bounces?: number;
+  replied?: number;
+  bounced?: number;
+  stopped?: number;
+  applied?: number;
   error?: string;
   paused?: boolean;
 }
@@ -28,9 +32,9 @@ interface PolledMailbox {
  * Automatic reply/bounce poll. Supabase `pg_cron` calls this every five
  * minutes with `Authorization: Bearer $CRON_SECRET`.
  *
- * This is the M0 spike-level poll: it records replies and bounces on
- * `spike_sends`. M4/M6 extend the same mailbox check to enrollments, events,
- * and suppression.
+ * Each active mailbox is walked once. New messages are classified, matched to
+ * both spike sends (M0 console) and sequence enrollments (M4), and signals are
+ * applied as events, enrollment statuses, suppression, and cancellations.
  */
 export async function POST(request: Request): Promise<Response> {
   if (!isCronAuthorized(request.headers.get("authorization"), env.cronSecret())) {
@@ -66,6 +70,10 @@ export async function POST(request: Request): Promise<Response> {
         bounces: result.messages.filter(
           (message) => message.kind === "bounce" && message.spike_id !== null,
         ).length,
+        replied: result.replied,
+        bounced: result.bounced,
+        stopped: result.stopped,
+        applied: result.applied,
       });
     } catch (error) {
       if (error instanceof MailboxCheckError) {

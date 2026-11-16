@@ -37,11 +37,11 @@ function clearStateCookie(response: NextResponse): NextResponse {
 }
 
 /** Every callback response clears the state cookie, success or failure. */
-function redirectToSpike(
+function redirectToSettings(
   request: Request,
   params: { error: string } | { connected: string },
 ): NextResponse {
-  const target = new URL("/spike", request.url);
+  const target = new URL("/settings", request.url);
   if ("error" in params) {
     target.searchParams.set("error", params.error);
   } else {
@@ -69,13 +69,13 @@ export async function GET(request: Request): Promise<Response> {
   const cookieState = (await cookies()).get(STATE_COOKIE)?.value ?? null;
 
   if (oauthError) {
-    return redirectToSpike(request, {
+    return redirectToSettings(request, {
       error: SAFE_OAUTH_ERRORS[oauthError] ?? "oauth_error",
     });
   }
 
   if (!code || !state || !cookieState || state !== cookieState) {
-    return redirectToSpike(request, { error: "state_mismatch" });
+    return redirectToSettings(request, { error: "state_mismatch" });
   }
 
   let stage = "exchange";
@@ -89,13 +89,13 @@ export async function GET(request: Request): Promise<Response> {
 
     const refreshToken = tokens.refreshToken;
     if (!refreshToken) {
-      return redirectToSpike(request, { error: "no_refresh_token" });
+      return redirectToSettings(request, { error: "no_refresh_token" });
     }
 
     const granted = new Set((tokens.scope ?? "").split(/\s+/).filter(Boolean));
     const hasAllScopes = GMAIL_SCOPES.every((scope: string) => granted.has(scope));
     if (!hasAllScopes) {
-      return redirectToSpike(request, { error: "missing_scope" });
+      return redirectToSettings(request, { error: "missing_scope" });
     }
 
     stage = "profile";
@@ -109,10 +109,10 @@ export async function GET(request: Request): Promise<Response> {
       historyId: profile.historyId ?? null,
     });
 
-    return redirectToSpike(request, { connected: profile.emailAddress });
+    return redirectToSettings(request, { connected: profile.emailAddress });
   } catch (error) {
     console.error(`OAuth callback failed during ${stage}:`, describeError(error));
-    return redirectToSpike(request, {
+    return redirectToSettings(request, {
       error: isInvalidGrant(error) ? "invalid_grant" : "callback_failed",
     });
   }

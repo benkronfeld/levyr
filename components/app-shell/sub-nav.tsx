@@ -59,8 +59,18 @@ export function SubNav() {
   // Finder has no sub-pages; sections without children render no second column.
   if (!section || section.children.length === 0) return null;
 
+  // Leads and Sequences use a narrower column on desktop so the workspace
+  // beside them gets more room; Settings keeps its wider column. Both are
+  // 1.05x the standard Tailwind values (12.6rem / 16.8rem).
+  const compact = section.key === "leads" || section.key === "sequences";
+
   return (
-    <aside className="shrink-0 border-b border-gray-200 bg-white px-3 py-2 md:sticky md:top-0 md:h-screen md:w-64 md:overflow-y-auto md:border-r md:border-b-0 md:px-4 md:py-6">
+    <aside
+      className={cn(
+        "shrink-0 border-b border-gray-200 bg-white px-3 py-2 md:sticky md:top-0 md:h-screen md:overflow-y-auto md:border-r md:border-b-0 md:py-6",
+        compact ? "md:w-[12.6rem] md:px-3" : "md:w-[16.8rem] md:px-4",
+      )}
+    >
       <nav aria-label={`${section.label} pages`}>
         {section.inlineChildren ? (
           <div className="relative rounded-lg bg-gray-100 p-1">
@@ -105,7 +115,10 @@ export function SubNav() {
                       }}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "relative z-10 flex h-8 items-center justify-center rounded-md px-2 whitespace-nowrap",
+                        // The segmented control sits in the narrow column on
+                        // desktop: 13px labels and tighter padding keep
+                        // "Companies" inside its 78px tab with a small margin.
+                        "relative z-10 flex h-8 items-center justify-center rounded-md px-2 whitespace-nowrap md:px-0.5 md:text-[13px]",
                         CHILD_LINK,
                         active ? TAB_ACTIVE : TAB_INACTIVE,
                       )}
