@@ -435,7 +435,9 @@ export function ListPanel({
                   onClick={() => toggleFolder(group.folder.id)}
                   aria-expanded={!collapsed}
                   className={cn(
-                    "flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-sm font-medium text-gray-700 hover:text-black",
+                    // Compact left inset: the section column is narrow, so the
+                    // tree sits closer to the edge and names keep more room.
+                    "flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-1.5 text-left text-sm font-medium text-gray-700 hover:text-black",
                     LINK_FOCUS,
                   )}
                 >
@@ -540,7 +542,7 @@ export function ListPanel({
                 inert={collapsed || undefined}
                 aria-hidden={collapsed || undefined}
               >
-                <ul className="min-h-0 overflow-hidden space-y-0.5 pl-4">
+                <ul className="min-h-0 overflow-hidden space-y-0.5 pl-2">
                   {group.lists.length > 0 ? (
                     group.lists.map((list) => renderListRow(list, color))
                   ) : (

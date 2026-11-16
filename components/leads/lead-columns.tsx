@@ -92,28 +92,6 @@ export function leadColumns({
       ),
     },
     {
-      accessorKey: "linkedin_url",
-      header: "LinkedIn",
-      enableSorting: false,
-      cell: ({ row }) => {
-        const url = row.original.linkedin_url;
-        if (url === null) {
-          return <span className="text-gray-500">—</span>;
-        }
-
-        return (
-          <a
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-medium text-[#229DC8] underline-offset-4 hover:underline"
-          >
-            LinkedIn
-          </a>
-        );
-      },
-    },
-    {
       accessorKey: "company",
       header: "Company",
       enableSorting: false,
@@ -144,6 +122,28 @@ export function leadColumns({
           placeholder="Job title"
         />
       ),
+    },
+    {
+      accessorKey: "linkedin_url",
+      header: "LinkedIn",
+      enableSorting: false,
+      cell: ({ row }) => {
+        const url = row.original.linkedin_url;
+        if (url === null) {
+          return <span className="text-gray-500">—</span>;
+        }
+
+        return (
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-[#229DC8] underline-offset-4 hover:underline"
+          >
+            LinkedIn
+          </a>
+        );
+      },
     },
     {
       accessorKey: "sending_status",

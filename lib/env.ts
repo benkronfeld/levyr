@@ -19,6 +19,32 @@ export function requireEnv(name: string): string {
   return value;
 }
 
+/**
+ * Reads an optional environment variable lazily. Returns null when unset or
+ * blank; caches only a successful value.
+ */
+export function optionalEnv(name: string): string | null {
+  const cached = cache.get(name);
+  if (cached !== undefined) return cached;
+
+  const value = process.env[name];
+  if (value === undefined || value.trim() === "") return null;
+
+  const trimmed = value.trim();
+  cache.set(name, trimmed);
+  return trimmed;
+}
+
+/**
+ * Base URL for open-tracking pixels and opt-out links, without a trailing
+ * slash. Null until PIXEL_BASE_URL is configured; callers omit the pixel then.
+ */
+export function pixelBaseUrl(): string | null {
+  const value = optionalEnv("PIXEL_BASE_URL");
+  if (value === null) return null;
+  return value.replace(/\/+$/, "");
+}
+
 export const env = {
   supabaseUrl: () => requireEnv("NEXT_PUBLIC_SUPABASE_URL"),
   supabaseAnonKey: () => requireEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY"),
@@ -29,5 +55,6 @@ export const env = {
   googleRedirectUri: () => requireEnv("GOOGLE_REDIRECT_URI"),
   tokenEncryptionKey: () => requireEnv("TOKEN_ENCRYPTION_KEY"),
   cronSecret: () => requireEnv("CRON_SECRET"),
+  pixelBaseUrl,
   isProduction: () => process.env.NODE_ENV === "production",
 } as const;

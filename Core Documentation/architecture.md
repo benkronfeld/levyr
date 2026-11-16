@@ -26,7 +26,7 @@
 | Database | Supabase Postgres with RLS | All durable state: queue, enrollments, events, cache, suppression |
 | Auth | Supabase Auth (email + password), M1 | Session issuance through `proxy.ts` and the server Supabase client; single-owner `OWNER_EMAIL` allowlist; `app_owner` + `is_owner()` enforce owner-only RLS reads. The M0 spike gate remains alongside it temporarily. |
 | App shell | Client components under `components/app-shell/` | Collapsible left nav, sub-page column, mobile drawer, Settings pinned at the bottom, owner email and sign-out |
-| Scheduler | Supabase `pg_cron` + `pg_net` | `POST /api/cron/poll` exists now (M0 spike-level reply/bounce polling, every 5 minutes); `POST /api/cron/tick` and the event/enrollment side of polling are planned for M4 |
+| Scheduler | Supabase `pg_cron` + `pg_net` | `POST /api/cron/tick` every minute (M4) and `POST /api/cron/poll` every five minutes (M0, upgraded in M4 to write events/enrollments/suppression) |
 | Crypto | `lib/crypto/*` | AES-256-GCM refresh-token envelope, lazily parsed key, HMAC spike-gate token |
 | Gmail adapter | Google OAuth 2.0 + Gmail API through `lib/gmail/*` | OAuth exchange/refresh, MIME construction, send, profile, `history.list`, metadata, classification and spike matching |
 | M0 spike routes | Next.js Node-runtime handlers under `app/api/mailboxes/**`, `app/api/spike/**`, and `app/api/cron/poll/**` | Connect/callback, gate unlock, MIME send, history check, forced token refresh, and the automatic `CRON_SECRET`-authenticated poll; force-dynamic with `no-store` responses |
@@ -82,21 +82,25 @@ The spike is a throwaway console that proves OAuth, send, reply detection, bounc
 
 ### 2. Send tick (`/api/cron/tick`, every minute)
 
+Implemented in M4 (`app/api/cron/tick/route.ts`, `lib/engine/**`).
+
 1. Authenticate with `Authorization: Bearer $CRON_SECRET` (constant-time compare).
-2. Run the claiming query (spec §2.3) in one transaction: active enrollment + active sequence + active mailbox, due `scheduled_at`, past `next_send_not_before`, inside ISO weekday and local send window, under the mailbox's `daily_cap`.
-3. Claim with `FOR UPDATE SKIP LOCKED`, set `status='sending'`, and set `mailboxes.next_send_not_before = now() + random(min_gap_seconds..max_gap_seconds)` in the same transaction.
-4. Re-check live before send: existing Gmail thread for replies/bounces, `suppression` by email or domain, enrollment still `active`.
-5. Render subject/body (attributes + fallbacks + optional opt-out + pixel), send via Gmail API, persist `gmail_message_id`, `thread_id`, `rfc822_message_id`, set `sent`, create the next step's message.
-6. On failure apply the retry policy (exponential backoff for 429/5xx; permanent failure → `failed`/`bounced`; revoked token → mailbox `paused`).
+2. Reconcile up to five rows stuck in `sending` for over ten minutes: look each up in Gmail Sent by RFC 822 Message-ID; found → mark sent and advance; not found → increment attempts; at three → `failed` (`send_unconfirmed`), cancel remaining, stop the enrollment. Never resend.
+3. Claim exactly one due message through `claim_due_message()` (one transaction): active enrollment/sequence/mailbox, `scheduled_at`, `next_attempt_at`, mailbox gap, ISO weekday and end-exclusive sequence-timezone window (Mon–Fri), and the per-mailbox daily cap in `settings.timezone`. Lock `messages` and `mailboxes` with `SKIP LOCKED`, set `status='sending'`, `attempts+1`, `claimed_at`, generate the RFC 822 id, and push `next_send_not_before` forward by a random gap.
+4. Preflight immediately before send: enrollment still active; suppression by email and domain; the latest sent thread re-checked in Gmail for reply/bounce/unsubscribe (`classifyMessage`); recipient shape.
+5. Render from the step override or template with `renderEmail`: attribute values HTML-escaped, subject single-line/capped, plain-text derived from the HTML, tracking pixel appended when `PIXEL_BASE_URL` is set. The opt-out line and `/u` page are deferred to M5.
+6. Fetch an access token (`getMailboxAccess`), build `multipart/alternative` MIME, and send (`sendMessage`, which never retries).
+7. Persist `gmail_message_id`, `thread_id`, `sent_at`, and rendered snapshots; then set `current_step`, schedule the next step at that step's `days_after_previous` moved into the window, or mark the enrollment `completed`.
+8. Failure policy: 429/5xx retried at +60s and +300s (three attempts total); exhausted or permanent rejection → `failed`, remaining cancelled, and a permanent rejection also sets `bounced` + suppression; revoked/undecryptable token → mailbox `paused` and the message requeued without consuming an attempt; ambiguous → one RFC 822 reconciliation, otherwise the row stays `sending`.
 
 ### 3. Reply and bounce poll (`/api/cron/poll`, every 5 minutes)
 
-**M0 status:** the endpoint exists and performs steps 1–3 for every active mailbox, recording the result on `spike_sends`. Steps 4–5 (events, enrollments, suppression) arrive with M4/M6, along with the full-sync fallback for active enrollments.
+**M4 status:** steps 1–4 are implemented for every active mailbox. The poll writes `events`, updates enrollments, adds suppression, cancels remaining steps, and still records the M0 `spike_sends` evidence until the day-8 sign-off. Step 5's full-sync fallback for active enrollments remains M6 work.
 
 1. For each active mailbox, call `history.list` from the stored `history_id`.
-2. Match new messages to known `thread_id`s, ignoring mail sent from our own mailboxes (including Gatherer manual replies).
+2. Match new messages to recent sent messages/enrollments (thread id → threading headers → sender email → failed-recipient email → snippet → normalized subject), ignoring our own mail and auto-replies.
 3. Classify: reply, bounce (mailer-daemon), or unsubscribe/stop by keyword.
-4. Write `events`, update enrollments (`replied`/`bounced`/`stopped`), add suppression where required, advance `history_id`.
+4. Write `events` (deduped by `source_message_id`), update enrollments (`replied`/`bounced`/`stopped`), add suppression where required, cancel remaining `scheduled` messages, advance `history_id`.
 5. On an expired history ID (404), fall back to a full recent-thread sync for active enrollments.
 
 ### 4. Manual reply from Inbox
@@ -107,8 +111,8 @@ The spike is a throwaway console that proves OAuth, send, reply detection, bounc
 
 ### 5. Open pixel and opt-out
 
-- `GET /api/t/o/{token}.png` records an `open` event, flags `probable_proxy` (early fetch, Google image proxy, Apple Mail privacy relay), ignores Ben's own views, and always returns a 1×1 GIF.
-- `GET /u/{token}` adds the recipient to suppression and confirms.
+- `GET /api/t/o/[token]` (public, `.png` suffix stripped) always returns a 1×1 GIF, records an `open` event for a matching `tracking_token`, flags `probable_proxy` (prefetch/preview purpose, known proxy user agent, or a fetch within 15 seconds of send), skips requests carrying an owner session cookie, and never writes on `HEAD`.
+- The opt-out link/page (`GET /u/[token]` → suppression) and the `include_optout` line are deferred to M5 by Ben's direction; reply-text “stop”/“unsubscribe” is the current unsubscribe path.
 
 ### 6. Finder lookup
 
@@ -146,7 +150,8 @@ Notable constraints:
 - `found_emails_lookup` — unique on `(lower(full_name), lower(domain), provider)`.
 - `leads.email` is `citext` and globally unique.
 - M2 support indexes — `lead_list_members(list_id, lead_id)`, `company_list_members(list_id, company_id)`, `lists(folder_id)`, `company_tags(tag_id)`, unique `tags(lower(name))`, and `leads`/`companies` `(created_at desc, id desc)` — in migration `20261115140000_m2_indexes.sql` (additive; no table, RLS, or grant changes).
-- M3 adds no migration. Open-rate indexes are deferred until M4 creates sends: `sequence_steps(template_id)`, `messages(step_id) where status='sent'`, and `events(message_id) where type='open'`.
+- M3 adds no migration. Open-rate indexes were deferred until M4.
+- M4's additive migration (`20261115190000_m4_sending_engine.sql`) adds `messages.mailbox_id/to_email/rendered_body/rendered_body_text/claimed_at/reconcile_attempts`, `events.source_message_id`, a tracking-token default, the claim/cap/open indexes, unique `events(source_message_id)` and suppression keys, and `claim_due_message()` (service-role only). It also opens the open-rate indexes deferred from M3. A follow-up migration (`20261115200000_m4_engine_hardening.sql`) adds `messages.after_send_pending` + its index and a unique `(enrollment_id, step_id)` index for idempotent next-step creation; **applied to the linked project on 2026-11-15** with Ben's approval.
 
 ## Security boundaries
 
@@ -159,7 +164,7 @@ Notable constraints:
 | Google OAuth callback | State nonce in the `gatherer_oauth_state` cookie, httpOnly, `SameSite=Lax`, path `/api/mailboxes`, 10-minute expiry; every callback response clears it |
 | Browser → database | `authenticated` role has **SELECT only**; RLS policies call `is_owner()`. The M1 hardening migration revokes write privileges that Supabase default privileges may have granted. |
 | Server → database | Service-role key, server-only; every mutation re-checks the owner because RLS does not apply |
-| Supabase scheduler → Vercel | `/api/cron/poll` exists (M0) with `Authorization: Bearer $CRON_SECRET` and a constant-time compare; `/api/cron/tick` arrives with M4 |
+| Supabase scheduler → Vercel | `/api/cron/poll` and `/api/cron/tick` require `Authorization: Bearer $CRON_SECRET` with a constant-time compare |
 | Recipient → app (planned, M4) | Token-keyed public pixel/opt-out endpoints; no data leakage |
 | Secrets at rest | Gmail refresh tokens AES-256-GCM with AAD `gatherer:refresh-token:v1`; key in env and never rotated after first connect |
 | Secrets in transit to the browser | `GET /api/mailboxes` serializes an explicit public shape; `refresh_token_enc` never leaves the server |
@@ -167,7 +172,7 @@ Notable constraints:
 
 ## Deployment topology
 
-- **Vercel:** one Next.js deployment, production branch `main`; app routes, cron endpoints, pixel, and opt-out all served from the same origin. M1 and M2 are merged and verified on the deployed app (2026-11-15); M3 is implemented in the working tree but not merged or deployed; M0 remains merged but in progress pending its production mailbox round trip and day-8 token check.
+- **Vercel:** one Next.js deployment, production branch `main`; app routes, cron endpoints, pixel, and opt-out all served from the same origin. M1, M2, and M3 are merged and verified on the deployed app (2026-11-15); M4 is implemented in the working tree and locally verified but not merged or deployed; M0 remains merged but in progress pending its production mailbox round trip and day-8 token check.
 - **Supabase:** hosted Postgres + Auth + scheduler; migrations applied only via `supabase/migrations/`. Local development and the deployed app share the same linked project, so they read and write the same `mailboxes` rows.
 - **Google Cloud:** OAuth client with exact redirect URIs for both environments: `http://localhost:3000/api/mailboxes/callback` and the production callback. Each environment sets `GOOGLE_REDIRECT_URI` to its own value.
 - **Env:** every variable from `.env.example` must exist in Vercel production.
@@ -189,4 +194,4 @@ Notable constraints:
 
 ## Remaining gaps
 
-The app, the Gmail adapter, the temporary M0 spike routes, `POST /api/cron/poll`, the M1 auth/shell layer, M2 leads/companies, and M3 templates exist and pass lint, typecheck, the unit suite, and a production build locally. M0 criteria 1–4 were verified **locally**: both mailboxes completed OAuth, test email arrived, a reply was detected with the correct thread, and a bounce was detected. **M1 and M2 are complete: all criteria were verified on the deployed Vercel app on 2026-11-15**, including a cleaned-up 5,000-row pagination/search run for M2. M3 is implemented and locally verified but uncommitted and not deployed. The rest of M4–M8 is unimplemented: there is no sequences UI, `/api/cron/tick`, sending engine, inbox, engagement, finder, AI personalization, tracking pixel, or opt-out endpoint; polling does not yet write events, update enrollments, or touch suppression, so template open rates display `—`. See `project_status.md` for the milestone state and next actions.
+The app, the Gmail adapter, the temporary M0 spike routes, `POST /api/cron/poll` and `/api/cron/tick`, the M1 auth/shell layer, M2 leads/companies, M3 templates, and M4's sending engine, poll application, open pixel, and Settings exist and pass lint, typecheck, the unit suite, and a production build locally. M0 criteria 1–4 were verified **locally**: both mailboxes completed OAuth, test email arrived, a reply was detected with the correct thread, and a bounce was detected. **M1, M2, and M3 are complete: all criteria were verified on the deployed Vercel app on 2026-11-15**, including a cleaned-up 5,000-row pagination/search run for M2 and authenticated 25/25 template and 8/8 inline-tag runs for M3. **M4 is implemented and locally verified without sending real email** (claim RPC, seeded engine checks, poll helpers, pixel, Settings, DB constraint); its live send, stop-on-reply, bounce, and retry criteria are deferred to M5 by Ben's direction. The opt-out page and the rest of M5–M8 are unimplemented: there is no sequences UI, inbox, engagement, finder, or AI personalization. See `project_status.md` for the milestone state and next actions.

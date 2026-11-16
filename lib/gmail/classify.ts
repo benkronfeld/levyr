@@ -1,3 +1,5 @@
+import { isUnsubscribeText } from "@/lib/poll/optout-text";
+
 import type {
   Classification,
   ClassifiedKind,
@@ -24,8 +26,6 @@ const EMAIL_TOKEN =
 
 const BOUNCE_SUBJECT =
   /delivery status notification|undeliverable|delivery (has )?failed|failure notice|returned mail|mail delivery (subsystem|failed)/i;
-
-const UNSUBSCRIBE_TEXT = /unsubscribe|opt[ -]?out|remove me|do not email|take me off/i;
 
 const MAILER_LOCALS = new Set(["mailer-daemon", "postmaster"]);
 
@@ -159,8 +159,9 @@ export function classifyMessage(input: ClassifyInput): Classification {
     );
   }
 
-  // 4. unsubscribe — opt-out language in the subject or snippet.
-  if (UNSUBSCRIBE_TEXT.test(subject)) {
+  // 4. unsubscribe — opt-out language in the subject or snippet. The matcher
+  // lives in `lib/poll/optout-text.ts` so the poll and its tests share it.
+  if (isUnsubscribeText(subject)) {
     return result(
       "unsubscribe",
       senderEmail,
@@ -168,7 +169,7 @@ export function classifyMessage(input: ClassifyInput): Classification {
       "Subject asks to opt out",
     );
   }
-  if (UNSUBSCRIBE_TEXT.test(snippet)) {
+  if (isUnsubscribeText(snippet)) {
     return result(
       "unsubscribe",
       senderEmail,

@@ -3,6 +3,8 @@ import type {
   GmailMessageMeta,
   GmailMessageRef,
   GmailProfile,
+  GmailThreadMessage,
+  GmailThreadMetadata,
   HistoryListPage,
   HistoryRecord,
 } from "./types";
@@ -60,6 +62,12 @@ interface RawMessageList {
   nextPageToken?: unknown;
 }
 
+interface RawThreadResource {
+  id?: unknown;
+  historyId?: unknown;
+  messages?: RawMessageResource[];
+}
+
 interface ParsedError {
   message: string;
   reason: string | null;
@@ -76,6 +84,17 @@ function asStringArray(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const strings = value.filter((item): item is string => typeof item === "string");
   return strings;
+}
+
+/** Flattens Gmail's header list into a lowercase-keyed map. */
+function parseHeaders(rawHeaders: RawHeader[] | undefined): Record<string, string> {
+  const headers: Record<string, string> = {};
+  for (const header of rawHeaders ?? []) {
+    if (typeof header.name !== "string") continue;
+    headers[header.name.toLowerCase()] =
+      typeof header.value === "string" ? header.value : "";
+  }
+  return headers;
 }
 
 function parseErrorBody(
@@ -229,10 +248,21 @@ export async function getProfile(accessToken: string): Promise<GmailProfile> {
   return profile;
 }
 
+/**
+ * Sends one already-encoded MIME message. `threadId` is included in the body
+ * when supplied so the message lands in an existing thread (M6 replies); M4
+ * sequence sends leave it unset.
+ */
 export async function sendMessage(
   accessToken: string,
   rawBase64Url: string,
+  options: { threadId?: string } = {},
 ): Promise<{ id: string; threadId: string; labelIds?: string[] }> {
+  const payload: { raw: string; threadId?: string } = { raw: rawBase64Url };
+  if (options.threadId !== undefined && options.threadId !== "") {
+    payload.threadId = options.threadId;
+  }
+
   const body = await requestJson<{
     id?: unknown;
     threadId?: unknown;
@@ -243,7 +273,7 @@ export async function sendMessage(
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ raw: rawBase64Url }),
+      body: JSON.stringify(payload),
     },
     // Sending is not idempotent: never retry automatically. A lost response
     // must be reconciled against Gmail Sent using the RFC 822 Message-ID.
@@ -360,19 +390,53 @@ export async function getMessageMetadata(
     );
   }
 
-  const headers: Record<string, string> = {};
-  for (const header of body.payload?.headers ?? []) {
-    if (typeof header.name !== "string") continue;
-    headers[header.name.toLowerCase()] =
-      typeof header.value === "string" ? header.value : "";
-  }
-
   return {
     id: messageId,
     threadId,
     labelIds: asStringArray(body.labelIds) ?? [],
     snippet: typeof body.snippet === "string" ? body.snippet : "",
-    headers,
+    headers: parseHeaders(body.payload?.headers),
+  };
+}
+
+/**
+ * Fetches every message in a thread with metadata headers only. The send
+ * preflight uses it to re-check the thread of the previous step for a reply or
+ * bounce before sending the next one.
+ */
+export async function getThreadMetadata(
+  accessToken: string,
+  threadId: string,
+): Promise<GmailThreadMetadata> {
+  const params = new URLSearchParams({ format: "metadata" });
+  for (const header of GMAIL_METADATA_HEADERS) {
+    params.append("metadataHeaders", header);
+  }
+
+  const body = await requestJson<RawThreadResource>(
+    accessToken,
+    `/threads/${encodeURIComponent(threadId)}?${params.toString()}`,
+  );
+
+  const messages: GmailThreadMessage[] = [];
+  for (const raw of body.messages ?? []) {
+    const id = asString(raw.id);
+    const messageThreadId = asString(raw.threadId);
+    if (!id || !messageThreadId) continue;
+
+    messages.push({
+      id,
+      threadId: messageThreadId,
+      labelIds: asStringArray(raw.labelIds) ?? [],
+      snippet: typeof raw.snippet === "string" ? raw.snippet : "",
+      headers: parseHeaders(raw.payload?.headers),
+    });
+  }
+
+  return {
+    id: asString(body.id) ?? threadId,
+    historyId: asString(body.historyId),
+    messages,
   };
 }
 

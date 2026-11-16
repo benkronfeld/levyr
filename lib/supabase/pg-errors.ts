@@ -16,6 +16,8 @@ export type DataErrorCode =
   | "member_not_found"
   | "template_not_found"
   | "template_in_use"
+  | "suppression_not_found"
+  | "mailbox_not_found"
   | "unknown";
 
 /** A database failure already translated into a product-level error code. */
@@ -61,6 +63,8 @@ const NOT_FOUND_CODES: ReadonlySet<DataErrorCode> = new Set<DataErrorCode>([
   "tag_not_found",
   "member_not_found",
   "template_not_found",
+  "suppression_not_found",
+  "mailbox_not_found",
 ]);
 
 /** HTTP status for an error code: 409 conflict, 404 missing, 500 otherwise. */

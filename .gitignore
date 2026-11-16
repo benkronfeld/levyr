@@ -43,6 +43,7 @@ pnpm-debug.log*
 coverage/
 test-results/
 playwright-report/
+.playwright-mcp/
 .eslintcache
 
 # Local-only verification scripts (perf seeds etc.)

@@ -1,0 +1,330 @@
+import "server-only";
+
+import { buildMessage } from "@/lib/gmail/mime";
+import { findMessageByRfc822Id, sendMessage } from "@/lib/gmail/client";
+import { isInvalidGrant } from "@/lib/gmail/errors";
+import type { GmailMessageRef } from "@/lib/gmail/types";
+import { TokenCipherError } from "@/lib/crypto/token-cipher";
+import { pixelBaseUrl } from "@/lib/env";
+import { runAfterSend } from "@/lib/engine/after-send";
+import { runPreflight, type PreflightResult } from "@/lib/engine/preflight";
+import {
+  classifySendError,
+  MAX_ATTEMPTS,
+  retryDelaySeconds,
+} from "@/lib/engine/retry";
+import { renderEmail, RenderError, type RenderedEmail } from "@/lib/engine/render";
+import {
+  toClaimedMessage,
+  type ClaimedMessage,
+  type ClaimedMessageRow,
+  type SendOutcome,
+} from "@/lib/engine/types";
+import { getMailboxAccess } from "@/lib/spike/access";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { setEnrollmentStatus } from "@/lib/supabase/enrollments";
+import { setMailboxStatus } from "@/lib/supabase/mailboxes";
+import {
+  cancelRemainingMessages,
+  failMessage,
+  markMessageSent,
+  requeueClaimedMessage,
+  rescheduleMessage,
+} from "@/lib/supabase/messages";
+
+const ERROR_TEXT_MAX = 500;
+
+/**
+ * Claims at most one due message through the `claim_due_message()` RPC. The RPC
+ * locks the message and mailbox atomically, so concurrent ticks never see the
+ * same row, and returns an empty array when nothing is due.
+ */
+export async function claimDueMessage(): Promise<ClaimedMessage | null> {
+  const { data, error } = await supabaseAdmin().rpc("claim_due_message");
+
+  if (error) {
+    throw new Error(`claimDueMessage failed: ${error.message}`);
+  }
+
+  const rows = (data ?? []) as ClaimedMessageRow[];
+  const first = rows[0];
+  return first === undefined ? null : toClaimedMessage(first);
+}
+
+function errorName(error: unknown): string {
+  return error instanceof Error ? error.name : "unknown error";
+}
+
+function errorText(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error);
+  return text.slice(0, ERROR_TEXT_MAX);
+}
+
+function isTokenFailure(error: unknown): boolean {
+  return error instanceof TokenCipherError || isInvalidGrant(error);
+}
+
+/** Best-effort pause; never masks the original token failure. */
+async function pauseMailbox(id: string): Promise<void> {
+  try {
+    await setMailboxStatus(id, "paused");
+  } catch (error) {
+    console.error("tick pause mailbox failed:", errorName(error));
+  }
+}
+
+/** Requeues without consuming an attempt; a failure here leaves the row
+ * `sending`, which reconciliation owns. */
+async function requeueQuietly(messageId: string): Promise<void> {
+  try {
+    await requeueClaimedMessage(messageId);
+  } catch (error) {
+    console.error("tick requeue failed:", errorName(error));
+  }
+}
+
+async function failAndStop(
+  message: ClaimedMessage,
+  reason: string,
+): Promise<void> {
+  await failMessage(message.messageId, reason);
+  await cancelRemainingMessages(message.enrollmentId, reason);
+  await setEnrollmentStatus(message.enrollmentId, "stopped");
+}
+
+/**
+ * A send failed with an unknown outcome. Look the RFC 822 Message-ID up in
+ * Gmail exactly once: found means it was actually accepted, so persist and
+ * advance; not found (or a lookup error) leaves the row `sending` for the
+ * reconciliation path. Never resend.
+ */
+async function reconcileAmbiguousSend(
+  message: ClaimedMessage,
+  accessToken: string,
+  rendered: RenderedEmail,
+): Promise<SendOutcome> {
+  let ref: GmailMessageRef | null;
+  try {
+    ref = await findMessageByRfc822Id(accessToken, message.rfc822MessageId);
+  } catch (error) {
+    console.error("tick ambiguous reconcile failed:", errorName(error));
+    return { status: "ambiguous" };
+  }
+
+  if (ref === null) {
+    return { status: "ambiguous" };
+  }
+
+  const sentAt = new Date().toISOString();
+  let persisted = true;
+  try {
+    await markMessageSent(message.messageId, {
+      gmailMessageId: ref.id,
+      threadId: ref.threadId,
+      sentAt,
+      renderedSubject: rendered.subject,
+      renderedBody: rendered.html,
+      renderedBodyText: rendered.text,
+    });
+  } catch (error) {
+    persisted = false;
+    console.error("tick send persisted:false (ambiguous)", errorName(error));
+  }
+
+  if (persisted) {
+    try {
+      await runAfterSend(message, sentAt);
+    } catch (error) {
+      console.error("tick after-send failed:", errorName(error));
+    }
+  }
+
+  return { status: "sent", gmailMessageId: ref.id, threadId: ref.threadId };
+}
+
+/**
+ * Maps one `sendMessage` failure to its outcome:
+ * - auth → pause the mailbox and requeue without consuming an attempt;
+ * - retryable under the attempt cap → `scheduled` with a backoff;
+ * - retryable exhausted → failed, remaining cancelled, enrollment stopped;
+ * - permanent → failed, remaining cancelled, enrollment bounced + suppression;
+ * - ambiguous → one RFC 822 lookup, then either sent or left `sending`.
+ */
+async function handleSendError(
+  message: ClaimedMessage,
+  error: unknown,
+  accessToken: string,
+  rendered: RenderedEmail,
+): Promise<SendOutcome> {
+  const kind = classifySendError(error);
+
+  if (kind === "auth") {
+    await pauseMailbox(message.mailboxId);
+    await requeueQuietly(message.messageId);
+    return { status: "paused", error: "mailbox_token_invalid" };
+  }
+
+  if (kind === "retryable") {
+    const delay = retryDelaySeconds(message.attempts);
+    if (delay !== null && message.attempts < MAX_ATTEMPTS) {
+      const nextAttemptAt = new Date(
+        Date.now() + delay * 1000,
+      ).toISOString();
+      await rescheduleMessage(message.messageId, {
+        nextAttemptAt,
+        error: errorText(error),
+      });
+      return { status: "retry_scheduled", nextAttemptAt };
+    }
+
+    const reason = "retry_exhausted";
+    await failAndStop(message, reason);
+    return { status: "failed", error: reason };
+  }
+
+  if (kind === "ambiguous") {
+    return reconcileAmbiguousSend(message, accessToken, rendered);
+  }
+
+  // Sender-side 4xx (invalid raw, payload too large, failed precondition) is
+  // not proof of a bad recipient. Fail and stop without suppressing; the
+  // bounce poll is the reliable path for genuinely undeliverable addresses.
+  const reason = "send_rejected";
+  await failMessage(message.messageId, reason);
+  await cancelRemainingMessages(message.enrollmentId, reason);
+  await setEnrollmentStatus(message.enrollmentId, "stopped");
+  return { status: "failed", error: reason };
+}
+
+/**
+ * Sends one already-claimed message through the mailbox's Gmail account.
+ *
+ * The row is claimed (`sending`) before this runs and always ends up either
+ * `sent`, back in the queue, terminal, or left `sending` for reconciliation.
+ * A send is never attempted twice; an uncertain outcome is looked up by
+ * RFC 822 Message-ID instead.
+ */
+export async function sendClaimedMessage(
+  message: ClaimedMessage,
+): Promise<SendOutcome> {
+  // 1. Access token. A dead token pauses the mailbox and requeues the claim.
+  let accessToken: string;
+  try {
+    const access = await getMailboxAccess(message.mailboxId);
+    accessToken = access.accessToken;
+  } catch (error) {
+    if (isTokenFailure(error)) {
+      await pauseMailbox(message.mailboxId);
+      await requeueQuietly(message.messageId);
+      return { status: "paused", error: "mailbox_token_invalid" };
+    }
+    if (error instanceof Error && error.message === "mailbox_not_found") {
+      await failAndStop(message, "mailbox_not_found");
+      return { status: "failed", error: "mailbox_not_found" };
+    }
+    // Unknown failure: leave the row `sending` for reconciliation.
+    console.error("tick mailbox access failed:", errorName(error));
+    return { status: "ambiguous" };
+  }
+
+  // 2. Live preflight. It applies its own side effects (cancel/bounce/stop).
+  let preflight: PreflightResult;
+  try {
+    preflight = await runPreflight(message, accessToken);
+  } catch (error) {
+    if (isTokenFailure(error)) {
+      await pauseMailbox(message.mailboxId);
+      await requeueQuietly(message.messageId);
+      return { status: "paused", error: "mailbox_token_invalid" };
+    }
+    console.error("tick preflight failed:", errorName(error));
+    return { status: "ambiguous" };
+  }
+  if (!preflight.ok) {
+    return { status: "failed", error: preflight.reason };
+  }
+
+  // 3. Render the subject/HTML/text with the tracking pixel last.
+  const base = pixelBaseUrl();
+  const pixelUrl =
+    base === null ? null : `${base}/api/t/o/${message.trackingToken}`;
+
+  let rendered: RenderedEmail;
+  try {
+    rendered = renderEmail({
+      subject: message.templateSubject,
+      bodyHtml: message.templateBody,
+      lead: {
+        full_name: message.leadFullName,
+        company: message.leadCompany,
+        job_title: message.leadJobTitle,
+      },
+      subjectOverride: message.subjectOverride,
+      bodyOverride: message.bodyOverride,
+      pixelUrl,
+    });
+  } catch (error) {
+    const reason =
+      error instanceof RenderError ? `render_${error.code}` : "render_failed";
+    console.error("tick render failed:", error instanceof RenderError ? error.code : errorName(error));
+    await failAndStop(message, reason);
+    return { status: "failed", error: reason };
+  }
+
+  // 4. Encode the MIME message. Header injection and encoding failures are
+  // terminal: the message can never be sent as constructed.
+  let raw: string;
+  try {
+    raw = buildMessage({
+      from: message.mailboxAddress,
+      to: message.leadEmail,
+      subject: rendered.subject,
+      body: rendered.text,
+      text: rendered.text,
+      html: rendered.html,
+      rfc822MessageId: message.rfc822MessageId,
+    }).raw;
+  } catch (error) {
+    console.error("tick build message failed:", errorName(error));
+    await failAndStop(message, "build_failed");
+    return { status: "failed", error: "build_failed" };
+  }
+
+  // 5. Send. A new thread, so no threadId is passed.
+  let sent: { id: string; threadId: string };
+  try {
+    sent = await sendMessage(accessToken, raw);
+  } catch (error) {
+    return handleSendError(message, error, accessToken, rendered);
+  }
+
+  const sentAt = new Date().toISOString();
+  let persisted = true;
+  try {
+    await markMessageSent(message.messageId, {
+      gmailMessageId: sent.id,
+      threadId: sent.threadId,
+      sentAt,
+      renderedSubject: rendered.subject,
+      renderedBody: rendered.html,
+      renderedBodyText: rendered.text,
+    });
+  } catch (error) {
+    persisted = false;
+    console.error("tick send persisted:false", errorName(error));
+  }
+
+  // If the persist failed, the row stays `sending` and reconciliation will
+  // mark it sent and run after-send. Running after-send here too could create
+  // the next step twice, so it is skipped in that case.
+  if (persisted) {
+    try {
+      await runAfterSend(message, sentAt);
+    } catch (error) {
+      // The send is already durable; log and keep the sent outcome.
+      console.error("tick after-send failed:", errorName(error));
+    }
+  }
+
+  return { status: "sent", gmailMessageId: sent.id, threadId: sent.threadId };
+}

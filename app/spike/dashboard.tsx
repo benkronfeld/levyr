@@ -625,6 +625,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
               OAuth connects Gmail. Reconnect a paused mailbox to refresh its token.
             </p>
           </div>
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- OAuth redirect needs a full document navigation */}
           <a href="/api/mailboxes/connect" className={PRIMARY_BUTTON}>
             Connect a mailbox
           </a>
