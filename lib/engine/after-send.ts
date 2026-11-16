@@ -9,6 +9,7 @@ import {
   markMessageSent,
 } from "@/lib/supabase/messages";
 import {
+  getEnrollment,
   setCurrentStep,
   setEnrollmentStatus,
 } from "@/lib/supabase/enrollments";
@@ -27,6 +28,14 @@ export async function runAfterSend(
   message: ClaimedMessage,
   sentAtIso: string,
 ): Promise<void> {
+  // A reply/bounce/stop may have landed while this send was being reconciled.
+  // Never overwrite a terminal enrollment or queue a follow-up for it.
+  const enrollment = await getEnrollment(message.enrollmentId);
+  if (enrollment === null || enrollment.status !== "active") {
+    await clearAfterSendPending(message.messageId);
+    return;
+  }
+
   await setCurrentStep(message.enrollmentId, message.stepPosition);
 
   const nextStep = await getNextStep(message.sequenceId, message.stepPosition);

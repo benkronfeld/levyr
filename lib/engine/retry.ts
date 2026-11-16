@@ -26,7 +26,7 @@ export function retryDelaySeconds(attempts: number): number | null {
 
 export type SendErrorKind = "auth" | "retryable" | "permanent" | "ambiguous";
 
-const RATE_LIMIT_REASON = /rate.?limit|quota|userRateLimitExceeded/i;
+const RATE_LIMIT_REASON = /rate.?limit|quota|limitExceeded|daily.?limit/i;
 
 /**
  * Classifies a send failure:

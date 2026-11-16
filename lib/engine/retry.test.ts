@@ -104,6 +104,14 @@ describe("classifySendError", () => {
         }),
       ),
     ).toBe("retryable");
+    expect(
+      classifySendError(
+        new GmailApiError("daily cap", {
+          status: 403,
+          reason: "dailyLimitExceeded",
+        }),
+      ),
+    ).toBe("retryable");
   });
 
   it("classifies a non-retryable 4xx as permanent", () => {

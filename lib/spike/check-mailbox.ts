@@ -145,6 +145,10 @@ export async function checkMailbox(
   const enrollmentCandidates = context.candidates;
   const ownMessageIds = context.ownMessageIds;
   const knownThreadIds = context.knownThreadIds;
+  // Statuses changed earlier in this run take precedence over the start-of-run
+  // snapshot, so a later signal cannot regress an enrollment (e.g. a stop
+  // followed by a reply in the same slice must stay `stopped`).
+  const statusOverrides = new Map<string, EnrollmentStatus>();
 
   const messages: CheckedMessage[] = [];
   const seen = new Set<string>();
@@ -211,7 +215,10 @@ export async function checkMailbox(
       const action = decidePollAction({
         kind: classification.kind,
         matched,
-        currentStatus: matched?.enrollmentStatus ?? null,
+        currentStatus: matched
+          ? (statusOverrides.get(matched.enrollmentId) ??
+            matched.enrollmentStatus)
+          : null,
         senderEmail: classification.senderEmail,
       });
 
@@ -219,6 +226,10 @@ export async function checkMailbox(
         sourceMessageId: meta.id,
         snippet: meta.snippet ?? "",
       });
+
+      if (matched !== null && action.enrollment !== null) {
+        statusOverrides.set(matched.enrollmentId, action.enrollment);
+      }
 
       enrollmentId = matched?.enrollmentId ?? null;
       eventApplied = applied.eventInserted;

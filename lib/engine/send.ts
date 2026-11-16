@@ -31,7 +31,6 @@ import {
   requeueClaimedMessage,
   rescheduleMessage,
 } from "@/lib/supabase/messages";
-import { addSuppression } from "@/lib/supabase/suppression";
 
 const ERROR_TEXT_MAX = 500;
 
@@ -187,12 +186,13 @@ async function handleSendError(
     return reconcileAmbiguousSend(message, accessToken, rendered);
   }
 
-  // Permanent recipient rejection: fail, cancel, bounce, suppress.
-  const reason = "recipient_rejected";
+  // Sender-side 4xx (invalid raw, payload too large, failed precondition) is
+  // not proof of a bad recipient. Fail and stop without suppressing; the
+  // bounce poll is the reliable path for genuinely undeliverable addresses.
+  const reason = "send_rejected";
   await failMessage(message.messageId, reason);
   await cancelRemainingMessages(message.enrollmentId, reason);
-  await setEnrollmentStatus(message.enrollmentId, "bounced");
-  await addSuppression({ email: message.leadEmail, reason: "bounce" });
+  await setEnrollmentStatus(message.enrollmentId, "stopped");
   return { status: "failed", error: reason };
 }
 

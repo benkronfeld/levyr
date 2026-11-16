@@ -8,6 +8,7 @@ import { getMailboxAccess } from "@/lib/spike/access";
 import { setEnrollmentStatus } from "@/lib/supabase/enrollments";
 import {
   cancelRemainingMessages,
+  clearAfterSendPending,
   failMessage,
   getAfterSendPendingMessages,
   getClaimedMessageByRfc822Id,
@@ -67,7 +68,9 @@ async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
     accessToken = access.accessToken;
   } catch (error) {
     console.error("tick reconcile mailbox access failed:", errorName(error));
-    return "pending";
+    // Count the attempt so an unresolvable row cannot occupy the five recovery
+    // slots forever. At the limit the send is declared unconfirmed.
+    return markUnconfirmed(row);
   }
 
   let ref: GmailMessageRef | null;
@@ -75,7 +78,7 @@ async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
     ref = await findMessageByRfc822Id(accessToken, row.rfc822_message_id);
   } catch (error) {
     console.error("tick reconcile lookup failed:", errorName(error));
-    return "pending";
+    return markUnconfirmed(row);
   }
 
   if (ref === null) {
@@ -113,6 +116,8 @@ async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
 
   // The message was accepted by Gmail but its full context is gone. Record the
   // truth so it is never resent; after-send cannot run without that context.
+  // Clear the pending flag so this unresolvable row cannot occupy a recovery
+  // slot on every tick.
   try {
     await markMessageSent(row.id, {
       gmailMessageId: ref.id,
@@ -122,6 +127,7 @@ async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
       renderedBody,
       renderedBodyText,
     });
+    await clearAfterSendPending(row.id);
     console.error("tick reconcile context missing; after-send skipped");
     return "reconciled";
   } catch (error) {
