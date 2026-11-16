@@ -17,6 +17,14 @@
 
 ---
 
+## 2026-11-15 — M4 verified on production (non-send surface)
+
+- **Verified on production:** with an authenticated Playwright run against the deployed app — **17/17** checks: pixel GIF for a known token with benign fetch → event, proxy UA → `probable_proxy`, owner cookie → no event, unknown token and HEAD → GIF without writes; `/api/cron/tick` 401 without the secret; Settings mailbox daily-cap edit and soft disconnect; suppression add/remove; defaults save and restore; `/spike` still renders.
+- **Verified against the production database:** the seeded claim engine passed **12/12** — weekday/window rejection, zero and reached daily caps, mailbox gap, two concurrent claims never returning the same row, and the one-active-enrollment 409 constraint.
+- **Scheduler confirmed:** the Supabase `gatherer-tick` job is active, runs every minute, and its scheduled calls to the deployed endpoint return 200; an unauthenticated call returns 401.
+- **Cleanup:** every seeded mailbox, sequence, template, lead, enrollment, message, and suppression entry was deleted (zero residue); the admin-minted session was revoked; settings were restored. OAuth connect remains a manual check, and the live send / stop-on-reply / DSN bounce / retry criteria remain deferred to M5 by Ben's decision.
+- **Where:** deployed `main` at `870fa32`; evidence in `Core Documentation/project_status.md`.
+
 ## 2026-11-15 — M4 sending engine and Settings implemented (live Gmail verification deferred to M5)
 
 - **Added:** Migration `20261115190000_m4_sending_engine.sql` (applied to the linked project): `messages.mailbox_id/to_email/rendered_body/rendered_body_text/claimed_at/reconcile_attempts`, a DB default for `tracking_token`, `events.source_message_id`, claim-supporting indexes, unique event/suppression keys, and `public.claim_due_message()` — a `SECURITY DEFINER` function executable only by `service_role` that locks `messages` and `mailboxes`, enforces the sequence weekday/window (sequence timezone), the per-mailbox daily cap (settings timezone), the mailbox gap, and marks the row `sending` with a generated RFC 822 id and a randomized next-send gap.

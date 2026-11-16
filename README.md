@@ -4,11 +4,11 @@ A private, single-user outreach platform for finding emails, organizing leads, s
 
 ![Gatherer caveman logo](<public/Gatherer Caveman Logo (1).png>)
 
-## Status: M1–M3 complete and production-verified — M4 implemented locally; M0 and M4 live checks pending
+## Status: M1–M3 complete and production-verified — M4 verified on production for the non-send surface; M0 checks pending
 
 The design, Supabase schema, one-time infrastructure setup, Next.js App Router scaffold, and the **M0 Gmail spike** are in place. M0 criteria 1–4 passed **locally** on 2026-11-15: both mailboxes completed OAuth, a test email arrived, a reply was detected with the correct thread ID, and a bounce was detected. The M0 branch was reviewed and merged to `main` (`4dba866`). M0 is **not done**: the production mailbox round trip and the day-8 refresh-token check have not run.
 
-**M3** (Templates) is merged and **verified on the deployed Vercel app** on 2026-11-15: the Email template/Created list, the TipTap email composer (subject, rich HTML body, formatting, link/image insert, attribute insert) with no preview — attribute preview belongs to the sequence wizard — and the pure renderer and preview API. **M4** (scheduler, sending engine, Settings) is implemented and locally verified: the atomic claim RPC, tick with retry/reconciliation, multipart HTML sends, the poll writing events/enrollments/suppression, the open pixel, and the Settings pages. Per Ben, live Gmail send/reply/bounce verification and the opt-out page are deferred to M5. Only M0’s production mailbox round trip and day-8 token check otherwise remain. Local lint, typecheck, 520 tests, and build pass. M5–M8 have not started.
+**M3** (Templates) is merged and **verified on the deployed Vercel app** on 2026-11-15: the Email template/Created list, the TipTap email composer (subject, rich HTML body, formatting, link/image insert, attribute insert) with no preview — attribute preview belongs to the sequence wizard — and the pure renderer and preview API. **M4** (scheduler, sending engine, Settings) is merged and **verified on the deployed Vercel app** on 2026-11-15 for everything that does not send email: the claim RPC and engine checks against the production database, the tick's 401 gate, the open pixel, and the Settings pages. Per Ben, live Gmail send/reply/bounce verification and the opt-out page are deferred to M5. Only M0’s production mailbox round trip and day-8 token check otherwise remain. Local lint, typecheck, 525 tests, and build pass. M5–M8 have not started.
 
 What exists today:
 
@@ -20,7 +20,7 @@ What exists today:
 - **M1 auth and shell (merged):** single-owner Supabase Auth with `proxy.ts`, `/login`, and `lib/auth/`; the authenticated route group; the left-nav/sub-nav app shell; and Inter with the `#229DC8` theme.
 - **M2 Leads and Companies (merged and production-verified):** list-scoped People (`/leads`) and Companies (`/leads/companies`) screens with folder/list management, lead and company CRUD, company tags, server-side search, and pagination; owner-gated APIs under `app/api/{folders,lists,leads,companies,tags}/**`; shadcn/ui primitives and TanStack Table v8.
 - **M3 Templates (merged and production-verified):** Email template/Created list, dedicated create/edit pages at `/sequences/templates/{new,[id]}` with a TipTap email composer (formatting, links, images, attribute insert with fallbacks), the pure renderer in `lib/templates/render.ts`, and owner-gated `/api/templates`, `/api/templates/:id`, and `/api/templates/preview`.
-- **M4 Scheduler, sending engine, Settings (implemented locally; not merged or deployed):** `claim_due_message()` RPC and migration, `/api/cron/tick` with reconciliation/retry, multipart HTML sends, the upgraded `/api/cron/poll`, the `/api/t/o/[token]` open pixel, and the owner-gated Settings pages for mailboxes, suppression, and defaults.
+- **M4 Scheduler, sending engine, Settings (merged; verified on production for the non-send surface):** `claim_due_message()` RPC and migration, `/api/cron/tick` with reconciliation/retry, multipart HTML sends, the upgraded `/api/cron/poll`, the `/api/t/o/[token]` open pixel, and the owner-gated Settings pages for mailboxes, suppression, and defaults.
 - **Automatic reply/bounce polling:** `POST /api/cron/poll` runs every five minutes from Supabase, authenticated with `CRON_SECRET`; the console refreshes itself, so no manual click is needed.
 - 525 unit tests in 39 files; lint, typecheck, tests, and build pass locally.
 - Environment template and a populated local `.env` (git-ignored).
@@ -103,7 +103,7 @@ Scheduling lives in Supabase because Vercel's free cron runs only once a day: `/
 | M1 | Auth, layout, nav, Inter theme — **complete; verified on production 2026-11-15** |
 | M2 | Leads and companies — **complete; verified on production 2026-11-15** |
 | M3 | Templates — **complete; verified on production 2026-11-15** |
-| M4 | Scheduler and sending engine + Settings — **implemented locally; live Gmail verification deferred to M5** |
+| M4 | Scheduler and sending engine + Settings — **merged; non-send surface verified on production 2026-11-15; live Gmail verification deferred to M5** |
 | M5 | Sequences UI |
 | M6 | Inbox and engagement |
 | M7 | Finder |
