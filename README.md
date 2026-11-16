@@ -13,7 +13,7 @@ The design, Supabase schema, one-time infrastructure setup, Next.js App Router s
 What exists today:
 
 - Product and engineering spec, setup checklist, and living documentation under `Core Documentation/` (linked below).
-- The full Postgres schema, RLS policies, and `is_owner()` helper in `supabase/migrations/`, plus the M0 migration (`mailboxes.token_issued_at`, temporary `spike_sends`), the M1 grant hardening, and the M2 query indexes.
+- The full Postgres schema, RLS policies, and `is_owner()` helper in `supabase/migrations/`, plus the M0 migration (`mailboxes.token_issued_at`, temporary `spike_sends`), the M1 grant hardening, the M2 query indexes, the folder-color migrations, and the M4 sending-engine and hardening migrations.
 - A linked Supabase project with the migrations applied.
 - A Next.js 16.4.6 App Router scaffold with TypeScript, Tailwind v4, ESLint, and Vitest.
 - The M0 Gmail adapter (`lib/gmail/`), token encryption (`lib/crypto/`), spike helpers (`lib/spike/`), and temporary `/spike` console with its API routes.
@@ -62,7 +62,7 @@ Scheduling lives in Supabase because Vercel's free cron runs only once a day: `/
 ├── public/                      Supplied caveman logo
 ├── supabase/
 │   ├── config.toml              Supabase CLI config
-│   └── migrations/              Schema, RLS, is_owner(), M0 spike tables, M1 auth hardening, M2 indexes
+│   └── migrations/              Schema, RLS, is_owner(), M0 spike tables, M1 auth hardening, M2 indexes, folder colors, M4 sending engine
 ├── Core Documentation/
 │   ├── CLAUDE.md                Instructions for Claude Code sessions
 │   ├── architecture.md          System design and component interactions

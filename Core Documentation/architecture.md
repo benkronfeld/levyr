@@ -18,7 +18,7 @@
 
 | Component | Technology | Responsibility |
 |---|---|---|
-| Web UI | Next.js 16 App Router, React 19, Tailwind v4 (Turbopack), shadcn/ui, TanStack Table v8, TipTap | The M1 app shell (collapsible left nav, sub-page column, placeholder routes), M2's list-scoped People and Companies screens with a leading selection checkbox and bulk-action bar, M3's Templates list and TipTap email composer, and the temporary `/spike` console. M4–M8 feature screens are planned. |
+| Web UI | Next.js 16 App Router, React 19, Tailwind v4 (Turbopack), shadcn/ui, TanStack Table v8, TipTap | The M1 app shell (collapsible left nav, sub-page column, placeholder routes), M2's list-scoped People and Companies screens with a leading selection checkbox and bulk-action bar, M3's Templates list and TipTap email composer, M4's Settings pages (mailboxes, suppression, defaults), and the temporary `/spike` console. M5–M8 feature screens are planned. |
 | Route handlers | Next.js server (single Vercel deployment) | Authoritative owner checks (`requireOwner`/`getOwner`), Zod validation, service-role DB writes, orchestration of external APIs. `proxy.ts` is an optimistic gate, not the authorization boundary. |
 | Audience API | Next.js handlers under `app/api/{folders,lists,leads,companies,tags}/**`, plus `/api/{leads,companies}/bulk` | Owner-gated CRUD for folders, lists, memberships, leads, companies, and tags; selection actions (delete, add to lists, remove from lists) over up to 100 ids; shared Zod schemas, `apiOwnerGate()`, `json`/`apiError` with `no-store`, and `DataError` mapping |
 | Audience repositories | `lib/supabase/{folders,lists,leads,companies,tags}.ts`, `lib/{lists,leads,companies}/**` | Pure tree/search/status/tag logic and list-scoped paginated queries; hydrates memberships and derived sending status |
@@ -32,11 +32,11 @@
 | M0 spike routes | Next.js Node-runtime handlers under `app/api/mailboxes/**`, `app/api/spike/**`, and `app/api/cron/poll/**` | Connect/callback, gate unlock, MIME send, history check, forced token refresh, and the automatic `CRON_SECRET`-authenticated poll; force-dynamic with `no-store` responses |
 | Finder | Hunter Email Finder (swappable provider) — planned for M7 | Email lookup, cached in `found_emails` |
 | AI | DeepSeek + Tavily — planned for M8 | Research → draft → humanize; Finder bios |
-| Tracking | Public token-keyed endpoints — planned for M4 | Open pixel and opt-out link |
+| Tracking | Public token-keyed endpoints — open pixel implemented (M4); opt-out link deferred to M5 | Open pixel events; opt-out/suppression link |
 
 ## Interaction flows
 
-Flows 1–7 below describe the specified M4–M8 behavior. M1 authentication and the app shell exist (flow 0), M2 leads and companies exist (flow 0.2), M3 templates exist (flow 0.3), and the spike-level part of flow 3 (mailbox history polling that records replies and bounces on `spike_sends`) exists. The event/enrollment/suppression steps of flow 3 and the rest of flows 1–7 do not.
+Flows 1–7 below describe the target behavior. M1 authentication and the app shell exist (flow 0), M2 leads and companies exist (flow 0.2), M3 templates exist (flow 0.3), M4 implements the sending tick (flow 2), the poll's event/enrollment/suppression application (flow 3), and the open pixel (flow 5), and the spike-level part of flow 3 (mailbox history polling that records replies and bounces on `spike_sends`) exists. Sequence launch (flow 1), manual Inbox replies (flow 4), the opt-out page, Finder, and AI personalization do not exist.
 
 ### 0. Authentication and app shell (M1)
 
@@ -91,7 +91,7 @@ Implemented in M4 (`app/api/cron/tick/route.ts`, `lib/engine/**`).
 5. Render from the step override or template with `renderEmail`: attribute values HTML-escaped, subject single-line/capped, plain-text derived from the HTML, tracking pixel appended when `PIXEL_BASE_URL` is set. The opt-out line and `/u` page are deferred to M5.
 6. Fetch an access token (`getMailboxAccess`), build `multipart/alternative` MIME, and send (`sendMessage`, which never retries).
 7. Persist `gmail_message_id`, `thread_id`, `sent_at`, and rendered snapshots; then set `current_step`, schedule the next step at that step's `days_after_previous` moved into the window, or mark the enrollment `completed`.
-8. Failure policy: 429/5xx retried at +60s and +300s (three attempts total); exhausted or permanent rejection → `failed`, remaining cancelled, and a permanent rejection also sets `bounced` + suppression; revoked/undecryptable token → mailbox `paused` and the message requeued without consuming an attempt; ambiguous → one RFC 822 reconciliation, otherwise the row stays `sending`.
+8. Failure policy: 429 retried at +60s and +300s (three attempts total); network/timeout, 408, and 5xx are ambiguous and reconciled by RFC 822 (never resent); sender-side 4xx → `failed`, remaining cancelled, enrollment `stopped`, no suppression (the poll supplies bounce suppression); revoked/undecryptable token → mailbox `paused` and the message requeued without consuming an attempt; ambiguous → one RFC 822 reconciliation, otherwise the row stays `sending`.
 
 ### 3. Reply and bounce poll (`/api/cron/poll`, every 5 minutes)
 
@@ -165,7 +165,7 @@ Notable constraints:
 | Browser → database | `authenticated` role has **SELECT only**; RLS policies call `is_owner()`. The M1 hardening migration revokes write privileges that Supabase default privileges may have granted. |
 | Server → database | Service-role key, server-only; every mutation re-checks the owner because RLS does not apply |
 | Supabase scheduler → Vercel | `/api/cron/poll` and `/api/cron/tick` require `Authorization: Bearer $CRON_SECRET` with a constant-time compare |
-| Recipient → app (planned, M4) | Token-keyed public pixel/opt-out endpoints; no data leakage |
+| Recipient → app (M4 pixel; opt-out M5) | Token-keyed public pixel now, opt-out endpoint later; no data leakage |
 | Secrets at rest | Gmail refresh tokens AES-256-GCM with AAD `gatherer:refresh-token:v1`; key in env and never rotated after first connect |
 | Secrets in transit to the browser | `GET /api/mailboxes` serializes an explicit public shape; `refresh_token_enc` never leaves the server |
 | Third-party | Hunter, DeepSeek, Tavily keys server-only |
@@ -185,7 +185,8 @@ Notable constraints:
 | Crash after claim, before/after send (M4 design) | Rows in `sending` >10 min reconciled by Gmail Sent search on `rfc822_message_id` before retry |
 | Crash between `spike_sends` insert and Gmail call (M0) | The row stays `sending`; nothing retries it automatically, and M0 has no reconciliation sweep |
 | Gmail send succeeds, `spike_sends` update fails (M0) | Route returns 200 with `persisted: false` and the Gmail ids; the UI warns never to resend |
-| 429 / 5xx from Gmail | Retryable error surfaced; the M0 adapter retries a network failure or 429/5xx once, and M4 adds exponential backoff |
+| 429 from Gmail | Retried at +60s then +300s (three attempts total); network/timeout, 408, and 5xx are reconciled by RFC 822 rather than retried |
+| Sender-side 4xx on send | Message `failed`, remaining cancelled, enrollment `stopped`; no bounce/suppression (the poll's DSN path handles undeliverable addresses) |
 | Permanent bad address | `failed` message, `bounced` enrollment, remaining steps cancelled (M4) |
 | Revoked/expired token or `invalid_grant` on refresh | Mailbox set to `paused`; the UI shows Reconnect; send/check return `mailbox_not_active` |
 | Token decryption failure (`TOKEN_ENCRYPTION_KEY` changed or envelope corrupt) | `TokenCipherError`; mailbox set to `paused`; token-status returns 409 `token_unreadable` |

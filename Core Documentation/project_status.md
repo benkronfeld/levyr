@@ -8,7 +8,7 @@
 
 **Snapshot:** 2026-11-15
 **Phase:** M4 merged (`870fa32`) and verified on production for every non-send criterion (2026-11-15); live Gmail send/reply/bounce verification deferred to M5; M1–M3 production-verified; M0 production round trip and day-8 token check pending
-**Branch:** `main` at `870fa32` (M4 merge `870fa32`; M3 review fixes `756c2e7`; M3/Leads merge `c24f819`; M1 merge `59f7e88`; nav refinements `e589349`; mandatory-reviewer workflow `a2b6393`; M2 merge `8366177`; M2 field/column fixes `c5447e4`). The M0/M1/M2/M3/M4 work branches are kept.
+**Branch:** `main` at `1ba69cfa` — the M4 merge `870fa32` plus its docs commit (M3 review fixes `756c2e7`; M3/Leads merge `c24f819`; M1 merge `59f7e88`; nav refinements `e589349`; mandatory-reviewer workflow `a2b6393`; M2 merge `8366177`; M2 field/column fixes `c5447e4`). The M0/M1/M2/M3/M4 work branches are kept.
 
 ## Milestones
 
@@ -84,7 +84,7 @@ M3 is **complete**: all five criteria passed on the deployed Vercel app on 2026-
 | 3 | Daily limit per mailbox, weekdays, per-sequence window/timezone, randomized gaps | **Verified against the production database with seeded rows (2026-11-15).** Claims are rejected at the cap and outside the weekday/window; a claim stores the gap and blocks a second claim; settings edits are read live. Live log observation deferred to M5. |
 | 4 | Stop-on-reply: a manual Gmail reply cancels the next step and sets `replied` | **Implemented (poll writes `events`, sets `replied`, cancels remaining; preflight re-checks the thread) and unit-tested. Live verification deferred to M5.** |
 | 5 | Bounce sets `bounced` and cancels; unsubscribe/“stop” suppresses and stops | **Implemented and unit-tested (match/decide/whole-word “stop”); live DSN/reply verification deferred to M5.** |
-| 6 | Retries (429/5xx exponential, max 3), permanent failure, revoked token pauses the mailbox | **Implemented and unit-tested (retry schedule, error classification); live Gmail failure paths deferred to M5.** |
+| 6 | Retries (429/5xx exponential, max 3), permanent failure, revoked token pauses the mailbox | **Implemented and unit-tested.** 429 retries at 60s then 300s (three attempts); network/timeout, 408, and 5xx are reconciled by RFC 822 instead of resent; sender-side 4xx stops the enrollment without suppression; a revoked token pauses the mailbox. Live Gmail failure paths deferred to M5. |
 | 7 | Suppression is checked immediately before every send | **Implemented in preflight; verified by review and unit tests. Live send deferred to M5.** |
 | 8 | The claiming query skips a mailbox in its gap, over its cap, or outside its window | **Verified against the production database with seeded rows (2026-11-15).** |
 | 9 | Settings page: connect/disconnect, per-mailbox daily limit, suppression add/remove, defaults | **Verified on production (2026-11-15).** The authenticated Playwright run passed 17/17: cap edit, disconnect, suppression add/remove, defaults save/restore, and `/spike`. OAuth connect remains a manual check. |

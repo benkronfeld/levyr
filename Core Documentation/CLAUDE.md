@@ -155,7 +155,7 @@ Vercel hosts only the app; **Supabase owns scheduling** because Vercel's free cr
 - The tick runs the claiming query from spec §2.3: only due messages whose enrollment and sequence are active, whose mailbox is active and past `next_send_not_before`, inside the sequence's ISO weekday and time window, and under the mailbox's `daily_cap`.
 - Claim with `FOR UPDATE SKIP LOCKED`, set status `sending`, and in the same transaction push `mailboxes.next_send_not_before = now() + random(min_gap_seconds..max_gap_seconds)`. This is what makes concurrent ticks safe and enforces the randomized 2–5 minute gap.
 - Before every send, re-check live: Gmail thread for replies/bounces, `suppression` (email or domain), and that the enrollment is still `active`.
-- Failures: 429/5xx back off exponentially (max 3 attempts); permanent bad address → message `failed`, enrollment `bounced`; revoked token → mailbox `paused`, queue halts.
+- Failures: 429 retries at 60s then 300s (three attempts total); network/timeout, 408, and 5xx are ambiguous and reconciled by RFC 822 (never resent); sender-side 4xx fails the message, cancels remaining, and stops the enrollment **without** suppression (the DSN/reply poll is the bounce path); revoked token → mailbox `paused`, queue halts.
 - Crash safety: rows stuck in `sending` >10 minutes are reconciled by searching Gmail Sent for the stored `rfc822_message_id` **before** any retry. Never send twice.
 - After a successful send, create the next step's row at `sent_at + days_after_previous`, moved into the next valid weekday/window.
 
@@ -202,7 +202,7 @@ The open pixel (`/api/t/o/[token]`) is public and token-keyed, always returns a 
 - The daily cap is counted in the global `settings.timezone`; the send window and weekday use the sequence's `timezone`. The window is end-exclusive and restricted to ISO weekdays 1–5.
 - `messages` now carries `mailbox_id`, `to_email`, and rendered subject/body/plain-text snapshots. `tracking_token` defaults to a DB-generated hex token. `events.source_message_id` is unique when present, so poll writers must insert with conflict handling.
 - The next step is scheduled with **that step's** `days_after_previous`, not the just-sent step's. Next-step creation is an idempotent upsert on `(enrollment_id, step_id)`; `messages.after_send_pending` marks a sent row whose scheduling has not finished and is resumed by the tick.
-- Send error classification: network/timeout (no status), 408, and 5xx are ambiguous and reconciled by RFC 822 — never resent; 429 is retryable; 401 and permission 403 pause the mailbox; a 403 rate limit retries; only recipient-level 4xx failures bounce and suppress.
+- Send error classification: network/timeout (no status), 408, and 5xx are ambiguous and reconciled by RFC 822 — never resent; 429 is retryable; 401 and permission 403 pause the mailbox; a 403 rate limit retries; other 4xx failures stop the enrollment without bounce or suppression (the DSN/reply poll supplies bounces and suppression).
 - Suppression rows are unique by email and by lowercased domain; a send is blocked by either.
 - The opt-out line, `/u/<token>` page, and `sequences.include_optout` are deferred to M5; reply-text “stop”/“unsubscribe” is the current unsubscribe path.
 
