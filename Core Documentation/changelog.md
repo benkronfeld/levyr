@@ -23,6 +23,7 @@
 - **Verified against the production database:** the seeded claim engine passed **12/12** — weekday/window rejection, zero and reached daily caps, mailbox gap, two concurrent claims never returning the same row, and the one-active-enrollment 409 constraint.
 - **Scheduler confirmed:** the Supabase `gatherer-tick` job is active, runs every minute, and its scheduled calls to the deployed endpoint return 200; an unauthenticated call returns 401.
 - **Cleanup:** every seeded mailbox, sequence, template, lead, enrollment, message, and suppression entry was deleted (zero residue); the admin-minted session was revoked; settings were restored. OAuth connect remains a manual check, and the live send / stop-on-reply / DSN bounce / retry criteria remain deferred to M5 by Ben's decision.
+- **Docs corrected:** the failure policy now matches the hardened code (429 retries at 60s/300s; network/timeout, 408, and 5xx reconcile by RFC 822; sender-side 4xx stops without bounce or suppression), and the sending tick, poll application, pixel, and Settings are described as implemented rather than planned. Merged at `3bfdb72`.
 - **Where:** deployed `main` at `870fa32`; evidence in `Core Documentation/project_status.md`.
 
 ## 2026-11-15 — M4 sending engine and Settings implemented (live Gmail verification deferred to M5)
