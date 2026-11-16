@@ -39,6 +39,36 @@ describe("friendlyApiErrorPayload", () => {
     );
   });
 
+  it("maps sequence codes to human copy", () => {
+    expect(friendlyApiErrorPayload({ error: "sequence_not_found" })).toBe(
+      "That sequence no longer exists.",
+    );
+    expect(friendlyApiErrorPayload({ error: "sequence_not_draft" })).toBe(
+      "This sequence has launched and can no longer be edited. Pause or resume it instead.",
+    );
+    expect(friendlyApiErrorPayload({ error: "sequence_not_active" })).toBe(
+      "This sequence is not active.",
+    );
+    expect(friendlyApiErrorPayload({ error: "sequence_no_mailbox" })).toBe(
+      "Choose a sending mailbox before launching.",
+    );
+    expect(friendlyApiErrorPayload({ error: "sequence_no_steps" })).toBe(
+      "Add at least one email step before launching.",
+    );
+    expect(friendlyApiErrorPayload({ error: "invalid_steps" })).toBe(
+      "Check the email steps and try again.",
+    );
+    expect(friendlyApiErrorPayload({ error: "invalid_audience" })).toBe(
+      "Choose at least one lead to enroll.",
+    );
+    expect(friendlyApiErrorPayload({ error: "no_eligible_leads" })).toBe(
+      "None of the selected leads can be enrolled right now.",
+    );
+    expect(friendlyApiErrorPayload({ error: "mailbox_not_active" })).toBe(
+      "That mailbox is paused or disconnected.",
+    );
+  });
+
   it("never shows a raw unknown code", () => {
     expect(friendlyApiErrorPayload({ error: "some_new_code" })).toBe(
       "Something went wrong. Try again.",

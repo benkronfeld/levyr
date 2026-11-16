@@ -241,13 +241,25 @@ export async function sendClaimedMessage(
     return { status: "ambiguous" };
   }
   if (!preflight.ok) {
+    if (preflight.action === "requeue") {
+      // The sequence was paused or left active after the claim. Release the
+      // row without consuming an attempt and send nothing.
+      await requeueClaimedMessage(message.messageId);
+      return { status: "requeued", reason: preflight.reason };
+    }
     return { status: "failed", error: preflight.reason };
   }
 
-  // 3. Render the subject/HTML/text with the tracking pixel last.
+  // 3. Render the subject/HTML/text with the tracking pixel and, when the
+  // sequence asks for it, the opt-out footer. Both need the public base URL;
+  // without it the send still goes out, just without the link.
   const base = pixelBaseUrl();
   const pixelUrl =
     base === null ? null : `${base}/api/t/o/${message.trackingToken}`;
+  const optOutUrl =
+    message.includeOptout && base !== null
+      ? `${base}/u/${message.trackingToken}`
+      : null;
 
   let rendered: RenderedEmail;
   try {
@@ -262,6 +274,7 @@ export async function sendClaimedMessage(
       subjectOverride: message.subjectOverride,
       bodyOverride: message.bodyOverride,
       pixelUrl,
+      optOutUrl,
     });
   } catch (error) {
     const reason =

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  BAD_REQUEST_CODES,
   DataError,
   isForeignKeyViolation,
   isUniqueViolation,
@@ -48,6 +49,8 @@ describe("statusForDataError", () => {
     "invalid_list",
     "invalid_folder",
     "template_in_use",
+    "sequence_not_draft",
+    "sequence_not_active",
   ];
   const missing: DataErrorCode[] = [
     "list_not_found",
@@ -57,6 +60,17 @@ describe("statusForDataError", () => {
     "tag_not_found",
     "member_not_found",
     "template_not_found",
+    "suppression_not_found",
+    "mailbox_not_found",
+    "sequence_not_found",
+  ];
+  const badRequests: DataErrorCode[] = [
+    "sequence_no_mailbox",
+    "sequence_no_steps",
+    "invalid_steps",
+    "invalid_audience",
+    "no_eligible_leads",
+    "mailbox_not_active",
   ];
 
   it("maps conflicts to 409", () => {
@@ -65,6 +79,13 @@ describe("statusForDataError", () => {
 
   it("maps missing rows to 404", () => {
     for (const code of missing) expect(statusForDataError(code)).toBe(404);
+  });
+
+  it("maps invalid sequence requests to 400", () => {
+    for (const code of badRequests) {
+      expect(BAD_REQUEST_CODES.has(code)).toBe(true);
+      expect(statusForDataError(code)).toBe(400);
+    }
   });
 
   it("maps unknown failures to 500", () => {

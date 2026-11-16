@@ -2,10 +2,19 @@ import "server-only";
 
 import type { EnrollmentStatus } from "@/lib/leads/status";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { markSequenceCompletedIfDone } from "@/lib/supabase/sequences";
 
 const ENROLLMENT_COLUMNS =
   "id,sequence_id,lead_id,status,current_step,created_at";
 const LEAD_COLUMNS = "id,full_name,email,company,job_title";
+
+/** A status that can end a sequence once no active enrollment remains. */
+const TERMINAL_STATUSES: ReadonlySet<EnrollmentStatus> = new Set<EnrollmentStatus>([
+  "replied",
+  "bounced",
+  "completed",
+  "stopped",
+]);
 
 export interface EnrollmentRow {
   id: string;
@@ -48,6 +57,7 @@ export async function getEnrollment(id: string): Promise<EnrollmentRow | null> {
 export async function setEnrollmentStatus(
   id: string,
   status: EnrollmentStatus,
+  sequenceId?: string,
 ): Promise<void> {
   const { error } = await supabaseAdmin()
     .from("enrollments")
@@ -55,6 +65,38 @@ export async function setEnrollmentStatus(
     .eq("id", id);
 
   if (error) throw repositoryError("setEnrollmentStatus", error.message);
+
+  // Centralized completion: any terminal write can close its sequence once no
+  // active enrollment remains. Best effort — never hide the status write.
+  if (!TERMINAL_STATUSES.has(status)) return;
+
+  try {
+    let resolvedSequenceId = sequenceId;
+
+    if (resolvedSequenceId === undefined) {
+      const { data, error: lookupError } = await supabaseAdmin()
+        .from("enrollments")
+        .select("sequence_id")
+        .eq("id", id)
+        .maybeSingle();
+
+      if (lookupError) {
+        throw repositoryError("setEnrollmentStatus", lookupError.message);
+      }
+      resolvedSequenceId =
+        (data as unknown as { sequence_id: string } | null)?.sequence_id ??
+        undefined;
+    }
+
+    if (resolvedSequenceId !== undefined) {
+      await markSequenceCompletedIfDone(resolvedSequenceId);
+    }
+  } catch (completionError) {
+    console.error(
+      "setEnrollmentStatus sequence completion failed:",
+      completionError instanceof Error ? completionError.name : "unknown error",
+    );
+  }
 }
 
 export async function setCurrentStep(

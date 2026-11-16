@@ -16,9 +16,10 @@ import {
 } from "@/lib/supabase/messages";
 import { addSuppression, isSuppressed } from "@/lib/supabase/suppression";
 import { setMailboxStatus } from "@/lib/supabase/mailboxes";
+import { getSequenceRuntimeState } from "@/lib/supabase/sequences";
 import type { ClaimedMessage } from "@/lib/engine/types";
 
-export type PreflightAction = "cancel" | "bounce" | "stop";
+export type PreflightAction = "cancel" | "bounce" | "stop" | "requeue";
 
 export type PreflightResult =
   | { ok: true }
@@ -103,6 +104,18 @@ export async function runPreflight(
     await cancelClaimedMessage(message.messageId, reason);
     await cancelRemainingMessages(message.enrollmentId, reason);
     return { ok: false, action: "cancel", reason };
+  }
+
+  // 1b. The sequence must still be active and unpaused. A pause between the
+  // claim and this check releases the claim instead of sending; the tick will
+  // pick the row up again after resume. No attempt is consumed.
+  const sequence = await getSequenceRuntimeState(message.sequenceId);
+  if (
+    sequence === null ||
+    sequence.status !== "active" ||
+    sequence.paused_at !== null
+  ) {
+    return { ok: false, action: "requeue", reason: "sequence_paused" };
   }
 
   // 2. Suppression is checked immediately before every send.

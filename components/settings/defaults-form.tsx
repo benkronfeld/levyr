@@ -23,26 +23,10 @@ import {
   SETTINGS_GAP_MIN_SECONDS,
   settingsUpdateSchema,
 } from "@/lib/settings/schema";
+import { COMMON_TIMEZONES } from "@/lib/settings/timezones";
 
 const GENERIC_ERROR = "Something went wrong. Try again.";
 const CUSTOM_ZONE = "__custom__";
-
-/** A short, common IANA list. America/New_York stays first. */
-const COMMON_ZONES = [
-  "America/New_York",
-  "America/Chicago",
-  "America/Denver",
-  "America/Los_Angeles",
-  "America/Anchorage",
-  "Pacific/Honolulu",
-  "Europe/London",
-  "Europe/Paris",
-  "Europe/Berlin",
-  "Asia/Tokyo",
-  "Asia/Singapore",
-  "Australia/Sydney",
-  "UTC",
-] as const;
 
 /** Client-safe mirror of the settings row. */
 export interface DefaultsSettings {
@@ -93,14 +77,14 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
   const maxGapId = useId();
 
   const zoneOptions = useMemo(() => {
-    if ((COMMON_ZONES as readonly string[]).includes(settings.timezone)) {
-      return [...COMMON_ZONES];
+    if ((COMMON_TIMEZONES as readonly string[]).includes(settings.timezone)) {
+      return [...COMMON_TIMEZONES];
     }
     // Keep the stored zone selectable even when it is outside the short list.
-    return [...COMMON_ZONES, settings.timezone];
+    return [...COMMON_TIMEZONES, settings.timezone];
   }, [settings.timezone]);
 
-  const timezoneIsKnown = (COMMON_ZONES as readonly string[]).includes(
+  const timezoneIsKnown = (COMMON_TIMEZONES as readonly string[]).includes(
     settings.timezone,
   );
 
@@ -292,9 +276,6 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
             </div>
           ) : null}
           <FieldError message={fieldErrors.timezone} />
-          <p className="text-xs text-gray-500">
-            Sending windows and daily caps are evaluated in this timezone.
-          </p>
         </div>
       </section>
 
@@ -317,10 +298,6 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
             aria-invalid={fieldErrors.default_daily_cap !== undefined}
           />
           <FieldError message={fieldErrors.default_daily_cap} />
-          <p className="text-xs text-gray-500">
-            Applied to newly connected mailboxes. Existing mailboxes keep their own
-            cap.
-          </p>
         </div>
       </section>
 
@@ -366,10 +343,6 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
             <FieldError message={fieldErrors.max_gap_seconds} />
           </div>
         </div>
-        <p className="mt-3 text-xs text-gray-500">
-          Randomized wait between sends. 2–5 minutes = 120–300 seconds; the
-          maximum must be at least the minimum.
-        </p>
       </section>
     </form>
   );

@@ -3,7 +3,6 @@
 "use client";
 
 import { useCallback, useState, type ReactNode } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PlusIcon } from "lucide-react";
 
@@ -34,8 +33,6 @@ const DAY_8_THRESHOLD_DAYS = 7;
 
 interface MailboxesWorkspaceProps {
   mailboxes: MailboxPublic[];
-  /** `settings.default_daily_cap`, shown as a hint for new mailboxes. */
-  defaultDailyCap: number;
   connected: string | null;
   errorCode: string | null;
   /** Server render timestamp (ms) so token ages match on the client. */
@@ -89,7 +86,6 @@ function InfoBanner({
 /** Mailbox list with inline daily-cap editing, reconnect, and disconnect. */
 export function MailboxesWorkspace({
   mailboxes,
-  defaultDailyCap,
   connected,
   errorCode,
   referenceNow,
@@ -182,12 +178,6 @@ export function MailboxesWorkspace({
           ) : null}
         </div>
       ) : null}
-
-      <p className="text-sm text-gray-600">
-        New mailboxes start with a daily cap of{" "}
-        <span className="font-medium text-black">{defaultDailyCap}</span>. Click a
-        mailbox&apos;s daily cap to change it; the next tick uses the new value.
-      </p>
 
       {mailboxes.length === 0 ? (
         <EmptyState
@@ -292,15 +282,6 @@ export function MailboxesWorkspace({
           </Table>
         </div>
       )}
-
-      {mailboxes.length > 0 ? (
-        <p className="text-xs text-gray-500">
-          Reconnect a paused mailbox to refresh its Google token.{" "}
-          <Link href="/settings/defaults" className="underline underline-offset-2">
-            Edit defaults
-          </Link>
-        </p>
-      ) : null}
 
       <ConfirmDialog
         open={disconnectTarget !== null}

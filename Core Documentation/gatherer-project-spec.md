@@ -173,11 +173,25 @@ Each milestone is done only when every checkbox is true on the deployed (Vercel)
 - [ ] Drafts are humanized: a second pass strips common AI-writing tells (filler openers, inflated or promotional language, em dash overuse, "rule of three" lists, vague claims) and keeps the email short, plain and in Ben's voice. The pass is built from the rules in the `humanizer` skill (based on Wikipedia's "Signs of AI writing"), written into a reusable prompt and run through DeepSeek. Spot-check on 10 sample drafts: the humanized version reads naturally and keeps every fact and personalization detail from the first draft.
 - [ ] Output is editable and only saved on Ben's confirmation; failures (timeout, empty search) degrade gracefully to the plain template.
 
+### M9. Reliability, observability, and failure-proofing
+The app sends real email and tracks real replies for real networking, so silent failure is the worst outcome. M9 makes every background process prove it ran, surfaces failures inside the app, detects broken safety invariants, and provides recovery that can never resend.
+
+- [ ] Every tick and poll run records a heartbeat (job, start, finish, outcome, counters, error). The app shows a warning banner when the tick has not succeeded for 5 minutes or the poll for 15 minutes, and a **Health** page lists the last run, last failure, duration, and counters for each job.
+- [ ] The Health page shows queue state at a glance: messages due now, overdue, stuck in `sending`, waiting on `after_send_pending`, `failed` messages, stopped enrollments, paused mailboxes, and the last invariant-check result, each linking to the affected records.
+- [ ] Background jobs, the poll, the pixel, and mutating API handlers write deduplicated errors to an error log (scope, code, safe message, occurrences, first/last seen, resolved) that never contains secrets, tokens, or email content. Unresolved errors appear on the Health page and can be dismissed.
+- [ ] A periodic invariant check detects and reports: an active enrollment whose lead replied, bounced, or unsubscribed; a scheduled message to a suppressed address; a duplicate send for the same enrollment and step; a message scheduled in the past beyond a tolerance; an active enrollment with no scheduled next message; and rows stuck in `sending` past reconciliation. Each finding is logged, shown on the Health page, and has a unit test.
+- [ ] A missed heartbeat, a failed invariant check, a paused mailbox, or repeated send failures raises one alert to Ben through a channel that does not depend on the failing component, deduplicated until acknowledged. Alerts never contain message bodies or tokens, and the in-app banner remains until acknowledged.
+- [ ] Safe recovery actions exist for: requeueing a failed message only after a Gmail Sent check proves it was never sent, resetting a stuck `sending` row through reconciliation, re-running the poll from the last good cursor, reconnecting a paused mailbox, and reactivating a stopped enrollment with confirmation. Every action is audit-logged and can never resend.
+- [ ] Supabase backup retention is confirmed, one restore into a scratch database is rehearsed and verified, and the steps are documented in the reliability runbook.
+- [ ] Fault-injection tests cover a 5xx or timeout after a successful Gmail send, a crash between claim and send, duplicate poll delivery, concurrent ticks, an expired history cursor, a suppression race, a stale heartbeat, a stalled `after_send_pending` row, and timezone/DST boundaries for send windows and daily caps.
+- [ ] `docs/reference/reliability.md` is written: every failure mode, how it is surfaced, the recovery steps, the alert thresholds, and the actions that must never be taken (manual resend, token-key rotation).
+- [ ] One week on the deployed app with zero double-sends and zero missed stop-on-reply; every alert received is resolved or explained; the Health page ends the week with no unresolved invariant finding and no stale heartbeat.
+
 ### MVP complete
-All of M0-M8 done, plus: 1 real sequence sent to real recipients, a week of runtime with no double-sends, no missed stop-on-reply, and monthly spend under $49 (tracked).
+All of M0-M9 done, plus: 1 real sequence sent to real recipients, a week of runtime with no double-sends, no missed stop-on-reply, and monthly spend under $49 (tracked).
 
 ### Final step: public demo site (after MVP complete)
-The last build step is a shareable demo for friends and recruiters. It is not part of M0-M8 and never changes the production app or data.
+The last build step is a shareable demo for friends and recruiters. It is not part of M0-M9 and never changes the production app or data.
 - [ ] A separate public deployment and shareable link opens without an owner account and shows the finished UI with fictional data.
 - [ ] It cannot reach the production database, mailboxes, or any production secret; creating, breaking, or deleting the demo cannot affect production.
 - [ ] Sending, mailboxes, cron, the open pixel, and opt-out are disabled; the UI clearly says the demo does not send.
@@ -491,6 +505,8 @@ limit 1
 for update of m skip locked;
 ```
 
+- **M9 (planned) reliability tables:** `cron_runs` (job, start/finish, outcome, counters, safe error), `app_errors` (scope, code, safe message, occurrences, first/last seen, resolved), and `recovery_actions` (action, target, detail, outcome, timestamp). They are additive, touch no existing table, and are designed in [`docs/reference/reliability.md`](docs/reference/reliability.md); the DDL lands with the M9 migration.
+
 ## 2.4 API design
 
 All `/api/*` routes require a valid Supabase session unless marked otherwise. All inputs validated with Zod.
@@ -536,6 +552,7 @@ All `/api/*` routes require a valid Supabase session unless marked otherwise. Al
 - `GET|PATCH /api/settings` (default daily cap for new mailboxes, gaps, timezone)
 - `PATCH /api/mailboxes/:id` `{ daily_cap }` change a mailbox's daily limit
 - `GET|POST|DELETE /api/suppression`
+- **M9 (planned):** `GET /api/health` for the Health page and banner, plus owner-gated recovery endpoints; the Health page is recommended under Settings. Alert transport is an optional owner-only webhook (`ALERT_WEBHOOK_URL`), independent of Gmail.
 
 **Machine endpoints (no session; protected otherwise)**
 - `POST /api/cron/tick` header `Authorization: Bearer $CRON_SECRET`; called by `pg_net`
@@ -610,7 +627,7 @@ $$);
 Before step 0: complete `gatherer-setup-checklist.md`.
 
 0. Gmail connection spike (do first)
-1. Auth, layout, left nav, Outfit and theme
+1. Auth, layout, left nav, Inter and theme
 2. Leads and Companies
 3. Templates
 4. Scheduler and sending engine, plus the Settings page (mailboxes, daily limits, suppression list)
@@ -618,6 +635,9 @@ Before step 0: complete `gatherer-setup-checklist.md`.
 6. Inbox and Engagement
 7. Finder
 8. DeepSeek personalization
+9. Reliability, observability, and failure-proofing (heartbeats, Health page, error log, invariant checks, alerts, recovery, backups, runbook)
+
+After step 9 and MVP acceptance, the final separate step is the public demo site.
 
 ## 2.9 Risks and mitigations
 
@@ -629,3 +649,7 @@ Before step 0: complete `gatherer-setup-checklist.md`.
 | Hunter cost higher than expected | Cache every lookup; provider interface keeps the finder swappable |
 | Google token revocation | Mailbox goes `paused` with a UI alert; queue halts instead of failing silently |
 | Bulk sending from a personal account | Per-mailbox daily limit (default 50), weekday-only, randomized gaps; suppression honored |
+| Cron stops firing or errors silently, so nothing sends | M9 job heartbeats, a stale-heartbeat banner, and an alert through a channel independent of the failing component |
+| Reply/bounce tracking quietly stops, so sequences keep running | M9 poll heartbeat and cursor-lag checks, invariant findings for active enrollments, and a weekly end-to-end canary |
+| A sequence stalls (no next step, stuck `sending`, stuck `after_send_pending`) | M9 queue-state checks on the Health page plus safe, audit-logged recovery actions |
+| A bad deploy or data change breaks the app irrecoverably | M9 confirms backup retention and rehearses a restore; schema changes remain migration-only |

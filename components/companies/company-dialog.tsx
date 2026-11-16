@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -291,16 +290,11 @@ export function CompanyDialog({
 }: CompanyDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>
             {mode === "create" ? "New company" : "Edit company"}
           </DialogTitle>
-          <DialogDescription>
-            {mode === "create"
-              ? "Add a company to the selected list."
-              : "Update the company's details. Its lists and tags stay the same."}
-          </DialogDescription>
         </DialogHeader>
         <CompanyForm
           key={mode === "create" ? "create" : (company?.id ?? "edit")}

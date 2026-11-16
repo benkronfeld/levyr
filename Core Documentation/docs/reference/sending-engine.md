@@ -36,7 +36,7 @@ One message is claimed per tick. At the default 2–5 minute gap this is already
 
 ## Rendering
 
-Step overrides win over the template. The six template attributes are resolved once; **only interpolated attribute values are HTML-escaped** (authored HTML and fallbacks are trusted). The subject is single-line, whitespace-collapsed, capped at 250. The body is sent as `multipart/alternative` (plain text from `templateBodyText` plus the HTML), with the tracking pixel appended last when `PIXEL_BASE_URL` is set. The opt-out line and `/u/:token` page are deferred to M5 by Ben's direction; reply-text “stop”/“unsubscribe” is the M4 unsubscribe path.
+Step overrides win over the template. The six template attributes are resolved once; **only interpolated attribute values are HTML-escaped** (authored HTML and fallbacks are trusted). The subject is single-line, whitespace-collapsed, capped at 250. The body is sent as `multipart/alternative` (plain text from `templateBodyText` plus the HTML), with the tracking pixel appended last when `PIXEL_BASE_URL` is set. When the sequence has `include_optout` on, an unsubscribe footer (`Don't want these emails? Unsubscribe: <PIXEL_BASE_URL>/u/<tracking_token>`) is appended to both the HTML and plain-text parts, ahead of the pixel; without `PIXEL_BASE_URL` neither is added. Reply-text “stop”/“unsubscribe” remains a second unsubscribe path.
 
 ## Polling
 
@@ -51,12 +51,15 @@ A reply or bounce matched to a **completed** enrollment records the event but ne
 
 ## Open pixel
 
-`/api/t/o/<token>` always returns a 43-byte transparent GIF (unknown or malformed token included), strips an optional `.png`, and writes an `open` event only when the token matches a message. Requests carrying an owner Supabase cookie are not recorded. `probable_proxy` is set for known proxy user agents, prefetch/preview purpose headers, or a fetch within 15 seconds of send. `HEAD` never writes. The proxy already treats `/api/t/o` and `/u` as public; opt-out is not implemented yet.
+`/api/t/o/<token>` always returns a 43-byte transparent GIF (unknown or malformed token included), strips an optional `.png`, and writes an `open` event only when the token matches a message. Requests carrying an owner Supabase cookie are not recorded. `probable_proxy` is set for known proxy user agents, prefetch/preview purpose headers, or a fetch within 15 seconds of send. `HEAD` never writes. The proxy treats `/api/t/o` and `/u` as public.
+
+`/u/<token>` (M5) uses the same token but resolves it only to a **sent** message. The page load never unsubscribes — mail scanners prefetch links — and shows the recipient address with an Unsubscribe button. The bound Server Action re-resolves the token, adds the email to `suppression` (reason `unsubscribe`), inserts one `unsubscribe` event deduped by `source_message_id = optout:<message id>`, stops the enrollment unless it is already `stopped`/`completed`, cancels remaining scheduled steps, then revalidates and redirects so the page shows “You are unsubscribed.” Invalid, unknown, and unsent tokens all render the same not-valid message.
 
 ## Operational notes
 
 - Supabase cron: `gatherer-tick` every minute and `gatherer-poll` every five minutes, both with `Authorization: Bearer $CRON_SECRET`.
 - Settings (mailbox caps, timezone, gaps) are read live by the claim, so an edit applies to the next tick.
-- `PIXEL_BASE_URL` must be set for pixels to render; without it no pixel is injected.
-- `20261115200000_m4_engine_hardening.sql` (after-send flag, its index, and the unique next-step key) is applied to the linked project.
-- M4 was verified without sending real email (claim RPC, seeded poll application, pixel, Settings, DB constraint). Live send, stop-on-reply, bounce, and retry verification is deferred to M5.
+- `PIXEL_BASE_URL` must be set for pixels and opt-out links to render; without it neither is injected.
+- `20261115200000_m4_engine_hardening.sql` (after-send flag, its index, and the unique next-step key) and `20261116090000_m5_sequences.sql` (paused-aware claim, launch/step RPCs) are applied to the linked project.
+- M4 was verified without sending real email (claim RPC, seeded poll application, pixel, Settings, DB constraint). M5's sequence UI, launch, pause, and opt-out flow were verified locally on 2026-11-16; the live send, stop-on-reply, bounce, retry, and unsubscribe-footer observation remain the first real 3-step sequence.
+- The claim skips a paused sequence, and preflight requeues a claim if the sequence paused between claim and send, so nothing consumes an attempt or sends after a pause.

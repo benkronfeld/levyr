@@ -19,6 +19,16 @@ const COPY: Record<string, string> = {
   mailbox_not_found: "That mailbox no longer exists.",
   template_in_use:
     "This template is used by a sequence step and cannot be deleted.",
+  sequence_not_found: "That sequence no longer exists.",
+  sequence_not_draft:
+    "This sequence has launched and can no longer be edited. Pause or resume it instead.",
+  sequence_not_active: "This sequence is not active.",
+  sequence_no_mailbox: "Choose a sending mailbox before launching.",
+  sequence_no_steps: "Add at least one email step before launching.",
+  invalid_steps: "Check the email steps and try again.",
+  invalid_audience: "Choose at least one lead to enroll.",
+  no_eligible_leads: "None of the selected leads can be enrolled right now.",
+  mailbox_not_active: "That mailbox is paused or disconnected.",
   duplicate_email: "A lead with this email already exists.",
   lead_in_enrollments: "This lead belongs to an enrollment and cannot be deleted.",
   unauthorized: "Your session expired. Sign in again.",
