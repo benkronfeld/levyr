@@ -64,11 +64,11 @@ Create both yourself, store them in your password manager, and add them as envir
 
 **Partially verified as of 2026-11-15.** The app is deployed and the M1 login/shell and M2 leads/companies screens passed their production checks.
 - **Verified on production (2026-11-15):** the app deploys and shows the login page; Ben can log in and a non-owner is rejected; the M1 shell/nav/theme and M2 screens work; the Gmail OAuth redirect works from localhost.
-- **Still pending:** the M0 production mailbox round trip and day-8 token check; `/api/cron/tick` returning 200/401 on production (the endpoint now exists); a fresh audit of every Vercel environment variable.
+- **Still pending:** the M0 production mailbox round trip and day-8 token check; a fresh audit of every Vercel environment variable. (The `gatherer-tick` scheduler is confirmed calling production every minute with 200s, and 401 without the secret.)
 
 - [ ] App deploys to Vercel and shows the login page.
 - [ ] Ben can log in with email and password; a second account cannot (signups are disabled).
 - [ ] `CRON_SECRET` and `TOKEN_ENCRYPTION_KEY` are generated and saved in the password manager.
-- [ ] Supabase can call `/api/cron/tick` and gets a 200 (and a 401 without the secret).
+- [x] Supabase can call `/api/cron/tick` and gets a 200 (and a 401 without the secret). — verified on production 2026-11-15.
 - [ ] Every environment variable in the spec is set in Vercel (production) and `.env`.
 - [ ] Gmail OAuth redirect works from both localhost and production.

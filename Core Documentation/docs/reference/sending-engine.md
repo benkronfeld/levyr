@@ -30,7 +30,7 @@ One message is claimed per tick. At the default 2–5 minute gap this is already
   - **429** → retry at +60s/+300s (three attempts total; nothing was accepted).
   - **network error/timeout (no status), 408, 5xx** → **ambiguous**: one RFC 822 lookup; found → sent; not found → the row stays `sending` for reconciliation. Never resent.
   - **401 or a permission 403** → mailbox `paused`, message requeued without consuming an attempt. A **403 rate limit** is retried.
-  - other recipient-level 4xx → `failed`, remaining cancelled; a permanent rejection also sets the enrollment `bounced` and adds suppression.
+  - other 4xx → `failed`, remaining cancelled, enrollment `stopped`, **no** suppression (the DSN/reply poll supplies bounce suppression).
 - Reconciliation: rows `sending` with `claimed_at` older than 10 minutes are looked up in Gmail Sent by `rfc822msgid:`. Found → marked sent and advanced; after three failed confirmations → `failed` (`send_unconfirmed`) and the enrollment stops. Never resent.
 - After-send recovery: the next step is inserted with an idempotent upsert keyed on `(enrollment_id, step_id)`, so overlapping reconciliation cannot duplicate a follow-up. A sent row keeps `after_send_pending=true` until scheduling or completion finishes; the tick re-runs after-send for those rows, so a transient DB failure cannot silently stall a sequence.
 

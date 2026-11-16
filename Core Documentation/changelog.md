@@ -17,6 +17,14 @@
 
 ---
 
+## 2026-11-15 — M4 verified on production (non-send surface)
+
+- **Verified on production:** with an authenticated Playwright run against the deployed app — **17/17** checks: pixel GIF for a known token with benign fetch → event, proxy UA → `probable_proxy`, owner cookie → no event, unknown token and HEAD → GIF without writes; `/api/cron/tick` 401 without the secret; Settings mailbox daily-cap edit and soft disconnect; suppression add/remove; defaults save and restore; `/spike` still renders.
+- **Verified against the production database:** the seeded claim engine passed **12/12** — weekday/window rejection, zero and reached daily caps, mailbox gap, two concurrent claims never returning the same row, and the one-active-enrollment 409 constraint.
+- **Scheduler confirmed:** the Supabase `gatherer-tick` job is active, runs every minute, and its scheduled calls to the deployed endpoint return 200; an unauthenticated call returns 401.
+- **Cleanup:** every seeded mailbox, sequence, template, lead, enrollment, message, and suppression entry was deleted (zero residue); the admin-minted session was revoked; settings were restored. OAuth connect remains a manual check, and the live send / stop-on-reply / DSN bounce / retry criteria remain deferred to M5 by Ben's decision.
+- **Where:** deployed `main` at `870fa32`; evidence in `Core Documentation/project_status.md`.
+
 ## 2026-11-15 — M4 sending engine and Settings implemented (live Gmail verification deferred to M5)
 
 - **Added:** Migration `20261115190000_m4_sending_engine.sql` (applied to the linked project): `messages.mailbox_id/to_email/rendered_body/rendered_body_text/claimed_at/reconcile_attempts`, a DB default for `tracking_token`, `events.source_message_id`, claim-supporting indexes, unique event/suppression keys, and `public.claim_due_message()` — a `SECURITY DEFINER` function executable only by `service_role` that locks `messages` and `mailboxes`, enforces the sequence weekday/window (sequence timezone), the per-mailbox daily cap (settings timezone), the mailbox gap, and marks the row `sending` with a generated RFC 822 id and a randomized next-send gap.
@@ -26,7 +34,7 @@
 - **Added:** Settings: owner-gated `GET|PATCH /api/settings`, `PATCH|DELETE /api/mailboxes/:id`, `GET|POST /api/suppression`, `DELETE /api/suppression/:id`; rebuilt Mailboxes (status, token age, inline daily cap, Reconnect, Disconnect), Suppression (search, add, remove), and Defaults (timezone, default cap, gaps) pages. Mailbox connect is owner-gated and the OAuth callback lands on `/settings`; `/spike` still works.
 - **Deferred by Ben:** the `/u/<token>` opt-out link/page and the `include_optout` line (M5), and live Gmail send/reply/bounce verification (M5).
 - **Fixed after review (2026-11-15):** the mandatory reviewer found a double-send path and several hardening gaps, all fixed:
-  - **Never-retry classification corrected:** a network error/timeout (no HTTP status), a 408, or a 5xx is now **ambiguous** (reconcile by RFC 822, never resend); 429 remains retryable; 401 and permission 403 pause the mailbox; a 403 rate limit retries; only recipient-level 4xx failures bounce.
+  - **Never-retry classification corrected:** a network error/timeout (no HTTP status), a 408, or a 5xx is now **ambiguous** (reconcile by RFC 822, never resend); 429 remains retryable; 401 and permission 403 pause the mailbox; a 403 rate limit retries; other 4xx failures stop the enrollment without bounce or suppression (the DSN/reply poll supplies bounces and suppression).
   - **Concurrent reconciliation hardened:** `messages(enrollment_id, step_id)` is unique and `createNextMessage` is an idempotent upsert; `messages.after_send_pending` marks sent rows whose next-step scheduling has not finished, and the tick resumes them, so a transient DB failure cannot stall a sequence or duplicate a follow-up.
   - **Metrics:** replies and bounces matched to a `completed` enrollment now record their `events` row without changing the status.
   - **“Stop” detection:** only a bare stop, an explicit “stop emailing/sending/contacting…”, or the existing unsubscribe phrases count; ordinary prose containing “stop” is a reply.
