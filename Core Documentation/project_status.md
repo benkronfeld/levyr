@@ -7,8 +7,8 @@
 > **Maintenance:** Update the snapshot date and the affected sections at the end of any work session, and whenever a milestone or checklist item changes. "Done" means verified on the deployed Vercel app (spec §1.6), not locally.
 
 **Snapshot:** 2026-11-15
-**Phase:** M4 implemented and locally verified (live Gmail send/reply/bounce verification deferred to M5); M1–M3 production-verified; M0 production round trip and day-8 token check pending
-**Branch:** `main` at `a5dcef0` with the M4 work uncommitted (M3 review-fixes merge `756c2e7`; M3/Leads merge `c24f819`; M1 merge `59f7e88`; nav refinements `e589349`; mandatory-reviewer workflow `a2b6393`; M2 merge `8366177`; M2 field/column fixes `c5447e4`). The M0/M1/M2/M3 work branches are kept.
+**Phase:** M4 merged to `main` (`870fa32`) and locally verified; live Gmail send/reply/bounce verification deferred to M5; M1–M3 production-verified; M0 production round trip and day-8 token check pending
+**Branch:** `main` at `870fa32` (M4 merge `870fa32`; M3 review fixes `756c2e7`; M3/Leads merge `c24f819`; M1 merge `59f7e88`; nav refinements `e589349`; mandatory-reviewer workflow `a2b6393`; M2 merge `8366177`; M2 field/column fixes `c5447e4`). The M0/M1/M2/M3/M4 work branches are kept.
 
 ## Milestones
 
@@ -19,7 +19,7 @@
 | M1 | Auth, layout, nav, Inter theme | **Complete** (verified on production 2026-11-15) |
 | M2 | Leads and Companies | **Complete** (verified on production 2026-11-15) |
 | M3 | Templates | **Complete** (verified on production 2026-11-15) |
-| M4 | Scheduler and sending engine + Settings | **In progress** (implemented and locally verified 2026-11-15; live Gmail send/reply/bounce verification deferred to M5; uncommitted) |
+| M4 | Scheduler and sending engine + Settings | **In progress** (merged to `main` at `870fa32` and locally verified 2026-11-15; live Gmail send/reply/bounce verification deferred to M5) |
 | M5 | Sequences UI | **Not started** |
 | M6 | Inbox and Engagement | **Not started** |
 | M7 | Finder | **Not started** |
@@ -91,7 +91,7 @@ M3 is **complete**: all five criteria passed on the deployed Vercel app on 2026-
 | 10 | Open pixel records an event, flags probable proxies, ignores Ben’s own views | **Verified locally (2026-11-15).** Benign fetch → event, proxy UA → `probable_proxy`, owner cookie → no event, unknown token and HEAD → GIF without writes. |
 | 11 | A lead cannot be in two active sequences (DB constraint) | **Verified locally (2026-11-15).** A second active enrollment returns 409. |
 
-M4 is **implemented and locally verified for everything that does not send real email**, including the claim RPC, seeded engine checks (12/12), pixel, Settings, and the DB constraint. The spec's live-send criteria (stop-on-reply, DSN bounce, retry against real Gmail, production cap/gap logs) are **deferred to M5 by Ben's decision** and must be signed off there; M4 is not complete yet. The opt-out link/page and `include_optout` line are also deferred to M5.
+M4 is **merged to `main` at `870fa32` and locally verified for everything that does not send real email**, including the claim RPC, seeded engine checks (12/12), pixel, Settings, and the DB constraint. The spec's live-send criteria (stop-on-reply, DSN bounce, retry against real Gmail, production cap/gap logs) are **deferred to M5 by Ben's decision** and must be signed off there; M4 is not complete yet. The opt-out link/page and `include_optout` line are also deferred to M5.
 
 ## What exists
 
@@ -135,7 +135,7 @@ M4 is **implemented and locally verified for everything that does not send real 
   - `components/templates/**`; TipTap (`@tiptap/react`, `@tiptap/pm`, `@tiptap/starter-kit`, `@tiptap/extension-image`) added.
   - No migration: the `templates` table already exists and the open-rate indexes are deferred to M4.
 -  - Local checks: lint, typecheck, **380 tests in 31 files**, and build pass; unauthenticated APIs return 401 and `/sequences/templates` redirects to `/login`. The production run passed 25/25 checks covering the tab titles, the compact header, the Email template/Created titles with the name/subject/created/chevron row, composer formatting, attribute insert, image insert, HTML persistence, row-link edit, delete from the editor, and the 375px layout.
-- **M4 sending engine and Settings (uncommitted working tree, 2026-11-15; live Gmail verification deferred to M5):**
+- **M4 sending engine and Settings (merged at `870fa32`, 2026-11-15; live Gmail verification deferred to M5):**
   - Migration `20261115190000_m4_sending_engine.sql` (applied to the linked project): message mailbox/to_email/rendered body/claimed_at/reconcile columns, a tracking-token default, `events.source_message_id`, claim indexes, unique event/suppression keys, and the `claim_due_message()` RPC (service-role only).
   - Engine `lib/engine/**` (retry, time-window, render, preflight, send, reconcile, after-send), `app/api/cron/tick/route.ts`, the poll upgrade (`lib/poll/**`, `lib/spike/check-mailbox.ts`, `/api/cron/poll`), and the open pixel (`app/api/t/o/[token]`, `lib/tracking/**`).
   - `lib/gmail/mime.ts` now sends multipart/alternative (plain text + HTML); `sendMessage` accepts an optional `threadId` for M6.
@@ -189,7 +189,7 @@ Work to date:
 1. On production, unlock `/spike` and connect both mailboxes once. That connect is authoritative and restarts the 8-day token window; do not reconnect either mailbox afterwards.
 2. Repeat the M0 round trip on production (send, reply, bounce) and confirm the automatic poll records them. Confirm Supabase's `gatherer-poll` job points at the production URL every five minutes and check `cron.job_run_details` for 200s.
 3. On day 8 or later after the production connect (earliest 2026-11-23 if connected on 2026-11-15), run Test refresh token for both mailboxes and confirm `refresh_ok: true` with `age_days > 7`. Only then is M0 done.
-4. Review the M4 work with `/git-branch`, then `/git-main`; deploy and confirm `/api/cron/tick` responds to the cron secret on production. The live send, stop-on-reply, bounce, and retry sign-off happens during M5 (the first real sequence), per Ben's decision.
+4. Deploy `main` and confirm `/api/cron/tick` responds to the cron secret on production. M4 is merged; its live send, stop-on-reply, bounce, and retry sign-off happens during M5 (the first real sequence), per Ben's decision.
 5. Build M5 (Sequences UI): the all-sequences table, the 4-stage wizard, launch/enroll/message creation, and the live M4 sign-off with a real 3-step sequence to test addresses. The opt-out link/page and `include_optout` line also land here.
 6. After M4–M8 and MVP acceptance, build the public demo site (spec §1.6, `docs/reference/demo-site.md`): a separate Vercel project with `DEMO_MODE`, no production Supabase project or secrets, fictional fixtures with per-browser state, sending/mailbox/cron/pixel/opt-out disabled, no visitor storage, `noindex`; then run the isolation checklist and share the link.
 
@@ -245,3 +245,4 @@ Work to date:
 | 2026-11-15 | Verified M3 on the deployed Vercel app: the authenticated production suite passed 25/25 M3 checks (tab titles, list/row layout, composer formatting/link/image/attribute insert, HTML persistence, edit, delete, 375px) and 8/8 Companies inline-tag checks. Unauthenticated API 401 and page redirect confirmed; test data removed and temporary sessions revoked. **M3 complete.** |
 | 2026-11-15 | Changed the Button `default` variant from black to the Gatherer turquoise so every primary button (Save, non-destructive confirms, future defaults) matches the brand; destructive and outline styles are unchanged. Verified the computed color in the authenticated browser. Lint, typecheck, 377 tests in 31 files, and build pass. Uncommitted; not production-verified. |
 | 2026-11-15 | Implemented M4: claim RPC migration (applied), tick engine, poll upgrade (events/enrollments/suppression), open pixel, and Settings (mailboxes, suppression, defaults). Live Gmail verification and the opt-out page are deferred to M5 by Ben. Lint, typecheck, 520 tests in 39 files, and build pass; seeded engine check 12/12 and runtime check 17/17 with zero residue. Uncommitted. |
+| 2026-11-15 | Merged M4 to `main` at `870fa32` (branch kept). The mandatory reviewer found no blockers; its second-pass Medium findings were fixed in `c37774b` (after-send never overwrites a terminal enrollment, sender-side 4xx no longer bounces/suppresses, reconciliation fairness and pending-flag cleanup, in-run poll status overrides, daily-limit retry). Lint, typecheck, 525 tests in 39 files, and build pass; seeded engine 12/12 and runtime 17/17. M4 remains in progress pending the M5 live sign-off. |
