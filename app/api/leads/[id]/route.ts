@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 const ID_SCHEMA = z.uuid();
 const DUPLICATE_EMAIL_MESSAGE = "A lead with this email already exists.";
 const LEAD_IN_ENROLLMENTS_MESSAGE =
-  "This lead belongs to an enrollment and cannot be deleted.";
+  "This lead is in a draft or active sequence and cannot be deleted.";
 
 interface LeadRouteContext {
   params: Promise<{ id: string }>;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2Icon } from "lucide-react";
 
 import { TemplateComposer } from "@/components/templates/template-composer";
@@ -9,15 +9,12 @@ import { Badge } from "@/components/ui/badge";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
 import { overrideSubjectForSave } from "@/lib/sequences/overrides";
 import { OVERRIDE_SUBJECT_MAX } from "@/lib/sequences/schema";
-import {
-  buildPreviewDocument,
-  type PreviewDocumentFonts,
-} from "@/lib/sequences/preview-document";
 import type {
   PreviewEmail,
   PreviewStep,
   SequencePreview,
 } from "@/lib/sequences/types";
+import { hasTemplateBodyContent } from "@/lib/templates/body";
 import type { UnresolvedAttribute } from "@/lib/templates/types";
 
 import { readJson, readSequencePreview, stepLabel } from "./wizard-utils";
@@ -50,54 +47,16 @@ function leadKey(leadId: string, position: number): string {
   return `${leadId}:${position}`;
 }
 
-/** First word of a name, used to label a per-recipient edit button. */
+/** First word of a name, used to label a per-recipient edit badge. */
 function firstName(fullName: string): string {
   return fullName.trim().split(/\s+/)[0] ?? "";
 }
 
-/**
- * Reads the app's resolved font stack and the `@font-face` rules the sandboxed
- * preview iframes need to render with the same font as the email composer.
- * Returns nothing during SSR, where there is no document to inspect.
- */
-function readPreviewFonts(): PreviewDocumentFonts {
-  if (typeof document === "undefined") return {};
-
-  const faces: string[] = [];
-  for (const sheet of Array.from(document.styleSheets)) {
-    let rules: CSSRuleList;
-    try {
-      rules = sheet.cssRules;
-    } catch {
-      // A cross-origin sheet cannot be inspected; skip it.
-      continue;
-    }
-    for (const rule of Array.from(rules)) {
-      try {
-        if (rule instanceof CSSFontFaceRule) faces.push(rule.cssText);
-      } catch {
-        // A rule the browser cannot serialize is not a font face we need.
-      }
-    }
-  }
-
-  return {
-    fontFamily: getComputedStyle(document.body).fontFamily,
-    fontFaces: faces.join("\n"),
-  };
-}
-
-function usePreviewFonts(): PreviewDocumentFonts {
-  const [fonts] = useState<PreviewDocumentFonts>(readPreviewFonts);
-  return fonts;
-}
-
-/** Stage 3: server-rendered per-lead, per-step email previews and edits. */
+/** Stage 3: per-lead, per-step emails, edited directly in the preview. */
 export function PreviewStage({ sequenceId, leadIds }: PreviewStageProps) {
   const [state, setState] = useState<PreviewLoadState>({ status: "loading" });
   const [nonce, setNonce] = useState(0);
   const [activeLeadId, setActiveLeadId] = useState<string | null>(null);
-  const fonts = usePreviewFonts();
 
   useEffect(() => {
     let cancelled = false;
@@ -287,7 +246,6 @@ export function PreviewStage({ sequenceId, leadIds }: PreviewStageProps) {
                         email={emailByKey.get(
                           leadKey(activeLead.id, step.position),
                         )}
-                        fonts={fonts}
                         onChanged={() => setNonce((value) => value + 1)}
                       />
                     ))
@@ -330,26 +288,52 @@ function UnresolvedBadges({
   );
 }
 
+/** What the drafts should adopt once the next refetched preview arrives. */
+type PendingSync =
+  | { kind: "force" }
+  | { kind: "ifUnchanged"; subject: string; body: string };
+
 function PreviewCard({
   sequenceId,
   step,
   lead,
   email,
-  fonts,
   onChanged,
 }: {
   sequenceId: string;
   step: PreviewStep;
   lead: PreviewLead;
   email: PreviewEmail | undefined;
-  fonts: PreviewDocumentFonts;
   onChanged: () => void;
 }) {
-  const [editing, setEditing] = useState(false);
-  const [draftSubject, setDraftSubject] = useState("");
-  const [draftBody, setDraftBody] = useState("");
+  const [draftSubject, setDraftSubject] = useState(email?.subject ?? "");
+  const [draftBody, setDraftBody] = useState(email?.html ?? "");
   const [pending, setPending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  /**
+   * The refetch after a save/reset replaces the rendered email, which can
+   * normalize the subject or resolve attribute values. Adopt the new render
+   * only for the card that made the change: a reset always wins, while a save
+   * yields to anything typed after it was sent.
+   */
+  const pendingSync = useRef<PendingSync | null>(null);
+
+  useEffect(() => {
+    const sync = pendingSync.current;
+    if (sync === null || email === undefined) return;
+
+    if (
+      sync.kind === "ifUnchanged" &&
+      (draftSubject !== sync.subject || draftBody !== sync.body)
+    ) {
+      pendingSync.current = null;
+      return;
+    }
+
+    pendingSync.current = null;
+    setDraftSubject(email.subject);
+    setDraftBody(email.html);
+  }, [email, draftSubject, draftBody]);
 
   const label = stepLabel(step.position);
   const daysText =
@@ -361,26 +345,32 @@ function PreviewCard({
             step.days_after_previous === 1 ? "day" : "days"
           } after the previous step`;
 
-  const canEdit = email !== undefined && email.error === null;
   const name = firstName(lead.fullName);
-  const editLabel = name === "" ? "Edit message" : `Edit for ${name}`;
+  const dirty =
+    email !== undefined &&
+    (draftSubject !== email.subject || draftBody !== email.html);
 
-  function startEditing() {
+  function handleSubjectChange(value: string) {
+    setDraftSubject(value);
+    if (actionError !== null) setActionError(null);
+  }
+
+  function handleBodyChange(value: string) {
+    setDraftBody(value);
+    if (actionError !== null) setActionError(null);
+  }
+
+  function discardChanges() {
     if (email === undefined) return;
     setDraftSubject(email.subject);
     setDraftBody(email.html);
-    setActionError(null);
-    setEditing(true);
-  }
-
-  function cancelEditing() {
-    setEditing(false);
     setActionError(null);
   }
 
   async function saveOverride() {
     if (email === undefined) return;
 
+    const submitted = { subject: draftSubject, body: draftBody };
     setPending(true);
     setActionError(null);
     try {
@@ -398,9 +388,11 @@ function PreviewCard({
           subject: overrideSubjectForSave({
             hasSubjectSource: email.has_subject_source,
             previewSubject: email.subject,
-            draftSubject,
+            draftSubject: submitted.subject,
           }),
-          body: draftBody,
+          // An emptied composer serializes to "<p></p>"; fall back to the step
+          // body instead of saving a body that can never render.
+          body: hasTemplateBodyContent(submitted.body) ? submitted.body : "",
         }),
       });
 
@@ -411,7 +403,7 @@ function PreviewCard({
         return;
       }
 
-      setEditing(false);
+      pendingSync.current = { kind: "ifUnchanged", ...submitted };
       onChanged();
     } catch {
       setActionError(GENERIC_ERROR);
@@ -440,7 +432,7 @@ function PreviewCard({
         return;
       }
 
-      setEditing(false);
+      pendingSync.current = { kind: "force" };
       onChanged();
     } catch {
       setActionError(GENERIC_ERROR);
@@ -474,21 +466,9 @@ function PreviewCard({
             {name === "" ? "Edited for recipient" : `Edited for ${name}`}
           </Badge>
         ) : null}
-        <div className="ml-auto flex items-center gap-2">
-          {daysText !== null ? (
-            <span className="text-xs text-gray-500">{daysText}</span>
-          ) : null}
-          {canEdit && !editing ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={startEditing}
-            >
-              {editLabel}
-            </Button>
-          ) : null}
-        </div>
+        {daysText !== null ? (
+          <span className="ml-auto text-xs text-gray-500">{daysText}</span>
+        ) : null}
       </header>
 
       <div className="space-y-2 p-4">
@@ -503,14 +483,16 @@ function PreviewCard({
           >
             This step could not be rendered: {email.error}
           </div>
-        ) : editing ? (
-          <div className="space-y-2">
+        ) : (
+          <>
+            <UnresolvedBadges unresolved={email.unresolved} />
             <TemplateComposer
               subject={draftSubject}
               body={draftBody}
               subjectMaxLength={OVERRIDE_SUBJECT_MAX}
-              onSubjectChange={setDraftSubject}
-              onBodyChange={setDraftBody}
+              onSubjectChange={handleSubjectChange}
+              onBodyChange={handleBodyChange}
+              disabled={pending}
             />
             {actionError !== null ? (
               <div
@@ -520,59 +502,43 @@ function PreviewCard({
                 {actionError}
               </div>
             ) : null}
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              {email.overridden ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={pending}
-                  onClick={resetOverride}
-                >
-                  Reset to step
-                </Button>
-              ) : null}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={pending}
-                onClick={cancelEditing}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                variant="brand"
-                size="sm"
-                disabled={pending}
-                onClick={saveOverride}
-              >
-                {pending ? "Saving…" : "Save"}
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <>
-            <p className="text-sm text-black">
-              <span className="text-gray-500">Subject: </span>
-              {email.subject === "" ? "—" : email.subject}
-            </p>
-            <UnresolvedBadges unresolved={email.unresolved} />
-            {actionError !== null ? (
-              <div
-                role="alert"
-                className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
-              >
-                {actionError}
+            {dirty || email.overridden ? (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {email.overridden ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={pending}
+                    onClick={resetOverride}
+                  >
+                    Reset to step
+                  </Button>
+                ) : null}
+                {dirty ? (
+                  <>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={pending}
+                      onClick={discardChanges}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="brand"
+                      size="sm"
+                      disabled={pending}
+                      onClick={saveOverride}
+                    >
+                      {pending ? "Saving…" : "Save"}
+                    </Button>
+                  </>
+                ) : null}
               </div>
             ) : null}
-            <iframe
-              sandbox=""
-              srcDoc={buildPreviewDocument(email.html, fonts)}
-              title={`Email preview for ${lead.fullName}`}
-              className="h-[420px] w-full rounded-md border border-gray-200 bg-white"
-            />
           </>
         )}
       </div>

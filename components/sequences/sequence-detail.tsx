@@ -16,14 +16,12 @@ import { SequencePerformance } from "@/components/sequences/sequence-performance
 import { SequenceStatusBadge } from "@/components/sequences/sequence-status-badge";
 import { Button } from "@/components/ui/button";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
+import { deleteSequenceDescription } from "@/lib/sequences/delete";
 import { currentStateLabel } from "@/lib/sequences/state";
 import type { SequenceDetail as SequenceDetailData } from "@/lib/sequences/types";
 import { formatTemplateDate } from "@/lib/templates/format";
 
 const GENERIC_ERROR = "Something went wrong. Try again.";
-
-const DELETE_DESCRIPTION =
-  "This permanently deletes the draft and its steps. This cannot be undone.";
 
 const LOCKED_NOTICE =
   "Steps and settings are locked after launch. Pause and resume are still available.";
@@ -146,7 +144,7 @@ export function SequenceDetail({
         headers: { Accept: "application/json" },
       });
 
-      // A 404 means the draft is already gone; treat it as success.
+      // A 404 means the sequence is already gone; treat it as success.
       if (!response.ok && response.status !== 404) {
         setDeleteError(await friendlyApiErrorResponse(response));
         return;
@@ -211,28 +209,27 @@ export function SequenceDetail({
             ) : null}
 
             {sequence.status === "draft" ? (
-              <>
-                <Button asChild variant="outline" size="sm">
-                  <Link href={`/sequences/${sequence.id}/edit`}>
-                    <PencilIcon aria-hidden="true" />
-                    Edit
-                  </Link>
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="text-destructive hover:text-destructive"
-                  onClick={() => {
-                    setDeleteError(null);
-                    setDeleteOpen(true);
-                  }}
-                >
-                  <Trash2Icon aria-hidden="true" />
-                  Delete
-                </Button>
-              </>
+              <Button asChild variant="outline" size="sm">
+                <Link href={`/sequences/${sequence.id}/edit`}>
+                  <PencilIcon aria-hidden="true" />
+                  Edit
+                </Link>
+              </Button>
             ) : null}
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-destructive hover:text-destructive"
+              onClick={() => {
+                setDeleteError(null);
+                setDeleteOpen(true);
+              }}
+            >
+              <Trash2Icon aria-hidden="true" />
+              Delete
+            </Button>
           </div>
         </div>
       </div>
@@ -353,7 +350,9 @@ export function SequenceDetail({
           }
         }}
         title={`Delete ${sequence.name}?`}
-        description={deleteError ?? DELETE_DESCRIPTION}
+        description={
+          deleteError ?? deleteSequenceDescription(sequence.status)
+        }
         confirmLabel="Delete"
         onConfirm={() => {
           void handleDelete();

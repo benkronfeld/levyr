@@ -20,7 +20,7 @@ import { formatTemplateDate } from "@/lib/templates/format";
 export interface SequenceColumnActions {
   /** Pause when running; resume when paused. Only active rows have this. */
   onTogglePause: (sequence: SequenceListRow) => void;
-  /** Opens the delete confirmation in the workspace. Draft rows only. */
+  /** Opens the delete confirmation in the workspace. Any status. */
   onDelete: (sequence: SequenceListRow) => void;
   /** The row whose pause/resume request is in flight. */
   busyId: string | null;
@@ -122,14 +122,12 @@ export function sequenceColumns({
                   {paused ? "Resume" : "Pause"}
                 </DropdownMenuItem>
               ) : null}
-              {sequence.status === "draft" ? (
-                <DropdownMenuItem
-                  variant="destructive"
-                  onSelect={() => onDelete(sequence)}
-                >
-                  Delete
-                </DropdownMenuItem>
-              ) : null}
+              <DropdownMenuItem
+                variant="destructive"
+                onSelect={() => onDelete(sequence)}
+              >
+                Delete
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         );
