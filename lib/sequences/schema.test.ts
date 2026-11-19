@@ -248,6 +248,24 @@ describe("sequenceStepsSchema", () => {
     ).toBe(true);
   });
 
+  it("rejects a contentless body override on a template step", () => {
+    expect(
+      sequenceStepsSchema.safeParse({
+        steps: [templateStep({ body_override: "<p></p>" })],
+      }).success,
+    ).toBe(false);
+    expect(
+      sequenceStepsSchema.safeParse({
+        steps: [templateStep({ body_override: "<p>Visible text</p>" })],
+      }).success,
+    ).toBe(true);
+    expect(
+      sequenceStepsSchema.safeParse({
+        steps: [templateStep({ body_override: null })],
+      }).success,
+    ).toBe(true);
+  });
+
   it("rejects an empty custom body and an empty list", () => {
     expect(
       sequenceStepsSchema.safeParse({

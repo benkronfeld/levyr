@@ -457,6 +457,9 @@ export function SequenceWizard({
   }
 
   function handleStageSelect(next: WizardStage) {
+    // A pending save owns the stage transition; don't let a backward tab
+    // click race it (the success path advances to Preview).
+    if (audiencePending || contentPending || launchPending) return;
     if (stageIndex(next) < stageIndex(stage)) setStage(next);
   }
 
@@ -589,14 +592,18 @@ export function SequenceWizard({
       });
 
       if (!response.ok) {
-        // A 4xx is a definite rejection: nothing committed, so let the user
-        // fix the steps. Only an unknown outcome (5xx) freezes the payload.
-        if (response.status >= 500) {
-          setStepSaveUncertain(true);
-        } else {
+        // Only these statuses prove the RPC rejected without committing. Any
+        // other outcome (5xx, 408, a proxy error) is unknown: freeze the
+        // payload so the retry is idempotent.
+        const definiteRejection = [400, 401, 403, 404, 409].includes(
+          response.status,
+        );
+        if (definiteRejection) {
           pendingStepSave.current = null;
           stepSaveId.current = null;
           setStepSaveUncertain(false);
+        } else {
+          setStepSaveUncertain(true);
         }
         setStepErrors([
           await friendlyApiErrorResponse(response, GENERIC_ERROR),

@@ -6,6 +6,7 @@ import { PlusIcon, Trash2Icon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { TemplateComposer } from "@/components/templates/template-composer";
+import { hasTemplateBodyContent } from "@/lib/templates/body";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -240,7 +241,14 @@ export function ContentStage({
                         onStepChange(index, { subject_override: value })
                       }
                       onBodyChange={(value) =>
-                        onStepChange(index, { body_override: value })
+                        // An emptied composer serializes to "<p></p>"; fall
+                        // back to the template body instead of saving a body
+                        // that can never render.
+                        onStepChange(index, {
+                          body_override: hasTemplateBodyContent(value)
+                            ? value
+                            : null,
+                        })
                       }
                     />
                   </div>

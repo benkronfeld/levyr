@@ -421,7 +421,10 @@ export function TemplateComposer({
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2 border-t border-gray-200 px-3 py-2">
-        <Popover open={attributeOpen} onOpenChange={setAttributeOpen}>
+        <Popover
+          open={disabled ? false : attributeOpen}
+          onOpenChange={setAttributeOpen}
+        >
           <PopoverTrigger asChild>
             <Button type="button" variant="outline" size="sm" disabled={disabled}>
               <PlusIcon aria-hidden="true" />
@@ -491,7 +494,7 @@ export function TemplateComposer({
       </div>
 
       <Dialog
-        open={urlOpen}
+        open={disabled ? false : urlOpen}
         onOpenChange={(open) => {
           if (!open && !uploading) closeUrlDialog();
         }}

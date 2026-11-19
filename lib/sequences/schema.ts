@@ -139,11 +139,14 @@ export const sequenceStepInputSchema = z
       ),
   })
   .refine((step) => {
+    const body = (step.body_override ?? "").trim();
     if (step.template_id !== null && step.template_id !== undefined) {
-      return true;
+      // The template supplies the fallback body, but an explicit override must
+      // still render something: an emptied composer serializes as "<p></p>",
+      // which would fail the send as empty_body and stop the enrollment.
+      return body === "" || hasTemplateBodyContent(body);
     }
     const subject = (step.subject_override ?? "").trim();
-    const body = (step.body_override ?? "").trim();
     // A follow-up may leave the subject blank to reply in the previous
     // thread; the opener must always supply one.
     const subjectIsValid = step.position === 0 ? subject !== "" : true;
