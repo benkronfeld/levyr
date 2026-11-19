@@ -180,6 +180,9 @@ export function InboxWorkspace({
     let cancelled = false;
 
     if (readyViewRef.current?.threadId !== selectedThreadId) {
+      // A view for another thread cannot stand in for this one; a failed load
+      // must fall through to the normal error + Retry state.
+      readyViewRef.current = null;
       setRefreshError(null);
     }
 
@@ -264,6 +267,7 @@ export function InboxWorkspace({
       message: { id: string; threadId: string; date: string },
       body: SentReplyBody,
     ) => {
+      setRefreshError(null);
       setResult((current) => {
         if (current === null || current.status !== "ready") return current;
         if (current.threadId !== message.threadId) return current;
