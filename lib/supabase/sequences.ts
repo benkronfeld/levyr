@@ -660,14 +660,16 @@ async function assertOpenerSubject(input: {
  * sequence, requires draft status, validates the payload, swaps the rows, and
  * remaps per-recipient overrides for any removed positions — all in one
  * transaction, so a failed remap can never leave the steps and overrides out
- * of step. `p_step_count_before` makes a retried request safe. Re-reads the
- * saved steps ordered by position.
+ * of step. `p_step_save_id` is the idempotency key for the batch, and
+ * `p_step_count_before` the staleness guard. Re-reads the saved steps ordered
+ * by position.
  */
 export async function replaceSequenceSteps(
   id: string,
   steps: readonly SequenceStepInput[],
   removedPositions: readonly number[] = [],
   stepCountBefore?: number,
+  stepSaveId?: string,
 ): Promise<SequenceStepRow[]> {
   const opener = steps[0];
   if (opener !== undefined) {
@@ -682,6 +684,7 @@ export async function replaceSequenceSteps(
     p_steps: steps,
     p_removed_positions: [...removedPositions],
     p_step_count_before: stepCountBefore ?? null,
+    p_step_save_id: stepSaveId ?? null,
   });
 
   if (error) throwRpcError("replaceSequenceSteps", error.message);

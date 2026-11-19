@@ -151,6 +151,12 @@ export function SequenceWizard({
    */
   const removedStepPositions = useRef<number[]>([]);
   const savedStepCount = useRef(sequence?.steps.length ?? 0);
+  /**
+   * Idempotency key for the current batch of unsaved step edits. Reused on a
+   * retry and replaced after a successful save, so the server remaps the
+   * overrides once per batch even when the step count is unchanged.
+   */
+  const stepSaveId = useRef<string | null>(null);
 
   const [mailboxId, setMailboxId] = useState<string | null>(
     saved?.mailbox_id ?? null,
@@ -527,6 +533,11 @@ export function SequenceWizard({
       return;
     }
 
+    // One id per batch of unsaved edits: reused if this attempt fails, replaced
+    // after a success, so a retried save cannot remap the overrides twice.
+    const saveId = stepSaveId.current ?? crypto.randomUUID();
+    stepSaveId.current = saveId;
+
     setContentPending(true);
     setStepErrors([]);
     try {
@@ -540,6 +551,7 @@ export function SequenceWizard({
           steps: result.steps,
           removed_positions: removedStepPositions.current,
           step_count_before: savedStepCount.current,
+          step_save_id: saveId,
         }),
       });
 
@@ -553,6 +565,7 @@ export function SequenceWizard({
       setSteps(result.steps);
       removedStepPositions.current = [];
       savedStepCount.current = result.steps.length;
+      stepSaveId.current = null;
       setStage("preview");
     } catch {
       setStepErrors([GENERIC_ERROR]);

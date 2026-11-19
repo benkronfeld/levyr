@@ -157,7 +157,9 @@ export const sequenceStepInputSchema = z
  * `removed_positions` lists the positions the user deleted from the previously
  * saved list, in removal order, so per-recipient overrides can be remapped
  * instead of silently attaching to another step. `step_count_before` is the
- * saved count the removals refer to; it makes a retried request safe.
+ * saved count the removals refer to (a staleness guard), and `step_save_id` is
+ * the batch's idempotency key: a retried save with the same id does not remap
+ * the overrides twice, even when the new step count equals the old one.
  */
 export const sequenceStepsSchema = z
   .object({
@@ -182,6 +184,7 @@ export const sequenceStepsSchema = z
       .int("The saved step count must be a whole number.")
       .min(0)
       .optional(),
+    step_save_id: z.uuid("The step save id must be a valid id.").optional(),
   })
   .refine(
     (value) =>

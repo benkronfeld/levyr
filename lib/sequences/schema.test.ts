@@ -159,6 +159,22 @@ describe("sequenceStepsSchema", () => {
     expect(parsed.success).toBe(true);
   });
 
+  it("accepts a batch save id and rejects a malformed one", () => {
+    const saveId = "44444444-4444-4444-8444-444444444444";
+    expect(
+      sequenceStepsSchema.safeParse({
+        steps: [templateStep()],
+        step_save_id: saveId,
+      }).success,
+    ).toBe(true);
+    expect(
+      sequenceStepsSchema.safeParse({
+        steps: [templateStep()],
+        step_save_id: "nope",
+      }).success,
+    ).toBe(false);
+  });
+
   it("rejects removals without the saved step count", () => {
     expect(
       sequenceStepsSchema.safeParse({

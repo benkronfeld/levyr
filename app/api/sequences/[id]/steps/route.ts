@@ -60,6 +60,7 @@ export async function PUT(
       parsed.data.steps,
       parsed.data.removed_positions ?? [],
       parsed.data.step_count_before,
+      parsed.data.step_save_id,
     );
     return json({ steps });
   } catch (error) {
