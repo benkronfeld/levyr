@@ -55,7 +55,12 @@ export async function PUT(
   }
 
   try {
-    const steps = await replaceSequenceSteps(id, parsed.data.steps);
+    const steps = await replaceSequenceSteps(
+      id,
+      parsed.data.steps,
+      parsed.data.removed_positions ?? [],
+      parsed.data.step_count_before,
+    );
     return json({ steps });
   } catch (error) {
     if (error instanceof DataError) {

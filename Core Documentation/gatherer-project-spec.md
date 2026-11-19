@@ -488,7 +488,7 @@ create table suppression (
 
 Notes:
 - Lead "sending status" is derived from the latest enrollment, never stored.
-- Per-recipient edits (M5 extension, additive): `sequence_step_overrides` stores a draft-only subject/body for one `(sequence, step position, lead)`. The claim coalesces it over the step's template/override, and a blank field falls back to the step on its own. Rows are written only from the wizard's Preview stage; deleting or shortening steps removes overrides for positions that no longer exist.
+- Per-recipient edits (M5 extension, additive): `sequence_step_overrides` stores a draft-only subject/body for one `(sequence, step position, lead)`. The claim coalesces it over the step's template/override, and a blank field falls back to the step on its own. Rows are written only from the wizard's Preview stage; when steps are removed, `remap_sequence_step_overrides()` deletes the removed step's overrides and shifts the surviving ones down with their steps, and a trailing cleanup removes positions past the new end.
 - Daily cap is per mailbox: count of that mailbox's `messages` (via sequence → mailbox) with `status='sent'` and `sent_at` on today's date in `settings.timezone`, compared against `mailboxes.daily_cap`.
 - Claiming query (inside the tick). It only returns a message whose enrollment and sequence are active, whose mailbox is active and past its gap, that falls inside the sequence's selected send days and send window, and whose mailbox is under its daily limit:
 

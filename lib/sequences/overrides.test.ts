@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { blankOverride, overrideKey } from "./overrides";
+import {
+  blankOverride,
+  overrideKey,
+  overrideSubjectForSave,
+} from "./overrides";
 
 describe("overrideKey", () => {
   it("combines the step position and lead id", () => {
@@ -22,5 +26,47 @@ describe("blankOverride", () => {
     expect(blankOverride("")).toBeNull();
     expect(blankOverride(null)).toBeNull();
     expect(blankOverride(undefined)).toBeNull();
+  });
+});
+
+describe("overrideSubjectForSave", () => {
+  it("keeps an untouched inherited subject out of the override", () => {
+    expect(
+      overrideSubjectForSave({
+        hasSubjectSource: false,
+        previewSubject: "Re: Intro",
+        draftSubject: "Re: Intro",
+      }),
+    ).toBeNull();
+  });
+
+  it("saves a changed subject on a subjectless follow-up", () => {
+    expect(
+      overrideSubjectForSave({
+        hasSubjectSource: false,
+        previewSubject: "Re: Intro",
+        draftSubject: "A new thread",
+      }),
+    ).toBe("A new thread");
+  });
+
+  it("saves the subject when the step supplies one", () => {
+    expect(
+      overrideSubjectForSave({
+        hasSubjectSource: true,
+        previewSubject: "Intro",
+        draftSubject: "  Intro  ",
+      }),
+    ).toBe("Intro");
+  });
+
+  it("treats a blank draft as no override", () => {
+    expect(
+      overrideSubjectForSave({
+        hasSubjectSource: true,
+        previewSubject: "Intro",
+        draftSubject: "   ",
+      }),
+    ).toBeNull();
   });
 });

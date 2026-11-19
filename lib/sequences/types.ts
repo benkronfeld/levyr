@@ -35,7 +35,7 @@ export interface SequenceRow {
   /** "HH:MM:SS" from Postgres `time`; end-exclusive. */
   window_end: string;
   timezone: string;
-  /** Accepted by the schema but not wired in M5. */
+  /** When true, sends append the unsubscribe footer linking to `/u/<token>`. */
   include_optout: boolean;
   audience_list_ids: string[];
   audience_lead_ids: string[];
@@ -185,6 +185,13 @@ export interface PreviewEmail {
   error: string | null;
   /** True when this lead/step has its own saved subject or body override. */
   overridden: boolean;
+  /**
+   * True when the step supplies its own subject (template or step override).
+   * False means the rendered subject is inherited from the previous email, and
+   * an unchanged subject must not be saved as an override (it would start a
+   * new thread instead of replying).
+   */
+  has_subject_source: boolean;
 }
 
 /** One per-recipient override row (`public.sequence_step_overrides`). */

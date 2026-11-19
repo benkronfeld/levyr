@@ -63,7 +63,8 @@ const settingsFields = {
   ).optional(),
 };
 
-function windowOrderIsValid(value: {
+/** True unless both times are present and the end is not after the start. */
+export function windowOrderIsValid(value: {
   window_start?: string;
   window_end?: string;
 }): boolean {
@@ -150,6 +151,11 @@ export const sequenceStepInputSchema = z
 /**
  * Replace-all steps payload. Positions are exactly 0..n-1 in array order and
  * the opener has 0 days after previous. The SQL RPC enforces the same rules.
+ *
+ * `removed_positions` lists the positions the user deleted from the previously
+ * saved list, in removal order, so per-recipient overrides can be remapped
+ * instead of silently attaching to another step. `step_count_before` is the
+ * saved count the removals refer to; it makes a retried request safe.
  */
 export const sequenceStepsSchema = z
   .object({
@@ -160,7 +166,31 @@ export const sequenceStepsSchema = z
         SEQUENCE_MAX_STEPS,
         `Use ${SEQUENCE_MAX_STEPS} steps or fewer.`,
       ),
+    removed_positions: z
+      .array(
+        z
+          .number()
+          .int("Removed step positions must be whole numbers.")
+          .min(0, "Removed step positions start at 0."),
+      )
+      .max(SEQUENCE_MAX_STEPS)
+      .optional(),
+    step_count_before: z
+      .number()
+      .int("The saved step count must be a whole number.")
+      .min(0)
+      .optional(),
   })
+  .refine(
+    (value) =>
+      value.removed_positions === undefined
+        ? value.step_count_before === undefined
+        : value.step_count_before !== undefined,
+    {
+      message: "Send the removed positions with the saved step count.",
+      path: ["removed_positions"],
+    },
+  )
   .superRefine((value, ctx) => {
     value.steps.forEach((step, index) => {
       if (step.position !== index) {

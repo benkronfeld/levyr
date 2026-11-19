@@ -33,6 +33,7 @@ import {
   cancelRemainingMessages,
   failMessage,
   getLatestSentMessage,
+  getLatestSentSubjectWithText,
   markMessageSent,
   requeueClaimedMessage,
   rescheduleMessage,
@@ -274,13 +275,22 @@ export async function sendClaimedMessage(
   if (!hasSubjectSource(message) && message.stepPosition > 0) {
     try {
       const latest = await getLatestSentMessage(message.enrollmentId);
+      // A reconciled ambiguous send can store a blank rendered subject; take
+      // the newest non-blank subject from the same enrollment so a threaded
+      // follow-up replies instead of failing as missing_anchor.
+      const renderedSubject =
+        latest === null
+          ? null
+          : (latest.rendered_subject ?? "").trim() === ""
+            ? await getLatestSentSubjectWithText(message.enrollmentId)
+            : latest.rendered_subject;
       anchor =
         latest === null
           ? null
           : {
               threadId: latest.thread_id,
               rfc822MessageId: latest.rfc822_message_id,
-              renderedSubject: latest.rendered_subject,
+              renderedSubject,
             };
     } catch (error) {
       console.error("tick thread anchor failed:", errorName(error));

@@ -148,11 +148,15 @@ export async function DELETE(
   }
 
   const params = new URL(request.url).searchParams;
-  const stepPosition = STEP_POSITION_SCHEMA.safeParse(
-    params.get("step_position"),
-  );
+  // Coercion would turn a missing parameter into 0 and delete the opener's
+  // override; require the raw value first.
+  const rawStepPosition = params.get("step_position");
+  const stepPosition =
+    rawStepPosition === null || rawStepPosition.trim() === ""
+      ? null
+      : STEP_POSITION_SCHEMA.safeParse(rawStepPosition);
   const leadId = ID_SCHEMA.safeParse(params.get("lead_id"));
-  if (!stepPosition.success || !leadId.success) {
+  if (stepPosition === null || !stepPosition.success || !leadId.success) {
     return apiError("invalid_request", 400, {
       field_errors: { step_position: "Send a step and a lead." },
     });

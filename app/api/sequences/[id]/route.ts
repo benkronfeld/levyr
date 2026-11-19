@@ -2,10 +2,11 @@ import { z } from "zod";
 
 import { apiOwnerGate } from "@/lib/api/owner";
 import { apiError, fieldErrors, json, parseJson } from "@/lib/api/responses";
-import { sequenceUpdateSchema } from "@/lib/sequences/schema";
+import { sequenceUpdateSchema, windowOrderIsValid } from "@/lib/sequences/schema";
 import { DataError, statusForDataError } from "@/lib/supabase/pg-errors";
 import {
   deleteDraftSequence,
+  getSequence,
   getSequenceDetail,
   updateSequenceDraft,
 } from "@/lib/supabase/sequences";
@@ -83,6 +84,27 @@ export async function PATCH(
   }
 
   try {
+    // The schema can only check order when both times are supplied; a partial
+    // window update is validated against the stored row here so a bad pair is
+    // a 400, not a check-constraint 500.
+    if (
+      parsed.data.window_start !== undefined ||
+      parsed.data.window_end !== undefined
+    ) {
+      const current = await getSequence(id);
+      if (current === null) return apiError("sequence_not_found", 404);
+
+      const merged = {
+        window_start: parsed.data.window_start ?? current.window_start,
+        window_end: parsed.data.window_end ?? current.window_end,
+      };
+      if (!windowOrderIsValid(merged)) {
+        return apiError("invalid_request", 400, {
+          field_errors: { window_end: "End time must be after start time." },
+        });
+      }
+    }
+
     const sequence = await updateSequenceDraft(id, parsed.data);
     if (sequence === null) return apiError("sequence_not_found", 404);
     return json({ sequence });

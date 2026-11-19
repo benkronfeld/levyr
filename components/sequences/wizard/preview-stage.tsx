@@ -7,6 +7,7 @@ import { TemplateComposer } from "@/components/templates/template-composer";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
+import { overrideSubjectForSave } from "@/lib/sequences/overrides";
 import {
   buildPreviewDocument,
   type PreviewDocumentFonts,
@@ -275,7 +276,10 @@ export function PreviewStage({ sequenceId, leadIds }: PreviewStageProps) {
                   ) : (
                     steps.map((step) => (
                       <PreviewCard
-                        key={step.position}
+                        // Key by lead + step: switching the recipient tab
+                        // remounts the card so an in-progress edit (and its
+                        // draft) cannot be saved against another lead.
+                        key={`${activeLead.id}:${step.position}`}
                         sequenceId={sequenceId}
                         step={step}
                         lead={activeLead}
@@ -374,6 +378,8 @@ function PreviewCard({
   }
 
   async function saveOverride() {
+    if (email === undefined) return;
+
     setPending(true);
     setActionError(null);
     try {
@@ -386,7 +392,13 @@ function PreviewCard({
         body: JSON.stringify({
           step_position: step.position,
           lead_id: lead.id,
-          subject: draftSubject,
+          // An inherited subject left untouched stays inherited, so the send
+          // still replies in the thread instead of starting a new one.
+          subject: overrideSubjectForSave({
+            hasSubjectSource: email.has_subject_source,
+            previewSubject: email.subject,
+            draftSubject,
+          }),
           body: draftBody,
         }),
       });

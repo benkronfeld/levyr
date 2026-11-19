@@ -34,9 +34,20 @@ export default async function OptOutPage({ params, searchParams }: PageProps) {
   const query = await searchParams;
   const failed = firstParam(query.error) !== undefined;
 
-  const target = isValidTrackingToken(token)
-    ? await getOptOutTarget(token)
-    : null;
+  // A database failure must not surface as a generic 500 to the recipient.
+  let target: Awaited<ReturnType<typeof getOptOutTarget>> = null;
+  let lookupFailed = false;
+  if (isValidTrackingToken(token)) {
+    try {
+      target = await getOptOutTarget(token);
+    } catch (error) {
+      console.error(
+        "opt-out lookup failed:",
+        error instanceof Error ? error.name : "unknown error",
+      );
+      lookupFailed = true;
+    }
+  }
 
   return (
     <main className="flex min-h-svh items-center justify-center bg-white px-4 py-12">
@@ -45,7 +56,12 @@ export default async function OptOutPage({ params, searchParams }: PageProps) {
           Unsubscribe
         </h1>
 
-        {target === null ? (
+        {lookupFailed ? (
+          <p role="alert" className="mt-2 text-sm text-gray-600">
+            We could not check this unsubscribe link right now. Refresh the page
+            to try again.
+          </p>
+        ) : target === null ? (
           <p className="mt-2 text-sm text-gray-600">
             This unsubscribe link is not valid. It may belong to an email that
             was never sent.

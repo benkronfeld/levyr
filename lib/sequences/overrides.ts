@@ -3,8 +3,8 @@
  *
  * Overrides are keyed by step position (not step id) so they survive the
  * wizard replacing every `sequence_steps` row on each save of the Email
- * content stage. Positions only shift when a follow-up is removed, which the
- * step replacement cleans up.
+ * content stage. Positions shift when a follow-up is removed, which the step
+ * replacement remaps (`remap_sequence_step_overrides`).
  */
 
 export interface StepOverrideValue {
@@ -24,4 +24,23 @@ export function blankOverride(
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
   return trimmed === "" ? null : trimmed;
+}
+
+/**
+ * The subject to store for a per-recipient edit. A follow-up with no subject of
+ * its own previews the inherited subject; leaving that value untouched must not
+ * convert the threaded reply into a new conversation, so it stores null.
+ * Writing a different subject is an explicit request for a new thread.
+ */
+export function overrideSubjectForSave(input: {
+  hasSubjectSource: boolean;
+  previewSubject: string;
+  draftSubject: string;
+}): string | null {
+  const draft = blankOverride(input.draftSubject);
+  if (draft === null) return null;
+  if (!input.hasSubjectSource && draft === input.previewSubject.trim()) {
+    return null;
+  }
+  return draft;
 }

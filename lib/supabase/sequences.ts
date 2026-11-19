@@ -606,6 +606,7 @@ const RPC_ERROR_CODES: readonly DataErrorCode[] = [
   "sequence_no_steps",
   "invalid_steps",
   "invalid_audience",
+  "no_eligible_leads",
   "template_not_found",
 ];
 
@@ -617,6 +618,43 @@ function throwRpcError(operation: string, message: string): never {
   throw repositoryError(operation, message);
 }
 
+/** A template's subject, distinguishing a missing template from no subject. */
+async function readTemplateSubject(
+  templateId: string,
+): Promise<{ found: boolean; subject: string | null }> {
+  const { data, error } = await supabaseAdmin()
+    .from("templates")
+    .select("subject")
+    .eq("id", templateId)
+    .maybeSingle();
+
+  if (error) throw repositoryError("readTemplateSubject", error.message);
+  if (data === null) return { found: false, subject: null };
+
+  return {
+    found: true,
+    subject: (data as unknown as { subject: string | null }).subject,
+  };
+}
+
+/**
+ * The opener must supply a subject itself: a non-blank step override or a
+ * template with a non-blank subject. A follow-up may inherit the thread's
+ * subject instead. A missing template is left to the RPC's template_not_found.
+ */
+async function assertOpenerSubject(input: {
+  templateId: string | null;
+  subjectOverride: string | null;
+}): Promise<void> {
+  if ((input.subjectOverride ?? "").trim() !== "") return;
+  if (input.templateId === null) return;
+
+  const template = await readTemplateSubject(input.templateId);
+  if (template.found && (template.subject ?? "").trim() === "") {
+    throw new DataError("invalid_steps");
+  }
+}
+
 /**
  * Replaces every step through `replace_sequence_steps()`, which locks the
  * sequence, requires draft status, validates the payload, and swaps the rows
@@ -625,13 +663,55 @@ function throwRpcError(operation: string, message: string): never {
 export async function replaceSequenceSteps(
   id: string,
   steps: readonly SequenceStepInput[],
+  removedPositions: readonly number[] = [],
+  stepCountBefore?: number,
 ): Promise<SequenceStepRow[]> {
+  const opener = steps[0];
+  if (opener !== undefined) {
+    await assertOpenerSubject({
+      templateId: opener.template_id ?? null,
+      subjectOverride: opener.subject_override ?? null,
+    });
+  }
+
+  // The count is read before the replace so a retried request — whose first
+  // attempt already remapped — cannot shift the overrides a second time.
+  const shouldRemap = removedPositions.length > 0 && stepCountBefore !== undefined;
+  let currentStepCount: number | null = null;
+  if (shouldRemap) {
+    const { count, error: countError } = await supabaseAdmin()
+      .from("sequence_steps")
+      .select("id", { count: "exact", head: true })
+      .eq("sequence_id", id);
+
+    if (countError) {
+      throw repositoryError("replaceSequenceSteps", countError.message);
+    }
+    currentStepCount = count ?? 0;
+  }
+
   const { error } = await supabaseAdmin().rpc("replace_sequence_steps", {
     p_sequence_id: id,
     p_steps: steps,
   });
 
   if (error) throwRpcError("replaceSequenceSteps", error.message);
+
+  // A middle-step removal renumbers every later step; move each surviving
+  // override with its step and delete the removed step's rows.
+  if (shouldRemap && currentStepCount === stepCountBefore) {
+    const { error: remapError } = await supabaseAdmin().rpc(
+      "remap_sequence_step_overrides",
+      {
+        p_sequence_id: id,
+        p_removed_positions: [...removedPositions],
+      },
+    );
+
+    if (remapError) {
+      throwRpcError("replaceSequenceSteps", remapError.message);
+    }
+  }
 
   // Overrides are keyed by position, so a shorter step list leaves rows for
   // positions that no longer exist. Drop them before they can attach to a
@@ -744,6 +824,17 @@ export async function launchSequence(
   leadIds: readonly string[],
   scheduledAt: string | null,
 ): Promise<LaunchResult> {
+  // Re-check the opener at launch: a template's subject could have been
+  // cleared after the steps were saved, which would fail every send.
+  const steps = await readSteps(id);
+  const opener = steps.find((step) => step.position === 0);
+  if (opener !== undefined) {
+    await assertOpenerSubject({
+      templateId: opener.template_id,
+      subjectOverride: opener.subject_override,
+    });
+  }
+
   const { data, error } = await supabaseAdmin().rpc("launch_sequence", {
     p_sequence_id: id,
     p_lead_ids: leadIds,

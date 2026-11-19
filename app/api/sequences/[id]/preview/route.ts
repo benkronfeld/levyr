@@ -149,19 +149,24 @@ export async function POST(
         // A recipient override wins per field over the step override.
         const subjectOverride = override?.subject ?? step.subject_override;
         const templateSubject = template?.subject ?? null;
+        const hasOwnSubject = hasSubjectSource({
+          templateSubject,
+          subjectOverride,
+        });
         const base = {
           lead_id: lead.id,
           lead_full_name: lead.full_name,
           lead_email: lead.email,
           step_position: step.position,
           overridden: override !== undefined,
+          has_subject_source: hasOwnSubject,
         };
 
         try {
           const rendered = renderEmail({
             // A blank follow-up subject reuses the lead's previous subject,
             // matching the send path's reply-in-thread behavior.
-            subject: hasSubjectSource({ templateSubject, subjectOverride })
+            subject: hasOwnSubject
               ? templateSubject
               : (lastSubjectByLead.get(lead.id) ?? null),
             bodyHtml: template?.body ?? null,

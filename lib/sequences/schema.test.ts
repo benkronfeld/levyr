@@ -149,6 +149,43 @@ describe("sequenceStepsSchema", () => {
     ).toBe(true);
   });
 
+  it("accepts removal bookkeeping for override remapping", () => {
+    const parsed = sequenceStepsSchema.safeParse({
+      steps: [templateStep()],
+      removed_positions: [2, 2],
+      step_count_before: 3,
+    });
+
+    expect(parsed.success).toBe(true);
+  });
+
+  it("rejects removals without the saved step count", () => {
+    expect(
+      sequenceStepsSchema.safeParse({
+        steps: [templateStep()],
+        removed_positions: [1],
+      }).success,
+    ).toBe(false);
+    expect(
+      sequenceStepsSchema.safeParse({
+        steps: [templateStep()],
+        step_count_before: 2,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects negative or fractional removed positions", () => {
+    for (const position of [-1, 1.5]) {
+      expect(
+        sequenceStepsSchema.safeParse({
+          steps: [templateStep()],
+          removed_positions: [position],
+          step_count_before: 2,
+        }).success,
+      ).toBe(false);
+    }
+  });
+
   it("requires contiguous positions and a zero-day opener", () => {
     expect(
       sequenceStepsSchema.safeParse({

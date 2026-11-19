@@ -144,6 +144,13 @@ export function SequenceWizard({
    * copying the template's text. It is never persisted and survives renders.
    */
   const stepModeMemory = useRef<StepModeMemory>([]);
+  /**
+   * Step deletions that have not been saved yet, in removal order, plus the
+   * saved step count they refer to. Sent with the step save so the server can
+   * remap per-recipient overrides instead of leaving them on the wrong step.
+   */
+  const removedStepPositions = useRef<number[]>([]);
+  const savedStepCount = useRef(sequence?.steps.length ?? 0);
 
   const [mailboxId, setMailboxId] = useState<string | null>(
     saved?.mailbox_id ?? null,
@@ -360,6 +367,10 @@ export function SequenceWizard({
   }
 
   function handleRemoveStep(position: number) {
+    // The opener is never removable; removeFollowUp ignores the same range.
+    if (position > 0 && position < steps.length) {
+      removedStepPositions.current.push(position);
+    }
     stepModeMemory.current = removeStepMemory(
       stepModeMemory.current,
       position,
@@ -525,7 +536,11 @@ export function SequenceWizard({
           "Content-Type": "application/json",
           Accept: "application/json",
         },
-        body: JSON.stringify({ steps: result.steps }),
+        body: JSON.stringify({
+          steps: result.steps,
+          removed_positions: removedStepPositions.current,
+          step_count_before: savedStepCount.current,
+        }),
       });
 
       if (!response.ok) {
@@ -536,6 +551,8 @@ export function SequenceWizard({
       }
 
       setSteps(result.steps);
+      removedStepPositions.current = [];
+      savedStepCount.current = result.steps.length;
       setStage("preview");
     } catch {
       setStepErrors([GENERIC_ERROR]);
