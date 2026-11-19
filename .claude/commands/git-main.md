@@ -45,7 +45,7 @@ merge, update the docs, push, report
 - Never delete the branch — locally or on `origin`. It is the backup.
 - Never merge with a dirty working tree, a failed check, or an unresolved fix-now finding.
 - Fixes are committed only on the selected branch, through the `/git-branch` procedure. The only commit this command creates on the default branch is the post-merge documentation commit in step 8.
-- Never make a check pass by weakening it: do not delete or skip tests, loosen assertions, add lint/typecheck suppressions, or edit the git guard. A fix must make the code correct.
+- Never make a check pass by weakening it: do not delete or skip tests, loosen assertions, or add lint/typecheck suppressions. A fix must make the code correct.
 - Never change product behavior to satisfy a finding unless the finding is an unambiguous defect and the fix preserves the intended behavior. If a fix needs a product or design decision, stop and ask.
 - Review only what the branch changes. Pre-existing issues outside the diff are notes, never fixes.
 - Stop and report on every failure that is not a fixable finding; do not improvise around it.

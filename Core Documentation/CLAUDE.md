@@ -142,15 +142,11 @@ Use `/change-docs` on its own at any time, e.g. `/change-docs added the sequence
 
 Read-only git is fine at any time: `status`, `diff`, `log`, `show`, `branch --list`, `branch --show-current`, `rev-parse`, `merge-base`, `rev-list`, `ls-files`, `fetch`, `tag --list`.
 
-This is enforced mechanically, not only by this instruction.
+This is a standing instruction, not mechanically enforced: the `git-guard` hook was removed on 2026-11-19 at Ben's request. Treat the rule as absolute anyway.
 
-**How it works:** one `PreToolUse` hook, `.claude/hooks/git-guard.mjs`, configured in `.claude/settings.local.json` (git-ignored, personal to Ben's machine). On every `Bash`/`PowerShell` call it inspects the command. If the command would change history or the remote — or is a `gh pr`/`gh release` mutation — it reads the latest user prompt from the session transcript Claude Code passes in (`transcript_path`). The command is allowed only when that latest prompt is `/git-branch` or `/git-main`. Claude Code records a slash command as a `<command-name>` line plus the expanded command body; the guard recognizes either form.
+Ben's typed `/git-branch` or `/git-main` is the approval, and it covers only that command's run; a later prompt ends it. Do not route around the rule by hiding a git command inside a script or another command.
 
-Background transcript entries are skipped structurally by the entry's `origin.kind`: subagent hand-backs and peer messages (`peer`) and background task notifications (`task-notification`), plus the matching text prefixes for older transcripts. A human-origin entry is never skipped, so a typed prompt that merely begins with one of those prefixes still revokes approval.
-
-There are no approval files, tokens, timers, or sessions to go stale. Ben's typed command *is* the approval, and it stops applying the moment his latest prompt is anything else.
-
-**When a git command is blocked:** stop and tell Ben, naming the exact command you wanted to run and why. Do not retry it, reword it, hide it inside a script or another command, edit the hook, edit `.claude/settings.local.json`, delete the approval token, or otherwise route around the guard. A blocked git command is Ben's decision, not an obstacle to solve.
+**If you think a git command is needed outside those two commands:** stop and tell Ben, naming the exact command you wanted to run and why. Do not run it, reword it, or hide it. Ben decides.
 
 **Adding or editing a command:** after creating or renaming a file in `.claude/commands/`, run `/reload-skills` in the session to re-scan command directories — no restart needed. If it still doesn't appear, the session was started from a different working directory, or with `--bare` / `--safe-mode`. Commands are only recognized at the start of a message, so `/change-docs` must lead the message, not follow other text.
 

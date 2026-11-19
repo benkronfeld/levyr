@@ -17,11 +17,17 @@
 
 ---
 
+## 2026-11-19 — Remove the git guard hook
+
+- **Removed:** `.claude/hooks/git-guard.mjs` and its `PreToolUse` entry in the git-ignored `.claude/settings.local.json`. The rule that Claude never commits, pushes, merges, or rewrites history unless Ben invokes `/git-branch` or `/git-main` remains in both `CLAUDE.md` files, now as a standing instruction rather than mechanical enforcement.
+- **Why:** Ben removed the hook deliberately on 2026-11-19. The `/git-main` fix loop still runs only under his typed command, so the approval rule is unchanged in practice.
+- **Where:** `.claude/hooks/git-guard.mjs`, `.claude/settings.local.json` (git-ignored), `CLAUDE.md`, `Core Documentation/CLAUDE.md`, `Core Documentation/project_status.md`. No app code.
+
 ## 2026-11-19 — Fold the review-fix loop into `/git-main`
 
 - **Changed:** `/git-main` now repeats a bounded cycle instead of stopping at the first blocking finding. Each cycle runs the `/review-branch` procedure (reviewer subagent included) plus the command's own blocking checklist, fixes Blocker/High, substantive Medium, and failed-check findings, commits and pushes each fix on the same branch through the `/git-branch` procedure, and re-reviews. It merges only when a full cycle is clean; the default cap is three review passes (`--max-cycles N`, 1–6), and the last pass is verification-only. Low, stylistic, and pre-existing findings are reported and deferred, and a fix that needs a product decision stops the loop.
 - **Why:** Ben wanted merge-blocking and otherwise important review findings fixed automatically instead of stopping `/git-main`, fixing by hand, and rerunning the whole sequence.
-- **Where:** `.claude/commands/git-main.md` and the workflow text in `Core Documentation/CLAUDE.md`. The git guard is unchanged: Ben's `/git-main` prompt still authorizes every commit and push the loop makes. No code, schema, or test changes.
+- **Where:** `.claude/commands/git-main.md` and the workflow text in `Core Documentation/CLAUDE.md`. Ben's `/git-main` prompt still authorizes every commit and push the loop makes. No code, schema, or test changes.
 
 ## 2026-11-19 — Fix the fifth M6 Inbox review round
 

@@ -147,7 +147,7 @@ M9 exists because Gatherer is used for real networking: a sequence that silently
 - Google OAuth client, Hunter, DeepSeek, and Tavily accounts/keys provisioned (checklist).
 - Scheduler jobs created in Supabase (checklist F). `POST /api/cron/poll` runs every five minutes and now writes events/enrollment/suppression; `POST /api/cron/tick` exists (M4) and is called every minute once deployed.
 - Caveman logo in `public/`.
-- Local Claude Code tooling in `.claude/`: the `/change-docs`, `/git-branch`, `/git-main`, `/review-branch`, and `/production-verification` commands, plus the user-only git guard (`.claude/hooks/git-guard.mjs`, registered in the git-ignored `.claude/settings.local.json`). `.claude/settings.json` is empty.
+- Local Claude Code tooling in `.claude/`: the `/change-docs`, `/git-branch`, `/git-main`, `/review-branch`, and `/production-verification` commands. The user-only git guard was removed on 2026-11-19; the rule is now a standing instruction in `CLAUDE.md`, not a hook. `.claude/settings.json` is empty.
 - Next.js 16.4.6 App Router scaffold and M0/M1/M2 code merged to `main` (M0 `4dba866`, M1 `59f7e88`, M2 `c5447e4`); M1 and M2 are production-verified, M0 is not:
   - `app/` — root layout, a root page that redirects to `/leads` (M1), the `/spike` console page, and the M0 route handlers.
   - `lib/` — `env.ts`; `crypto/` (token cipher, server key, spike gate); `cron/` (constant-time bearer auth); `gmail/` (OAuth, REST client, MIME, history, classifier, matcher, errors, types); `spike/` (gate, access-token cache, shared mailbox check, schemas); `supabase/` (service-role client, mailbox and spike-send data access).
