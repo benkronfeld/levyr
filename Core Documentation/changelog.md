@@ -17,6 +17,12 @@
 
 ---
 
+## 2026-11-19 — Merge M6 Inbox and Engagement into main
+
+- **Changed:** M6 is merged to `main` at `83f96c0`. The branch adds the two-pane Inbox (live Gmail thread, rich HTML replies recorded in `manual_replies` with `client_token` idempotency and `pending → sent | failed | unknown` reconciliation), the three-tab sequence detail (Overview with a step timeline / Performance / Engagement), four owner-gated routes, and the Beast Mode easter egg. It also carries the `/git-main` review-fix loop, the removal of the `git-guard` hook, and the first through sixth review rounds.
+- **Why:** the branch passed its bounded review loop and the full check set; deploying and verifying M6 on production is the remaining milestone gate.
+- **Where:** the M6 files and migrations listed in the preceding entries; `Core Documentation/CLAUDE.md`, `project_status.md`, `changelog.md`. Typecheck, lint, **960 tests in 65 files**, and build pass. Not deployed or production-verified yet.
+
 ## 2026-11-19 — Fix the sixth M6 review round
 
 - **Fixed:** A bottom-posted opt-out after a quoted original (“stop emailing me”, “stop sending these”, “No more emails”, “I don’t want any more emails”, “I want to stop”) is matched again as an unsubscribe. The restored forms are anchored to their own line, so a quoted original’s inline “... wrote: stop emailing” and the sequence footer still do not suppress a benign reply. Regression tests cover both sides.
