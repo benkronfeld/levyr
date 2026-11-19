@@ -17,11 +17,26 @@
 
 ---
 
+## 2026-11-19 — Fold the review-fix loop into `/git-main`
+
+- **Changed:** `/git-main` now repeats a bounded cycle instead of stopping at the first blocking finding. Each cycle runs the `/review-branch` procedure (reviewer subagent included) plus the command's own blocking checklist, fixes Blocker/High, substantive Medium, and failed-check findings, commits and pushes each fix on the same branch through the `/git-branch` procedure, and re-reviews. It merges only when a full cycle is clean; the default cap is three review passes (`--max-cycles N`, 1–6), and the last pass is verification-only. Low, stylistic, and pre-existing findings are reported and deferred, and a fix that needs a product decision stops the loop.
+- **Why:** Ben wanted merge-blocking and otherwise important review findings fixed automatically instead of stopping `/git-main`, fixing by hand, and rerunning the whole sequence.
+- **Where:** `.claude/commands/git-main.md` and the workflow text in `Core Documentation/CLAUDE.md`. The git guard is unchanged: Ben's `/git-main` prompt still authorizes every commit and push the loop makes. No code, schema, or test changes.
+
+## 2026-11-19 — Fix the fifth M6 Inbox review round
+
+- **Fixed:** A `409 reply_unknown` keeps the draft and its idempotency token. The composer now offers **Refresh conversation** (a refetch that leaves the composer mounted) and the copy directs the user to press Send again to re-check, using **Start over** only after confirming nothing was sent — closing the stale-pane path that could send a second copy.
+- **Fixed:** An idempotent replay is flagged `replayed` and the composer refetches instead of rendering the current draft, so an edited body is never shown as the message that was actually sent.
+- **Fixed:** The opt-out matcher recognizes “no more emails”, “don’t want any more emails”, “stop (all) emails”, sentence-initial “please stop.”, and a truncated `On <date>` attribution without `wrote:`; it no longer over-suppresses “do not contact my colleague”, “I never email on weekends”, “We should stop.”, or “Let’s stop.”, and it recognizes a bottom-posted “remove me”/“take me off”/bare “unsubscribe” line.
+- **Fixed:** The fresh reply token is generated at the dispatch site (the reducer is pure), numeric entities decode after the named ones (`&#38;lt;` stays literal), and the standing docs no longer enumerate per-fix commit SHAs; the browser-verification wording is consistent.
+- **Why:** the fifth `/review-branch` round found the residual duplicate path, the matcher misses and over-suppressions, the replay-body misrepresentation, and doc drift.
+- **Where:** `components/inbox/{reply-composer,inbox-workspace}.tsx`, `lib/inbox/{reply-service,reply-draft,reply-text}.ts`, `lib/poll/optout-text.ts`, `lib/api/error-copy.ts`, tests, and the living docs. No migration. Typecheck, lint, **953 tests in 65 files**, and build pass.
+
 ## 2026-11-19 — Fix the fourth M6 Inbox review round
 
 - **Fixed:** The composer keeps one idempotency token for the life of the draft; editing no longer rotates it, so a lost-response retry after an edit stays idempotent. Only a confirmed 200 or the new **Start over** action rotates it. The lifecycle is a pure reducer (`lib/inbox/reply-draft.ts`) with tests.
 - **Fixed:** The opt-out matcher normalizes smart apostrophes, matches “do not send”/“never email”, and recognizes bottom-posted “please unsubscribe me”/“don’t email me” in the post-quote tail without matching a quoted footer’s generic “unsubscribe”.
-- **Fixed:** `/api/engagement?sequence_id=` treats an empty value as all sequences, matching `/api/inbox`; stale docs (commit SHAs, working tree, M6–M9 planned, ambiguous-reported-failed, duplicate mailbox sentence) were corrected.
+- **Fixed:** `/api/engagement?sequence_id=` treats an empty value as all sequences, matching `/api/inbox`; stale docs (working tree, M6–M9 planned, ambiguous-reported-failed, duplicate mailbox sentence) were corrected.
 - **Why:** the fourth `/review-branch` round found the token bound to the body text, matcher misses, and doc drift.
 - **Where:** `components/inbox/reply-composer.tsx`, `lib/inbox/reply-draft.ts`, `lib/poll/optout-text.ts`, `app/api/engagement/route.ts`, tests, docs. No migration. Typecheck, lint, **933 tests in 65 files**, and build pass.
 
@@ -35,7 +50,7 @@
 ## 2026-11-19 — Fix the second M6 Inbox review round
 
 - **Fixed:** A 200 reply response is parsed in its own `try`; a truncated or non-JSON body now clears the draft and refetches instead of falling into the generic error and keeping a draft that was already sent.
-- **Added:** A browser-generated `client_token` idempotency key on `manual_replies` (migration `20261119120000_manual_reply_client_token.sql`, nullable column plus a unique partial index). The token is reserved as a `pending` row immediately before `sendMessage`, so a repeated POST returns the recorded sent result, a definite failure can retry with the same token, an unconfirmed send returns `409 reply_unknown` and is never blindly resent, and a concurrent submission cannot both send. The third-round entry below supersedes the original failed-token behavior. One token is kept per draft and regenerated after an edit or a completed send.
+- **Added:** A browser-generated `client_token` idempotency key on `manual_replies` (migration `20261119120000_manual_reply_client_token.sql`, nullable column plus a unique partial index). The token is reserved as a `pending` row immediately before `sendMessage`, so a repeated POST returns the recorded sent result, a definite failure can retry with the same token, an unconfirmed send returns `409 reply_unknown` and is never blindly resent, and a concurrent submission cannot both send. The third-round entry above supersedes the original failed-token behavior. One token is kept per draft across edits; a confirmed send or Start over rotates it.
 - **Changed:** An ambiguous Gmail failure now reconciles from the thread (`getThreadMetadata`, which is not subject to search-index lag) and only then falls back to `findMessageByRfc822Id`.
 - **Fixed:** The reply anchor falls back to `From` when `Reply-To` is empty or malformed; the bare-“stop” matcher splits a quote that starts at position 0 and recognizes a bottom-posted bare “stop” without scanning the quoted body for “unsubscribe”; `replyHtmlToText` decodes link text once; the Inbox’s displayed recipient follows the same machine/auto skip as the send.
 - **Added:** `lib/inbox/reply-service.test.ts` covering suppression, auth/pause, idempotent sent/failed tokens, definite and ambiguous failures, thread/search reconciliation, and post-send bookkeeping.

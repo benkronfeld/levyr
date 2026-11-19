@@ -17,6 +17,13 @@ const TAG = /<[^>]*>/g;
 
 function decodeEntities(value: string): string {
   return value
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/g, "'")
+    // Numeric entities decode after the named ones so `&#38;lt;` becomes the
+    // literal `&lt;` rather than being decoded twice.
     .replace(/&#x([0-9a-f]+);/gi, (match, hex: string) => {
       const code = Number.parseInt(hex, 16);
       return Number.isFinite(code) && code > 0 && code <= 0x10ffff
@@ -29,11 +36,6 @@ function decodeEntities(value: string): string {
         ? String.fromCodePoint(code)
         : match;
     })
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/g, "'")
     // Decode ampersands last so an escaped entity (`&amp;lt;`) stays literal
     // text instead of being decoded twice.
     .replace(/&amp;/gi, "&");

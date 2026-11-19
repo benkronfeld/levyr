@@ -49,6 +49,12 @@ describe("replyHtmlToText", () => {
     );
   });
 
+  it("does not double-decode a numeric ampersand", () => {
+    expect(replyHtmlToText("<p>They wrote &#38;lt;b&#38;gt;</p>")).toBe(
+      "They wrote &lt;b&gt;",
+    );
+  });
+
   it("keeps an encoded tag inside a link label as text", () => {
     expect(
       replyHtmlToText(

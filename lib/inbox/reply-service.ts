@@ -138,7 +138,12 @@ async function reconcileSentMessage(
 async function reconcileExistingReply(
   existing: ExistingManualReply,
   requestThreadId: string,
-): Promise<{ id: string; threadId: string; date: string } | null> {
+): Promise<{
+  id: string;
+  threadId: string;
+  date: string;
+  replayed: true;
+} | null> {
   if (existing.threadId !== requestThreadId) return null;
   if (existing.rfc822MessageId === null || existing.mailboxId === null) {
     return null;
@@ -176,6 +181,7 @@ async function reconcileExistingReply(
     id: outcome.ref.id,
     threadId: outcome.ref.threadId,
     date: new Date().toISOString(),
+    replayed: true,
   };
 }
 
@@ -346,7 +352,7 @@ export async function sendReply(
   threadId: string,
   body: string,
   clientToken: string,
-): Promise<{ id: string; threadId: string; date: string }> {
+): Promise<{ id: string; threadId: string; date: string; replayed?: boolean }> {
   // Idempotency first. `sent` returns the recorded message; `failed` is a
   // definite pre-accept failure, so the token is released for this retry;
   // `pending`/`unknown` are reconciled from the thread before refusing.
@@ -361,6 +367,9 @@ export async function sendReply(
         id: existing.gmailMessageId,
         threadId: existing.threadId,
         date: existing.sentAt ?? new Date().toISOString(),
+        // The request's edited body may differ from what was sent; the client
+        // must refetch rather than render the current draft as the message.
+        replayed: true,
       };
     }
 
@@ -492,6 +501,7 @@ export async function sendReply(
           id: raced.gmailMessageId,
           threadId: raced.threadId,
           date: raced.sentAt ?? new Date().toISOString(),
+          replayed: true,
         };
       }
       const reconciled = await reconcileExistingReply(raced, threadId);

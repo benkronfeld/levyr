@@ -29,6 +29,16 @@ describe("isUnsubscribeText", () => {
     "I heard from: a colleague, please unsubscribe me",
     "please stop emailing me",
     "stop sending these.",
+    "No more emails please.",
+    "No more email, thanks.",
+    "I don't want any more emails.",
+    "I don’t want any more messages.",
+    "Stop all emails.",
+    "Stop emails.",
+    "Please stop. I'm not interested.",
+    "Please stop. I’m not interested.",
+    "Okay, stop. That's enough.",
+    "I want to stop.",
   ])("matches the opt-out text %s", (text) => {
     expect(isUnsubscribeText(text)).toBe(true);
   });
@@ -44,6 +54,9 @@ describe("isUnsubscribeText", () => {
     "stop On Thu, Nov 19, 2026 at 3:33 AM <ben.e.kronfeld@gmail.com> wrote: Rep",
     "stop On Thursday, November 19, 2026 at 3:33 AM <ben.e.kronfeld@gmail.com> wrote: Rep",
     "stop On 19 Nov 2026 at 3:33 AM <ben.e.kronfeld@gmail.com> wrote: Rep",
+    // A Gmail snippet truncated before the attribution's "wrote:" still splits
+    // on the date, so the bare "stop" is not lost.
+    "stop On Thu, Nov 19, 2026 at 3:33 AM <ben.e.kronfeld@gmail.com>",
     "Please stop\n\nOn Mon, Nov 17, 2026 at 9:00 AM <alice@example.com> wrote:\n> hello",
     "stop\n-----Original Message-----\nHello",
     "stop\nFrom: Alice <alice@example.com>\nSent: Monday",
@@ -70,6 +83,14 @@ describe("isUnsubscribeText", () => {
     "Great, talk soon.\n\nOn 19 Nov 2026 at 03:33 <x@y.com> wrote:\n> remove me",
     "On Thu, Nov 19, 2026 at 3:33 AM <x@y.com> wrote: Click unsubscribe",
     "I heard from: a colleague about the meeting",
+    // Third-party or ordinary-prose uses of the same words are not opt-outs.
+    "Do not contact my colleague; reach me directly.",
+    "I never email on weekends, but happy to talk Monday.",
+    "We should stop.",
+    "Let's stop.",
+    "There are no more emails in the queue.",
+    "stop emails from going to spam",
+    "No, stop by the office.",
     "Weekly newsletter",
     "",
     "   ",

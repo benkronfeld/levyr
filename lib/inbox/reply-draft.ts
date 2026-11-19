@@ -16,21 +16,24 @@ export interface ReplyDraft {
 
 export type ReplyDraftAction =
   | { type: "edit"; body: string }
-  | { type: "sent" }
-  | { type: "startOver" };
+  | { type: "sent"; token: string }
+  | { type: "startOver"; token: string };
 
 export function createReplyDraft(token: string): ReplyDraft {
   return { body: "", token, resetKey: 0 };
 }
 
+/**
+ * Pure: the caller generates the fresh token and passes it on the action, so a
+ * React Strict Mode double-invocation cannot produce two different tokens.
+ */
 export function reduceReplyDraft(
   draft: ReplyDraft,
   action: ReplyDraftAction,
-  nextToken: string,
 ): ReplyDraft {
   if (action.type === "edit") {
     return { ...draft, body: action.body };
   }
 
-  return { body: "", token: nextToken, resetKey: draft.resetKey + 1 };
+  return { body: "", token: action.token, resetKey: draft.resetKey + 1 };
 }

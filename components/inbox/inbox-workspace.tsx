@@ -229,6 +229,12 @@ export function InboxWorkspace({
     setRetryToken((token) => token + 1);
   }, []);
 
+  // Keeps the current view (and the composer's draft/token) while the
+  // conversation refetches, so an unconfirmed reply can be checked in place.
+  const handleRefresh = useCallback(() => {
+    setRetryToken((token) => token + 1);
+  }, []);
+
   // Append the sent message locally instead of re-fetching Gmail. The returned
   // id/date come from the API; the rest mirrors what the server just wrote.
   const handleSent = useCallback(
@@ -324,6 +330,7 @@ export function InboxWorkspace({
                     recipientLabel={recipientLabel}
                     onSent={handleSent}
                     onSentUnknown={handleRetry}
+                    onRefresh={handleRefresh}
                   />
                 ) : null}
               </>

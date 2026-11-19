@@ -219,6 +219,8 @@ describe("sendReply idempotency", () => {
       id: "g1",
       threadId: "t1",
       date: SENT_AT,
+      // The client must refetch: the current draft may differ from what was sent.
+      replayed: true,
     });
     expect(sendMessage).not.toHaveBeenCalled();
     expect(reserveManualReply).not.toHaveBeenCalled();
@@ -248,6 +250,7 @@ describe("sendReply idempotency", () => {
     await expect(sendReply("t1", BODY, TOKEN)).resolves.toMatchObject({
       id: "sent1",
       threadId: "t1",
+      replayed: true,
     });
     expect(sendMessage).not.toHaveBeenCalled();
     expect(updateManualReply).toHaveBeenCalledWith(
@@ -308,6 +311,7 @@ describe("sendReply idempotency", () => {
       id: "g1",
       threadId: "t1",
       date: SENT_AT,
+      replayed: true,
     });
     expect(sendMessage).not.toHaveBeenCalled();
   });

@@ -4,7 +4,7 @@ import { useReducer, useState, type FormEvent } from "react";
 
 import { TemplateComposer } from "@/components/templates/template-composer";
 import { Button } from "@/components/ui/button";
-import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
+import { friendlyApiErrorPayload } from "@/lib/api/error-copy";
 import {
   createReplyDraft,
   reduceReplyDraft,
@@ -20,6 +20,8 @@ interface SentMessage {
   id: string;
   threadId: string;
   date: string;
+  /** True when the server returned an earlier send instead of sending now. */
+  replayed: boolean;
 }
 
 /** What the conversation pane renders for the optimistic sent message. */
@@ -33,9 +35,11 @@ interface ReplyComposerProps {
   /** The recipient's display name or email, for the label above the field. */
   recipientLabel: string | null;
   onSent: (message: SentMessage, body: SentReplyBody) => void;
-  /** A 200 response the client could not parse: refetch instead of keeping a
-   *  draft that was already sent. */
+  /** A 200 response the client could not parse, or an idempotent replay:
+   *  refetch instead of keeping a draft that may already have been sent. */
   onSentUnknown: () => void;
+  /** Refetch the conversation without discarding the draft or its token. */
+  onRefresh: () => void;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -54,7 +58,7 @@ function readSentMessage(payload: unknown): SentMessage | null {
     return null;
   }
 
-  return { id, threadId, date };
+  return { id, threadId, date, replayed: payload.message.replayed === true };
 }
 
 /**
@@ -71,19 +75,17 @@ export function ReplyComposer({
   recipientLabel,
   onSent,
   onSentUnknown,
+  onRefresh,
 }: ReplyComposerProps) {
   const [draft, dispatch] = useReducer(
     (state: ReplyDraft, action: ReplyDraftAction) =>
-      reduceReplyDraft(
-        state,
-        action,
-        action.type === "edit" ? state.token : crypto.randomUUID(),
-      ),
+      reduceReplyDraft(state, action),
     undefined,
     () => createReplyDraft(crypto.randomUUID()),
   );
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
 
   const html = draft.body;
   const canSend = hasTemplateBodyContent(html) && !sending;
@@ -93,8 +95,25 @@ export function ReplyComposer({
   }
 
   function startOver() {
-    dispatch({ type: "startOver" });
+    dispatch({ type: "startOver", token: crypto.randomUUID() });
     setError(null);
+    setErrorCode(null);
+  }
+
+  /** Reads the error body once for both the copy and the code-specific action. */
+  async function showError(response: Response) {
+    let payload: unknown = null;
+    try {
+      payload = await response.json();
+    } catch {
+      // Keep the fallback copy when the body is not JSON.
+    }
+    setErrorCode(
+      isRecord(payload) && typeof payload.error === "string"
+        ? payload.error
+        : null,
+    );
+    setError(friendlyApiErrorPayload(payload));
   }
 
   async function submit() {
@@ -102,6 +121,7 @@ export function ReplyComposer({
 
     setSending(true);
     setError(null);
+    setErrorCode(null);
 
     try {
       const response = await fetch(
@@ -120,7 +140,7 @@ export function ReplyComposer({
       );
 
       if (!response.ok) {
-        setError(await friendlyApiErrorResponse(response));
+        await showError(response);
         return;
       }
 
@@ -131,22 +151,29 @@ export function ReplyComposer({
       try {
         payload = await response.json();
       } catch {
-        dispatch({ type: "sent" });
+        dispatch({ type: "sent", token: crypto.randomUUID() });
         onSentUnknown();
         return;
       }
 
       const message = readSentMessage(payload);
       if (message === null) {
-        dispatch({ type: "sent" });
+        dispatch({ type: "sent", token: crypto.randomUUID() });
         onSentUnknown();
         return;
       }
 
+      dispatch({ type: "sent", token: crypto.randomUUID() });
+      // An idempotent replay returns an earlier send, which may not match the
+      // edited draft; refetch so the pane shows what Gmail actually has.
+      if (message.replayed) {
+        onSentUnknown();
+        return;
+      }
       onSent(message, { html, text: replyHtmlToText(html) });
-      dispatch({ type: "sent" });
     } catch {
       setError(GENERIC_ERROR);
+      setErrorCode(null);
     } finally {
       setSending(false);
     }
@@ -186,6 +213,16 @@ export function ReplyComposer({
       ) : null}
 
       <div className="flex justify-end gap-2">
+        {errorCode === "reply_unknown" ? (
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={onRefresh}
+            disabled={sending}
+          >
+            Refresh conversation
+          </Button>
+        ) : null}
         <Button
           type="button"
           variant="ghost"

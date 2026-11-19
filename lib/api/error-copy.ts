@@ -25,7 +25,7 @@ const COPY: Record<string, string> = {
   recipient_suppressed:
     "That address is on the suppression list and cannot be emailed.",
   reply_unknown:
-    "We couldn't confirm whether this reply was sent. Check the conversation; use Start over to send a new one.",
+    "We couldn't confirm whether this reply was sent. Press Send again to re-check; use Start over only if you have confirmed it was not sent.",
   reply_send_failed: "The reply could not be sent. Your draft is still here.",
   invalid_reply_body: "Write a reply first.",
   sequence_not_draft:
