@@ -16,6 +16,8 @@ import { addSuppression } from "@/lib/supabase/suppression";
 const POLL_WINDOW_DAYS = 60;
 const SPIKE_LIMIT = 200;
 const ENROLLMENT_CHUNK = 200;
+/** PostgREST caps a response at 1,000 rows; the inbox-id read pages past it. */
+const MANUAL_REPLY_PAGE_SIZE = 1_000;
 
 export type PollEventType = "reply" | "bounce" | "unsubscribe";
 
@@ -64,9 +66,10 @@ function repositoryError(operation: string, message: string): Error {
  * carry. The sets feed `classifyMessage` so our own mail is never a reply.
  */
 export async function getPollContext(mailboxId: string): Promise<PollContext> {
-  const [sent, spikes] = await Promise.all([
+  const [sent, spikes, manualReplyIds] = await Promise.all([
     getSentMessagesForPoll(mailboxId, POLL_WINDOW_DAYS),
     listSpikeSends(undefined, SPIKE_LIMIT),
+    getManualReplyMessageIds(mailboxId),
   ]);
 
   const statuses = await getEnrollmentStatuses(
@@ -108,6 +111,9 @@ export async function getPollContext(mailboxId: string): Promise<PollContext> {
   for (const spike of spikes) {
     if (spike.gmail_message_id) ownMessageIds.add(spike.gmail_message_id);
   }
+  // Defence in depth: the classifier already treats a SENT-labelled mail from
+  // one of our mailboxes as `own`, but a reply sent from the Inbox is ours too.
+  for (const id of manualReplyIds) ownMessageIds.add(id);
 
   const knownThreadIds = new Set<string>();
   for (const message of sent) {
@@ -118,6 +124,47 @@ export async function getPollContext(mailboxId: string): Promise<PollContext> {
   }
 
   return { candidates, spikeCandidates, ownMessageIds, knownThreadIds };
+}
+
+/**
+ * Gmail message ids of replies Ben sent from the Gatherer Inbox in the last
+ * poll window, so a poll can never count one as an inbound reply.
+ */
+async function getManualReplyMessageIds(
+  mailboxId: string,
+): Promise<string[]> {
+  const cutoff = new Date(
+    Date.now() - POLL_WINDOW_DAYS * 86_400_000,
+  ).toISOString();
+
+  const ids: string[] = [];
+
+  // Page past PostgREST's 1,000-row cap so a busy 30-day window is never
+  // truncated (a missed id is a defense-in-depth layer, but an incomplete one).
+  for (let from = 0; ; from += MANUAL_REPLY_PAGE_SIZE) {
+    const { data, error } = await supabaseAdmin()
+      .from("manual_replies")
+      .select("gmail_message_id")
+      .eq("mailbox_id", mailboxId)
+      .not("gmail_message_id", "is", null)
+      .gte("sent_at", cutoff)
+      .order("sent_at", { ascending: false })
+      .order("id", { ascending: true })
+      .range(from, from + MANUAL_REPLY_PAGE_SIZE - 1);
+
+    if (error) throw repositoryError("getManualReplyMessageIds", error.message);
+
+    const page = data ?? [];
+    for (const row of page) {
+      const id =
+        (row as { gmail_message_id: string | null }).gmail_message_id ?? "";
+      if (id !== "") ids.push(id);
+    }
+
+    if (page.length < MANUAL_REPLY_PAGE_SIZE) break;
+  }
+
+  return ids;
 }
 
 /** Batches the `in` filter so a large 60-day window cannot overflow the URL. */

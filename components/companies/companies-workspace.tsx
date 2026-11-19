@@ -22,6 +22,7 @@ import { DataTable } from "@/components/common/data-table";
 import { EmptyState } from "@/components/common/empty-state";
 import { SearchInput } from "@/components/common/search-input";
 import { SelectionToolbar } from "@/components/common/selection-toolbar";
+import { ListBreadcrumb } from "@/components/lists/list-breadcrumb";
 import { ListMembershipDialog } from "@/components/lists/list-membership-dialog";
 import { ListPanel } from "@/components/lists/list-panel";
 import { Button } from "@/components/ui/button";
@@ -29,7 +30,7 @@ import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
 import type { CompanyPage, CompanyRow, Tag } from "@/lib/companies/types";
 import { mergeRowOrder } from "@/lib/lists/member-order-schema";
 import { moveIdAfter, moveIdBefore } from "@/lib/lists/reorder";
-import { folderNameForList } from "@/lib/lists/tree";
+import { folderForList } from "@/lib/lists/tree";
 import type { AudienceList, ListTree } from "@/lib/lists/types";
 import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
 
@@ -309,8 +310,8 @@ export function CompaniesWorkspace({
   const dialogMode = dialog === null ? "create" : dialog.mode;
   const editingCompany =
     dialog !== null && dialog.mode === "edit" ? dialog.company : null;
-  const folderName =
-    selectedList === null ? null : folderNameForList(tree, selectedList);
+  const folder =
+    selectedList === null ? null : folderForList(tree, selectedList);
 
   return (
     <>
@@ -326,19 +327,11 @@ export function CompaniesWorkspace({
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-gray-200 pb-3">
           <h1 className="flex min-w-0 items-baseline gap-2 text-lg font-medium tracking-tight text-black">
-            {selectedList === null ? (
-              <span className="shrink-0">Companies</span>
-            ) : (
-              <>
-                <span className="min-w-0 truncate">
-                  {folderName ?? "Companies"}
-                </span>
-                <span aria-hidden="true" className="shrink-0 text-gray-400">
-                  /
-                </span>
-                <span className="min-w-0 truncate">{selectedList.name}</span>
-              </>
-            )}
+            <ListBreadcrumb
+              defaultLabel="Companies"
+              list={selectedList}
+              folder={folder}
+            />
           </h1>
           <div className="ml-auto flex w-full items-center gap-2 sm:w-auto">
             {selectedList === null ? null : (

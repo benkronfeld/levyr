@@ -1,0 +1,63 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { z } from "zod";
+
+import { SequenceEngagement } from "@/components/sequences/sequence-engagement";
+import { requireOwner } from "@/lib/auth/current-user";
+import { listContactEngagement } from "@/lib/engagement/aggregate";
+import type { SequenceContactRow } from "@/lib/engagement/types";
+import {
+  listEngagementEvents,
+  listSequenceContacts,
+} from "@/lib/supabase/engagement";
+import { getSequence } from "@/lib/supabase/sequences";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Engagement" };
+
+type PageProps = {
+  params: Promise<{ id: string }>;
+};
+
+interface EngagementPageData {
+  rows: SequenceContactRow[];
+  referenceNow: number;
+}
+
+/**
+ * Loaded outside render so the render stays free of clock calls; the
+ * timestamp is passed down so server and client agree on relative times.
+ */
+async function loadEngagementPageData(
+  sequenceId: string,
+): Promise<EngagementPageData> {
+  const [contacts, events] = await Promise.all([
+    listSequenceContacts(sequenceId),
+    listEngagementEvents(sequenceId),
+  ]);
+
+  return {
+    rows: listContactEngagement(contacts, events),
+    referenceNow: Date.now(),
+  };
+}
+
+export default async function SequenceEngagementPage({ params }: PageProps) {
+  await requireOwner();
+
+  const { id } = await params;
+  if (!z.uuid().safeParse(id).success) notFound();
+
+  const sequence = await getSequence(id);
+  if (sequence === null) notFound();
+
+  const { rows, referenceNow } = await loadEngagementPageData(id);
+
+  return (
+    <section className="rounded-lg border border-gray-200 bg-white p-4">
+      <h2 className="text-sm font-medium text-black">Engagement</h2>
+      <SequenceEngagement contacts={rows} referenceNow={referenceNow} />
+    </section>
+  );
+}

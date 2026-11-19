@@ -28,6 +28,11 @@ export type DataErrorCode =
   | "invalid_audience"
   | "no_eligible_leads"
   | "mailbox_not_active"
+  | "thread_not_found"
+  | "thread_open_failed"
+  | "recipient_suppressed"
+  | "reply_unknown"
+  | "reply_send_failed"
   | "unknown";
 
 /** A database failure already translated into a product-level error code. */
@@ -73,6 +78,8 @@ const CONFLICT_CODES: ReadonlySet<DataErrorCode> = new Set<DataErrorCode>([
   "sequence_not_draft",
   "sequence_not_active",
   "sequence_send_in_flight",
+  "recipient_suppressed",
+  "reply_unknown",
 ]);
 
 const NOT_FOUND_CODES: ReadonlySet<DataErrorCode> = new Set<DataErrorCode>([
@@ -86,6 +93,7 @@ const NOT_FOUND_CODES: ReadonlySet<DataErrorCode> = new Set<DataErrorCode>([
   "suppression_not_found",
   "mailbox_not_found",
   "sequence_not_found",
+  "thread_not_found",
 ]);
 
 /** Product-level 400s: the request itself is invalid, not a conflict. */
@@ -100,10 +108,17 @@ export const BAD_REQUEST_CODES: ReadonlySet<DataErrorCode> = new Set<DataErrorCo
   ],
 );
 
+/** A downstream service (Gmail) refused or failed the request. */
+const BAD_GATEWAY_CODES: ReadonlySet<DataErrorCode> = new Set<DataErrorCode>([
+  "reply_send_failed",
+  "thread_open_failed",
+]);
+
 /** HTTP status for an error code: 409 conflict, 404 missing, 400 invalid, else 500. */
 export function statusForDataError(code: DataErrorCode): number {
   if (CONFLICT_CODES.has(code)) return 409;
   if (NOT_FOUND_CODES.has(code)) return 404;
   if (BAD_REQUEST_CODES.has(code)) return 400;
+  if (BAD_GATEWAY_CODES.has(code)) return 502;
   return 500;
 }

@@ -3,8 +3,11 @@ import type {
   GmailMessageMeta,
   GmailMessageRef,
   GmailProfile,
+  GmailThreadFull,
+  GmailThreadFullMessage,
   GmailThreadMessage,
   GmailThreadMetadata,
+  GmailThreadPayloadPart,
   HistoryListPage,
   HistoryRecord,
 } from "./types";
@@ -16,6 +19,7 @@ const REQUEST_TIMEOUT_MS = 15_000;
 export const GMAIL_METADATA_HEADERS: readonly string[] = [
   "From",
   "To",
+  "Reply-To",
   "Subject",
   "Message-ID",
   "In-Reply-To",
@@ -66,6 +70,27 @@ interface RawThreadResource {
   id?: unknown;
   historyId?: unknown;
   messages?: RawMessageResource[];
+}
+
+interface RawPayloadPart {
+  mimeType?: unknown;
+  headers?: unknown;
+  body?: unknown;
+  parts?: unknown;
+}
+
+interface RawFullMessageResource {
+  id?: unknown;
+  threadId?: unknown;
+  labelIds?: unknown;
+  snippet?: unknown;
+  payload?: RawPayloadPart;
+}
+
+interface RawFullThreadResource {
+  id?: unknown;
+  historyId?: unknown;
+  messages?: RawFullMessageResource[];
 }
 
 interface ParsedError {
@@ -430,6 +455,86 @@ export async function getThreadMetadata(
       labelIds: asStringArray(raw.labelIds) ?? [],
       snippet: typeof raw.snippet === "string" ? raw.snippet : "",
       headers: parseHeaders(raw.payload?.headers),
+    });
+  }
+
+  return {
+    id: asString(body.id) ?? threadId,
+    historyId: asString(body.historyId),
+    messages,
+  };
+}
+
+/** Parses a header list only when it really is a list of objects. */
+function parseHeaderRecord(value: unknown): Record<string, string> {
+  if (!Array.isArray(value)) return {};
+  const headers = value.filter(
+    (item): item is RawHeader => !!item && typeof item === "object",
+  );
+  return parseHeaders(headers);
+}
+
+function parsePayloadPart(
+  raw: RawPayloadPart | null | undefined,
+): GmailThreadPayloadPart | null {
+  if (!raw || typeof raw !== "object") return null;
+
+  const parts: GmailThreadPayloadPart[] = [];
+  if (Array.isArray(raw.parts)) {
+    for (const child of raw.parts) {
+      const parsed = parsePayloadPart(child);
+      if (parsed) parts.push(parsed);
+    }
+  }
+
+  const body = raw.body;
+  const bodyData =
+    body && typeof body === "object" && "data" in body
+      ? asString((body as { data?: unknown }).data)
+      : null;
+
+  return {
+    mimeType: asString(raw.mimeType),
+    headers: parseHeaderRecord(raw.headers),
+    bodyData,
+    parts,
+  };
+}
+
+/**
+ * Fetches every message in a thread with full bodies (`format=full`). Used by
+ * the M6 Inbox conversation view; `getThreadMetadata` stays the lighter call
+ * for the send preflight.
+ *
+ * `format=full` inlines `body.data` only for text/HTML parts; an attachment
+ * part carries `body.attachmentId` and `body.size` instead, so a thread with a
+ * large PDF/image does not download its bytes here. `extractBodies` walks only
+ * the text parts.
+ */
+export async function getThread(
+  accessToken: string,
+  threadId: string,
+): Promise<GmailThreadFull> {
+  const body = await requestJson<RawFullThreadResource>(
+    accessToken,
+    `/threads/${encodeURIComponent(threadId)}?format=full`,
+  );
+
+  const messages: GmailThreadFullMessage[] = [];
+  for (const raw of Array.isArray(body.messages) ? body.messages : []) {
+    if (!raw || typeof raw !== "object") continue;
+
+    const id = asString(raw.id);
+    const messageThreadId = asString(raw.threadId);
+    if (!id || !messageThreadId) continue;
+
+    messages.push({
+      id,
+      threadId: messageThreadId,
+      labelIds: asStringArray(raw.labelIds) ?? [],
+      snippet: typeof raw.snippet === "string" ? raw.snippet : "",
+      headers: parseHeaderRecord(raw.payload?.headers),
+      payload: parsePayloadPart(raw.payload),
     });
   }
 

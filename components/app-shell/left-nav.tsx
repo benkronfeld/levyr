@@ -17,6 +17,8 @@ interface LeftNavProps {
   variant?: "rail" | "drawer";
   /** Called after a link is activated (used to close the mobile drawer). */
   onNavigate?: () => void;
+  /** Every click on the logo, whether it navigates or not (Beast Mode taps). */
+  onLogoTap?: () => void;
   className?: string;
 }
 
@@ -32,7 +34,12 @@ const LOGO_LINK =
 const LABEL =
   "truncate whitespace-nowrap transition-[max-width,opacity] duration-300 ease-in-out";
 
-export function LeftNav({ variant = "rail", onNavigate, className = "" }: LeftNavProps) {
+export function LeftNav({
+  variant = "rail",
+  onNavigate,
+  onLogoTap,
+  className = "",
+}: LeftNavProps) {
   const pathname = usePathname();
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -118,7 +125,15 @@ export function LeftNav({ variant = "rail", onNavigate, className = "" }: LeftNa
           expanded ? "gap-3 px-4" : "justify-center"
         }`}
       >
-        <Link href="/leads" aria-label="Gatherer — People" onClick={onNavigate} className={LOGO_LINK}>
+        <Link
+          href="/leads"
+          aria-label="Gatherer — People"
+          onClick={() => {
+            onLogoTap?.();
+            onNavigate?.();
+          }}
+          className={LOGO_LINK}
+        >
           <Logo expanded={expanded} priority />
         </Link>
       </div>

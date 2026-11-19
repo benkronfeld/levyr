@@ -21,6 +21,7 @@ import {
   type LeadInlineField,
 } from "@/components/leads/lead-columns";
 import { LeadDialog } from "@/components/leads/lead-dialog";
+import { ListBreadcrumb } from "@/components/lists/list-breadcrumb";
 import { ListMembershipDialog } from "@/components/lists/list-membership-dialog";
 import { ListPanel } from "@/components/lists/list-panel";
 import { Button } from "@/components/ui/button";
@@ -28,7 +29,7 @@ import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
 import type { LeadPage, LeadRow } from "@/lib/leads/types";
 import { mergeRowOrder } from "@/lib/lists/member-order-schema";
 import { moveIdAfter, moveIdBefore } from "@/lib/lists/reorder";
-import { flattenLists, folderNameForList } from "@/lib/lists/tree";
+import { flattenLists, folderForList } from "@/lib/lists/tree";
 import type { AudienceList, ListTree } from "@/lib/lists/types";
 import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
 
@@ -112,8 +113,8 @@ export function LeadsWorkspace({
     setSelectedIds(new Set([...next].filter((id) => visible.has(id))));
   }
 
-  const folderName =
-    selectedList === null ? null : folderNameForList(tree, selectedList);
+  const folder =
+    selectedList === null ? null : folderForList(tree, selectedList);
 
   const emptyMessage =
     selectedList === null
@@ -328,19 +329,11 @@ export function LeadsWorkspace({
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-gray-200 pb-3">
           <h1 className="flex min-w-0 items-baseline gap-2 text-lg font-medium tracking-tight text-black">
-            {selectedList === null ? (
-              <span className="shrink-0">People</span>
-            ) : (
-              <>
-                <span className="min-w-0 truncate">
-                  {folderName ?? "People"}
-                </span>
-                <span aria-hidden="true" className="shrink-0 text-gray-400">
-                  /
-                </span>
-                <span className="min-w-0 truncate">{selectedList.name}</span>
-              </>
-            )}
+            <ListBreadcrumb
+              defaultLabel="People"
+              list={selectedList}
+              folder={folder}
+            />
           </h1>
           <div className="ml-auto flex w-full items-center gap-2 sm:w-auto">
             <div className="w-full sm:w-72">

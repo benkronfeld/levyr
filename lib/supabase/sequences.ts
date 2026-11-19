@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { InboxSequenceOption } from "@/lib/inbox/types";
 import { computeSequenceMetrics } from "@/lib/sequences/metrics";
 import {
   overrideKey,
@@ -423,6 +424,32 @@ export async function listSequencesWithMetrics(): Promise<SequenceListRow[]> {
       progression: progress,
     };
   });
+}
+
+/**
+ * Id and name only, ordered by name, for the Inbox and Engagement filters.
+ * Every sequence is offered, whatever its status, so a finished sequence's
+ * replies and opens remain reachable.
+ */
+export async function listSequenceOptions(): Promise<InboxSequenceOption[]> {
+  const options: InboxSequenceOption[] = [];
+
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await supabaseAdmin()
+      .from("sequences")
+      .select("id,name")
+      .order("name", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+
+    if (error) throw repositoryError("listSequenceOptions", error.message);
+
+    const page = (data ?? []) as unknown as InboxSequenceOption[];
+    options.push(...page);
+    if (page.length < PAGE_SIZE) break;
+  }
+
+  return options;
 }
 
 /** A single sequence, or null when the id does not exist. */

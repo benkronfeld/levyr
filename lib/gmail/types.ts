@@ -86,6 +86,36 @@ export interface GmailThreadMetadata {
 }
 
 /** One `history.list` record; `id` is the mailbox sequence id. */
+/**
+ * One MIME part from a `format=full` thread fetch. `bodyData` is the raw
+ * base64url payload; decode it with `lib/gmail/body`.
+ */
+export interface GmailThreadPayloadPart {
+  mimeType: string | null;
+  /** Header keys are lowercase. */
+  headers: Record<string, string>;
+  bodyData: string | null;
+  parts: GmailThreadPayloadPart[];
+}
+
+/** One message from a `format=full` thread fetch, bodies included. */
+export interface GmailThreadFullMessage {
+  id: string;
+  threadId: string;
+  labelIds: string[];
+  snippet: string;
+  /** Header keys are lowercase. */
+  headers: Record<string, string>;
+  payload: GmailThreadPayloadPart | null;
+}
+
+/** `threads.get?format=full` result used by the M6 conversation view. */
+export interface GmailThreadFull {
+  id: string;
+  historyId: string | null;
+  messages: GmailThreadFullMessage[];
+}
+
 export interface HistoryRecord {
   id: string | null;
   messages: GmailMessageRef[];

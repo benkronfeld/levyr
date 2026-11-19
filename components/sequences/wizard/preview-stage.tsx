@@ -21,6 +21,9 @@ import { readJson, readSequencePreview, stepLabel } from "./wizard-utils";
 
 const GENERIC_ERROR = "Something went wrong. Try again.";
 
+/** How long typing must pause before a per-recipient edit is saved. */
+const AUTOSAVE_DELAY_MS = 700;
+
 const UNRESOLVED_REASON_LABEL: Record<string, string> = {
   missing_value: "Missing value",
   unknown_attribute: "Unknown attribute",
@@ -309,6 +312,7 @@ function PreviewCard({
   const [draftSubject, setDraftSubject] = useState(email?.subject ?? "");
   const [draftBody, setDraftBody] = useState(email?.html ?? "");
   const [pending, setPending] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   /**
    * The refetch after a save/reset replaces the rendered email, which can
@@ -319,6 +323,24 @@ function PreviewCard({
   const pendingSync = useRef<PendingSync | null>(null);
   /** Set by any keystroke so a reset never overwrites typing made after it. */
   const draftTouched = useRef(false);
+
+  // Autosave plumbing: the debounce timer, the latest draft for an unmount
+  // flush, and a single in-flight request so saves land in typed order.
+  const latestDraft = useRef({ subject: draftSubject, body: draftBody });
+  const emailRef = useRef(email);
+  const saveTimer = useRef<number | null>(null);
+  const queuedDraft = useRef<{ subject: string; body: string } | null>(null);
+  const inFlight = useRef<Promise<void> | null>(null);
+  const persistRef = useRef<(subject: string, body: string) => Promise<void>>(
+    async () => {},
+  );
+
+  // Callbacks that outlive a render (the debounce timer, the unmount flush)
+  // read the latest committed values through these refs.
+  useEffect(() => {
+    latestDraft.current = { subject: draftSubject, body: draftBody };
+    emailRef.current = email;
+  });
 
   useEffect(() => {
     const sync = pendingSync.current;
@@ -342,6 +364,26 @@ function PreviewCard({
     setDraftBody(email.html);
   }, [email, draftSubject, draftBody]);
 
+  // Leaving the card (recipient switch, stage change, navigation) must not drop
+  // the last keystrokes, so flush a dirty draft once on unmount.
+  useEffect(() => {
+    return () => {
+      // The card is gone, so stop the debounce and save the last keystrokes
+      // exactly once.
+      if (saveTimer.current !== null) {
+        window.clearTimeout(saveTimer.current);
+        saveTimer.current = null;
+      }
+      const current = emailRef.current;
+      const latest = latestDraft.current;
+      if (current === undefined) return;
+      if (current.subject === latest.subject && current.html === latest.body) {
+        return;
+      }
+      void persistRef.current(latest.subject, latest.body);
+    };
+  }, []);
+
   const label = stepLabel(step.position);
   const daysText =
     step.position === 0
@@ -353,80 +395,124 @@ function PreviewCard({
           } after the previous step`;
 
   const name = firstName(lead.fullName);
-  const dirty =
-    email !== undefined &&
-    (draftSubject !== email.subject || draftBody !== email.html);
+
+  /** Debounces one autosave from the latest typed pair. */
+  function scheduleSave(subject: string, body: string) {
+    if (saveTimer.current !== null) {
+      window.clearTimeout(saveTimer.current);
+    }
+    saveTimer.current = window.setTimeout(() => {
+      saveTimer.current = null;
+      void persistRef.current(subject, body);
+    }, AUTOSAVE_DELAY_MS);
+  }
 
   function handleSubjectChange(value: string) {
     draftTouched.current = true;
     setDraftSubject(value);
     if (actionError !== null) setActionError(null);
+    scheduleSave(value, draftBody);
   }
 
   function handleBodyChange(value: string) {
     draftTouched.current = true;
     setDraftBody(value);
     if (actionError !== null) setActionError(null);
+    scheduleSave(draftSubject, value);
   }
 
-  function discardChanges() {
-    if (email === undefined) return;
-    setDraftSubject(email.subject);
-    setDraftBody(email.html);
-    setActionError(null);
-  }
+  /**
+   * Saves one per-recipient draft. Saves are serialized: a newer draft waits
+   * for the request in flight so the server's last write is the newest typing,
+   * never an older payload that happened to arrive later.
+   */
+  async function persistDraft(subject: string, body: string): Promise<void> {
+    const current = emailRef.current;
+    if (current === undefined) return;
 
-  async function saveOverride() {
-    if (email === undefined) return;
+    if (inFlight.current !== null) {
+      queuedDraft.current = { subject, body };
+      await inFlight.current;
+      return;
+    }
 
-    const submitted = { subject: draftSubject, body: draftBody };
-    setPending(true);
-    setActionError(null);
-    try {
-      const response = await fetch(`/api/sequences/${sequenceId}/overrides`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify({
-          step_position: step.position,
-          lead_id: lead.id,
-          // An inherited subject left untouched stays inherited, so the send
-          // still replies in the thread instead of starting a new one.
-          subject: overrideSubjectForSave({
-            hasSubjectSource: email.has_subject_source,
-            previewSubject: email.subject,
-            draftSubject: submitted.subject,
-          }),
-          // An emptied composer serializes to "<p></p>"; fall back to the step
-          // body instead of saving a body that can never render.
-          body: hasTemplateBodyContent(submitted.body) ? submitted.body : "",
-        }),
-      });
-
-      if (!response.ok) {
-        setActionError(
-          await friendlyApiErrorResponse(response, GENERIC_ERROR),
+    const request = (async () => {
+      try {
+        const response = await fetch(
+          `/api/sequences/${sequenceId}/overrides`,
+          {
+            method: "PUT",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+            },
+            body: JSON.stringify({
+              step_position: step.position,
+              lead_id: lead.id,
+              // An inherited subject left untouched stays inherited, so the
+              // send still replies in the thread instead of starting a new one.
+              subject: overrideSubjectForSave({
+                hasSubjectSource: current.has_subject_source,
+                previewSubject: current.subject,
+                draftSubject: subject,
+              }),
+              // An emptied composer serializes to "<p></p>"; fall back to the
+              // step body instead of saving a body that can never render.
+              body: hasTemplateBodyContent(body) ? body : "",
+            }),
+          },
         );
-        return;
-      }
 
-      pendingSync.current = { kind: "ifUnchanged", ...submitted };
-      onChanged();
-    } catch {
-      setActionError(GENERIC_ERROR);
+        if (!response.ok) {
+          setActionError(
+            await friendlyApiErrorResponse(response, GENERIC_ERROR),
+          );
+          return;
+        }
+
+        pendingSync.current = { kind: "ifUnchanged", subject, body };
+        onChanged();
+      } catch {
+        setActionError(GENERIC_ERROR);
+      }
+    })();
+
+    inFlight.current = request;
+    setPending(true);
+    try {
+      await request;
     } finally {
+      inFlight.current = null;
       setPending(false);
+      const queued = queuedDraft.current;
+      queuedDraft.current = null;
+      if (queued !== null) {
+        await persistDraft(queued.subject, queued.body);
+      }
     }
   }
+
+  useEffect(() => {
+    persistRef.current = persistDraft;
+  });
 
   async function resetOverride() {
     // Dropping the override also drops any edits made before the click; only
     // typing during the request should survive the refetch.
     draftTouched.current = false;
-    setPending(true);
+    setResetting(true);
     setActionError(null);
+    // Cancel a scheduled save and drop anything queued so the delete cannot be
+    // followed by an older payload recreating the override.
+    if (saveTimer.current !== null) {
+      window.clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
+    queuedDraft.current = null;
+    if (inFlight.current !== null) {
+      await inFlight.current;
+      queuedDraft.current = null;
+    }
     try {
       const params = new URLSearchParams({
         step_position: String(step.position),
@@ -449,7 +535,7 @@ function PreviewCard({
     } catch {
       setActionError(GENERIC_ERROR);
     } finally {
-      setPending(false);
+      setResetting(false);
     }
   }
 
@@ -504,7 +590,7 @@ function PreviewCard({
               subjectMaxLength={OVERRIDE_SUBJECT_MAX}
               onSubjectChange={handleSubjectChange}
               onBodyChange={handleBodyChange}
-              disabled={pending}
+              disabled={resetting}
             />
             {actionError !== null ? (
               <div
@@ -514,40 +600,21 @@ function PreviewCard({
                 {actionError}
               </div>
             ) : null}
-            {dirty || email.overridden ? (
+            {pending || email.overridden ? (
               <div className="flex flex-wrap items-center justify-end gap-2">
+                {pending ? (
+                  <span className="text-xs text-gray-500">Saving…</span>
+                ) : null}
                 {email.overridden ? (
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    disabled={pending}
+                    disabled={resetting}
                     onClick={resetOverride}
                   >
                     Reset to step
                   </Button>
-                ) : null}
-                {dirty ? (
-                  <>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={pending}
-                      onClick={discardChanges}
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="brand"
-                      size="sm"
-                      disabled={pending}
-                      onClick={saveOverride}
-                    >
-                      {pending ? "Saving…" : "Save"}
-                    </Button>
-                  </>
                 ) : null}
               </div>
             ) : null}

@@ -8,7 +8,7 @@ A private, single-user outreach platform for finding emails, organizing leads, s
 
 The design, Supabase schema, one-time infrastructure setup, Next.js App Router scaffold, and the **M0 Gmail spike** are in place. M0 criteria 1–4 passed **locally** on 2026-11-15: both mailboxes completed OAuth, a test email arrived, a reply was detected with the correct thread ID, and a bounce was detected. The M0 branch was reviewed and merged to `main` (`4dba866`). M0 is **not done**: the production mailbox round trip and the day-8 refresh-token check have not run.
 
-**M3** (Templates) is merged and **verified on the deployed Vercel app** on 2026-11-15: the Email template/Created list, the TipTap email composer (subject, rich HTML body, formatting, link/image insert, attribute insert) with no preview — attribute preview belongs to the sequence wizard — and the pure renderer and preview API. **M4** (scheduler, sending engine, Settings) is merged and **verified on the deployed Vercel app** on 2026-11-15 for everything that does not send email: the claim RPC and engine checks against the production database, the tick's 401 gate, the open pixel, and the Settings pages. **M5** (Sequences UI) is implemented on a feature branch and verified by authenticated local runs on 2026-11-16 — the all-sequences table (Name, Draft/Active/Finished Status, per-section Progression, Performance icons, Actions; no category), four-stage wizard (list-picker audience table, steps, preview, settings), launch/pause/resume, and the public opt-out page — but is not yet merged or deployed; live Gmail send/reply/bounce verification and the first real 3-step sequence remain the M4/M5 sign-off. Only M0’s production mailbox round trip and day-8 token check otherwise remain. Local typecheck, 610 tests, and build pass. M6–M9 have not started.
+**M3** (Templates) is merged and **verified on the deployed Vercel app** on 2026-11-15: the Email template/Created list, the TipTap email composer (subject, rich HTML body, formatting, link/image insert, attribute insert) with no preview — attribute preview belongs to the sequence wizard — and the pure renderer and preview API. **M4** (scheduler, sending engine, Settings) is merged and **verified on the deployed Vercel app** on 2026-11-15 for everything that does not send email: the claim RPC and engine checks against the production database, the tick's 401 gate, the open pixel, and the Settings pages. **M5** (Sequences UI) is implemented on a feature branch and verified by authenticated local runs on 2026-11-16 — the all-sequences table (Name, Draft/Active/Finished Status, per-section Progression, Performance icons, Actions; no category), four-stage wizard (list-picker audience table, steps, preview, settings), launch/pause/resume, and the public opt-out page — but is not yet merged or deployed; live Gmail send/reply/bounce verification and the first real 3-step sequence remain the M4/M5 sign-off. Only M0’s production mailbox round trip and day-8 token check otherwise remain. **M6** (Inbox and Engagement) is committed on its milestone branch on 2026-11-19: a two-pane Inbox with the live Gmail thread and rich HTML replies (with a plain-text alternative), plus a three-tab sequence detail (Overview with a step timeline, Performance, Engagement); not deployed or browser-verified yet. Local typecheck, 960 tests in 65 files, lint, and build pass. M7–M9 have not started.
 
 What exists today:
 
@@ -53,7 +53,7 @@ Scheduling lives in Supabase because Vercel's free cron runs only once a day: `/
 
 ```
 .
-├── .claude/                     Project commands (/change-docs, /git-branch, /git-main)
+├── .claude/                     Project commands (/change-docs, /git-branch, /git-main, /review-branch, /production-verification)
 ├── .env.example                 Environment variable names and purposes
 ├── app/                         Next.js App Router: (auth)/login, (app) Leads/Companies/Templates pages, /spike, API routes
 ├── components/                  App shell, common table/search primitives, list/lead/company workspaces, template editor/preview, shadcn/ui
@@ -106,8 +106,8 @@ Scheduling lives in Supabase because Vercel's free cron runs only once a day: `/
 | M3 | Templates — **complete; verified on production 2026-11-15** |
 | M4 | Scheduler and sending engine + Settings — **merged; non-send surface verified on production 2026-11-15; live Gmail verification deferred to M5** |
 | M5 | Sequences UI — **implemented and verified locally 2026-11-16; not deployed; live 3-step send pending** |
-| M6 | Inbox and engagement |
-| M7 | Finder and add-form auto-fill |
+| M6 | Inbox and engagement — **committed on its milestone branch 2026-11-19; not deployed; browser and production verification pending** |
+| M7 | Finder and LinkedIn import |
 | M8 | DeepSeek personalization |
 | M9 | Reliability and failure-proofing: job heartbeats, Health page, error log, invariant checks, independent alerts, safe recovery, backup/restore rehearsal, fault-injection tests, runbook — **planned** |
 | Demo | Public share-and-tell site: separate deployment, fictional data, no production database or secrets, no sending, no stored visitor input — the final step after MVP acceptance |
@@ -129,5 +129,7 @@ A milestone is "done" only when verified on the deployed Vercel app. MVP success
 - `/change-docs` — after a feature or at the end of a session, sync `CLAUDE.md`, `project_status.md`, and `changelog.md` with the code.
 - `/git-branch` — stage, commit, and push all work to a branch named for the change, suffixed with the date and time.
 - `/git-main` — review the newest `/git-branch` branch (or one you name) for bugs, unhandled errors, and secrets; merge to `main` and push only if the review passes. The branch is kept.
+- `/review-branch` — read-only second opinion on a branch's diff against `main`; reports findings and changes nothing.
+- `/production-verification` — verify the newest merged milestone that still needs it on the deployed app with Playwright, using only test fixtures and test addresses; cleans up after itself and records a passing run in the living docs through `/change-docs`.
 
 This is a private, single-user project: no public signup, no teams, and no billing.

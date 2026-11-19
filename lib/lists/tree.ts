@@ -103,6 +103,21 @@ export function flattenLists(tree: ListTree): AudienceList[] {
 }
 
 /**
+ * The folder a list is filed in, or null when the list is unfiled or its
+ * folder is no longer in the tree.
+ */
+export function folderForList(
+  tree: ListTree,
+  list: AudienceList,
+): Folder | null {
+  if (list.folder_id === null) return null;
+  return (
+    tree.folders.find((group) => group.folder.id === list.folder_id)?.folder ??
+    null
+  );
+}
+
+/**
  * The name of the folder a list is filed in, or null when the list is unfiled
  * or its folder is no longer in the tree.
  */
@@ -110,11 +125,7 @@ export function folderNameForList(
   tree: ListTree,
   list: AudienceList,
 ): string | null {
-  if (list.folder_id === null) return null;
-  return (
-    tree.folders.find((group) => group.folder.id === list.folder_id)?.folder
-      .name ?? null
-  );
+  return folderForList(tree, list)?.name ?? null;
 }
 
 /**

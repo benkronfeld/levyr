@@ -65,6 +65,9 @@ describe("statusForDataError", () => {
     "template_in_use",
     "sequence_not_draft",
     "sequence_not_active",
+    "sequence_send_in_flight",
+    "recipient_suppressed",
+    "reply_unknown",
   ];
   const missing: DataErrorCode[] = [
     "list_not_found",
@@ -77,6 +80,7 @@ describe("statusForDataError", () => {
     "suppression_not_found",
     "mailbox_not_found",
     "sequence_not_found",
+    "thread_not_found",
   ];
   const badRequests: DataErrorCode[] = [
     "sequence_no_mailbox",
@@ -100,6 +104,11 @@ describe("statusForDataError", () => {
       expect(BAD_REQUEST_CODES.has(code)).toBe(true);
       expect(statusForDataError(code)).toBe(400);
     }
+  });
+
+  it("maps Gmail/reply failures to 502", () => {
+    expect(statusForDataError("reply_send_failed")).toBe(502);
+    expect(statusForDataError("thread_open_failed")).toBe(502);
   });
 
   it("maps unknown failures to 500", () => {
