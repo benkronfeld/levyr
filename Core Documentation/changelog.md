@@ -17,6 +17,13 @@
 
 ---
 
+## 2026-11-19 — Split the code review out of `/git-main`
+
+- **Changed:** `/git-main` no longer spawns the `feature-dev:code-reviewer` subagent. It still reads the branch diff and applies the blocking checklist itself, runs `lint`/`typecheck`/`test`/`build`, and merges only on a clean review, so a run costs one review pass instead of waiting for a second agent.
+- **Added:** `/review-branch` (`.claude/commands/review-branch.md`) is the standalone, read-only reviewer. It reviews the named branch, the checked-out branch, or the newest unmerged branch against `origin/main`, combines its own reading with a `feature-dev:code-reviewer` pass, and reports findings by severity with `file:line`. It never stages, commits, merges, or edits.
+- **Why:** Ben asked that the reviewer not run again inside every `/git-main` attempt.
+- **Where:** `.claude/commands/git-main.md`, `.claude/commands/review-branch.md`, and the slash-command table in `Core Documentation/CLAUDE.md`. After adding the command, run `/reload-skills` so the session sees it.
+
 ## 2026-11-19 — Edit preview emails in place
 
 - **Changed:** In the wizard's Preview stage, each step card is now an editable email composer. Clicking the subject line or the body edits that recipient's message directly, so the **Edit for {first name}** button is gone. **Save** appears once the draft differs from the rendered email, **Cancel** discards the draft, and **Reset to step** still removes the override. The **Edited for {name}**, unresolved-attribute, and template/custom badges remain.
