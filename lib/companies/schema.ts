@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import { paginationSchema } from "@/lib/pagination";
-import { normalizeTagName } from "@/lib/companies/tags";
 import { optionalHttpUrlSchema } from "@/lib/validation/url";
 
 const singleLine = (value: string) => !/[\r\n]/.test(value);
@@ -54,24 +53,16 @@ export const companyListQuerySchema = z
   })
   .extend(paginationSchema.shape);
 
-export const tagNameSchema = z
-  .string()
-  .transform((value) => normalizeTagName(value))
-  .refine(
-    (value): value is string => value !== null,
-    "Enter a tag name of 1-50 characters.",
-  );
-
-export const tagCreateSchema = z.object({
-  name: tagNameSchema,
-});
-
-export const companyTagSchema = z.object({
-  tag_id: z.uuid("Choose a valid tag."),
-});
+// Tag schemas live in `lib/tags`; these aliases keep company call sites stable.
+export {
+  tagCreateSchema,
+  tagLinkSchema as companyTagSchema,
+} from "@/lib/tags/schema";
+export type {
+  TagCreateInput,
+  TagLinkInput as CompanyTagInput,
+} from "@/lib/tags/schema";
 
 export type CompanyCreateInput = z.infer<typeof companyCreateSchema>;
 export type CompanyUpdateInput = z.infer<typeof companyUpdateSchema>;
 export type CompanyListQueryInput = z.infer<typeof companyListQuerySchema>;
-export type TagCreateInput = z.infer<typeof tagCreateSchema>;
-export type CompanyTagInput = z.infer<typeof companyTagSchema>;

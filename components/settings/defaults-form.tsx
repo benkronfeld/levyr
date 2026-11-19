@@ -1,9 +1,16 @@
 "use client";
 
-import { useId, useMemo, useState, type FormEvent } from "react";
+import {
+  useId,
+  useMemo,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -23,26 +30,26 @@ import {
   SETTINGS_GAP_MIN_SECONDS,
   settingsUpdateSchema,
 } from "@/lib/settings/schema";
+import { COMMON_TIMEZONES } from "@/lib/settings/timezones";
 
 const GENERIC_ERROR = "Something went wrong. Try again.";
 const CUSTOM_ZONE = "__custom__";
 
-/** A short, common IANA list. America/New_York stays first. */
-const COMMON_ZONES = [
-  "America/New_York",
-  "America/Chicago",
-  "America/Denver",
-  "America/Los_Angeles",
-  "America/Anchorage",
-  "Pacific/Honolulu",
-  "Europe/London",
-  "Europe/Paris",
-  "Europe/Berlin",
-  "Asia/Tokyo",
-  "Asia/Singapore",
-  "Australia/Sydney",
-  "UTC",
+const WEEKDAYS = [
+  { iso: 1, short: "Mon" },
+  { iso: 2, short: "Tue" },
+  { iso: 3, short: "Wed" },
+  { iso: 4, short: "Thu" },
+  { iso: 5, short: "Fri" },
+  { iso: 6, short: "Sat" },
+  { iso: 7, short: "Sun" },
 ] as const;
+
+/** Postgres `time` ("09:00:00") into the value an `<input type="time">` wants. */
+function toTimeInput(value: string): string {
+  const trimmed = value.trim();
+  return /^\d{2}:\d{2}/.test(trimmed) ? trimmed.slice(0, 5) : trimmed;
+}
 
 /** Client-safe mirror of the settings row. */
 export interface DefaultsSettings {
@@ -50,6 +57,9 @@ export interface DefaultsSettings {
   timezone: string;
   min_gap_seconds: number;
   max_gap_seconds: number;
+  default_window_days: number[];
+  default_window_start: string;
+  default_window_end: string;
 }
 
 interface DefaultsFormProps {
@@ -82,25 +92,32 @@ function FieldError({ message }: { message?: string }) {
   return <p className="text-xs text-destructive">{message}</p>;
 }
 
-/** Defaults form: timezone, default daily cap, and min/max send gap. */
+/** One plain-language line under a setting name, above its control. */
+function FieldDescription({ children }: { children: ReactNode }) {
+  return <p className="text-xs text-gray-500">{children}</p>;
+}
+
+/** Defaults form: timezone, send window, daily cap, and min/max gap. */
 export function DefaultsForm({ settings }: DefaultsFormProps) {
   const router = useRouter();
 
   const timezoneId = useId();
   const customTimezoneId = useId();
+  const windowStartId = useId();
+  const windowEndId = useId();
   const capId = useId();
   const minGapId = useId();
   const maxGapId = useId();
 
   const zoneOptions = useMemo(() => {
-    if ((COMMON_ZONES as readonly string[]).includes(settings.timezone)) {
-      return [...COMMON_ZONES];
+    if ((COMMON_TIMEZONES as readonly string[]).includes(settings.timezone)) {
+      return [...COMMON_TIMEZONES];
     }
     // Keep the stored zone selectable even when it is outside the short list.
-    return [...COMMON_ZONES, settings.timezone];
+    return [...COMMON_TIMEZONES, settings.timezone];
   }, [settings.timezone]);
 
-  const timezoneIsKnown = (COMMON_ZONES as readonly string[]).includes(
+  const timezoneIsKnown = (COMMON_TIMEZONES as readonly string[]).includes(
     settings.timezone,
   );
 
@@ -109,6 +126,15 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
   );
   const [customTimezone, setCustomTimezone] = useState(
     timezoneIsKnown ? "" : settings.timezone,
+  );
+  const [windowDays, setWindowDays] = useState<number[]>(
+    settings.default_window_days,
+  );
+  const [windowStart, setWindowStart] = useState(() =>
+    toTimeInput(settings.default_window_start),
+  );
+  const [windowEnd, setWindowEnd] = useState(() =>
+    toTimeInput(settings.default_window_end),
   );
   const [cap, setCap] = useState(String(settings.default_daily_cap));
   const [minGap, setMinGap] = useState(String(settings.min_gap_seconds));
@@ -120,6 +146,15 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
 
   const timezone =
     timezoneChoice === CUSTOM_ZONE ? customTimezone.trim() : timezoneChoice;
+
+  function toggleWindowDay(iso: number) {
+    setWindowDays((current) =>
+      current.includes(iso)
+        ? current.filter((day) => day !== iso)
+        : [...current, iso].sort((left, right) => left - right),
+    );
+    clearErrors("default_window_days");
+  }
 
   function clearErrors(field?: string) {
     setSaved(false);
@@ -160,6 +195,11 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
       timezone,
       min_gap_seconds: minGapNumber,
       max_gap_seconds: maxGapNumber,
+      default_window_days: [...windowDays].sort(
+        (left, right) => left - right,
+      ),
+      default_window_start: windowStart,
+      default_window_end: windowEnd,
     });
 
     if (!parsed.success) {
@@ -251,6 +291,9 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
       <section className="rounded-lg border border-gray-200 bg-white p-5">
         <div className="space-y-1.5">
           <Label htmlFor={timezoneId}>Timezone</Label>
+          <FieldDescription>
+            Sets the clock for send windows and the daily cap.
+          </FieldDescription>
           <Select
             value={timezoneChoice}
             onValueChange={(next) => {
@@ -292,15 +335,86 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
             </div>
           ) : null}
           <FieldError message={fieldErrors.timezone} />
-          <p className="text-xs text-gray-500">
-            Sending windows and daily caps are evaluated in this timezone.
-          </p>
+        </div>
+      </section>
+
+      <section className="rounded-lg border border-gray-200 bg-white p-5">
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label>Days</Label>
+            <FieldDescription>
+              Days a new sequence sends on by default.
+            </FieldDescription>
+            <div className="flex flex-wrap gap-3 pt-1">
+              {WEEKDAYS.map((day) => (
+                <label
+                  key={day.iso}
+                  htmlFor={`default-day-${day.iso}`}
+                  className="flex cursor-pointer items-center gap-2 text-sm text-gray-700"
+                >
+                  <Checkbox
+                    id={`default-day-${day.iso}`}
+                    checked={windowDays.includes(day.iso)}
+                    disabled={pending}
+                    onCheckedChange={() => toggleWindowDay(day.iso)}
+                  />
+                  {day.short}
+                </label>
+              ))}
+            </div>
+            <FieldError message={fieldErrors.default_window_days} />
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor={windowStartId}>Start time</Label>
+              <FieldDescription>
+                When the default send window opens.
+              </FieldDescription>
+              <Input
+                id={windowStartId}
+                type="time"
+                value={windowStart}
+                onChange={(event) => {
+                  setWindowStart(event.target.value);
+                  clearErrors("default_window_start");
+                }}
+                className="w-36"
+                disabled={pending}
+                aria-invalid={fieldErrors.default_window_start !== undefined}
+              />
+              <FieldError message={fieldErrors.default_window_start} />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor={windowEndId}>End time</Label>
+              <FieldDescription>
+                When it closes. Must be after the start.
+              </FieldDescription>
+              <Input
+                id={windowEndId}
+                type="time"
+                value={windowEnd}
+                onChange={(event) => {
+                  setWindowEnd(event.target.value);
+                  clearErrors("default_window_end");
+                }}
+                className="w-36"
+                disabled={pending}
+                aria-invalid={fieldErrors.default_window_end !== undefined}
+              />
+              <FieldError message={fieldErrors.default_window_end} />
+            </div>
+          </div>
         </div>
       </section>
 
       <section className="rounded-lg border border-gray-200 bg-white p-5">
         <div className="space-y-1.5">
           <Label htmlFor={capId}>Default daily cap</Label>
+          <FieldDescription>
+            New mailboxes start with this many sends per day.
+          </FieldDescription>
           <Input
             id={capId}
             type="number"
@@ -317,10 +431,6 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
             aria-invalid={fieldErrors.default_daily_cap !== undefined}
           />
           <FieldError message={fieldErrors.default_daily_cap} />
-          <p className="text-xs text-gray-500">
-            Applied to newly connected mailboxes. Existing mailboxes keep their own
-            cap.
-          </p>
         </div>
       </section>
 
@@ -328,6 +438,9 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor={minGapId}>Minimum gap (seconds)</Label>
+            <FieldDescription>
+              Shortest wait between two sends from one mailbox.
+            </FieldDescription>
             <Input
               id={minGapId}
               type="number"
@@ -348,6 +461,9 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
 
           <div className="space-y-1.5">
             <Label htmlFor={maxGapId}>Maximum gap (seconds)</Label>
+            <FieldDescription>
+              Longest wait; each send waits a random time in the range.
+            </FieldDescription>
             <Input
               id={maxGapId}
               type="number"
@@ -366,10 +482,6 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
             <FieldError message={fieldErrors.max_gap_seconds} />
           </div>
         </div>
-        <p className="mt-3 text-xs text-gray-500">
-          Randomized wait between sends. 2–5 minutes = 120–300 seconds; the
-          maximum must be at least the minimum.
-        </p>
       </section>
     </form>
   );

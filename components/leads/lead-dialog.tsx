@@ -8,7 +8,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -218,14 +217,12 @@ export function LeadDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+      <DialogContent
+        className="max-h-[90vh] overflow-y-auto sm:max-w-xl"
+        aria-describedby={undefined}
+      >
         <DialogHeader>
           <DialogTitle>{mode === "create" ? "Add lead" : "Edit lead"}</DialogTitle>
-          <DialogDescription>
-            {mode === "create"
-              ? "Add someone to one or more lists."
-              : "Update this person's details or the lists they belong to."}
-          </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
@@ -356,9 +353,6 @@ export function LeadDialog({
             }
           >
             <legend className="text-sm font-medium text-black">Lists</legend>
-            <p className="text-xs text-gray-500">
-              Choose at least one list. Grouped by folder, unfiled lists last.
-            </p>
             <div className="max-h-52 space-y-3 overflow-y-auto rounded-md border border-gray-200 p-3">
               {groups.length === 0 ? (
                 <p className="text-sm text-gray-600">Create a list first.</p>

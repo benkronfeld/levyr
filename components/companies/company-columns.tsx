@@ -4,7 +4,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 
 import { ContactAvatar } from "@/components/common/contact-avatar";
 import { EditableCell } from "@/components/common/editable-cell";
-import { CompanyTagsCell } from "@/components/companies/company-tags-cell";
+import { TagsCell } from "@/components/tags/tags-cell";
 import { companyUpdateSchema } from "@/lib/companies/schema";
 import type { CompanyRow, Tag } from "@/lib/companies/types";
 
@@ -20,6 +20,8 @@ export type CompanyFieldSave = (
 interface CompanyColumnActions {
   onSaveField: CompanyFieldSave;
   allTags: Tag[];
+  /** Single-click on the name opens the row's edit dialog. */
+  onOpenCompany?: (company: CompanyRow) => void;
 }
 
 function validateField(field: CompanyInlineField, value: string): string | null {
@@ -55,6 +57,11 @@ export function createCompanyColumns(
           validate={(value) => validateField("name", value)}
           maxLength={200}
           displayClassName="font-medium text-black"
+          onActivate={
+            actions.onOpenCompany === undefined
+              ? undefined
+              : () => actions.onOpenCompany?.(row.original)
+          }
           leading={
             <ContactAvatar
               name={row.original.name}
@@ -127,7 +134,12 @@ export function createCompanyColumns(
       header: "Custom tags",
       enableSorting: false,
       cell: ({ row }) => (
-        <CompanyTagsCell company={row.original} allTags={actions.allTags} />
+        <TagsCell
+          entityEndpoint={`/api/companies/${row.original.id}`}
+          entityLabel={row.original.name}
+          tags={row.original.tags}
+          allTags={actions.allTags}
+        />
       ),
     },
   ];

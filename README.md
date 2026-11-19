@@ -4,25 +4,26 @@ A private, single-user outreach platform for finding emails, organizing leads, s
 
 ![Gatherer caveman logo](<public/Gatherer Caveman Logo (1).png>)
 
-## Status: M1–M3 complete and production-verified — M4 verified on production for the non-send surface; M0 checks pending
+## Status: M1–M3 complete and production-verified — M4 verified on production for the non-send surface; M5 implemented and verified locally; M0 checks pending
 
 The design, Supabase schema, one-time infrastructure setup, Next.js App Router scaffold, and the **M0 Gmail spike** are in place. M0 criteria 1–4 passed **locally** on 2026-11-15: both mailboxes completed OAuth, a test email arrived, a reply was detected with the correct thread ID, and a bounce was detected. The M0 branch was reviewed and merged to `main` (`4dba866`). M0 is **not done**: the production mailbox round trip and the day-8 refresh-token check have not run.
 
-**M3** (Templates) is merged and **verified on the deployed Vercel app** on 2026-11-15: the Email template/Created list, the TipTap email composer (subject, rich HTML body, formatting, link/image insert, attribute insert) with no preview — attribute preview belongs to the sequence wizard — and the pure renderer and preview API. **M4** (scheduler, sending engine, Settings) is merged and **verified on the deployed Vercel app** on 2026-11-15 for everything that does not send email: the claim RPC and engine checks against the production database, the tick's 401 gate, the open pixel, and the Settings pages. Per Ben, live Gmail send/reply/bounce verification and the opt-out page are deferred to M5. Only M0’s production mailbox round trip and day-8 token check otherwise remain. Local lint, typecheck, 525 tests, and build pass. M5–M8 have not started.
+**M3** (Templates) is merged and **verified on the deployed Vercel app** on 2026-11-15: the Email template/Created list, the TipTap email composer (subject, rich HTML body, formatting, link/image insert, attribute insert) with no preview — attribute preview belongs to the sequence wizard — and the pure renderer and preview API. **M4** (scheduler, sending engine, Settings) is merged and **verified on the deployed Vercel app** on 2026-11-15 for everything that does not send email: the claim RPC and engine checks against the production database, the tick's 401 gate, the open pixel, and the Settings pages. **M5** (Sequences UI) is implemented on a feature branch and verified by authenticated local runs on 2026-11-16 — the all-sequences table (Name, Draft/Active/Finished Status, per-section Progression, Performance icons, Actions; no category), four-stage wizard (list-picker audience table, steps, preview, settings), launch/pause/resume, and the public opt-out page — but is not yet merged or deployed; live Gmail send/reply/bounce verification and the first real 3-step sequence remain the M4/M5 sign-off. Only M0’s production mailbox round trip and day-8 token check otherwise remain. Local typecheck, 610 tests, and build pass. M6–M9 have not started.
 
 What exists today:
 
 - Product and engineering spec, setup checklist, and living documentation under `Core Documentation/` (linked below).
-- The full Postgres schema, RLS policies, and `is_owner()` helper in `supabase/migrations/`, plus the M0 migration (`mailboxes.token_issued_at`, temporary `spike_sends`), the M1 grant hardening, the M2 query indexes, the folder-color migrations, and the M4 sending-engine and hardening migrations.
+- The full Postgres schema, RLS policies, and `is_owner()` helper in `supabase/migrations/`, plus the M0 migration (`mailboxes.token_issued_at`, temporary `spike_sends`), the M1 grant hardening, the M2 query indexes, the folder-color migrations, the M4 sending-engine and hardening migrations, and the M5 sequences migration (`paused_at`, audience snapshots, launch/step RPCs).
 - A linked Supabase project with the migrations applied.
 - A Next.js 16.4.6 App Router scaffold with TypeScript, Tailwind v4, ESLint, and Vitest.
 - The M0 Gmail adapter (`lib/gmail/`), token encryption (`lib/crypto/`), spike helpers (`lib/spike/`), and temporary `/spike` console with its API routes.
 - **M1 auth and shell (merged):** single-owner Supabase Auth with `proxy.ts`, `/login`, and `lib/auth/`; the authenticated route group; the left-nav/sub-nav app shell; and Inter with the `#229DC8` theme.
-- **M2 Leads and Companies (merged and production-verified):** list-scoped People (`/leads`) and Companies (`/leads/companies`) screens with folder/list management, lead and company CRUD, company tags, server-side search, and pagination; owner-gated APIs under `app/api/{folders,lists,leads,companies,tags}/**`; shadcn/ui primitives and TanStack Table v8.
-- **M3 Templates (merged and production-verified):** Email template/Created list, dedicated create/edit pages at `/sequences/templates/{new,[id]}` with a TipTap email composer (formatting, links, images, attribute insert with fallbacks), the pure renderer in `lib/templates/render.ts`, and owner-gated `/api/templates`, `/api/templates/:id`, and `/api/templates/preview`.
+- **M2 Leads and Companies (merged and production-verified):** list-scoped People (`/leads`) and Companies (`/leads/companies`) screens with folder/list management, lead and company CRUD, color-coded company tags, server-side search, and pagination; owner-gated APIs under `app/api/{folders,lists,leads,companies,tags}/**`; shadcn/ui primitives and TanStack Table v8.
+- **M3 Templates (merged and production-verified):** Email template/Created list, dedicated create/edit pages at `/sequences/templates/{new,[id]}` with a TipTap email composer (optional subject, formatting, links, images, attribute insert with fallbacks), the pure renderer in `lib/templates/render.ts`, and owner-gated `/api/templates`, `/api/templates/:id`, and `/api/templates/preview`.
 - **M4 Scheduler, sending engine, Settings (merged; verified on production for the non-send surface):** `claim_due_message()` RPC and migration, `/api/cron/tick` with reconciliation/retry, multipart HTML sends, the upgraded `/api/cron/poll`, the `/api/t/o/[token]` open pixel, and the owner-gated Settings pages for mailboxes, suppression, and defaults.
+- **M5 Sequences UI (implemented and verified locally; not deployed):** the `/sequences` table with live performance and derived state, the four-stage wizard at `/sequences/new` (a list-picker audience shown in the People table shape, template/custom steps, per-lead preview, settings), the sequence detail and draft-edit pages, atomic launch plus pause/resume through service-role RPCs, and the public `/u/[token]` opt-out page with the per-sequence unsubscribe footer.
 - **Automatic reply/bounce polling:** `POST /api/cron/poll` runs every five minutes from Supabase, authenticated with `CRON_SECRET`; the console refreshes itself, so no manual click is needed.
-- 525 unit tests in 39 files; lint, typecheck, tests, and build pass locally.
+- 610 unit tests in 48 files; lint, typecheck, tests, and build pass locally.
 - Environment template and a populated local `.env` (git-ignored).
 - The supplied logo in `public/`.
 
@@ -104,10 +105,11 @@ Scheduling lives in Supabase because Vercel's free cron runs only once a day: `/
 | M2 | Leads and companies — **complete; verified on production 2026-11-15** |
 | M3 | Templates — **complete; verified on production 2026-11-15** |
 | M4 | Scheduler and sending engine + Settings — **merged; non-send surface verified on production 2026-11-15; live Gmail verification deferred to M5** |
-| M5 | Sequences UI |
+| M5 | Sequences UI — **implemented and verified locally 2026-11-16; not deployed; live 3-step send pending** |
 | M6 | Inbox and engagement |
-| M7 | Finder |
+| M7 | Finder and add-form auto-fill |
 | M8 | DeepSeek personalization |
+| M9 | Reliability and failure-proofing: job heartbeats, Health page, error log, invariant checks, independent alerts, safe recovery, backup/restore rehearsal, fault-injection tests, runbook — **planned** |
 | Demo | Public share-and-tell site: separate deployment, fictional data, no production database or secrets, no sending, no stored visitor input — the final step after MVP acceptance |
 
 A milestone is "done" only when verified on the deployed Vercel app. MVP success also requires one real sequence, a week of clean runtime, and spend under $49/month.

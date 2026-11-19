@@ -31,6 +31,47 @@ export const timezoneSchema = z
   .max(100, "Timezone is too long.")
   .refine(isValidTimezone, "Choose a valid timezone.");
 
+/** Every ISO weekday is selectable for a send window. */
+export const WINDOW_DAYS = [1, 2, 3, 4, 5, 6, 7] as const;
+
+/** "HH:MM" or "HH:MM:SS", 00:00 through 23:59:59. */
+const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/;
+
+export const timeOfDaySchema = z
+  .string()
+  .trim()
+  .regex(TIME_OF_DAY, "Use a time like 09:00.");
+
+export const windowDaysSchema = z
+  .array(
+    z
+      .number()
+      .int("Sending days must be whole ISO weekdays.")
+      .min(1, "Sending days must be between 1 (Monday) and 7 (Sunday).")
+      .max(7, "Sending days must be between 1 (Monday) and 7 (Sunday)."),
+  )
+  .min(1, "Choose at least one sending day.")
+  .max(7, "Choose at most seven sending days.")
+  .refine(
+    (days) => new Set(days).size === days.length,
+    "Choose each sending day once.",
+  );
+
+/** Seconds since midnight for an already-validated "HH:MM[:SS]" value. */
+export function secondsOfDay(value: string): number {
+  const [hours = "0", minutes = "0", seconds = "0"] = value.split(":");
+  return Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds);
+}
+
+/** True when the end time is after the start, or when either is absent. */
+export function isTimeOrderValid(
+  start: string | undefined,
+  end: string | undefined,
+): boolean {
+  if (start === undefined || end === undefined) return true;
+  return secondsOfDay(start) < secondsOfDay(end);
+}
+
 const dailyCapSchema = z
   .number()
   .int("Daily cap must be a whole number.")
@@ -59,14 +100,28 @@ export const settingsUpdateSchema = z
     timezone: timezoneSchema.optional(),
     min_gap_seconds: gapSecondsSchema.optional(),
     max_gap_seconds: gapSecondsSchema.optional(),
+    default_window_days: windowDaysSchema.optional(),
+    default_window_start: timeOfDaySchema.optional(),
+    default_window_end: timeOfDaySchema.optional(),
   })
   .refine(
     (value) =>
       value.default_daily_cap !== undefined ||
       value.timezone !== undefined ||
       value.min_gap_seconds !== undefined ||
-      value.max_gap_seconds !== undefined,
+      value.max_gap_seconds !== undefined ||
+      value.default_window_days !== undefined ||
+      value.default_window_start !== undefined ||
+      value.default_window_end !== undefined,
     { message: "Provide at least one setting." },
+  )
+  .refine(
+    (value) =>
+      isTimeOrderValid(value.default_window_start, value.default_window_end),
+    {
+      message: "End time must be after start time.",
+      path: ["default_window_end"],
+    },
   )
   .refine(
     (value) =>

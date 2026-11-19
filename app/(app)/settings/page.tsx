@@ -4,7 +4,6 @@ import { MailboxesWorkspace } from "@/components/settings/mailboxes-workspace";
 import { signOut } from "@/lib/auth/actions";
 import { requireOwner } from "@/lib/auth/current-user";
 import { listMailboxes } from "@/lib/supabase/mailboxes";
-import { getSettings } from "@/lib/supabase/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -30,11 +29,8 @@ function firstParam(value: string | string[] | undefined): string | undefined {
  * timestamp is passed down so server and client agree on token ages.
  */
 async function loadSettingsPageData() {
-  const [mailboxes, settings] = await Promise.all([
-    listMailboxes(),
-    getSettings(),
-  ]);
-  return { mailboxes, settings, referenceNow: Date.now() };
+  const mailboxes = await listMailboxes();
+  return { mailboxes, referenceNow: Date.now() };
 }
 
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
@@ -44,13 +40,12 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
   const connected = firstParam(params.connected) ?? null;
   const errorCode = firstParam(params.error) ?? null;
 
-  const { mailboxes, settings, referenceNow } = await loadSettingsPageData();
+  const { mailboxes, referenceNow } = await loadSettingsPageData();
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
       <MailboxesWorkspace
         mailboxes={mailboxes}
-        defaultDailyCap={settings.default_daily_cap}
         connected={connected}
         errorCode={errorCode}
         referenceNow={referenceNow}

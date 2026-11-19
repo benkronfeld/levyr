@@ -41,12 +41,18 @@ export interface EditableCellProps {
    * not render it.
    */
   leading?: ReactNode;
+  /**
+   * Runs on a single click (after a short delay that a double-click cancels).
+   * Name cells use it to open the row's edit dialog; other cells omit it.
+   */
+  onActivate?: () => void;
 }
 
 /**
- * A table cell that becomes an input on click. Enter or blur saves, Escape
- * cancels. The display button uses negative margins that match TableCell's
- * `px-3 py-2.5` padding so the whole cell is a click target.
+ * A table cell that becomes an input on double-click. A single click runs
+ * `onActivate` when provided, otherwise it does nothing. Enter or blur saves,
+ * Escape cancels. The display button uses negative margins that match
+ * TableCell's `px-3 py-2.5` padding so the whole cell is a click target.
  */
 export function EditableCell({
   value,
@@ -60,10 +66,12 @@ export function EditableCell({
   inputType = "text",
   displayClassName,
   leading,
+  onActivate,
 }: EditableCellProps) {
   const errorId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const savingRef = useRef(false);
+  const clickTimerRef = useRef<number | null>(null);
   // The last value known to be current, so server refreshes sync the cell but
   // the optimistic value set during a save is never clobbered by the stale prop.
   const knownValueRef = useRef(value);
@@ -88,6 +96,35 @@ export function EditableCell({
     input.focus();
     input.select();
   }, [editing]);
+
+  // Clear a pending single-click action if the cell unmounts.
+  useEffect(
+    () => () => {
+      if (clickTimerRef.current !== null) {
+        window.clearTimeout(clickTimerRef.current);
+      }
+    },
+    [],
+  );
+
+  function handleClick() {
+    if (onActivate === undefined) return;
+    // Wait out the double-click window so opening the row and editing the
+    // cell are mutually exclusive.
+    if (clickTimerRef.current !== null) return;
+    clickTimerRef.current = window.setTimeout(() => {
+      clickTimerRef.current = null;
+      onActivate();
+    }, 220);
+  }
+
+  function handleDoubleClick() {
+    if (clickTimerRef.current !== null) {
+      window.clearTimeout(clickTimerRef.current);
+      clickTimerRef.current = null;
+    }
+    startEditing();
+  }
 
   function startEditing() {
     if (savingRef.current) return;
@@ -204,9 +241,13 @@ export function EditableCell({
       ) : (
         <button
           type="button"
-          onClick={startEditing}
+          onClick={handleClick}
+          onDoubleClick={handleDoubleClick}
           aria-label={`Edit ${fieldLabel} for ${rowLabel}`}
-          className="block w-full cursor-text px-3 py-2.5 text-left hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-inset focus-visible:outline-none"
+          className={cn(
+            "block w-full px-3 py-2.5 text-left hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-inset focus-visible:outline-none",
+            onActivate === undefined ? "cursor-default" : "cursor-pointer",
+          )}
         >
           <span className="flex items-center gap-2">
             {leading !== undefined && leading !== null ? (

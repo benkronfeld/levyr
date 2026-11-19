@@ -60,6 +60,12 @@ export async function PATCH(request: Request): Promise<Response> {
       timezone: parsed.data.timezone ?? current.timezone,
       min_gap_seconds: parsed.data.min_gap_seconds ?? current.min_gap_seconds,
       max_gap_seconds: parsed.data.max_gap_seconds ?? current.max_gap_seconds,
+      default_window_days:
+        parsed.data.default_window_days ?? current.default_window_days,
+      default_window_start:
+        parsed.data.default_window_start ?? current.default_window_start,
+      default_window_end:
+        parsed.data.default_window_end ?? current.default_window_end,
     });
 
     if (!merged.success) {

@@ -1,7 +1,6 @@
 import { z } from "zod";
 
-import { FOLDER_COLORS } from "./folder-color";
-import type { FolderColorName } from "./folder-color";
+import { COLOR_NAMES } from "./folder-color";
 
 const singleLine = (value: string) => !/[\r\n]/.test(value);
 
@@ -17,12 +16,8 @@ export const listTypeSchema = z.enum(["leads", "companies"]);
 
 const folderIdSchema = z.uuid("Choose a valid folder.").nullable();
 
-const folderColorNames = FOLDER_COLORS.map(
-  (color) => color.name,
-) as [FolderColorName, ...FolderColorName[]];
-
 /** A palette name, or null for automatic (id-hash) coloring. */
-const folderColorSchema = z.enum(folderColorNames).nullable();
+const folderColorSchema = z.enum(COLOR_NAMES).nullable();
 
 export const folderCreateSchema = z.object({
   name: nameSchema,
@@ -69,6 +64,26 @@ const bulkIdsSchema = z
   .max(100, "Choose 100 or fewer items.")
   .refine((ids) => new Set(ids).size === ids.length, "Items must be unique.");
 
+/** A complete sibling order; the server checks it against the live set. */
+const reorderIdsSchema = z
+  .array(z.uuid("Choose a valid item."))
+  .min(1, "Choose at least one item.")
+  .max(500, "Choose 500 or fewer items.")
+  .refine((ids) => new Set(ids).size === ids.length, "Items must be unique.");
+
+/** POST /api/folders/reorder — folders of one type. */
+export const folderReorderSchema = z.object({
+  type: listTypeSchema,
+  ids: reorderIdsSchema,
+});
+
+/** POST /api/lists/reorder — lists in one folder, or unfiled when null. */
+export const listReorderSchema = z.object({
+  type: listTypeSchema,
+  folder_id: z.uuid("Choose a valid folder.").nullable(),
+  ids: reorderIdsSchema,
+});
+
 /** One action applied to a selection of leads or companies. */
 export const bulkActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("delete"), ids: bulkIdsSchema }),
@@ -92,3 +107,5 @@ export type ListCreateInput = z.infer<typeof listCreateSchema>;
 export type ListUpdateInput = z.infer<typeof listUpdateSchema>;
 export type ListQueryInput = z.infer<typeof listQuerySchema>;
 export type ListMemberInput = z.infer<typeof listMemberSchema>;
+export type FolderReorderInput = z.infer<typeof folderReorderSchema>;
+export type ListReorderInput = z.infer<typeof listReorderSchema>;

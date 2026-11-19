@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -217,12 +216,9 @@ export function SuppressionAddDialog({
 }: SuppressionAddDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>Add suppression entry</DialogTitle>
-          <DialogDescription>
-            No sequence will email an address or domain on this list.
-          </DialogDescription>
         </DialogHeader>
         <SuppressionForm
           key={open ? "open" : "closed"}

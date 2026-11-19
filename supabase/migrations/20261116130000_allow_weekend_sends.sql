@@ -1,0 +1,182 @@
+-- Allow sequences to send on weekends.
+--
+-- The claim previously hard-coded ISO weekdays 1-5 on top of the sequence's
+-- own `window_days`, so a selected Saturday or Sunday could never send even
+-- though `sequences_window_days_valid` already permits 1-7. The claim now
+-- honors whatever days the sequence selects; `window_days` itself remains the
+-- single source of truth (and the existing not-empty / subset checks still
+-- apply). No table, policy, or grant changes.
+
+set search_path = public, extensions;
+
+-- ---------------------------------------------------------------------------
+-- Claim one due message (M5 body + per-recipient overrides, all weekdays)
+--
+-- Return type is unchanged, so `create or replace` is enough.
+-- ---------------------------------------------------------------------------
+
+create or replace function public.claim_due_message()
+returns table (
+  message_id uuid,
+  enrollment_id uuid,
+  sequence_id uuid,
+  step_id uuid,
+  step_position int,
+  days_after_previous int,
+  mailbox_id uuid,
+  mailbox_address text,
+  lead_email text,
+  lead_full_name text,
+  lead_company text,
+  lead_job_title text,
+  template_subject text,
+  template_body text,
+  subject_override text,
+  body_override text,
+  include_optout boolean,
+  sequence_timezone text,
+  window_days int[],
+  window_start time,
+  window_end time,
+  tracking_token text,
+  rfc822_message_id text,
+  attempts int,
+  claimed_at timestamptz
+)
+language sql
+security definer
+set search_path = public, extensions, pg_temp
+as $function$
+  with candidate as (
+    select
+      m.id as message_id,
+      m.enrollment_id,
+      e.sequence_id,
+      m.step_id,
+      st.position as step_position,
+      st.days_after_previous,
+      mb.id as mailbox_id,
+      mb.address as mailbox_address,
+      l.email::text as lead_email,
+      l.full_name as lead_full_name,
+      l.company as lead_company,
+      l.job_title as lead_job_title,
+      t.subject as template_subject,
+      t.body as template_body,
+      coalesce(o.subject, st.subject_override) as subject_override,
+      coalesce(o.body, st.body_override) as body_override,
+      s.include_optout,
+      s.timezone as sequence_timezone,
+      s.window_days,
+      s.window_start,
+      s.window_end,
+      m.tracking_token,
+      coalesce(
+        m.rfc822_message_id,
+        '<' || gen_random_uuid()::text || '@' ||
+          coalesce(nullif(split_part(mb.address, '@', 2), ''), 'gatherer.local') || '>'
+      ) as next_rfc822_message_id,
+      ss.min_gap_seconds,
+      ss.max_gap_seconds
+    from messages m
+    join enrollments e
+      on e.id = m.enrollment_id
+     and e.status = 'active'
+    join sequences s
+      on s.id = e.sequence_id
+     and s.status = 'active'
+     and s.paused_at is null
+    join mailboxes mb
+      on mb.id = coalesce(m.mailbox_id, s.mailbox_id)
+     and mb.status = 'active'
+    join sequence_steps st
+      on st.id = m.step_id
+    join leads l
+      on l.id = e.lead_id
+    join settings ss
+      on ss.id = 1
+    left join templates t
+      on t.id = st.template_id
+    left join sequence_step_overrides o
+      on o.sequence_id = e.sequence_id
+     and o.step_position = st.position
+     and o.lead_id = e.lead_id
+    where m.status = 'scheduled'
+      and m.scheduled_at <= now()
+      and (m.next_attempt_at is null or m.next_attempt_at <= now())
+      and (mb.next_send_not_before is null or mb.next_send_not_before <= now())
+      -- Sequence timezone: any ISO weekday the sequence selected, plus window.
+      and extract(isodow from (now() at time zone s.timezone))::int
+          = any (s.window_days)
+      and (now() at time zone s.timezone)::time >= s.window_start
+      and (now() at time zone s.timezone)::time < s.window_end
+      -- Settings timezone: per-mailbox daily cap over that mailbox's sends.
+      and (
+        select count(*)
+        from messages sm
+        where sm.mailbox_id = mb.id
+          and sm.status = 'sent'
+          and (sm.sent_at at time zone ss.timezone)::date
+              = (now() at time zone ss.timezone)::date
+      ) < mb.daily_cap
+    order by m.scheduled_at, m.id
+    limit 1
+    for update of m, mb skip locked
+  ),
+  updated as (
+    update messages m
+    set status = 'sending',
+        attempts = m.attempts + 1,
+        claimed_at = now(),
+        mailbox_id = c.mailbox_id,
+        rfc822_message_id = c.next_rfc822_message_id
+    from candidate c
+    where m.id = c.message_id
+    returning m.id, m.attempts, m.claimed_at, m.rfc822_message_id
+  ),
+  gap as (
+    update mailboxes mb
+    set next_send_not_before = now() + make_interval(
+      secs => c.min_gap_seconds
+        + floor(random() * (c.max_gap_seconds - c.min_gap_seconds + 1))::int
+    )
+    from candidate c
+    where mb.id = c.mailbox_id
+    returning mb.id
+  )
+  select
+    c.message_id,
+    c.enrollment_id,
+    c.sequence_id,
+    c.step_id,
+    c.step_position,
+    c.days_after_previous,
+    c.mailbox_id,
+    c.mailbox_address,
+    c.lead_email,
+    c.lead_full_name,
+    c.lead_company,
+    c.lead_job_title,
+    c.template_subject,
+    c.template_body,
+    c.subject_override,
+    c.body_override,
+    c.include_optout,
+    c.sequence_timezone,
+    c.window_days,
+    c.window_start,
+    c.window_end,
+    c.tracking_token,
+    u.rfc822_message_id,
+    u.attempts,
+    u.claimed_at
+  from candidate c
+  join updated u on u.id = c.message_id;
+$function$;
+
+revoke all on function public.claim_due_message()
+  from public, anon, authenticated;
+grant execute on function public.claim_due_message() to service_role;
+
+comment on function public.claim_due_message() is
+  'Atomically claim one due sequence message for the M4 tick. Skips paused sequences and applies per-recipient overrides. service_role only.';

@@ -186,10 +186,9 @@ function addCivilDays(
  * - A desired time at or after the end-exclusive window close rolls to the
  *   next allowed weekday, keeping the same local window start (DST-safe).
  *
- * The claim RPC restricts sending to ISO weekdays 1-5, so weekend days in
- * `windowDays` are ignored here as well; a sequence that only lists weekends
- * falls back to Monday-Friday rather than scheduling a message the claim can
- * never send.
+ * Every ISO weekday (1-7) is honored, including weekends. An empty day list
+ * falls back to all seven days; the schema and the database both reject an
+ * empty window before it can be saved.
  */
 export function nextValidSendTime(
   desired: Date,
@@ -203,8 +202,10 @@ export function nextValidSendTime(
     throw new Error("Send window start must be before its end.");
   }
 
-  const weekdays = window.windowDays.filter((day) => day >= 1 && day <= 5);
-  const allowedDays = new Set(weekdays.length > 0 ? weekdays : [1, 2, 3, 4, 5]);
+  const days = window.windowDays.filter((day) => day >= 1 && day <= 7);
+  const allowedDays = new Set(
+    days.length > 0 ? days : [1, 2, 3, 4, 5, 6, 7],
+  );
   const anchor = new Date(anchorMs);
   const local = zonedParts(anchor, window.timezone);
 

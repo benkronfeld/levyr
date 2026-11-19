@@ -4,7 +4,8 @@ import type { SettingsUpdateInput } from "@/lib/settings/schema";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 const SETTINGS_COLUMNS =
-  "id,default_daily_cap,timezone,min_gap_seconds,max_gap_seconds";
+  "id,default_daily_cap,timezone,min_gap_seconds,max_gap_seconds," +
+  "default_window_days,default_window_start,default_window_end";
 
 export interface SettingsRow {
   id: number;
@@ -12,6 +13,12 @@ export interface SettingsRow {
   timezone: string;
   min_gap_seconds: number;
   max_gap_seconds: number;
+  /** ISO weekdays (1-7) for a new sequence's send window. */
+  default_window_days: number[];
+  /** Postgres `time`, e.g. "09:00:00". */
+  default_window_start: string;
+  /** Postgres `time`, e.g. "17:00:00". */
+  default_window_end: string;
 }
 
 function repositoryError(operation: string, message: string): Error {
@@ -44,7 +51,13 @@ export async function updateSettings(
   const update: Partial<
     Pick<
       SettingsRow,
-      "default_daily_cap" | "timezone" | "min_gap_seconds" | "max_gap_seconds"
+      | "default_daily_cap"
+      | "timezone"
+      | "min_gap_seconds"
+      | "max_gap_seconds"
+      | "default_window_days"
+      | "default_window_start"
+      | "default_window_end"
     >
   > = {};
 
@@ -57,6 +70,15 @@ export async function updateSettings(
   }
   if (patch.max_gap_seconds !== undefined) {
     update.max_gap_seconds = patch.max_gap_seconds;
+  }
+  if (patch.default_window_days !== undefined) {
+    update.default_window_days = patch.default_window_days;
+  }
+  if (patch.default_window_start !== undefined) {
+    update.default_window_start = patch.default_window_start;
+  }
+  if (patch.default_window_end !== undefined) {
+    update.default_window_end = patch.default_window_end;
   }
 
   const { data, error } = await supabaseAdmin()

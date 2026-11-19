@@ -18,17 +18,37 @@ export function compareByName(
 }
 
 /**
- * Builds the sidebar tree: every folder (even an empty one) appears sorted by
- * name with its lists sorted by name, then the unfiled lists sorted by name.
- * A list whose folder_id does not match a folder of the same type is treated
- * as unfiled rather than dropped.
+ * Effective sidebar order: `position asc nulls last`, then `compareByName`.
+ * Items created after a reorder have no position yet, so they sort after the
+ * positioned siblings; when every position is null this is plain alphabetical
+ * order.
+ */
+export function compareByPosition(
+  a: { name: string; position?: number | null },
+  b: { name: string; position?: number | null },
+): number {
+  const left = a.position ?? null;
+  const right = b.position ?? null;
+  if (left !== right) {
+    if (left === null) return 1;
+    if (right === null) return -1;
+    return left - right;
+  }
+  return compareByName(a, b);
+}
+
+/**
+ * Builds the sidebar tree: every folder (even an empty one) appears in
+ * position/name order with its lists in position/name order, then the unfiled
+ * lists in position/name order. A list whose folder_id does not match a folder
+ * of the same type is treated as unfiled rather than dropped.
  */
 export function groupListTree(
   folders: readonly Folder[],
   lists: readonly AudienceList[],
 ): ListTree {
   const groups: FolderGroup[] = [...folders]
-    .sort(compareByName)
+    .sort(compareByPosition)
     .map((folder) => ({ folder, lists: [] }));
 
   const byFolderId = new Map<string, FolderGroup>();
@@ -42,8 +62,8 @@ export function groupListTree(
     else group.lists.push(list);
   }
 
-  for (const group of groups) group.lists.sort(compareByName);
-  unfiled.sort(compareByName);
+  for (const group of groups) group.lists.sort(compareByPosition);
+  unfiled.sort(compareByPosition);
 
   return { folders: groups, unfiled };
 }

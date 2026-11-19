@@ -10,7 +10,18 @@ export interface NavChild {
    * only on an exact pathname match; sibling children match by path prefix.
    */
   index: boolean;
+  /**
+   * Extra paths that belong to this index child even though they are not
+   * nested under its href. Used for sequence detail routes.
+   */
+  activePrefixes?: readonly string[];
+  /** Extra exact-path matcher for index children (for example detail ids). */
+  activePattern?: RegExp;
 }
+
+/** Matches `/sequences/<uuid>` and `/sequences/<uuid>/edit`. */
+export const SEQUENCE_DETAIL_PATTERN =
+  /^\/sequences\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\/edit)?$/i;
 
 export interface NavSection {
   key: NavSectionKey;
@@ -45,7 +56,15 @@ export const NAV_SECTIONS: NavSection[] = [
     href: "/sequences",
     icon: "send",
     children: [
-      { label: "All sequences", href: "/sequences", index: true },
+      {
+        label: "All sequences",
+        href: "/sequences",
+        index: true,
+        // The wizard ("/sequences/new") and detail pages belong to this tab,
+        // while /sequences/{inbox,engagement,templates} keep their own.
+        activePrefixes: ["/sequences/new"],
+        activePattern: SEQUENCE_DETAIL_PATTERN,
+      },
       { label: "Inbox", href: "/sequences/inbox", index: false },
       { label: "Engagement", href: "/sequences/engagement", index: false },
       { label: "Templates", href: "/sequences/templates", index: false },
@@ -96,13 +115,26 @@ export function sectionForPathname(pathname: string): NavSection | null {
   return key ? (NAV_SECTIONS.find((section) => section.key === key) ?? null) : null;
 }
 
+function matchesPrefix(current: string, prefix: string): boolean {
+  const normalized = normalizePathname(prefix);
+  return current === normalized || current.startsWith(`${normalized}/`);
+}
+
 /**
- * Index children match only their exact pathname. Sibling children match their
- * own path and any nested path below it.
+ * Index children match their exact pathname plus any configured extra paths.
+ * Sibling children match their own path and any nested path below it.
  */
 export function isNavChildActive(child: NavChild, pathname: string): boolean {
   const current = normalizePathname(pathname);
   const href = normalizePathname(child.href);
-  if (child.index) return current === href;
-  return current === href || current.startsWith(`${href}/`);
+
+  if (!child.index) {
+    return current === href || current.startsWith(`${href}/`);
+  }
+
+  if (current === href) return true;
+  if (child.activePattern?.test(current) === true) return true;
+  return (child.activePrefixes ?? []).some((prefix) =>
+    matchesPrefix(current, prefix),
+  );
 }

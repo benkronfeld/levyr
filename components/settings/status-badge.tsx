@@ -2,7 +2,9 @@ import { cn } from "@/lib/utils";
 import type { MailboxStatus } from "@/lib/gmail/types";
 
 const STATUS_CLASS: Record<MailboxStatus, string> = {
-  active: "border-emerald-300 bg-emerald-50 text-emerald-800",
+  // A connected mailbox is working, so it carries the Gatherer blue; green is
+  // reserved for finished work.
+  active: "border-brand bg-brand/5 text-brand-hover",
   paused: "border-amber-300 bg-amber-50 text-amber-900",
   disconnected: "border-gray-300 bg-gray-100 text-gray-700",
 };
@@ -11,7 +13,7 @@ interface MailboxStatusBadgeProps {
   status: MailboxStatus;
 }
 
-/** Status pill: active green, paused amber, disconnected gray. */
+/** Status pill: active brand blue, paused amber, disconnected gray. */
 export function MailboxStatusBadge({ status }: MailboxStatusBadgeProps) {
   return (
     <span

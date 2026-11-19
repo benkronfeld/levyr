@@ -2,9 +2,9 @@ import { z } from "zod";
 
 import { apiOwnerGate } from "@/lib/api/owner";
 import { apiError, fieldErrors, json, parseJson } from "@/lib/api/responses";
-import { companyTagSchema } from "@/lib/companies/schema";
 import { addCompanyTag, removeCompanyTag } from "@/lib/supabase/companies";
 import { DataError, statusForDataError } from "@/lib/supabase/pg-errors";
+import { tagLinkSchema } from "@/lib/tags/schema";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,7 +41,7 @@ export async function POST(
     });
   }
 
-  const parsed = companyTagSchema.safeParse(body);
+  const parsed = tagLinkSchema.safeParse(body);
 
   if (!parsed.success) {
     return apiError("invalid_request", 400, {
@@ -74,7 +74,7 @@ export async function DELETE(
   }
 
   const url = new URL(request.url);
-  const parsed = companyTagSchema.safeParse({
+  const parsed = tagLinkSchema.safeParse({
     tag_id: url.searchParams.get("tag_id") ?? undefined,
   });
 

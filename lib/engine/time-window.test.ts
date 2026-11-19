@@ -113,14 +113,23 @@ describe("nextValidSendTime", () => {
     expect(nextValidSendTime(desired, weekdayWindow, now)).toEqual(now);
   });
 
-  it("falls back to weekdays when only weekend days are allowed", () => {
-    // The claim only sends Monday-Friday, so a weekend-only window must not
-    // schedule a time the claim can never pick up.
+  it("schedules a weekend when the window allows it", () => {
+    const everyDay: SendWindow = {
+      ...weekdayWindow,
+      windowDays: [1, 2, 3, 4, 5, 6, 7],
+    };
+    const desired = iso("2026-11-13T22:30:00Z"); // Friday 17:30 EST
+    expect(
+      nextValidSendTime(desired, everyDay, EARLY_NOW).toISOString(),
+    ).toBe("2026-11-14T14:00:00.000Z"); // Saturday 09:00 EST
+  });
+
+  it("honors a weekend-only window", () => {
     const sundayOnly: SendWindow = { ...weekdayWindow, windowDays: [7] };
     const desired = iso("2026-11-14T22:30:00Z"); // Saturday 17:30 EST
     expect(
       nextValidSendTime(desired, sundayOnly, EARLY_NOW).toISOString(),
-    ).toBe("2026-11-16T14:00:00.000Z"); // Monday 09:00 EST
+    ).toBe("2026-11-15T14:00:00.000Z"); // Sunday 09:00 EST
   });
 
   it("supports a time-of-day with seconds", () => {
@@ -131,7 +140,7 @@ describe("nextValidSendTime", () => {
     ).toBe("2026-11-10T14:30:45.000Z");
   });
 
-  it("falls back to weekdays for an empty day list", () => {
+  it("falls back to every day for an empty day list", () => {
     const noDays: SendWindow = { ...weekdayWindow, windowDays: [] };
     expect(
       nextValidSendTime(
@@ -139,7 +148,7 @@ describe("nextValidSendTime", () => {
         noDays,
         EARLY_NOW,
       ).toISOString(),
-    ).toBe("2026-11-16T14:00:00.000Z"); // Monday 09:00 EST
+    ).toBe("2026-11-15T14:00:00.000Z"); // Sunday 09:00 EST
   });
 
   it("rejects an inverted or invalid window", () => {

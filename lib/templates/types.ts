@@ -22,7 +22,8 @@ export interface TemplateOpenRate {
 export interface TemplateRow {
   id: string;
   name: string;
-  subject: string;
+  /** Null when the template is for follow-ups that reply in the same thread. */
+  subject: string | null;
   body: string;
   /** Nullable in the DB: created_at has a default but no NOT NULL. */
   created_at: string | null;

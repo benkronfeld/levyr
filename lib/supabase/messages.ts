@@ -566,6 +566,30 @@ export async function getSentMessagesForPoll(
   return messages;
 }
 
+/** The newest sent message whose rendered subject is non-blank, or null. */
+export async function getLatestSentSubjectWithText(
+  enrollmentId: string,
+): Promise<string | null> {
+  const { data, error } = await supabaseAdmin()
+    .from("messages")
+    .select("rendered_subject")
+    .eq("enrollment_id", enrollmentId)
+    .eq("status", "sent")
+    .not("rendered_subject", "is", null)
+    .neq("rendered_subject", "")
+    .order("sent_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (error) {
+    throw repositoryError("getLatestSentSubjectWithText", error.message);
+  }
+
+  const row = data as unknown as { rendered_subject: string | null } | null;
+  const subject = row?.rendered_subject?.trim() ?? "";
+  return subject === "" ? null : subject;
+}
+
 /** The newest sent message for an enrollment, or null. */
 export async function getLatestSentMessage(
   enrollmentId: string,

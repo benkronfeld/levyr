@@ -6,18 +6,45 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { listFolders } from "@/lib/supabase/folders";
 import { DataError } from "@/lib/supabase/pg-errors";
 
-const LIST_COLUMNS = "id,name,type,folder_id";
+const LIST_COLUMNS = "id,name,type,folder_id,position";
 
-/** Lists of one type, sorted by name. */
+/** The RPC's validation failure; anything else is an unexpected error. */
+const REORDER_MISMATCH = "nav_reorder_mismatch";
+
+/** Lists of one type, in effective sidebar order. */
 export async function listLists(type: ListType): Promise<AudienceList[]> {
   const { data, error } = await supabaseAdmin()
     .from("lists")
     .select(LIST_COLUMNS)
     .eq("type", type)
+    .order("position", { ascending: true, nullsFirst: false })
     .order("name", { ascending: true });
 
   if (error) throw new Error(`listLists failed: ${error.message}`);
   return (data ?? []) as unknown as AudienceList[];
+}
+
+/**
+ * Persists the complete list order for one container (a folder id, or null for
+ * unfiled) as positions 0..n-1. Returns false when the submitted ids are not
+ * exactly the current sibling set; unexpected failures throw.
+ */
+export async function reorderLists(
+  type: ListType,
+  folderId: string | null,
+  ids: readonly string[],
+): Promise<boolean> {
+  const { error } = await supabaseAdmin().rpc("reorder_lists", {
+    p_type: type,
+    p_folder_id: folderId,
+    p_ids: ids,
+  });
+
+  if (error) {
+    if (error.message.includes(REORDER_MISMATCH)) return false;
+    throw new Error(`reorderLists failed: ${error.message}`);
+  }
+  return true;
 }
 
 export async function getList(id: string): Promise<AudienceList | null> {
@@ -87,7 +114,7 @@ export async function getListTree(type: ListType): Promise<ListTree> {
   );
 }
 
-/** Lists for the given ids, sorted by name. Unknown ids are simply absent. */
+/** Lists for the given ids, in effective sidebar order. Unknown ids are simply absent. */
 export async function getListsByIds(ids: readonly string[]): Promise<AudienceList[]> {
   const uniqueIds = [...new Set(ids)];
   if (uniqueIds.length === 0) return [];
@@ -96,6 +123,7 @@ export async function getListsByIds(ids: readonly string[]): Promise<AudienceLis
     .from("lists")
     .select(LIST_COLUMNS)
     .in("id", uniqueIds)
+    .order("position", { ascending: true, nullsFirst: false })
     .order("name", { ascending: true });
 
   if (error) throw new Error(`getListsByIds failed: ${error.message}`);

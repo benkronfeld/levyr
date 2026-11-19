@@ -111,6 +111,8 @@ export function toClaimedMessage(row: ClaimedMessageRow): ClaimedMessage {
  * - `failed`: terminal failure; the enrollment stops.
  * - `paused`: the mailbox token failed and was paused; the message was requeued
  *   without consuming an attempt.
+ * - `requeued`: preflight found the sequence paused or inactive; the claim was
+ *   released without consuming an attempt and nothing was sent.
  * - `ambiguous`: the send outcome is unknown; leave the row `sending` for the
  *   reconciliation path. Never resend.
  */
@@ -119,4 +121,5 @@ export type SendOutcome =
   | { status: "retry_scheduled"; nextAttemptAt: string }
   | { status: "failed"; error: string }
   | { status: "paused"; error: string }
+  | { status: "requeued"; reason: string }
   | { status: "ambiguous" };

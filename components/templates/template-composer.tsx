@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
@@ -12,10 +12,12 @@ import {
   LinkIcon,
   ListIcon,
   ListOrderedIcon,
+  Loader2Icon,
   PlusIcon,
   Redo2Icon,
   UnderlineIcon,
   Undo2Icon,
+  UploadIcon,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -36,6 +38,12 @@ import {
 } from "@/components/ui/popover";
 import { TEMPLATE_ATTRIBUTES } from "@/lib/templates/render";
 import type { TemplateAttribute } from "@/lib/templates/types";
+import {
+  UploadError,
+  uploadAttachment,
+  validateUploadFile,
+} from "@/lib/uploads/client";
+import { UPLOAD_ACCEPT } from "@/lib/uploads/schema";
 import { normalizeOptionalHttpUrl } from "@/lib/validation/url";
 import { cn } from "@/lib/utils";
 
@@ -44,8 +52,13 @@ interface TemplateComposerProps {
   body: string;
   onSubjectChange: (value: string) => void;
   onBodyChange: (value: string) => void;
+  subjectPlaceholder?: string;
   subjectError?: string;
   bodyError?: string;
+  /** Typing cap; per-recipient overrides allow a longer rendered subject. */
+  subjectMaxLength?: number;
+  /** Locks the composer (subject, toolbar, and body) while a save is in flight. */
+  disabled?: boolean;
 }
 
 const EDITOR_CONTENT_CLASS = [
@@ -116,8 +129,11 @@ export function TemplateComposer({
   body,
   onSubjectChange,
   onBodyChange,
+  subjectPlaceholder = "Subject",
   subjectError,
+  subjectMaxLength = 200,
   bodyError,
+  disabled = false,
 }: TemplateComposerProps) {
   const subjectId = useId();
   const subjectErrorId = useId();
@@ -127,6 +143,10 @@ export function TemplateComposer({
   const [urlOpen, setUrlOpen] = useState(false);
   const [urlInput, setUrlInput] = useState("");
   const [urlError, setUrlError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadFileName, setUploadFileName] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [attributeOpen, setAttributeOpen] = useState(false);
   const [fallbacks, setFallbacks] = useState<Record<TemplateAttribute, string>>(
     {
@@ -155,6 +175,7 @@ export function TemplateComposer({
       Image.configure({ allowBase64: false }),
     ],
     content: body,
+    editable: !disabled,
     immediatelyRender: false,
     editorProps: {
       attributes: {
@@ -176,16 +197,24 @@ export function TemplateComposer({
     editor.commands.setContent(body, { emitUpdate: false });
   }, [editor, body]);
 
+  useEffect(() => {
+    editor?.setEditable(!disabled);
+  }, [editor, disabled]);
+
   function openUrlDialog(kind: "link" | "image") {
     setUrlKind(kind);
     setUrlInput("");
     setUrlError(null);
+    setUploadError(null);
+    setUploadFileName(null);
     setUrlOpen(true);
   }
 
   function closeUrlDialog() {
     setUrlOpen(false);
     setUrlError(null);
+    setUploadError(null);
+    setUploadFileName(null);
   }
 
   function applyUrl() {
@@ -222,6 +251,51 @@ export function TemplateComposer({
     closeUrlDialog();
   }
 
+  async function handleFileChange(
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) {
+    const file = event.target.files?.[0] ?? null;
+    // Allow picking the same file again after a failure.
+    event.target.value = "";
+    if (file === null || editor === null) return;
+
+    const validationError = validateUploadFile(file);
+    if (validationError !== null) {
+      setUploadError(validationError);
+      return;
+    }
+
+    setUploadError(null);
+    setUploadFileName(file.name);
+    setUploading(true);
+
+    try {
+      const uploaded = await uploadAttachment(file);
+
+      if (uploaded.isImage) {
+        editor.chain().focus().setImage({ src: uploaded.url }).run();
+      } else {
+        editor
+          .chain()
+          .focus()
+          .insertContent(
+            `<a href="${escapeHtml(uploaded.url)}">${escapeHtml(uploaded.fileName)}</a>`,
+          )
+          .run();
+      }
+
+      closeUrlDialog();
+    } catch (error) {
+      setUploadError(
+        error instanceof UploadError
+          ? error.message
+          : "Upload failed. Try again.",
+      );
+    } finally {
+      setUploading(false);
+    }
+  }
+
   function insertAttribute(attribute: TemplateAttribute) {
     if (editor === null) return;
 
@@ -238,7 +312,7 @@ export function TemplateComposer({
     setAttributeOpen(false);
   }
 
-  const disabled = editor === null;
+  const inactive = editor === null || disabled;
 
   return (
     <div className="rounded-lg border border-gray-200">
@@ -250,9 +324,10 @@ export function TemplateComposer({
           id={subjectId}
           value={subject}
           onChange={(event) => onSubjectChange(event.target.value)}
-          placeholder="Subject"
-          maxLength={200}
+          placeholder={subjectPlaceholder}
+          maxLength={subjectMaxLength}
           autoComplete="off"
+          disabled={disabled}
           aria-invalid={subjectError !== undefined}
           aria-describedby={subjectError !== undefined ? subjectErrorId : undefined}
           className="h-8 border-0 px-0 text-sm font-medium shadow-none focus-visible:ring-0"
@@ -268,7 +343,7 @@ export function TemplateComposer({
         <ToolbarButton
           label="Bold"
           active={editor?.isActive("bold") ?? false}
-          disabled={disabled}
+          disabled={inactive}
           onClick={() => editor?.chain().focus().toggleBold().run()}
         >
           <BoldIcon aria-hidden="true" />
@@ -276,7 +351,7 @@ export function TemplateComposer({
         <ToolbarButton
           label="Italic"
           active={editor?.isActive("italic") ?? false}
-          disabled={disabled}
+          disabled={inactive}
           onClick={() => editor?.chain().focus().toggleItalic().run()}
         >
           <ItalicIcon aria-hidden="true" />
@@ -284,7 +359,7 @@ export function TemplateComposer({
         <ToolbarButton
           label="Underline"
           active={editor?.isActive("underline") ?? false}
-          disabled={disabled}
+          disabled={inactive}
           onClick={() => editor?.chain().focus().toggleUnderline().run()}
         >
           <UnderlineIcon aria-hidden="true" />
@@ -293,7 +368,7 @@ export function TemplateComposer({
         <ToolbarButton
           label="Bulleted list"
           active={editor?.isActive("bulletList") ?? false}
-          disabled={disabled}
+          disabled={inactive}
           onClick={() => editor?.chain().focus().toggleBulletList().run()}
         >
           <ListIcon aria-hidden="true" />
@@ -301,7 +376,7 @@ export function TemplateComposer({
         <ToolbarButton
           label="Numbered list"
           active={editor?.isActive("orderedList") ?? false}
-          disabled={disabled}
+          disabled={inactive}
           onClick={() => editor?.chain().focus().toggleOrderedList().run()}
         >
           <ListOrderedIcon aria-hidden="true" />
@@ -309,14 +384,14 @@ export function TemplateComposer({
         <span className="mx-1 h-4 w-px bg-gray-200" aria-hidden="true" />
         <ToolbarButton
           label="Insert link"
-          disabled={disabled}
+          disabled={inactive}
           onClick={() => openUrlDialog("link")}
         >
           <LinkIcon aria-hidden="true" />
         </ToolbarButton>
         <ToolbarButton
-          label="Insert image"
-          disabled={disabled}
+          label="Insert image or file"
+          disabled={inactive}
           onClick={() => openUrlDialog("image")}
         >
           <ImageIcon aria-hidden="true" />
@@ -324,14 +399,14 @@ export function TemplateComposer({
         <span className="mx-1 h-4 w-px bg-gray-200" aria-hidden="true" />
         <ToolbarButton
           label="Undo"
-          disabled={disabled || !(editor?.can().undo() ?? false)}
+          disabled={inactive || !(editor?.can().undo() ?? false)}
           onClick={() => editor?.chain().focus().undo().run()}
         >
           <Undo2Icon aria-hidden="true" />
         </ToolbarButton>
         <ToolbarButton
           label="Redo"
-          disabled={disabled || !(editor?.can().redo() ?? false)}
+          disabled={inactive || !(editor?.can().redo() ?? false)}
           onClick={() => editor?.chain().focus().redo().run()}
         >
           <Redo2Icon aria-hidden="true" />
@@ -346,9 +421,12 @@ export function TemplateComposer({
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2 border-t border-gray-200 px-3 py-2">
-        <Popover open={attributeOpen} onOpenChange={setAttributeOpen}>
+        <Popover
+          open={disabled ? false : attributeOpen}
+          onOpenChange={setAttributeOpen}
+        >
           <PopoverTrigger asChild>
-            <Button type="button" variant="outline" size="sm">
+            <Button type="button" variant="outline" size="sm" disabled={disabled}>
               <PlusIcon aria-hidden="true" />
               Insert attribute
               <ChevronDownIcon aria-hidden="true" />
@@ -416,9 +494,9 @@ export function TemplateComposer({
       </div>
 
       <Dialog
-        open={urlOpen}
+        open={disabled ? false : urlOpen}
         onOpenChange={(open) => {
-          if (!open) closeUrlDialog();
+          if (!open && !uploading) closeUrlDialog();
         }}
       >
         <DialogContent
@@ -430,14 +508,65 @@ export function TemplateComposer({
         >
           <DialogHeader>
             <DialogTitle>
-              {urlKind === "image" ? "Insert image" : "Insert link"}
+              {urlKind === "image" ? "Insert image or file" : "Insert link"}
             </DialogTitle>
             <DialogDescription>
               {urlKind === "image"
-                ? "Paste the URL of an image that is already hosted online. Emails cannot use local files."
+                ? "Upload a file or paste the URL of an image that is already online."
                 : "Paste a web address. Select text first to turn it into a link."}
             </DialogDescription>
           </DialogHeader>
+          {urlKind === "image" ? (
+            <>
+              <div className="space-y-1.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full justify-start"
+                  disabled={uploading}
+                  aria-busy={uploading}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  {uploading ? (
+                    <Loader2Icon
+                      aria-hidden="true"
+                      className="animate-spin"
+                    />
+                  ) : (
+                    <UploadIcon aria-hidden="true" />
+                  )}
+                  {uploading ? "Uploading…" : "Upload from computer"}
+                </Button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept={UPLOAD_ACCEPT}
+                  className="hidden"
+                  disabled={uploading}
+                  aria-label="Upload a file"
+                  onChange={handleFileChange}
+                />
+                {uploading && uploadFileName !== null ? (
+                  <p className="truncate text-xs text-gray-500">
+                    {uploadFileName}
+                  </p>
+                ) : null}
+                {uploadError !== null ? (
+                  <p role="alert" className="text-xs text-destructive">
+                    {uploadError}
+                  </p>
+                ) : null}
+              </div>
+              <div
+                className="flex items-center gap-3 text-xs text-gray-400"
+                aria-hidden="true"
+              >
+                <span className="h-px flex-1 bg-gray-200" />
+                or
+                <span className="h-px flex-1 bg-gray-200" />
+              </div>
+            </>
+          ) : null}
           <div className="space-y-1.5">
             <Label htmlFor="composer-url">URL</Label>
             <Input
@@ -449,6 +578,7 @@ export function TemplateComposer({
               }}
               placeholder="https://example.com"
               autoComplete="off"
+              disabled={uploading}
               aria-invalid={urlError !== null}
               aria-describedby={urlError !== null ? "composer-url-error" : undefined}
               onKeyDown={(event) => {
@@ -465,11 +595,16 @@ export function TemplateComposer({
             ) : null}
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={closeUrlDialog}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={uploading}
+              onClick={closeUrlDialog}
+            >
               Cancel
             </Button>
-            <Button type="button" onClick={applyUrl}>
-              {urlKind === "image" ? "Insert image" : "Insert link"}
+            <Button type="button" disabled={uploading} onClick={applyUrl}>
+              {urlKind === "image" ? "Insert" : "Insert link"}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -11,6 +11,7 @@ How a queued sequence message becomes an email, how failures are handled, and ho
 | Preflight | `lib/engine/preflight.ts` | Enrollment still active, suppression, prior-thread reply re-check, recipient shape. |
 | Render | `lib/engine/render.ts` | Attribute substitution with HTML escaping, subject sanitation, plain-text fallback, pixel. |
 | Send | `lib/engine/send.ts` | Fetch access token, build MIME, call Gmail, map outcomes. Never retries blindly. |
+| Thread decision | `lib/engine/thread.ts` | Pure rule: a blank custom follow-up subject replies in the latest sent thread; anything else starts a new one. |
 | After-send | `lib/engine/after-send.ts` | Persist ids, advance `current_step`, schedule the next step or complete the enrollment. |
 | Reconcile | `lib/engine/reconcile.ts` | Rows stuck in `sending` > 10 minutes are proven sent/not sent by RFC 822 lookup. |
 | Poll upgrade | `lib/spike/check-mailbox.ts`, `lib/poll/*` | Writes `events`, stops enrollments, suppresses on reply/bounce/unsubscribe. |
@@ -18,7 +19,7 @@ How a queued sequence message becomes an email, how failures are handled, and ho
 
 ## Claim guarantees
 
-`claim_due_message()` is `SECURITY DEFINER` and executable only by `service_role`. It only returns a message whose enrollment and sequence are `active`, whose mailbox is `active`, that is due (`scheduled_at`, `next_attempt_at`), outside the mailbox gap, inside the sequence's ISO weekday and send window (sequence timezone, end-exclusive, Mon–Fri), and under the mailbox's daily cap counted in the global settings timezone. It locks `messages` and `mailboxes` with `FOR UPDATE OF m, mb SKIP LOCKED`, sets `status='sending'`, increments `attempts`, records `claimed_at` and `mailbox_id`, generates `rfc822_message_id` when absent, and sets `next_send_not_before = now() + random(min..max gap)`.
+`claim_due_message()` is `SECURITY DEFINER` and executable only by `service_role`. It only returns a message whose enrollment and sequence are `active`, whose mailbox is `active`, that is due (`scheduled_at`, `next_attempt_at`), outside the mailbox gap, inside the sequence's selected ISO send days (any of 1–7; weekends included) and send window (sequence timezone, end-exclusive), and under the mailbox's daily cap counted in the global settings timezone. It locks `messages` and `mailboxes` with `FOR UPDATE OF m, mb SKIP LOCKED`, sets `status='sending'`, increments `attempts`, records `claimed_at` and `mailbox_id`, generates `rfc822_message_id` when absent, and sets `next_send_not_before = now() + random(min..max gap)`.
 
 One message is claimed per tick. At the default 2–5 minute gap this is already above the per-mailbox ceiling and avoids bursts.
 
@@ -34,9 +35,13 @@ One message is claimed per tick. At the default 2–5 minute gap this is already
 - Reconciliation: rows `sending` with `claimed_at` older than 10 minutes are looked up in Gmail Sent by `rfc822msgid:`. Found → marked sent and advanced; after three failed confirmations → `failed` (`send_unconfirmed`) and the enrollment stops. Never resent.
 - After-send recovery: the next step is inserted with an idempotent upsert keyed on `(enrollment_id, step_id)`, so overlapping reconciliation cannot duplicate a follow-up. A sent row keeps `after_send_pending=true` until scheduling or completion finishes; the tick re-runs after-send for those rows, so a transient DB failure cannot silently stall a sequence.
 
+## Threaded follow-ups
+
+A custom follow-up step (position > 0) with **no subject of its own** replies in the Gmail thread of the enrollment's most recent sent email. `lib/engine/thread.ts` decides the thread plan before rendering: `hasSubjectSource` treats a blank `template_subject`/`subject_override` as no subject, and `resolveThreadPlan` returns `reply` with the anchor's already-rendered subject, its `thread_id`, and its RFC 822 Message-ID as `In-Reply-To`/`References`. A step with any subject source, and every opener, keeps `new_thread`. The anchor is `getLatestSentMessage(enrollmentId)`; a blank follow-up with no usable anchor fails as `thread_anchor_missing` (enrollment stopped), and an anchor read failure leaves the row `sending` for reconciliation. Template steps always take the template's subject, so clearing the subject in template mode reverts on save. The wizard shows the placeholder only on custom follow-ups, and the preview reuses each lead's previous rendered subject. `20261118140000_m5_thread_followups.sql` (function replacement, not yet applied) relaxes `replace_sequence_steps()` to accept a blank custom subject on a follow-up.
+
 ## Rendering
 
-Step overrides win over the template. The six template attributes are resolved once; **only interpolated attribute values are HTML-escaped** (authored HTML and fallbacks are trusted). The subject is single-line, whitespace-collapsed, capped at 250. The body is sent as `multipart/alternative` (plain text from `templateBodyText` plus the HTML), with the tracking pixel appended last when `PIXEL_BASE_URL` is set. The opt-out line and `/u/:token` page are deferred to M5 by Ben's direction; reply-text “stop”/“unsubscribe” is the M4 unsubscribe path.
+Step overrides win over the template. The six template attributes are resolved once; **only interpolated attribute values are HTML-escaped** (authored HTML and fallbacks are trusted). The subject is single-line, whitespace-collapsed, capped at 250. The body is sent as `multipart/alternative` (plain text from `templateBodyText` plus the HTML), with the tracking pixel appended last when `PIXEL_BASE_URL` is set. When the sequence has `include_optout` on, an unsubscribe footer (`Don't want these emails? Unsubscribe: <PIXEL_BASE_URL>/u/<tracking_token>`) is appended to both the HTML and plain-text parts, ahead of the pixel; without `PIXEL_BASE_URL` neither is added. Reply-text “stop”/“unsubscribe” remains a second unsubscribe path.
 
 ## Polling
 
@@ -51,12 +56,15 @@ A reply or bounce matched to a **completed** enrollment records the event but ne
 
 ## Open pixel
 
-`/api/t/o/<token>` always returns a 43-byte transparent GIF (unknown or malformed token included), strips an optional `.png`, and writes an `open` event only when the token matches a message. Requests carrying an owner Supabase cookie are not recorded. `probable_proxy` is set for known proxy user agents, prefetch/preview purpose headers, or a fetch within 15 seconds of send. `HEAD` never writes. The proxy already treats `/api/t/o` and `/u` as public; opt-out is not implemented yet.
+`/api/t/o/<token>` always returns a 43-byte transparent GIF (unknown or malformed token included), strips an optional `.png`, and writes an `open` event only when the token matches a message. Requests carrying an owner Supabase cookie are not recorded. `probable_proxy` is set for known proxy user agents, prefetch/preview purpose headers, or a fetch within 15 seconds of send. `HEAD` never writes. The proxy treats `/api/t/o` and `/u` as public.
+
+`/u/<token>` (M5) uses the same token but resolves it only to a **sent** message. The page load never unsubscribes — mail scanners prefetch links — and shows the recipient address with an Unsubscribe button. The bound Server Action re-resolves the token, adds the email to `suppression` (reason `unsubscribe`), inserts one `unsubscribe` event deduped by `source_message_id = optout:<message id>`, stops the enrollment unless it is already `stopped`/`completed`, cancels remaining scheduled steps, then revalidates and redirects so the page shows “You are unsubscribed.” Invalid, unknown, and unsent tokens all render the same not-valid message.
 
 ## Operational notes
 
 - Supabase cron: `gatherer-tick` every minute and `gatherer-poll` every five minutes, both with `Authorization: Bearer $CRON_SECRET`.
 - Settings (mailbox caps, timezone, gaps) are read live by the claim, so an edit applies to the next tick.
-- `PIXEL_BASE_URL` must be set for pixels to render; without it no pixel is injected.
-- `20261115200000_m4_engine_hardening.sql` (after-send flag, its index, and the unique next-step key) is applied to the linked project.
-- M4 was verified without sending real email (claim RPC, seeded poll application, pixel, Settings, DB constraint). Live send, stop-on-reply, bounce, and retry verification is deferred to M5.
+- `PIXEL_BASE_URL` must be set for pixels and opt-out links to render; without it neither is injected.
+- `20261115200000_m4_engine_hardening.sql` (after-send flag, its index, and the unique next-step key) and `20261116090000_m5_sequences.sql` (paused-aware claim, launch/step RPCs) are applied to the linked project. `20261118140000_m5_thread_followups.sql` (blank custom follow-up subject in `replace_sequence_steps()`) is not yet applied; until it is, saving such a step fails with `invalid_steps`.
+- M4 was verified without sending real email (claim RPC, seeded poll application, pixel, Settings, DB constraint). M5's sequence UI, launch, pause, and opt-out flow were verified locally on 2026-11-16; the live send, stop-on-reply, bounce, retry, and unsubscribe-footer observation remain the first real 3-step sequence.
+- The claim skips a paused sequence, and preflight requeues a claim if the sequence paused between claim and send, so nothing consumes an attempt or sends after a pause.

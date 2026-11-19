@@ -22,15 +22,20 @@ const templateNameSchema = z
   .max(TEMPLATE_NAME_MAX, `Name must be ${TEMPLATE_NAME_MAX} characters or fewer.`)
   .refine(singleLine, "Name must be a single line.");
 
+/**
+ * Optional subject. A blank subject is stored as null: a follow-up step with no
+ * subject of its own replies in the previous email's thread. When present it
+ * must still be one line and within the cap.
+ */
 const templateSubjectSchema = z
   .string()
   .trim()
-  .min(1, "Enter a subject.")
   .max(
     TEMPLATE_SUBJECT_MAX,
     `Subject must be ${TEMPLATE_SUBJECT_MAX} characters or fewer.`,
   )
-  .refine(singleLine, "Subject must be a single line.");
+  .refine(singleLine, "Subject must be a single line.")
+  .transform((value) => (value === "" ? null : value));
 
 /**
  * The body is the composer's HTML. It must contain visible text or an image,
@@ -44,7 +49,9 @@ const templateBodySchema = z
 
 export const templateCreateSchema = z.object({
   name: templateNameSchema,
-  subject: templateSubjectSchema,
+  subject: templateSubjectSchema
+    .nullish()
+    .transform((value) => value ?? null),
   body: templateBodySchema,
 });
 
@@ -52,7 +59,7 @@ export const templateCreateSchema = z.object({
 export const templateUpdateSchema = z
   .object({
     name: templateNameSchema.optional(),
-    subject: templateSubjectSchema.optional(),
+    subject: templateSubjectSchema.nullish(),
     body: templateBodySchema.optional(),
   })
   .refine(
