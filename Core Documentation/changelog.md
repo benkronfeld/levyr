@@ -17,6 +17,12 @@
 
 ---
 
+## 2026-11-19 — Merged M5 (Sequences UI) into `main`
+
+- **Changed:** `milestone-5-sequences-ui-2026-11-16-001056` (tip `95bc5b6`, eight commits ahead of `main` at `3bfdb72`) was merged with `--no-ff` at `a7fd6a9`. The merge brings the all-sequences table, the four-stage wizard, the detail and draft-edit pages, the public opt-out page, company tag colors, optional template subjects, drag-and-drop ordering, and every pre-merge review fix, including the atomic step replace and the save-id idempotency key (migrations through `20261119010000_step_save_idempotency.sql`, already applied to the linked project).
+- **Why:** the mandatory `/git-main` reviewer pass returned no blockers and no High findings, and the four latest fixes were confirmed against the code.
+- **Where:** `main` at `a7fd6a9`. Lint, typecheck, **731 tests in 56 files**, and build passed on the branch before the merge. The branch is kept locally and on `origin`. **Not deployed and not production-verified**; the deployed-app checks and the live 3-step send sign-off remain.
+
 ## 2026-11-19 — Idempotent step saves keyed by a save id
 
 - **Fixed:** `replace_sequence_steps()` now accepts `p_step_save_id uuid` and records it in the new nullable `sequences.last_step_save_id`; the override remap runs only when the incoming save id differs from the stored one (and the step count still matches the stale-snapshot guard). This closes the count-only guard's false positive: a remove-one/add-one edit keeps the step count equal, so a retried save — a lost response, or the post-commit `readSteps` failing — previously re-ran the remap and shifted the overrides twice. The wizard generates one id per batch of unsaved edits, reuses it on retries, and replaces it after a successful save. Migration `20261119010000_step_save_idempotency.sql`, **applied to the linked project on 2026-11-19**.
