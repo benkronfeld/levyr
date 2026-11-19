@@ -154,9 +154,28 @@ describe("sequenceStepsSchema", () => {
       steps: [templateStep()],
       removed_positions: [2, 2],
       step_count_before: 3,
+      step_save_id: "44444444-4444-4444-8444-444444444444",
     });
 
     expect(parsed.success).toBe(true);
+  });
+
+  it("requires the save id whenever positions are removed", () => {
+    expect(
+      sequenceStepsSchema.safeParse({
+        steps: [templateStep()],
+        removed_positions: [1],
+        step_count_before: 2,
+      }).success,
+    ).toBe(false);
+    expect(
+      sequenceStepsSchema.safeParse({
+        steps: [templateStep()],
+        removed_positions: [1],
+        step_count_before: 2,
+        step_save_id: "44444444-4444-4444-8444-444444444444",
+      }).success,
+    ).toBe(true);
   });
 
   it("accepts a batch save id and rejects a malformed one", () => {

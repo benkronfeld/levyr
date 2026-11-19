@@ -35,6 +35,8 @@ interface ContentStageProps {
   steps: readonly StepEditorValue[];
   templates: readonly TemplateRow[];
   errors: readonly string[];
+  /** Locks every step control while a save is in flight or unconfirmed. */
+  disabled?: boolean;
   onStepChange: (position: number, patch: Partial<StepEditorValue>) => void;
   onStepModeChange: (position: number, mode: StepMode) => void;
   onAddFollowUp: () => void;
@@ -72,6 +74,7 @@ export function ContentStage({
   steps,
   templates,
   errors,
+  disabled = false,
   onStepChange,
   onStepModeChange,
   onAddFollowUp,
@@ -123,6 +126,7 @@ export function ContentStage({
                     min={0}
                     max={SEQUENCE_STEP_DAYS_MAX}
                     value={step.days_after_previous}
+                    disabled={disabled}
                     onChange={(event) =>
                       onStepChange(index, {
                         days_after_previous:
@@ -138,6 +142,7 @@ export function ContentStage({
                     variant="ghost"
                     size="sm"
                     className="text-destructive hover:text-destructive"
+                    disabled={disabled}
                     onClick={() => onRemoveStep(index)}
                   >
                     <Trash2Icon aria-hidden="true" />
@@ -155,13 +160,14 @@ export function ContentStage({
               >
                 <ModeButton
                   active={mode === "template"}
-                  disabled={templates.length === 0}
+                  disabled={disabled || templates.length === 0}
                   onClick={() => onStepModeChange(index, "template")}
                 >
                   Template
                 </ModeButton>
                 <ModeButton
                   active={mode === "custom"}
+                  disabled={disabled}
                   onClick={() => onStepModeChange(index, "custom")}
                 >
                   Custom
@@ -181,6 +187,7 @@ export function ContentStage({
                             type="button"
                             variant="ghost"
                             size="sm"
+                            disabled={disabled}
                             onClick={() =>
                               onStepChange(index, {
                                 subject_override: null,
@@ -205,6 +212,7 @@ export function ContentStage({
                         <SelectTrigger
                           id={`step-template-${index}`}
                           className="w-full max-w-xl"
+                          disabled={disabled}
                         >
                           <SelectValue placeholder="Choose a template" />
                         </SelectTrigger>
@@ -227,6 +235,7 @@ export function ContentStage({
                         ""
                       }
                       body={step.body_override ?? selectedTemplate?.body ?? ""}
+                      disabled={disabled}
                       onSubjectChange={(value) =>
                         onStepChange(index, { subject_override: value })
                       }
@@ -257,6 +266,7 @@ export function ContentStage({
                   subjectPlaceholder={
                     index > 0 ? FOLLOW_UP_SUBJECT_PLACEHOLDER : undefined
                   }
+                  disabled={disabled}
                   onSubjectChange={(value) =>
                     onStepChange(index, {
                       subject_override: value === "" ? null : value,
@@ -279,7 +289,7 @@ export function ContentStage({
           type="button"
           variant="outline"
           onClick={onAddFollowUp}
-          disabled={!canAdd}
+          disabled={disabled || !canAdd}
         >
           <PlusIcon aria-hidden="true" />
           Add follow-up

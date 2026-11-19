@@ -157,6 +157,19 @@ export function SequenceWizard({
    * overrides once per batch even when the step count is unchanged.
    */
   const stepSaveId = useRef<string | null>(null);
+  /**
+   * The payload of a failed step save, frozen for the retry. While it is set,
+   * the Email-content controls are locked and Continue re-sends exactly this
+   * payload with the same save id, so the id always identifies one immutable
+   * payload — even if the failed attempt actually committed.
+   */
+  const pendingStepSave = useRef<{
+    steps: StepEditorValue[];
+    removedPositions: number[];
+    stepCountBefore: number;
+    saveId: string;
+  } | null>(null);
+  const [stepSaveUncertain, setStepSaveUncertain] = useState(false);
 
   const [mailboxId, setMailboxId] = useState<string | null>(
     saved?.mailbox_id ?? null,
@@ -519,24 +532,44 @@ export function SequenceWizard({
   }
 
   async function handleContentContinue() {
-    const result = validateSteps(
-      steps,
-      new Map(templates.map((template) => [template.id, template.subject])),
-    );
-    if (!result.ok) {
-      setStepErrors(result.errors);
-      return;
-    }
-
     if (sequenceId === null) {
       setStepErrors(["Save the audience before continuing."]);
       return;
     }
 
-    // One id per batch of unsaved edits: reused if this attempt fails, replaced
-    // after a success, so a retried save cannot remap the overrides twice.
-    const saveId = stepSaveId.current ?? crypto.randomUUID();
-    stepSaveId.current = saveId;
+    // A failed save freezes its payload. While it is uncertain, the controls
+    // are locked and this path re-sends exactly the same steps, removals, and
+    // save id, so a retry can never describe a different payload.
+    const frozen = stepSaveUncertain ? pendingStepSave.current : null;
+
+    let payload: {
+      steps: StepEditorValue[];
+      removedPositions: number[];
+      stepCountBefore: number;
+      saveId: string;
+    };
+
+    if (frozen !== null) {
+      payload = frozen;
+    } else {
+      const result = validateSteps(
+        steps,
+        new Map(templates.map((template) => [template.id, template.subject])),
+      );
+      if (!result.ok) {
+        setStepErrors(result.errors);
+        return;
+      }
+
+      payload = {
+        steps: result.steps,
+        removedPositions: [...removedStepPositions.current],
+        stepCountBefore: savedStepCount.current,
+        saveId: stepSaveId.current ?? crypto.randomUUID(),
+      };
+      stepSaveId.current = payload.saveId;
+      pendingStepSave.current = payload;
+    }
 
     setContentPending(true);
     setStepErrors([]);
@@ -548,26 +581,38 @@ export function SequenceWizard({
           Accept: "application/json",
         },
         body: JSON.stringify({
-          steps: result.steps,
-          removed_positions: removedStepPositions.current,
-          step_count_before: savedStepCount.current,
-          step_save_id: saveId,
+          steps: payload.steps,
+          removed_positions: payload.removedPositions,
+          step_count_before: payload.stepCountBefore,
+          step_save_id: payload.saveId,
         }),
       });
 
       if (!response.ok) {
+        // A 4xx is a definite rejection: nothing committed, so let the user
+        // fix the steps. Only an unknown outcome (5xx) freezes the payload.
+        if (response.status >= 500) {
+          setStepSaveUncertain(true);
+        } else {
+          pendingStepSave.current = null;
+          stepSaveId.current = null;
+          setStepSaveUncertain(false);
+        }
         setStepErrors([
           await friendlyApiErrorResponse(response, GENERIC_ERROR),
         ]);
         return;
       }
 
-      setSteps(result.steps);
+      setSteps(payload.steps);
       removedStepPositions.current = [];
-      savedStepCount.current = result.steps.length;
+      savedStepCount.current = payload.steps.length;
       stepSaveId.current = null;
+      pendingStepSave.current = null;
+      setStepSaveUncertain(false);
       setStage("preview");
     } catch {
+      setStepSaveUncertain(true);
       setStepErrors([GENERIC_ERROR]);
     } finally {
       setContentPending(false);
@@ -752,6 +797,7 @@ export function SequenceWizard({
           steps={steps}
           templates={templates}
           errors={stepErrors}
+          disabled={contentPending || stepSaveUncertain}
           onStepChange={handleStepChange}
           onStepModeChange={handleStepModeChange}
           onAddFollowUp={handleAddFollowUp}
@@ -818,7 +864,11 @@ export function SequenceWizard({
             onClick={handleContentContinue}
             disabled={contentPending}
           >
-            {contentPending ? "Saving…" : "Continue"}
+            {contentPending
+              ? "Saving…"
+              : stepSaveUncertain
+                ? "Retry save"
+                : "Continue"}
           </Button>
         ) : null}
 

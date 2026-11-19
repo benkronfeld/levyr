@@ -196,6 +196,17 @@ export const sequenceStepsSchema = z
       path: ["removed_positions"],
     },
   )
+  .refine(
+    (value) =>
+      value.removed_positions === undefined ||
+      value.removed_positions.length === 0 ||
+      value.step_save_id !== undefined,
+    {
+      // Without the id a retry could remap the same overrides twice.
+      message: "Send the save id with the removed positions.",
+      path: ["step_save_id"],
+    },
+  )
   .superRefine((value, ctx) => {
     value.steps.forEach((step, index) => {
       if (step.position !== index) {

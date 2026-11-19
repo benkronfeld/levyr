@@ -661,8 +661,8 @@ async function assertOpenerSubject(input: {
  * remaps per-recipient overrides for any removed positions — all in one
  * transaction, so a failed remap can never leave the steps and overrides out
  * of step. `p_step_save_id` is the idempotency key for the batch, and
- * `p_step_count_before` the staleness guard. Re-reads the saved steps ordered
- * by position.
+ * `p_step_count_before` the staleness guard. Returns the saved step count — the
+ * RPC commits atomically, so there is no post-commit read that could fail.
  */
 export async function replaceSequenceSteps(
   id: string,
@@ -670,7 +670,7 @@ export async function replaceSequenceSteps(
   removedPositions: readonly number[] = [],
   stepCountBefore?: number,
   stepSaveId?: string,
-): Promise<SequenceStepRow[]> {
+): Promise<number> {
   const opener = steps[0];
   if (opener !== undefined) {
     await assertOpenerSubject({
@@ -679,7 +679,7 @@ export async function replaceSequenceSteps(
     });
   }
 
-  const { error } = await supabaseAdmin().rpc("replace_sequence_steps", {
+  const { data, error } = await supabaseAdmin().rpc("replace_sequence_steps", {
     p_sequence_id: id,
     p_steps: steps,
     p_removed_positions: [...removedPositions],
@@ -688,8 +688,7 @@ export async function replaceSequenceSteps(
   });
 
   if (error) throwRpcError("replaceSequenceSteps", error.message);
-
-  return readSteps(id);
+  return typeof data === "number" ? data : steps.length;
 }
 
 const OVERRIDE_COLUMNS =

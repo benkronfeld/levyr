@@ -57,6 +57,8 @@ interface TemplateComposerProps {
   bodyError?: string;
   /** Typing cap; per-recipient overrides allow a longer rendered subject. */
   subjectMaxLength?: number;
+  /** Locks the composer (subject, toolbar, and body) while a save is in flight. */
+  disabled?: boolean;
 }
 
 const EDITOR_CONTENT_CLASS = [
@@ -131,6 +133,7 @@ export function TemplateComposer({
   subjectError,
   subjectMaxLength = 200,
   bodyError,
+  disabled = false,
 }: TemplateComposerProps) {
   const subjectId = useId();
   const subjectErrorId = useId();
@@ -172,6 +175,7 @@ export function TemplateComposer({
       Image.configure({ allowBase64: false }),
     ],
     content: body,
+    editable: !disabled,
     immediatelyRender: false,
     editorProps: {
       attributes: {
@@ -192,6 +196,10 @@ export function TemplateComposer({
     if (editor.getHTML() === body) return;
     editor.commands.setContent(body, { emitUpdate: false });
   }, [editor, body]);
+
+  useEffect(() => {
+    editor?.setEditable(!disabled);
+  }, [editor, disabled]);
 
   function openUrlDialog(kind: "link" | "image") {
     setUrlKind(kind);
@@ -304,7 +312,7 @@ export function TemplateComposer({
     setAttributeOpen(false);
   }
 
-  const disabled = editor === null;
+  const inactive = editor === null || disabled;
 
   return (
     <div className="rounded-lg border border-gray-200">
@@ -319,6 +327,7 @@ export function TemplateComposer({
           placeholder={subjectPlaceholder}
           maxLength={subjectMaxLength}
           autoComplete="off"
+          disabled={disabled}
           aria-invalid={subjectError !== undefined}
           aria-describedby={subjectError !== undefined ? subjectErrorId : undefined}
           className="h-8 border-0 px-0 text-sm font-medium shadow-none focus-visible:ring-0"
@@ -334,7 +343,7 @@ export function TemplateComposer({
         <ToolbarButton
           label="Bold"
           active={editor?.isActive("bold") ?? false}
-          disabled={disabled}
+          disabled={inactive}
           onClick={() => editor?.chain().focus().toggleBold().run()}
         >
           <BoldIcon aria-hidden="true" />
@@ -342,7 +351,7 @@ export function TemplateComposer({
         <ToolbarButton
           label="Italic"
           active={editor?.isActive("italic") ?? false}
-          disabled={disabled}
+          disabled={inactive}
           onClick={() => editor?.chain().focus().toggleItalic().run()}
         >
           <ItalicIcon aria-hidden="true" />
@@ -350,7 +359,7 @@ export function TemplateComposer({
         <ToolbarButton
           label="Underline"
           active={editor?.isActive("underline") ?? false}
-          disabled={disabled}
+          disabled={inactive}
           onClick={() => editor?.chain().focus().toggleUnderline().run()}
         >
           <UnderlineIcon aria-hidden="true" />
@@ -359,7 +368,7 @@ export function TemplateComposer({
         <ToolbarButton
           label="Bulleted list"
           active={editor?.isActive("bulletList") ?? false}
-          disabled={disabled}
+          disabled={inactive}
           onClick={() => editor?.chain().focus().toggleBulletList().run()}
         >
           <ListIcon aria-hidden="true" />
@@ -367,7 +376,7 @@ export function TemplateComposer({
         <ToolbarButton
           label="Numbered list"
           active={editor?.isActive("orderedList") ?? false}
-          disabled={disabled}
+          disabled={inactive}
           onClick={() => editor?.chain().focus().toggleOrderedList().run()}
         >
           <ListOrderedIcon aria-hidden="true" />
@@ -375,14 +384,14 @@ export function TemplateComposer({
         <span className="mx-1 h-4 w-px bg-gray-200" aria-hidden="true" />
         <ToolbarButton
           label="Insert link"
-          disabled={disabled}
+          disabled={inactive}
           onClick={() => openUrlDialog("link")}
         >
           <LinkIcon aria-hidden="true" />
         </ToolbarButton>
         <ToolbarButton
           label="Insert image or file"
-          disabled={disabled}
+          disabled={inactive}
           onClick={() => openUrlDialog("image")}
         >
           <ImageIcon aria-hidden="true" />
@@ -390,14 +399,14 @@ export function TemplateComposer({
         <span className="mx-1 h-4 w-px bg-gray-200" aria-hidden="true" />
         <ToolbarButton
           label="Undo"
-          disabled={disabled || !(editor?.can().undo() ?? false)}
+          disabled={inactive || !(editor?.can().undo() ?? false)}
           onClick={() => editor?.chain().focus().undo().run()}
         >
           <Undo2Icon aria-hidden="true" />
         </ToolbarButton>
         <ToolbarButton
           label="Redo"
-          disabled={disabled || !(editor?.can().redo() ?? false)}
+          disabled={inactive || !(editor?.can().redo() ?? false)}
           onClick={() => editor?.chain().focus().redo().run()}
         >
           <Redo2Icon aria-hidden="true" />
@@ -414,7 +423,7 @@ export function TemplateComposer({
       <div className="flex flex-wrap items-center gap-2 border-t border-gray-200 px-3 py-2">
         <Popover open={attributeOpen} onOpenChange={setAttributeOpen}>
           <PopoverTrigger asChild>
-            <Button type="button" variant="outline" size="sm">
+            <Button type="button" variant="outline" size="sm" disabled={disabled}>
               <PlusIcon aria-hidden="true" />
               Insert attribute
               <ChevronDownIcon aria-hidden="true" />

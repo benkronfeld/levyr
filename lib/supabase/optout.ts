@@ -125,12 +125,19 @@ export async function applyOptOut(
     sourceMessageId: `optout:${target.messageId}`,
   });
 
-  if (
-    target.enrollmentId === null ||
-    target.enrollmentStatus === null ||
-    optOutKeepsStatus(target.enrollmentStatus)
-  ) {
+  if (target.enrollmentId === null || target.enrollmentStatus === null) {
     return { eventInserted, stopped: false, cancelled: 0 };
+  }
+
+  if (optOutKeepsStatus(target.enrollmentStatus)) {
+    // Already terminal. A previous attempt may have written the status and
+    // then failed before cancelling its remaining steps, so cancel again:
+    // `cancelRemainingMessages` is idempotent.
+    const cancelled = await cancelRemainingMessages(
+      target.enrollmentId,
+      "unsubscribed",
+    );
+    return { eventInserted, stopped: false, cancelled };
   }
 
   await setEnrollmentStatus(

@@ -180,7 +180,6 @@ async function hydrateOpenRates(
   }));
 }
 
-/** Every template, sorted by name then id, with its open rate attached. */
 /**
  * Every template, sorted by name then id. Pages past the response cap like the
  * open-rate helper; `withRates: false` skips the three extra query chains when
