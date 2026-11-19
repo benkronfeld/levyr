@@ -32,13 +32,13 @@
 | Crypto | `lib/crypto/*` | AES-256-GCM refresh-token envelope, lazily parsed key, HMAC spike-gate token |
 | Gmail adapter | Google OAuth 2.0 + Gmail API through `lib/gmail/*` | OAuth exchange/refresh, MIME construction, send, profile, `history.list`, metadata, classification and spike matching |
 | M0 spike routes | Next.js Node-runtime handlers under `app/api/mailboxes/**`, `app/api/spike/**`, and `app/api/cron/poll/**` | Connect/callback, gate unlock, MIME send, history check, forced token refresh, and the automatic `CRON_SECRET`-authenticated poll; force-dynamic with `no-store` responses |
-| Finder | Hunter Email Finder (swappable provider) — planned for M7 | Email lookup, cached in `found_emails`; add-form auto-fill for leads and companies |
-| AI | DeepSeek + Tavily — planned for M8 | Research → draft → humanize; Finder bios; add-form field extraction |
+| Finder | Hunter Email Finder (swappable provider) — planned for M7 | Email lookup, cached in `found_emails`; LinkedIn Import lead / Import company prefills |
+| AI | DeepSeek + Tavily — planned for M8 | Research → draft → humanize; Finder bios; LinkedIn import field extraction |
 | Tracking | Public token-keyed endpoints — open pixel (M4) and opt-out page (M5) | Open pixel events; token-keyed opt-out page that adds suppression, stops the enrollment, and cancels remaining steps |
 
 ## Interaction flows
 
-Flows 1–7 below describe the target behavior. M1 authentication and the app shell exist (flow 0), M2 leads and companies exist (flow 0.2), M3 templates exist (flow 0.3), M4 implements the sending tick (flow 2), the poll's event/enrollment/suppression application (flow 3), and the open pixel (flow 5), and M5 implements sequence launch and the sequences UI (flow 1) plus the opt-out page (flow 5). The spike-level part of flow 3 (mailbox history polling that records replies and bounces on `spike_sends`) also exists. Manual Inbox replies (flow 4), Finder, add-form auto-fill, and AI personalization do not exist, and flow 8 (health, invariants, and recovery) is the planned M9 design.
+Flows 1–7 below describe the target behavior. M1 authentication and the app shell exist (flow 0), M2 leads and companies exist (flow 0.2), M3 templates exist (flow 0.3), M4 implements the sending tick (flow 2), the poll's event/enrollment/suppression application (flow 3), and the open pixel (flow 5), and M5 implements sequence launch and the sequences UI (flow 1) plus the opt-out page (flow 5). The spike-level part of flow 3 (mailbox history polling that records replies and bounces on `spike_sends`) also exists. M6 implements the Inbox and Engagement (flow 4). Finder, LinkedIn import, and AI personalization do not exist, and flow 8 (health, invariants, and recovery) is the planned M9 design.
 
 ### 0. Authentication and app shell (M1)
 
@@ -117,11 +117,16 @@ Implemented in M4 (`app/api/cron/tick/route.ts`, `lib/engine/**`).
 4. Write `events` (deduped by `source_message_id`), update enrollments (`replied`/`bounced`/`stopped`), add suppression where required, cancel remaining `scheduled` messages, advance `history_id`.
 5. On an expired history ID (404), fall back to a full recent-thread sync for active enrollments.
 
-### 4. Manual reply from Inbox
+### 4. Inbox and Engagement (M6)
 
-1. UI requests the thread live from Gmail (`GET /api/inbox/threads/:threadId`).
-2. `POST .../reply` sends from the original mailbox in the same thread, preserving subject and setting `threadId`, `In-Reply-To`, and `References`.
-3. Record in `manual_replies` (no pixel, no opt-out, no daily-cap contribution). A failure keeps the draft and surfaces an error.
+**M6 status:** implemented. Detail: [`docs/reference/inbox-engagement.md`](docs/reference/inbox-engagement.md).
+
+- **Inbox list:** `GET /api/inbox[?sequence_id=]` reads `events(type='reply')` — the rows the poll already wrote — joined through `messages` (thread id, mailbox, `to_email`) and `enrollments → sequences + leads`. Newest first; rows that cannot open a conversation or name a sender are skipped.
+- **Thread view:** `GET /api/inbox/threads/:threadId` resolves the stored `messages` row for that thread (mailbox, enrollment, subject/recipient fallbacks), fetches `threads.get?format=full`, and extracts bodies with the pure `lib/gmail/body.ts` (first `text/html`, else `text/plain`). Each message is marked `isOwn` from the `SENT` label or the mailbox address set.
+- **Reply:** `POST .../reply` anchors on the last inbound message (`lib/inbox/reply.ts`), builds a text-only MIME message with `threadId`, `In-Reply-To`, `References` and one `Re: `, sends from the mailbox that sent the original, and records `manual_replies`. No pixel, no opt-out footer, no daily-cap contribution, and no `messages`/`enrollments` write. Only the Gmail send is treated as failure; a post-send bookkeeping failure is swallowed so the composer cannot invite a duplicate reply.
+- **Sequence detail tabs:** `app/(app)/sequences/[id]/(detail)/` is a route group whose `layout.tsx` renders the shared header and tab bar, with Overview (`page.tsx`, including the step timeline), Performance, and Engagement as real routes; the draft editor stays outside the group.
+- **Engagement:** the tab loads every `enrollment` of the sequence (name from `leads`, email falling back to `messages.to_email`) plus that sequence's `open` and `reply` events, and reduces them with the pure `lib/engagement/aggregate.ts` into one row per contact (replied, only opened, or not engaged; opens, proxy opens, last activity). `GET /api/engagement?sequence_id=` exposes the same aggregation over JSON.
+- **Rendering:** email HTML goes into a sandboxed `<iframe srcdoc>` with `allow-same-origin allow-popups` (never `allow-scripts`) and a `default-src 'none'` CSP; remote images and scripts never load.
 
 ### 5. Open pixel and opt-out
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatPerformance, formatRate } from "./format";
+import { formatPerformance, formatRate, rateToneClass } from "./format";
 import type { SequenceMetrics } from "./types";
 
 describe("formatRate", () => {
@@ -14,6 +14,31 @@ describe("formatRate", () => {
     expect(formatRate(0.435)).toBe("44%");
     expect(formatRate(0.5)).toBe("50%");
     expect(formatRate(1)).toBe("100%");
+  });
+});
+
+describe("rateToneClass", () => {
+  it("stays neutral when there is no rate", () => {
+    expect(rateToneClass(null)).toBe("text-gray-700");
+    expect(rateToneClass(Number.NaN)).toBe("text-gray-700");
+  });
+
+  it("is red at zero", () => {
+    expect(rateToneClass(0)).toBe("text-red-600");
+  });
+
+  it("is amber between zero and half", () => {
+    expect(rateToneClass(0.0001)).toBe("text-amber-600");
+    expect(rateToneClass(0.49999)).toBe("text-amber-600");
+  });
+
+  it("is brand blue from half up to, but not including, all", () => {
+    expect(rateToneClass(0.5)).toBe("text-brand-hover");
+    expect(rateToneClass(0.999999)).toBe("text-brand-hover");
+  });
+
+  it("is green at 100%", () => {
+    expect(rateToneClass(1)).toBe("text-emerald-600");
   });
 });
 

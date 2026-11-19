@@ -35,7 +35,7 @@ Multi-user or teams, billing, public signup, LinkedIn sequences, dashboard/home,
 ### Global layout
 - Left nav with three main tabs: **Leads, Sequences, Finder**, plus a **Settings** (gear) icon pinned at the bottom. Icons only until hovered or expanded (then icon + name).
 - Logo (caveman, supplied by Ben) sits at the top of the left nav, with "Gatherer" text to its right. The text expands and contracts with the nav: collapsed shows the logo only, expanded shows logo + "Gatherer".
-- Sub-pages appear to the right of the nav and left of the page content (e.g. under Sequences: All sequences, Inbox, Engagement, Templates).
+- Sub-pages appear to the right of the nav and left of the page content (e.g. under Sequences: All sequences, Inbox, Templates).
 - Login: one account only. No signup screen.
 
 ### Leads
@@ -43,7 +43,7 @@ Multi-user or teams, billing, public signup, LinkedIn sequences, dashboard/home,
 - Left panel: folders containing lists (e.g. folder "My Startup" > list "Info Interviews"; "Lehigh" > "Fraternity Alumni"). Lists may be unfiled and appear in their own group.
 - Search bar filters the current list.
 - "Add lead" opens a pop-up form: full name, email, LinkedIn, company (plain text), job title, and which list(s).
-- **Auto-fill from LinkedIn:** paste a LinkedIn profile URL and click **Auto-fill** (an explicit click; nothing is saved). One Tavily search seeded by that URL, summarized by DeepSeek, fills full name, company, and job title from the results only; a field with no grounded value stays blank. The app then calls the Hunter Email Finder with the extracted full name and company (domain when known) and prefills the email only when the result is `valid` or `accept_all`, showing the status; anything else leaves the email blank. The LinkedIn URL, the lists, and every filled field stay editable, and the lead is created only by the explicit Add click. Manual entry without a LinkedIn URL is unchanged.
+- **Import lead:** a separate **Import lead** button beside **Add lead** opens a small dialog with one LinkedIn profile URL field. Clicking Import runs one Tavily search seeded by that URL, summarized by DeepSeek, then opens the Add lead form prefilled with full name, LinkedIn URL, company, and job title from the results only; a field with no grounded value stays blank. The app then calls the Hunter Email Finder with the extracted full name and company (domain when known) and prefills the email only when the result is `valid` or `accept_all`, showing the status; anything else leaves the email blank. The lists are still chosen in the form, every filled field stays editable, and the lead is created only by the explicit Add click. Manual entry through **Add lead** is unchanged.
 - Table columns: Full name, Email, LinkedIn, Company, Job title, Sending status.
 - Sending status is derived from the lead's latest enrollment (Not enrolled / Active / Replied / Bounced / Completed / Stopped).
 - A lead can be in many lists. Email is unique across all leads.
@@ -51,7 +51,7 @@ Multi-user or teams, billing, public signup, LinkedIn sequences, dashboard/home,
 **Companies tab**
 - Same folder/list/search structure (e.g. "Internships" > "Health Tech").
 - "Add company" pop-up: name, website, location, size.
-- **Auto-fill from LinkedIn:** paste a LinkedIn company URL and click **Auto-fill**. One Tavily search seeded by that URL, summarized by DeepSeek, fills name, website, location, and size under the same grounding rules as lead auto-fill. Every field stays editable, nothing is saved until the explicit Add click, and manual entry without a URL is unchanged.
+- **Import company:** a separate **Import company** button beside **Add company** opens a small dialog with one LinkedIn company URL field. Clicking Import runs one Tavily search seeded by that URL, summarized by DeepSeek, then opens the Add company form prefilled with name, website, location, and size under the same grounding rules as Import lead. The list is still chosen in the form, every field stays editable, nothing is saved until the explicit Add click, and manual entry through **Add company** is unchanged.
 - Table columns: Company name, Website, Location, Size, Custom tags.
 - Tags are created inline and applied to many companies.
 - Each tag may store a palette color from the folder/list palette; without one it takes a stable color derived from its id. The Custom tags cell opens the editor, and each applied tag has a "…" menu that stores its color.
@@ -85,13 +85,15 @@ Multi-user or teams, billing, public signup, LinkedIn sequences, dashboard/home,
 
 Steps are editable only while the sequence is a draft. Once launched they are locked; changes mean creating a new sequence (pause and resume still work).
 
-**Inbox:** replies with sender, sequence, snippet, timestamp; filter by sequence. Clicking a reply opens the full conversation thread (fetched live from Gmail) with a **Reply** box underneath. Ben can reply to the email within Gatherer:
+**Inbox:** replies with sender, sequence, timestamp; filter by sequence. Clicking a reply opens the full conversation thread (fetched live from Gmail) with a **Reply** composer underneath. Ben can reply to the email within Gatherer:
 - The reply sends from the same mailbox that sent the original, in the same Gmail thread (correct `threadId`, `In-Reply-To` and `References` headers, subject kept as "Re: ...").
-- Plain text editor with Send. Sent replies appear in the thread immediately.
+- Rich-text editor with Send: bold, italic, underline, lists, links, images, and file uploads. Sent replies appear in the thread immediately.
 - Manual replies carry no tracking pixel and no opt-out line, and do not count toward the mailbox's daily sequence limit.
 - Replying in Gmail instead still works. Stop-on-reply behaves the same either way.
 
-**Engagement:** contacts who engaged: Name, Sequence, Opens #, Last activity; filter by sequence. Opens carry a "probable proxy" indicator.
+**Sequence detail pages:** clicking a sequence opens its detail view with three tabs under the header — **Overview**, **Performance**, **Engagement**. Overview shows the sender mailbox, sending days, window, timezone, audience lists, current state, and opt-out line, followed by a simple step timeline (Opener and Follow-up labels, the template name when a step has one, and the wait before each step; no email content). Performance shows the detailed counts and rates; rates are colored by value (0% red, under 50% amber, 50–99% Gatherer blue, 100% green).
+
+**Engagement (tab):** every contact enrolled in the sequence, one row each, and what they did — replied, only opened (with the open count when it is more than one), or not engaged at all — plus how long ago. Opens carry a "probable proxy" indicator. A draft has no enrollments, so its Engagement tab shows an empty state. There is no standalone Engagement page or nav item: the Inbox is where a reply is read and answered, and this tab only shows the signal.
 
 ### AI personalization
 - In the wizard or template editor, "Personalize" takes a lead (name, company, title, website), runs a web-search step, and asks DeepSeek to draft or adapt an email. Ben always sees and can edit the output before launch. Nothing AI-generated is sent unreviewed.
@@ -160,9 +162,9 @@ Each milestone is done only when every checkbox is true on the deployed (Vercel)
 - [ ] Opening a reply shows the full thread; sending a reply from Gatherer lands in the same Gmail thread (verified in Gmail and in the recipient's inbox), from the correct mailbox.
 - [ ] A reply sent from Gatherer is not misclassified as an incoming reply, and does not restart or alter the enrollment status.
 - [ ] A failed reply send (revoked token, API error) shows an error and keeps the draft text.
-- [ ] Engagement table shows opens count and last activity per contact; filter works; proxy-flagged opens are labeled.
+- [ ] The sequence detail view has three tabs (Overview, Performance, Engagement), with the step timeline on Overview. The Engagement tab lists every contact in the sequence — who replied, who only opened, who did not engage at all — with last activity, and labels proxy-flagged opens; a draft shows an empty state.
 
-### M7. Finder and add-form auto-fill
+### M7. Finder and LinkedIn import
 - [ ] A name + domain lookup returns a result and stores it; repeating it costs no credit (cache hit).
 - [ ] Only `valid` and `accept_all` display; others are stored but hidden.
 - [ ] "Add to list" creates a lead in the chosen list; nothing is added otherwise.
@@ -170,9 +172,9 @@ Each milestone is done only when every checkbox is true on the deployed (Vercel)
 - [ ] With Tavily unavailable (no key, failed request, or no results), the email result still shows and the bio is simply omitted.
 - [ ] Early spot-check of Hunter's finder status quality (about 10 lookups) is documented; decide whether a separate Verifier call is needed.
 - [ ] Hunter calls are behind a provider interface so another vendor can be swapped in.
-- [ ] Pasting a LinkedIn profile URL into Add lead and clicking Auto-fill fills full name, company, and job title from one Tavily search, leaves ungrounded fields blank, and prefills the email only when the Hunter Email Finder returns `valid` or `accept_all` (status shown). No record exists until Add is clicked.
-- [ ] Pasting a LinkedIn company URL into Add company and clicking Auto-fill fills name, website, location, and size under the same grounding rules; every field stays editable and nothing is saved until Add.
-- [ ] Auto-fill degrades gracefully: a non-LinkedIn URL, Tavily unavailability or no results, or a failed Hunter call leaves the form usable with an inline message and no fabricated values.
+- [ ] From the People page, **Import lead** accepts a LinkedIn profile URL and opens the Add lead form prefilled with full name, LinkedIn URL, company, and job title from one Tavily search; ungrounded fields stay blank, and the email is prefilled only when the Hunter Email Finder returns `valid` or `accept_all` (status shown). No record exists until Add is clicked.
+- [ ] From the Companies page, **Import company** accepts a LinkedIn company URL and opens the Add company form prefilled with name, website, location, and size under the same grounding rules; every field stays editable and nothing is saved until Add.
+- [ ] Import degrades gracefully: the wrong kind of URL (profile in Import company or the reverse), a non-LinkedIn URL, Tavily unavailability or no results, or a failed Hunter call leaves the import dialog usable with an inline message and no fabricated values; with partial grounding, the Add form still opens with only the grounded fields filled.
 
 ### M8. DeepSeek personalization
 - [ ] The confirmed model ID ("DeepSeek-V4.1-Flash-1017") is stored in the `DEEPSEEK_MODEL` env var and a test call succeeds with it.
@@ -540,9 +542,9 @@ All `/api/*` routes require a valid Supabase session unless marked otherwise. Al
 - `GET|POST /api/leads` (query: `list_id`, `q`, pagination), `PATCH|DELETE /api/leads/:id`
 - `POST /api/lists/:id/members` / `DELETE /api/lists/:id/members/:memberId`
 - `GET|POST /api/companies`, `PATCH|DELETE /api/companies/:id`
-- `POST /api/leads/autofill` `{ linkedin_url }` returns `{ full_name, company, job_title, email, email_status, sources }` for the Add lead form. Tavily search seeded by the URL, DeepSeek extraction grounded only in results, then Hunter Email Finder on the extracted name + company (domain when known) for `email`/`email_status`. Fills the form; saves nothing.
-- `POST /api/companies/autofill` `{ linkedin_url }` returns `{ name, website, location, size, sources }` under the same rules. Fills the form; saves nothing.
-- Both reject anything that is not a `linkedin.com` profile or company URL, never fetch or scrape the LinkedIn page itself, and leave every ungrounded field `null`.
+- `POST /api/leads/import` `{ linkedin_url }` backs the **Import lead** dialog and returns `{ full_name, linkedin_url, company, job_title, email, email_status, sources }`. Tavily search seeded by the URL, DeepSeek extraction grounded only in results, then Hunter Email Finder on the extracted name + company (domain when known) for `email`/`email_status`. Opens the Add lead form prefilled; saves nothing.
+- `POST /api/companies/import` `{ linkedin_url }` backs **Import company** and returns `{ name, website, location, size, sources }` under the same rules. Opens the Add company form prefilled; saves nothing.
+- Both reject anything that is not a `linkedin.com` profile (lead) or company (company) URL, never fetch or scrape the LinkedIn page itself, and leave every ungrounded field `null`.
 - `GET|POST /api/tags`, `PATCH /api/tags/:id` (color), `POST|DELETE /api/companies/:id/tags`
 
 **Templates**
@@ -593,7 +595,7 @@ All `/api/*` routes require a valid Supabase session unless marked otherwise. Al
 - Pipeline: build query from lead (name, company, title) → Tavily search (basic depth by default) → top results trimmed → prompt with template + results + tone instructions → **humanize pass** (second DeepSeek call using a prompt derived from the `humanizer` skill's rules; must not add or drop facts) → return draft plus source URLs.
 - Guardrails: draft is never auto-sent; do not invent facts not present in sources; if search returns nothing, fall back to the plain template and say so.
 - Finder bio: reuses the same Tavily → DeepSeek plumbing with its own prompt. Exactly three sentences about the person (role, company, notable background), grounded only in the Tavily results; no invented facts. Generated once per displayed lookup and cached on `found_emails`, so repeat lookups are free.
-- Add-form auto-fill: one Tavily search seeded by the pasted LinkedIn URL (basic depth), then DeepSeek returns strict JSON for the dialog's fields — lead: full name, company, job title; company: name, website, location, size. Only values present in the returned results may be filled; anything missing is `null` and stays blank. The LinkedIn page is never fetched or scraped. Email is a separate call: Hunter Email Finder on the extracted name + company (domain when known), prefilled only for `valid`/`accept_all`. No auto-save; nothing is created without the explicit Add click.
+- LinkedIn import: the **Import lead** / **Import company** dialog sends one Tavily search seeded by the pasted LinkedIn URL (basic depth), then DeepSeek returns strict JSON for the Add form's fields — lead: full name, LinkedIn URL, company, job title; company: name, website, location, size. Only values present in the returned results may be filled; anything missing is `null` and stays blank. The LinkedIn page is never fetched or scraped. Email is a separate call: Hunter Email Finder on the extracted name + company (domain when known), prefilled only for `valid`/`accept_all`. No auto-save; nothing is created without the explicit Add click.
 
 ## 2.7 Services, environment variables and scheduler jobs
 
@@ -606,9 +608,9 @@ One-time setup (accounts, project configuration, exit criteria) lives in `gather
 | Supabase | Postgres, Auth, and the `pg_cron` / `pg_net` scheduler. Required extensions: `pg_cron`, `pg_net`, `citext`, `pgcrypto` |
 | Vercel | Hosting the app and the endpoints Supabase calls |
 | Google Cloud | Gmail API and OAuth client |
-| Hunter | Email Finder (Finder page and add-form auto-fill) |
-| DeepSeek | AI personalization and add-form field extraction |
-| Tavily | Web search for the AI research step, Finder bios, and add-form auto-fill |
+| Hunter | Email Finder (Finder page and LinkedIn import) |
+| DeepSeek | AI personalization and LinkedIn import field extraction |
+| Tavily | Web search for the AI research step, Finder bios, and LinkedIn import |
 
 ### Environment variables (Vercel production and `.env`)
 
@@ -654,7 +656,7 @@ Before step 0: complete `gatherer-setup-checklist.md`.
 4. Scheduler and sending engine, plus the Settings page (mailboxes, daily limits, suppression list)
 5. Sequences
 6. Inbox and Engagement
-7. Finder, plus LinkedIn auto-fill for the Add lead and Add company forms
+7. Finder, plus Import lead and Import company from a LinkedIn URL
 8. DeepSeek personalization
 9. Reliability, observability, and failure-proofing (heartbeats, Health page, error log, invariant checks, alerts, recovery, backups, runbook)
 
@@ -668,7 +670,7 @@ After step 9 and MVP acceptance, the final separate step is the public demo site
 | Apple/Gmail proxies inflate opens | Treat opens as soft; flag probable proxies; judge by replies |
 | Double-send after a crash | `SKIP LOCKED` claim, stored message IDs, Gmail Sent reconciliation before retry |
 | Hunter cost higher than expected | Cache every lookup; provider interface keeps the finder swappable |
-| LinkedIn scraping or Terms-of-Service exposure | Never fetch or automate LinkedIn. Auto-fill uses Tavily search results seeded by the pasted URL and leaves ungrounded fields blank; it is one search per explicit click |
+| LinkedIn scraping or Terms-of-Service exposure | Never fetch or automate LinkedIn. Import uses Tavily search results seeded by the pasted URL and leaves ungrounded fields blank; it is one search per explicit Import click |
 | Google token revocation | Mailbox goes `paused` with a UI alert; queue halts instead of failing silently |
 | Bulk sending from a personal account | Per-mailbox daily limit (default 50), selected send days (weekends optional), randomized gaps; suppression honored |
 | Cron stops firing or errors silently, so nothing sends | M9 job heartbeats, a stale-heartbeat banner, and an alert through a channel independent of the failing component |

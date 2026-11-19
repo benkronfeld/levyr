@@ -1,0 +1,109 @@
+"use client";
+
+import { Button } from "@/components/ui/button";
+import { formatMessageDate } from "@/lib/format/relative-time";
+import type { ThreadMessageView, ThreadView as ThreadViewData } from "@/lib/inbox/types";
+import { cn } from "@/lib/utils";
+
+import { EmailBody } from "@/components/common/email-body";
+
+function ThreadSkeleton() {
+  return (
+    <div
+      role="status"
+      className="rounded-lg border border-gray-200 bg-white p-4"
+    >
+      <span className="sr-only">Loading conversation</span>
+      <div className="h-4 w-1/2 animate-pulse rounded bg-gray-100" />
+      <div className="mt-2 h-3 w-2/3 animate-pulse rounded bg-gray-100" />
+      <div className="mt-6 space-y-2">
+        <div className="h-3 w-full animate-pulse rounded bg-gray-100" />
+        <div className="h-3 w-11/12 animate-pulse rounded bg-gray-100" />
+        <div className="h-3 w-3/4 animate-pulse rounded bg-gray-100" />
+      </div>
+    </div>
+  );
+}
+
+function ThreadMessage({ message }: { message: ThreadMessageView }) {
+  const dateLabel = formatMessageDate(message.date);
+
+  return (
+    <li
+      className={cn(
+        "rounded-md border-l-2 px-4 py-3",
+        message.isOwn ? "border-brand bg-gray-50" : "border-gray-200 bg-white",
+      )}
+    >
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <p className="min-w-0 truncate text-sm font-medium text-black">
+          {message.from}
+        </p>
+        <time
+          dateTime={message.date}
+          title={dateLabel}
+          className="shrink-0 text-xs text-gray-500"
+        >
+          {dateLabel}
+        </time>
+      </div>
+      <EmailBody html={message.html} text={message.text} />
+    </li>
+  );
+}
+
+interface ThreadViewProps {
+  status: "loading" | "ready" | "error" | "idle";
+  view: ThreadViewData | null;
+  error: string | null;
+  onRetry: () => void;
+}
+
+export function ThreadView({ status, view, error, onRetry }: ThreadViewProps) {
+  if (status === "loading") return <ThreadSkeleton />;
+
+  if (status === "error") {
+    return (
+      <div
+        role="alert"
+        className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+      >
+        <p>{error ?? "Something went wrong. Try again."}</p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="mt-2"
+          onClick={onRetry}
+        >
+          Retry
+        </Button>
+      </div>
+    );
+  }
+
+  if (status !== "ready" || view === null) return null;
+
+  const recipientLabel =
+    view.recipient === null
+      ? null
+      : (view.recipient.name ?? view.recipient.email);
+
+  return (
+    <section className="overflow-hidden rounded-lg border border-gray-200 bg-white">
+      <header className="border-b border-gray-200 px-4 py-3">
+        <h2 className="text-base font-medium text-black">{view.subject}</h2>
+        <p className="mt-1 text-xs text-gray-500">
+          {recipientLabel !== null ? `to ${recipientLabel} · ` : null}
+          from {view.mailboxAddress}
+        </p>
+      </header>
+
+      <ol className="flex flex-col gap-3 p-3">
+        {view.messages.map((message) => (
+          <ThreadMessage key={message.id} message={message} />
+        ))}
+      </ol>
+    </section>
+  );
+}

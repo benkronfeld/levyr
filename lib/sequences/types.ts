@@ -60,6 +60,12 @@ export interface SequenceStepSummary extends SequenceStepRow {
   template_name: string | null;
 }
 
+/** One audience list of a sequence, with the name resolved by the server. */
+export interface SequenceAudienceList {
+  id: string;
+  name: string | null;
+}
+
 /**
  * Performance numbers for one sequence.
  *

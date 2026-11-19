@@ -1,9 +1,58 @@
 import type { Metadata } from "next";
+import { z } from "zod";
 
-import { PlaceholderPage } from "@/components/placeholder-page";
+import { InboxWorkspace } from "@/components/inbox/inbox-workspace";
+import { requireOwner } from "@/lib/auth/current-user";
+import { listInboxReplies } from "@/lib/supabase/inbox";
+import { listSequenceOptions } from "@/lib/supabase/sequences";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Inbox" };
 
-export default function InboxPage() {
-  return <PlaceholderPage title="Inbox" milestone="M6" />;
+type PageProps = {
+  searchParams: Promise<{ sequence_id?: string | string[] }>;
+};
+
+/** First value wins; anything that is not a UUID falls back to "all". */
+function parseSequenceId(
+  value: string | string[] | undefined,
+): string | null {
+  const first = Array.isArray(value) ? value[0] : value;
+  if (first === undefined || first.trim().length === 0) return null;
+
+  const parsed = z.uuid().safeParse(first);
+  return parsed.success ? parsed.data : null;
+}
+
+/**
+ * Loaded outside the component so the render stays free of clock calls; the
+ * timestamp is passed down so server and client agree on relative times.
+ */
+async function loadInboxPageData(sequenceId: string | null) {
+  const [replies, sequences] = await Promise.all([
+    listInboxReplies(sequenceId),
+    listSequenceOptions(),
+  ]);
+
+  return { replies, sequences, referenceNow: Date.now() };
+}
+
+export default async function InboxPage({ searchParams }: PageProps) {
+  await requireOwner();
+
+  const sequenceId = parseSequenceId((await searchParams).sequence_id);
+  const { replies, sequences, referenceNow } =
+    await loadInboxPageData(sequenceId);
+
+  return (
+    <div className="flex flex-col gap-3">
+      <InboxWorkspace
+        replies={replies}
+        sequences={sequences}
+        activeSequenceId={sequenceId}
+        referenceNow={referenceNow}
+      />
+    </div>
+  );
 }

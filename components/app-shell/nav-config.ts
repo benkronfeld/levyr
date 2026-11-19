@@ -57,7 +57,7 @@ export const NAV_SECTIONS: NavSection[] = [
     icon: "send",
     children: [
       {
-        label: "All sequences",
+        label: "All Sequences",
         href: "/sequences",
         index: true,
         // The wizard ("/sequences/new") and detail pages belong to this tab,
@@ -66,7 +66,6 @@ export const NAV_SECTIONS: NavSection[] = [
         activePattern: SEQUENCE_DETAIL_PATTERN,
       },
       { label: "Inbox", href: "/sequences/inbox", index: false },
-      { label: "Engagement", href: "/sequences/engagement", index: false },
       { label: "Templates", href: "/sequences/templates", index: false },
     ],
   },

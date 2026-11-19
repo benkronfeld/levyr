@@ -25,6 +25,17 @@ describe("isUnsubscribeText", () => {
   });
 
   it.each([
+    // The exact live Gmail snippet from a "stop" reply: the client appends
+    // the quoted original on the same line.
+    "stop On Thu, Nov 19, 2026 at 3:33 AM <ben.e.kronfeld@gmail.com> wrote: Rep",
+    "Please stop\n\nOn Mon, Nov 17, 2026 at 9:00 AM <alice@example.com> wrote:\n> hello",
+    "stop\n-----Original Message-----\nHello",
+    "stop\nFrom: Alice <alice@example.com>\nSent: Monday",
+  ])("matches a bare stop followed by a quoted reply %s", (text) => {
+    expect(isUnsubscribeText(text)).toBe(true);
+  });
+
+  it.each([
     "stop by the office",
     "I will stop by the office tomorrow",
     "I had to stop using the other vendor",
@@ -32,6 +43,9 @@ describe("isUnsubscribeText", () => {
     "nonstop",
     "unstoppable",
     "I stopped by yesterday",
+    "stop by the office on Monday",
+    "I will stop by the office on Nov 19, 2026",
+    "Let's stop here; she wrote: see you soon",
     "Weekly newsletter",
     "",
     "   ",

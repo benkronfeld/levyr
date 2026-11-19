@@ -20,6 +20,9 @@ const COPY: Record<string, string> = {
   template_in_use:
     "This template is used by a sequence step and cannot be deleted.",
   sequence_not_found: "That sequence no longer exists.",
+  thread_not_found: "That conversation is no longer available.",
+  reply_send_failed: "The reply could not be sent. Your draft is still here.",
+  invalid_reply_body: "Write a reply first.",
   sequence_not_draft:
     "This sequence has launched and can no longer be edited. Pause or resume it instead.",
   sequence_not_active: "This sequence is not active.",

@@ -1,0 +1,105 @@
+# Inbox and Engagement (M6)
+
+How a reply that already stopped a sequence becomes a readable conversation Ben can answer, and how opens are turned into an engagement view. Product rules: spec §1.5 (Inbox, Engagement); milestone criteria: spec §1.6 M6; endpoints: spec §2.4.
+
+The sending engine and the poll are described in [`sending-engine.md`](sending-engine.md). M6 adds no new write path into sequences: it reads the `events` the poll and the pixel already write, and it writes only `manual_replies`.
+
+## Components
+
+| Piece | Path | Responsibility |
+|---|---|---|
+| Thread fetch | `lib/gmail/client.ts` — `getThread` | `threads.get?format=full`, payload tree mapped to `GmailThreadPayloadPart`. |
+| Body extraction | `lib/gmail/body.ts` | Pure MIME walk: first `text/html`, first `text/plain`, CRLF normalized. |
+| Inbox repository | `lib/supabase/inbox.ts` | Reply list with sequence/lead context (sender, sequence, relative time; no snippet), thread context lookup, `manual_replies` insert. |
+| Reply planner | `lib/inbox/reply.ts` | Pure: recipient, `Re:` subject, `In-Reply-To`, `References` from the thread. |
+| Reply service | `lib/inbox/reply-service.ts` | Opens a thread (context → token → Gmail → view) and sends a reply. |
+| Engagement repository | `lib/supabase/engagement.ts` | The sequence's enrollments with lead context (`listSequenceContacts`) and its open + reply events (`listEngagementEvents`). |
+| Engagement aggregator | `lib/engagement/aggregate.ts` | Pure: `aggregateEngagement` (per enrollment) and `listContactEngagement` (every contact, replied/opened/none). |
+| Routes | `app/api/inbox/**`, `app/api/engagement/route.ts` | Owner-gated JSON. |
+| UI | `app/(app)/sequences/inbox/**`, `components/inbox/**`, `app/(app)/sequences/[id]/(detail)/**`, `components/sequences/sequence-{header,tabs,steps,engagement}.tsx` | Two-pane Inbox; the four tabbed sequence detail pages. |
+| Shared renderer | `components/common/email-body.tsx` | Sandboxed iframe email body used by the Inbox thread. |
+
+## Where the data comes from
+
+Nothing in M6 polls. `/api/cron/poll` already classifies inbound mail and writes:
+
+- reply → `events(type='reply', message_id, enrollment_id, source_message_id, snippet)`, enrollment `replied`, remaining steps cancelled;
+- bounce / unsubscribe → their own event types (not shown in the Inbox).
+
+The open pixel writes `events(type='open', message_id, enrollment_id, probable_proxy)`. M6 reads these rows and never touches `messages` or `enrollments`.
+
+`events` carries no sender and no thread id, so the Inbox list joins `messages` (for `thread_id`, `mailbox_id`, `to_email`) and `enrollments → sequences + leads`. A reply row is skipped when it cannot open a conversation (no `thread_id`) or name a sender (lead deleted and `to_email` null).
+
+## Opening a thread
+
+`GET /api/inbox/threads/:threadId` →
+
+1. `getThreadContext(threadId)` — the newest `messages` row for that thread. It supplies the mailbox (`messages.mailbox_id`, else `sequences.mailbox_id`), the enrollment, and the `to_email`/`rendered_subject` fallbacks. Unknown thread → `404 thread_not_found`.
+2. `getMailboxAccess(mailboxId)` — the cached access token; a dead refresh token pauses the mailbox.
+3. `getThread(accessToken, threadId)` — full bodies. A Gmail failure surfaces as `thread_not_found` so the UI shows friendly copy instead of a raw API error.
+4. Each message becomes `ThreadMessageView`: raw `From`/`To`/`Subject`, `Date` parsed to ISO (empty when unparseable), bodies from `extractBodies`, and `isOwn` from the `SENT` label or the mailbox address set.
+
+The recipient is the **last inbound message**, never one of our own. A reply is always sent by the mailbox that sent the original step, because the thread context is anchored on the stored `messages` row.
+
+## Sending a reply
+
+`POST /api/inbox/threads/:threadId/reply` `{ body }` — rich HTML, up to 50 000 characters, and it must contain visible text or an image. The composer is the shared TipTap email editor used by templates and sequences, with the subject row and attribute inserter hidden (`TemplateComposer showSubject={false} showAttributes={false}`), so it offers bold, italic, underline, lists, links, image/PDF uploads, and undo/redo.
+
+1. Resolve the context and the mailbox; a paused or disconnected mailbox → `409`/`400 mailbox_not_active`.
+2. `getThreadMetadata` (metadata only, cheaper than full) and build a `ReplyThreadMessage[]`.
+3. `buildReplyPlan` picks the anchor — the last message with `isOwn === false` — and returns:
+   - `to` = the anchor's From address (or the stored `to_email` when there is no inbound message);
+   - `subject` = a single `Re: ` over the live thread subject with any repeated `Re:`/`FWD:` prefixes stripped (250-character cap);
+   - `inReplyTo` = the anchor's `Message-ID`;
+   - `references` = the anchor's chain plus its own `Message-ID`, de-duplicated, newest 20 kept.
+4. `buildMessage` emits a **multipart/alternative** message with those threading headers: the authored HTML plus a plain-text alternative derived from its visible text (`templateBodyText`). `sendMessage(..., { threadId })` lands it in the same Gmail conversation.
+5. On success the row is recorded in `manual_replies` (`mailbox_id`, `enrollment_id`, `thread_id`, `gmail_message_id`, `body`, `status='sent'`); `body` stores the plain-text alternative.
+
+Deliberately absent: the tracking pixel, the unsubscribe footer, `renderEmail`, the claim RPC, the daily cap, and any write to `messages` or `enrollments`. A reply therefore cannot restart a sequence or change its status.
+
+**Failure split.** Only `sendMessage` is treated as the send. A failure records a `manual_replies` row with `status='failed'` (best effort) and returns `502 reply_send_failed`; the composer keeps the draft. A `manual_replies` insert that fails **after** Gmail accepted the message is logged and swallowed — reporting a failure there would prompt a second, duplicate reply.
+
+## Staying out of the poll
+
+`classifyMessage` already marks a message `own` when it carries the `SENT` label, when its Gmail id is in `ownMessageIds`, or when its sender is one of the connected mailbox addresses. A Gatherer reply satisfies the first and third. `getPollContext` also adds `manual_replies.gmail_message_id` (last 60 days) to `ownMessageIds` as defence in depth. A reply sent from the Gmail UI behaves the same way.
+
+## The sequence detail tabs
+
+`app/(app)/sequences/[id]/(detail)/` groups four routes under one `layout.tsx`, which renders `SequenceHeader` (name, status, created date, pause/resume, draft edit, delete) and `SequenceTabs`:
+
+| Tab | Route | Content |
+|---|---|---|
+| Overview | `/sequences/[id]` | Sender mailbox, sending days, window, timezone, audience lists, current state, opt-out line, then a simple step timeline (Opener / Follow-up label, template name when present, and the wait before each step; no email content). |
+| Performance | `/sequences/[id]/performance` | The `SequencePerformance` grid: scheduled, sent, opened, open rate, sent to, replied, reply rate, active and total enrollments. |
+| Engagement | `/sequences/[id]/engagement` | Every contact, replied / only opened / not engaged, with last activity. |
+
+The draft editor (`/sequences/[id]/edit`) sits outside the group so it keeps its own full-page layout.
+
+## Engagement
+
+There is **no standalone Engagement page** — it duplicated the Inbox and added a nav item for a read-only signal. The Engagement tab lists **every contact in the sequence**, whether or not they engaged:
+
+- `opens` — `type='open'` events; `proxyOpens` — those with `probable_proxy` (Google image proxy, Apple Mail privacy, a fetch within 15 seconds of send);
+- `replied` — any `type='reply'` event;
+- `lastActivityAt` — the newest open **or** reply, `null` when the contact never engaged.
+
+`listContactEngagement(contacts, events)` merges `listSequenceContacts` (the sequence's enrollments, name from `leads` and email falling back to `messages.to_email`) with the event aggregate, so a contact with no events becomes a `none` row. Rows sort replied → opened → none, then newest activity, then name.
+
+Each row shows a `Replied` badge (emerald), an `Opened` badge (brand blue, `×N` when above one), or `Not engaged` (gray), plus relative last activity. Proxy opens get a tooltip rather than a second column. A draft has no enrollments, so the tab shows `No contacts in this sequence.`. Opens remain a soft signal (spec §1.4); the reply badge is the real metric. `GET /api/engagement?sequence_id=` exposes the same aggregation over JSON.
+
+## Rendering email HTML
+
+A message body is rendered in `<iframe srcdoc sandbox="allow-same-origin allow-popups">`:
+
+- `allow-same-origin` lets the parent read `contentDocument.scrollHeight` to size the frame; **`allow-scripts` is never granted**, so nothing in the email can execute.
+- The document carries `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:` — no scripts, no remote images (tracking pixels do not fire), inline styles still work.
+- A regex pass strips `<script>`/`<style>` blocks, `on*=` handlers, `javascript:` URLs, and remote `<img src>` as defence in depth. The CSP is the boundary; the regex is not.
+- No HTML → the plain-text part in a `<pre>`; neither → "This message has no readable body."
+
+## Operational notes
+
+- No migration was needed. The poll's 5-minute cadence is what bounds the "reply appears within ~6 minutes" criterion.
+- Indexes already cover the reads: `events(type, occurred_at desc)` for the reply list and `events(enrollment_id, occurred_at desc)` for aggregation. At single-user volume a `messages(thread_id)` lookup needs no index.
+- Both pages filter through a `?sequence_id=` URL parameter (server-side); the filter lists every sequence, whatever its status, so finished sequences stay reachable.
+- `GET /api/inbox`, `GET /api/engagement`, and both thread routes are owner-gated; `/api/*` is protected by `proxy.ts` and re-checked by `apiOwnerGate()`.
+- Replies are not counted in the mailbox daily cap and are not claimed by the tick; the queue is untouched.

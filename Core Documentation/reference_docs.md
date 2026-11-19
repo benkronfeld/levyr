@@ -32,7 +32,7 @@ Detailed docs live in `docs/reference/<topic>.md`, relative to this folder (`Cor
 | Sending engine: claim RPC, tick, retries, reconciliation, poll application, pixel | [`docs/reference/sending-engine.md`](docs/reference/sending-engine.md) | Written (M4; live verification deferred to M5) | `supabase/migrations/20261115190000_m4_sending_engine.sql`, `app/api/cron/tick/route.ts`, `lib/engine/**`, `lib/poll/**`, `lib/spike/check-mailbox.ts`, `app/api/t/o/**`; spec §2.2–§2.3 |
 | Sending engine: claiming, gaps, daily caps, retries, crash reconciliation | `docs/reference/sending-engine.md` | To write | Spec §2.2–§2.3; `architecture.md` Sending engine |
 | Reply/bounce polling and enrollment state transitions | `docs/reference/polling.md` | To write | Spec §2.2 |
-| Manual inbox replies and Gmail threading | `docs/reference/manual-replies.md` | To write | Spec §1.5 Inbox, §2.4 |
+| Inbox and Engagement: reply listing, live thread view, in-thread manual replies, engagement aggregation | [`docs/reference/inbox-engagement.md`](docs/reference/inbox-engagement.md) | Written (M6) | `lib/inbox/**`, `lib/supabase/{inbox,engagement}.ts`, `lib/engagement/**`, `lib/gmail/{client,body}.ts`, `app/api/{inbox,engagement}/**`, `components/{inbox,engagement}/**`; spec §1.5 Inbox/Engagement, §1.6 M6, §2.4 |
 | Open tracking, pixel tokens, proxy detection | `docs/reference/open-tracking.md` | To write | Spec §2.2; checklist §E |
 | Finder cache, display rules, and bio generation | `docs/reference/finder.md` | To write | Spec §1.5 Finder, §2.4, §2.6 |
 | AI personalization and the humanize pass | `docs/reference/ai-personalization.md` | To write | Spec §2.6; M8 checklist |

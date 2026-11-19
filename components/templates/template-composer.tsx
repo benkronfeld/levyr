@@ -48,10 +48,14 @@ import { normalizeOptionalHttpUrl } from "@/lib/validation/url";
 import { cn } from "@/lib/utils";
 
 interface TemplateComposerProps {
-  subject: string;
   body: string;
-  onSubjectChange: (value: string) => void;
   onBodyChange: (value: string) => void;
+  subject?: string;
+  onSubjectChange?: (value: string) => void;
+  /** A template/sequence step shows a subject; a reply keeps its own. */
+  showSubject?: boolean;
+  /** Attribute tokens only make sense in a template, not a manual reply. */
+  showAttributes?: boolean;
   subjectPlaceholder?: string;
   subjectError?: string;
   bodyError?: string;
@@ -59,10 +63,12 @@ interface TemplateComposerProps {
   subjectMaxLength?: number;
   /** Locks the composer (subject, toolbar, and body) while a save is in flight. */
   disabled?: boolean;
+  /** Editor min-height utility, for example `min-h-[160px]` for an Inbox reply. */
+  editorMinHeightClass?: string;
 }
 
 const EDITOR_CONTENT_CLASS = [
-  "min-h-[320px] px-4 py-3 text-sm leading-6 text-black outline-none",
+  "px-4 py-3 text-sm leading-6 text-black outline-none",
   "[&_p]:my-2 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0",
   "[&_h1]:mt-4 [&_h1]:mb-2 [&_h1]:text-xl [&_h1]:font-semibold",
   "[&_h2]:mt-4 [&_h2]:mb-2 [&_h2]:text-lg [&_h2]:font-semibold",
@@ -125,15 +131,18 @@ function ToolbarButton({
  * toolbar, the rich body, and the attribute inserter.
  */
 export function TemplateComposer({
-  subject,
   body,
-  onSubjectChange,
   onBodyChange,
+  subject = "",
+  onSubjectChange = () => {},
+  showSubject = true,
+  showAttributes = true,
   subjectPlaceholder = "Subject",
   subjectError,
   subjectMaxLength = 200,
   bodyError,
   disabled = false,
+  editorMinHeightClass = "min-h-[320px]",
 }: TemplateComposerProps) {
   const subjectId = useId();
   const subjectErrorId = useId();
@@ -179,7 +188,7 @@ export function TemplateComposer({
     immediatelyRender: false,
     editorProps: {
       attributes: {
-        class: EDITOR_CONTENT_CLASS,
+        class: `${editorMinHeightClass} ${EDITOR_CONTENT_CLASS}`,
         "aria-label": "Email body",
         role: "textbox",
         "aria-multiline": "true",
@@ -316,28 +325,32 @@ export function TemplateComposer({
 
   return (
     <div className="rounded-lg border border-gray-200">
-      <div className="border-b border-gray-200 px-4 py-2.5">
-        <Label htmlFor={subjectId} className="sr-only">
-          Subject
-        </Label>
-        <Input
-          id={subjectId}
-          value={subject}
-          onChange={(event) => onSubjectChange(event.target.value)}
-          placeholder={subjectPlaceholder}
-          maxLength={subjectMaxLength}
-          autoComplete="off"
-          disabled={disabled}
-          aria-invalid={subjectError !== undefined}
-          aria-describedby={subjectError !== undefined ? subjectErrorId : undefined}
-          className="h-8 border-0 px-0 text-sm font-medium shadow-none focus-visible:ring-0"
-        />
-        {subjectError !== undefined ? (
-          <p id={subjectErrorId} className="pt-1 text-xs text-destructive">
-            {subjectError}
-          </p>
-        ) : null}
-      </div>
+      {showSubject ? (
+        <div className="border-b border-gray-200 px-4 py-2.5">
+          <Label htmlFor={subjectId} className="sr-only">
+            Subject
+          </Label>
+          <Input
+            id={subjectId}
+            value={subject}
+            onChange={(event) => onSubjectChange(event.target.value)}
+            placeholder={subjectPlaceholder}
+            maxLength={subjectMaxLength}
+            autoComplete="off"
+            disabled={disabled}
+            aria-invalid={subjectError !== undefined}
+            aria-describedby={
+              subjectError !== undefined ? subjectErrorId : undefined
+            }
+            className="h-8 border-0 px-0 text-sm font-medium shadow-none focus-visible:ring-0"
+          />
+          {subjectError !== undefined ? (
+            <p id={subjectErrorId} className="pt-1 text-xs text-destructive">
+              {subjectError}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-0.5 border-b border-gray-200 bg-gray-50/60 px-2 py-1">
         <ToolbarButton
@@ -420,11 +433,12 @@ export function TemplateComposer({
         </p>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-gray-200 px-3 py-2">
-        <Popover
-          open={disabled ? false : attributeOpen}
-          onOpenChange={setAttributeOpen}
-        >
+      {showAttributes ? (
+        <div className="flex flex-wrap items-center gap-2 border-t border-gray-200 px-3 py-2">
+          <Popover
+            open={disabled ? false : attributeOpen}
+            onOpenChange={setAttributeOpen}
+          >
           <PopoverTrigger asChild>
             <Button type="button" variant="outline" size="sm" disabled={disabled}>
               <PlusIcon aria-hidden="true" />
@@ -490,8 +504,9 @@ export function TemplateComposer({
               ))}
             </div>
           </PopoverContent>
-        </Popover>
-      </div>
+          </Popover>
+        </div>
+      ) : null}
 
       <Dialog
         open={disabled ? false : urlOpen}

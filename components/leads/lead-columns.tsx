@@ -159,7 +159,7 @@ export function leadColumns({
             href={url}
             target="_blank"
             rel="noopener noreferrer"
-            className="font-medium text-[#229DC8] underline-offset-4 hover:underline"
+            className="font-medium text-brand underline-offset-4 hover:underline"
           >
             LinkedIn
           </a>
