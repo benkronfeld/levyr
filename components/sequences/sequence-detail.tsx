@@ -150,7 +150,10 @@ export function SequenceDetail({
         return;
       }
 
+      // Refresh as well as navigate: the dynamic route cache can otherwise
+      // serve the list with the deleted row for up to 30 seconds.
       router.push("/sequences");
+      router.refresh();
     } catch {
       setDeleteError(GENERIC_ERROR);
     } finally {

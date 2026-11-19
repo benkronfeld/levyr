@@ -317,15 +317,22 @@ function PreviewCard({
    * yields to anything typed after it was sent.
    */
   const pendingSync = useRef<PendingSync | null>(null);
+  /** Set by any keystroke so a reset never overwrites typing made after it. */
+  const draftTouched = useRef(false);
 
   useEffect(() => {
     const sync = pendingSync.current;
     if (sync === null || email === undefined) return;
 
-    if (
-      sync.kind === "ifUnchanged" &&
-      (draftSubject !== sync.subject || draftBody !== sync.body)
-    ) {
+    if (sync.kind === "force") {
+      // The reset's refetch can land after the user has typed again. The
+      // drafts already changed, so adopting the late render would discard
+      // that input; keep the typing and drop the pending adoption.
+      if (draftTouched.current) {
+        pendingSync.current = null;
+        return;
+      }
+    } else if (draftSubject !== sync.subject || draftBody !== sync.body) {
       pendingSync.current = null;
       return;
     }
@@ -351,11 +358,13 @@ function PreviewCard({
     (draftSubject !== email.subject || draftBody !== email.html);
 
   function handleSubjectChange(value: string) {
+    draftTouched.current = true;
     setDraftSubject(value);
     if (actionError !== null) setActionError(null);
   }
 
   function handleBodyChange(value: string) {
+    draftTouched.current = true;
     setDraftBody(value);
     if (actionError !== null) setActionError(null);
   }
@@ -413,6 +422,9 @@ function PreviewCard({
   }
 
   async function resetOverride() {
+    // Dropping the override also drops any edits made before the click; only
+    // typing during the request should survive the refetch.
+    draftTouched.current = false;
     setPending(true);
     setActionError(null);
     try {
