@@ -19,6 +19,7 @@ const REQUEST_TIMEOUT_MS = 15_000;
 export const GMAIL_METADATA_HEADERS: readonly string[] = [
   "From",
   "To",
+  "Reply-To",
   "Subject",
   "Message-ID",
   "In-Reply-To",
@@ -504,6 +505,11 @@ function parsePayloadPart(
  * Fetches every message in a thread with full bodies (`format=full`). Used by
  * the M6 Inbox conversation view; `getThreadMetadata` stays the lighter call
  * for the send preflight.
+ *
+ * `format=full` inlines `body.data` only for text/HTML parts; an attachment
+ * part carries `body.attachmentId` and `body.size` instead, so a thread with a
+ * large PDF/image does not download its bytes here. `extractBodies` walks only
+ * the text parts.
  */
 export async function getThread(
   accessToken: string,

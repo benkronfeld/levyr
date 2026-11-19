@@ -317,6 +317,7 @@ export function InboxWorkspace({
                     threadId={threadView.threadId}
                     recipientLabel={recipientLabel}
                     onSent={handleSent}
+                    onSentUnknown={handleRetry}
                   />
                 ) : null}
               </>

@@ -7,11 +7,13 @@
  * `References` chain, so the reply lands in the same Gmail conversation.
  *
  * Rules, in order:
- *   - The anchor is the last message whose `isOwn` is false, in array order.
+ *   - The anchor is the last message whose `isOwn` is false, in array order,
+ *     skipping mailer-daemon/postmaster notices and auto-submitted messages
+ *     (a DSN or vacation responder is never the person to reply to).
  *     Own messages after it change nothing.
- *   - `to` = the anchor's parsed From address; when the anchor is missing or
- *     unparseable, the stored message recipient (`fallbackTo`) is used if it
- *     is a bare email address. Otherwise there is no plan.
+ *   - `to` = the anchor's parsed Reply-To address, else its From address; when
+ *     neither resolves, the stored message recipient (`fallbackTo`) is used if
+ *     it is a bare email address. Otherwise there is no plan.
  *   - `subject` = the stored rendered subject with any repeated `Re:` prefixes
  *     stripped, prefixed once with `Re: `. A blank base becomes `"Re:"`.
  *   - `inReplyTo` = the anchor's Message-ID, angle brackets preserved.
@@ -27,6 +29,10 @@ export interface ReplyThreadMessage {
   id: string;
   /** Raw From header, for example `"Jordan Lee" <jordan@acme.com>`. */
   from: string;
+  /** Raw Reply-To header; preferred over From when it names an address. */
+  replyTo?: string | null;
+  /** Raw Auto-Submitted header; anything except `no` is an automatic reply. */
+  autoSubmitted?: string | null;
   /** Raw Message-ID header, with angle brackets. */
   messageId: string | null;
   inReplyTo: string | null;
@@ -49,8 +55,12 @@ export interface ReplyPlan {
 
 const EMAIL_PATTERN = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
 
-/** Leading `Re:`, `RE:`, or `Re :`, repeated, case-insensitive. */
-const REPLY_PREFIX = /^\s*(?:re\s*:\s*)+/i;
+/** Leading `Re:`, `RE:`, `Fwd:`, or `Fw :`, repeated, case-insensitive. */
+const REPLY_PREFIX = /^\s*(?:(?:re|fwd?)\s*:\s*)+/i;
+
+/** Senders that are machines, not the person the reply must reach. */
+const NON_HUMAN_FROM = /mail delivery subsystem|mailer-daemon|postmaster/i;
+const NON_HUMAN_LOCALS = new Set(["mailer-daemon", "postmaster"]);
 
 const SUBJECT_MAX = 250;
 const REFERENCES_MAX = 20;
@@ -78,13 +88,29 @@ function fallbackRecipient(value: string | null): string | null {
   return EMAIL_PATTERN.test(candidate) ? candidate : null;
 }
 
+/** A delivery notice or other machine sender is never the reply recipient. */
+function isNonHuman(message: ReplyThreadMessage): boolean {
+  if (NON_HUMAN_FROM.test(message.from)) return true;
+  const address = parseAddress(message.from);
+  const local = address?.split("@")[0] ?? "";
+  return NON_HUMAN_LOCALS.has(local);
+}
+
+/** Anything but `Auto-Submitted: no` marks an automatic message. */
+function isAutoReply(message: ReplyThreadMessage): boolean {
+  const auto = (message.autoSubmitted ?? "").trim().toLowerCase();
+  return auto !== "" && auto !== "no";
+}
+
 function anchorMessage(
   messages: readonly ReplyThreadMessage[],
 ): ReplyThreadMessage | null {
   let anchor: ReplyThreadMessage | null = null;
   for (const message of messages) {
     if (typeof message !== "object" || message === null) continue;
-    if (message.isOwn === false) anchor = message;
+    if (message.isOwn !== false) continue;
+    if (isNonHuman(message) || isAutoReply(message)) continue;
+    anchor = message;
   }
   return anchor;
 }
@@ -120,7 +146,8 @@ export function buildReplyPlan(input: {
   const messages = Array.isArray(input?.messages) ? input.messages : [];
   const anchor = anchorMessage(messages);
 
-  let to = anchor === null ? null : parseAddress(anchor.from);
+  let to =
+    anchor === null ? null : parseAddress(anchor.replyTo ?? anchor.from);
   if (to === null) to = fallbackRecipient(input?.fallbackTo ?? null);
   if (to === null) return null;
 

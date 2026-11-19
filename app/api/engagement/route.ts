@@ -19,9 +19,11 @@ function logFailure(operation: string, error: unknown): void {
 }
 
 /**
- * GET /api/engagement?sequence_id= — every contact × sequence row for the
- * Engagement table. The service-role key backs the read, so the owner gate
- * runs first; an absent `sequence_id` means every sequence.
+ * GET /api/engagement?sequence_id= — one row per engaged enrollment (at least
+ * one open or reply), the spec's "contacts who engaged". The sequence detail's
+ * Engagement tab uses the every-contact aggregation server-side instead. The
+ * service-role key backs the read, so the owner gate runs first; an absent
+ * `sequence_id` means every sequence.
  */
 export async function GET(request: Request): Promise<Response> {
   const gate = await apiOwnerGate();

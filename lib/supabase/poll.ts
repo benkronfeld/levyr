@@ -16,6 +16,8 @@ import { addSuppression } from "@/lib/supabase/suppression";
 const POLL_WINDOW_DAYS = 60;
 const SPIKE_LIMIT = 200;
 const ENROLLMENT_CHUNK = 200;
+/** PostgREST caps a response at 1,000 rows; the inbox-id read pages past it. */
+const MANUAL_REPLY_PAGE_SIZE = 1_000;
 
 export type PollEventType = "reply" | "bounce" | "unsubscribe";
 
@@ -135,23 +137,34 @@ async function getManualReplyMessageIds(
     Date.now() - POLL_WINDOW_DAYS * 86_400_000,
   ).toISOString();
 
-  const { data, error } = await supabaseAdmin()
-    .from("manual_replies")
-    .select("gmail_message_id")
-    .eq("mailbox_id", mailboxId)
-    .not("gmail_message_id", "is", null)
-    .gte("sent_at", cutoff)
-    .order("sent_at", { ascending: false })
-    .limit(1_000);
+  const ids: string[] = [];
 
-  if (error) throw repositoryError("getManualReplyMessageIds", error.message);
+  // Page past PostgREST's 1,000-row cap so a busy 30-day window is never
+  // truncated (a missed id is a defense-in-depth layer, but an incomplete one).
+  for (let from = 0; ; from += MANUAL_REPLY_PAGE_SIZE) {
+    const { data, error } = await supabaseAdmin()
+      .from("manual_replies")
+      .select("gmail_message_id")
+      .eq("mailbox_id", mailboxId)
+      .not("gmail_message_id", "is", null)
+      .gte("sent_at", cutoff)
+      .order("sent_at", { ascending: false })
+      .order("id", { ascending: true })
+      .range(from, from + MANUAL_REPLY_PAGE_SIZE - 1);
 
-  return (data ?? [])
-    .map(
-      (row) =>
-        (row as { gmail_message_id: string | null }).gmail_message_id ?? "",
-    )
-    .filter((id) => id !== "");
+    if (error) throw repositoryError("getManualReplyMessageIds", error.message);
+
+    const page = data ?? [];
+    for (const row of page) {
+      const id =
+        (row as { gmail_message_id: string | null }).gmail_message_id ?? "";
+      if (id !== "") ids.push(id);
+    }
+
+    if (page.length < MANUAL_REPLY_PAGE_SIZE) break;
+  }
+
+  return ids;
 }
 
 /** Batches the `in` filter so a large 60-day window cannot overflow the URL. */

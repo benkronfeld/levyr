@@ -13,6 +13,8 @@ describe("isUnsubscribeText", () => {
     "take me off",
     "stop",
     "STOP",
+    "stop, thanks",
+    "stop please",
     "please stop emailing me",
     "stop sending these.",
   ])("matches the opt-out text %s", (text) => {
@@ -28,6 +30,8 @@ describe("isUnsubscribeText", () => {
     // The exact live Gmail snippet from a "stop" reply: the client appends
     // the quoted original on the same line.
     "stop On Thu, Nov 19, 2026 at 3:33 AM <ben.e.kronfeld@gmail.com> wrote: Rep",
+    "stop On Thursday, November 19, 2026 at 3:33 AM <ben.e.kronfeld@gmail.com> wrote: Rep",
+    "stop On 19 Nov 2026 at 3:33 AM <ben.e.kronfeld@gmail.com> wrote: Rep",
     "Please stop\n\nOn Mon, Nov 17, 2026 at 9:00 AM <alice@example.com> wrote:\n> hello",
     "stop\n-----Original Message-----\nHello",
     "stop\nFrom: Alice <alice@example.com>\nSent: Monday",
@@ -46,6 +50,9 @@ describe("isUnsubscribeText", () => {
     "stop by the office on Monday",
     "I will stop by the office on Nov 19, 2026",
     "Let's stop here; she wrote: see you soon",
+    "Sounds good. On Thu, Nov 19, 2026 at 3:33 AM <x@y.com> wrote: Click unsubscribe",
+    "Thanks. On Thursday, November 19, 2026 at 3:33 AM <x@y.com> wrote: stop emailing",
+    "Great, talk soon.\n\nOn 19 Nov 2026 at 03:33 <x@y.com> wrote:\n> remove me",
     "Weekly newsletter",
     "",
     "   ",

@@ -5,10 +5,8 @@ import { useState, type FormEvent } from "react";
 import { TemplateComposer } from "@/components/templates/template-composer";
 import { Button } from "@/components/ui/button";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
-import {
-  hasTemplateBodyContent,
-  templateBodyText,
-} from "@/lib/templates/body";
+import { replyHtmlToText } from "@/lib/inbox/reply-text";
+import { hasTemplateBodyContent } from "@/lib/templates/body";
 
 const GENERIC_ERROR = "Something went wrong. Try again.";
 
@@ -29,6 +27,9 @@ interface ReplyComposerProps {
   /** The recipient's display name or email, for the label above the field. */
   recipientLabel: string | null;
   onSent: (message: SentMessage, body: SentReplyBody) => void;
+  /** A 200 response the client could not parse: refetch instead of keeping a
+   *  draft that was already sent. */
+  onSentUnknown: () => void;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -59,6 +60,7 @@ export function ReplyComposer({
   threadId,
   recipientLabel,
   onSent,
+  onSentUnknown,
 }: ReplyComposerProps) {
   const [html, setHtml] = useState("");
   const [sending, setSending] = useState(false);
@@ -92,11 +94,14 @@ export function ReplyComposer({
 
       const message = readSentMessage(await response.json());
       if (message === null) {
-        setError(GENERIC_ERROR);
+        // The server accepted the reply (HTTP 200); an unexpected response
+        // shape must not keep the draft and invite a second send.
+        setHtml("");
+        onSentUnknown();
         return;
       }
 
-      onSent(message, { html, text: templateBodyText(html) });
+      onSent(message, { html, text: replyHtmlToText(html) });
       setHtml("");
     } catch {
       setError(GENERIC_ERROR);

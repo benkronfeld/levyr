@@ -29,6 +29,8 @@ export type DataErrorCode =
   | "no_eligible_leads"
   | "mailbox_not_active"
   | "thread_not_found"
+  | "thread_open_failed"
+  | "recipient_suppressed"
   | "reply_send_failed"
   | "unknown";
 
@@ -75,6 +77,7 @@ const CONFLICT_CODES: ReadonlySet<DataErrorCode> = new Set<DataErrorCode>([
   "sequence_not_draft",
   "sequence_not_active",
   "sequence_send_in_flight",
+  "recipient_suppressed",
 ]);
 
 const NOT_FOUND_CODES: ReadonlySet<DataErrorCode> = new Set<DataErrorCode>([
@@ -106,6 +109,7 @@ export const BAD_REQUEST_CODES: ReadonlySet<DataErrorCode> = new Set<DataErrorCo
 /** A downstream service (Gmail) refused or failed the request. */
 const BAD_GATEWAY_CODES: ReadonlySet<DataErrorCode> = new Set<DataErrorCode>([
   "reply_send_failed",
+  "thread_open_failed",
 ]);
 
 /** HTTP status for an error code: 409 conflict, 404 missing, 400 invalid, else 500. */

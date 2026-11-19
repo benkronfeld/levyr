@@ -12,6 +12,8 @@ function message(
   return {
     id: "message-1",
     from: "Jordan Lee <jordan@acme.com>",
+    replyTo: null,
+    autoSubmitted: null,
     messageId: "<m1@acme.com>",
     inReplyTo: null,
     references: null,
@@ -47,6 +49,53 @@ describe("buildReplyPlan recipient", () => {
       }),
     ]);
     expect(result?.to).toBe("jordan@acme.com");
+  });
+
+  it("prefers the anchor's Reply-To over its From address", () => {
+    const result = plan([
+      message({
+        from: "Jordan Lee <jordan@acme.com>",
+        replyTo: "Replies <replies@acme.com>",
+      }),
+    ]);
+    expect(result?.to).toBe("replies@acme.com");
+  });
+
+  it("skips a mailer-daemon delivery notice and anchors on the human message", () => {
+    const result = plan([
+      message({ id: "m1", from: "Jordan <jordan@acme.com>" }),
+      message({
+        id: "m2",
+        from: "Mail Delivery Subsystem <mailer-daemon@googlemail.com>",
+      }),
+    ]);
+    expect(result?.to).toBe("jordan@acme.com");
+    expect(result?.inReplyTo).toBe("<m1@acme.com>");
+  });
+
+  it("skips an auto-submitted responder", () => {
+    const result = plan([
+      message({
+        id: "m1",
+        from: "Jordan <jordan@acme.com>",
+        messageId: "<m1@acme.com>",
+      }),
+      message({
+        id: "m2",
+        from: "Jordan <jordan@acme.com>",
+        messageId: "<vacation@acme.com>",
+        autoSubmitted: "auto-replied",
+      }),
+    ]);
+    expect(result?.inReplyTo).toBe("<m1@acme.com>");
+  });
+
+  it("falls back when the only inbound message is a delivery notice", () => {
+    const result = plan(
+      [message({ from: "Mail Delivery Subsystem <mailer-daemon@googlemail.com>" })],
+      "lead@acme.com",
+    );
+    expect(result?.to).toBe("lead@acme.com");
   });
 
   it("falls back to the stored recipient when every message is ours", () => {
@@ -99,6 +148,15 @@ describe("buildReplyPlan subject", () => {
     expect(plan([message()], null, "Re : Quick question")?.subject).toBe(
       "Re: Quick question",
     );
+  });
+
+  it("strips Fwd: and Fw: prefixes with the Re: prefixes", () => {
+    expect(plan([message()], null, "Fwd: Quick question")?.subject).toBe(
+      "Re: Quick question",
+    );
+    expect(
+      plan([message()], null, "RE: Fwd: Fw : Quick question")?.subject,
+    ).toBe("Re: Quick question");
   });
 
   it("strips mixed repeated prefixes with whitespace", () => {
@@ -202,6 +260,11 @@ describe("normalizeSubjectForReply", () => {
 
   it("strips case variants and spaced colons", () => {
     expect(normalizeSubjectForReply("RE : re: Hello")).toBe("Hello");
+  });
+
+  it("strips Fwd: and Fw: prefixes", () => {
+    expect(normalizeSubjectForReply("Fwd: Hello")).toBe("Hello");
+    expect(normalizeSubjectForReply("Fw : Fwd: Hello")).toBe("Hello");
   });
 
   it("returns null for a blank subject", () => {
