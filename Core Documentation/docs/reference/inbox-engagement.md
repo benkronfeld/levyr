@@ -17,7 +17,7 @@ The sending engine and the poll are described in [`sending-engine.md`](sending-e
 | Engagement repository | `lib/supabase/engagement.ts` | The sequence's enrollments with lead context (`listSequenceContacts`) and its open + reply events (`listEngagementEvents`). |
 | Engagement aggregator | `lib/engagement/aggregate.ts` | Pure: `aggregateEngagement` (per enrollment) and `listContactEngagement` (every contact, replied/opened/none). |
 | Routes | `app/api/inbox/**`, `app/api/engagement/route.ts` | Owner-gated JSON. |
-| UI | `app/(app)/sequences/inbox/**`, `components/inbox/**`, `app/(app)/sequences/[id]/(detail)/**`, `components/sequences/sequence-{header,tabs,steps,engagement}.tsx` | Two-pane Inbox; the four tabbed sequence detail pages. |
+| UI | `app/(app)/sequences/inbox/**`, `components/inbox/**`, `app/(app)/sequences/[id]/(detail)/**`, `components/sequences/sequence-{header,tabs,steps,engagement}.tsx` | Two-pane Inbox; the three-tab sequence detail pages. |
 | Shared renderer | `components/common/email-body.tsx` | Sandboxed iframe email body used by the Inbox thread. |
 
 ## Where the data comes from
@@ -44,22 +44,24 @@ The recipient is the **last human inbound message** — skipping mailer-daemon/p
 
 ## Sending a reply
 
-`POST /api/inbox/threads/:threadId/reply` `{ body }` — rich HTML, up to 50 000 characters, and it must contain visible text or an image. The composer is the shared TipTap email editor used by templates and sequences, with the subject row and attribute inserter hidden (`TemplateComposer showSubject={false} showAttributes={false}`), so it offers bold, italic, underline, lists, links, image/PDF uploads, and undo/redo.
+`POST /api/inbox/threads/:threadId/reply` `{ body, client_token }` — rich HTML, up to 50 000 characters, must contain visible text or an image, plus a browser-generated UUID idempotency token. The composer is the shared TipTap email editor used by templates and sequences, with the subject row and attribute inserter hidden (`TemplateComposer showSubject={false} showAttributes={false}`), so it offers bold, italic, underline, lists, links, image/PDF uploads, and undo/redo.
 
-1. Resolve the context and the mailbox; a paused or disconnected mailbox → `400 mailbox_not_active`. A revoked token or an undecryptable token pauses the mailbox and returns the same copy; a transient failure opening the thread → `502 thread_open_failed`.
-2. `getThreadMetadata` (metadata only, cheaper than full) and build a `ReplyThreadMessage[]`. Gmail 404/410 → `404 thread_not_found`; other failures → `502 reply_send_failed`.
-3. `buildReplyPlan` picks the anchor — the last message with `isOwn === false`, skipping mailer-daemon/postmaster notices and auto-submitted messages — and returns:
+1. Look up `manual_replies.client_token` first. A `sent` row returns its `gmail_message_id`/`thread_id`/`sent_at` without any Gmail call; a `failed` or `pending` row returns `409 reply_already_attempted` and is never blindly resent. The composer keeps one token per draft and generates a new one after an edit or a completed send.
+2. Resolve the context and the mailbox; a paused or disconnected mailbox → `400 mailbox_not_active`. A revoked token or an undecryptable token pauses the mailbox and returns the same copy; a transient failure opening the thread → `502 thread_open_failed`.
+3. `getThreadMetadata` (metadata only, cheaper than full) and build a `ReplyThreadMessage[]`. Gmail 404/410 → `404 thread_not_found`; other failures → `502 reply_send_failed`.
+4. `buildReplyPlan` picks the anchor — the last message with `isOwn === false`, skipping mailer-daemon/postmaster notices and auto-submitted messages — and returns:
    - `to` = the anchor's `Reply-To` address, else its From address (or the stored `to_email` when there is no usable inbound message);
    - `subject` = a single `Re: ` over the live thread subject with any repeated `Re:`/`Fwd:`/`Fw:` prefixes stripped (250-character cap);
    - `inReplyTo` = the anchor's `Message-ID`;
    - `references` = the anchor's chain plus its own `Message-ID`, de-duplicated, newest 20 kept.
-4. Suppression is checked on `to` (email or domain) immediately before the message is built; a hit returns `409 recipient_suppressed`.
-5. `buildMessage` emits a **multipart/alternative** message with those threading headers: the authored HTML plus a plain-text alternative from `replyHtmlToText`, which keeps paragraph/list breaks, link URLs, and image URLs. `sendMessage(..., { threadId })` lands it in the same Gmail conversation.
-6. On success the row is recorded in `manual_replies` (`mailbox_id`, `enrollment_id`, `thread_id`, `gmail_message_id`, `body`, `status='sent'`); `body` stores the plain-text alternative.
+5. Suppression is checked on `to` (email or domain) immediately before the message is built; a hit returns `409 recipient_suppressed`.
+6. `buildMessage` emits a **multipart/alternative** message with those threading headers: the authored HTML plus a plain-text alternative from `replyHtmlToText`, which keeps paragraph/list breaks, link URLs, and image URLs.
+7. Reserve the token with a `status='pending'` `manual_replies` row before the one non-idempotent operation. The unique `client_token` index (`20261119120000_manual_reply_client_token.sql`) makes a concurrent submission lose the insert and return `409 reply_already_attempted` instead of sending.
+8. `sendMessage(..., { threadId })` lands it in the same Gmail conversation; success updates the reserved row to `status='sent'` with the Gmail ids, while a definite or ambiguous failure updates it to `status='failed'` (or `sent` after reconciliation). `body` stores the plain-text alternative.
 
 Deliberately absent: the tracking pixel, the unsubscribe footer, `renderEmail`, the claim RPC, the daily cap, and any write to `messages` or `enrollments`. A reply therefore cannot restart a sequence or change its status.
 
-**Failure split.** A definite rejection (429, sender-side 4xx) records a `manual_replies` row with `status='failed'` (best effort) and returns `502 reply_send_failed`; the composer keeps the draft. An **ambiguous** failure (network/timeout, 408, 5xx) may follow Gmail accepting the message, so `sendReply` reconciles with `findMessageByRfc822Id` using `built.rfc822MessageId`; if Gmail has it, the reply is recorded as sent and returned as success, so the composer cannot invite a second send. A `manual_replies` insert that fails **after** Gmail accepted the message is logged and swallowed for the same reason.
+**Failure split.** A definite rejection (429, sender-side 4xx) records a `manual_replies` row with `status='failed'` (best effort) and returns `502 reply_send_failed`; the composer keeps the draft, and a retry with the same token is refused by the idempotency lookup. An **ambiguous** failure (network/timeout, 408, 5xx) may follow Gmail accepting the message, so `sendReply` first re-reads the thread and looks for `built.rfc822MessageId` there (a thread read is not subject to search-index lag), then falls back to `findMessageByRfc822Id`; if Gmail has it, the reply is recorded as sent and returned as success. A `manual_replies` insert that fails **after** Gmail accepted the message is logged and swallowed for the same reason.
 
 ## Staying out of the poll
 

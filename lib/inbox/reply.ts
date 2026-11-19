@@ -89,7 +89,9 @@ function fallbackRecipient(value: string | null): string | null {
 }
 
 /** A delivery notice or other machine sender is never the reply recipient. */
-function isNonHuman(message: ReplyThreadMessage): boolean {
+export function isNonHumanReplySender(
+  message: Pick<ReplyThreadMessage, "from">,
+): boolean {
   if (NON_HUMAN_FROM.test(message.from)) return true;
   const address = parseAddress(message.from);
   const local = address?.split("@")[0] ?? "";
@@ -97,7 +99,9 @@ function isNonHuman(message: ReplyThreadMessage): boolean {
 }
 
 /** Anything but `Auto-Submitted: no` marks an automatic message. */
-function isAutoReply(message: ReplyThreadMessage): boolean {
+export function isAutoReplyMessage(
+  message: Pick<ReplyThreadMessage, "autoSubmitted">,
+): boolean {
   const auto = (message.autoSubmitted ?? "").trim().toLowerCase();
   return auto !== "" && auto !== "no";
 }
@@ -109,7 +113,7 @@ function anchorMessage(
   for (const message of messages) {
     if (typeof message !== "object" || message === null) continue;
     if (message.isOwn !== false) continue;
-    if (isNonHuman(message) || isAutoReply(message)) continue;
+    if (isNonHumanReplySender(message) || isAutoReplyMessage(message)) continue;
     anchor = message;
   }
   return anchor;
@@ -147,7 +151,9 @@ export function buildReplyPlan(input: {
   const anchor = anchorMessage(messages);
 
   let to =
-    anchor === null ? null : parseAddress(anchor.replyTo ?? anchor.from);
+    anchor === null
+      ? null
+      : (parseAddress(anchor.replyTo) ?? parseAddress(anchor.from));
   if (to === null) to = fallbackRecipient(input?.fallbackTo ?? null);
   if (to === null) return null;
 

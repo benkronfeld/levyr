@@ -162,30 +162,100 @@ export async function getThreadContext(
   };
 }
 
+/** One already-recorded Inbox reply, looked up by its idempotency token. */
+export interface ExistingManualReply {
+  id: string;
+  gmailMessageId: string | null;
+  threadId: string;
+  status: string;
+  sentAt: string;
+  error: string | null;
+}
+
 /**
- * Records a reply sent from the Inbox in `manual_replies`. Separate from
- * sequence `messages`: no tracking pixel, no opt-out footer, no daily cap.
+ * Looks up an Inbox reply by the browser's idempotency token. A repeated POST
+ * with the same token returns this row's outcome instead of sending again.
  */
-export async function insertManualReply(input: {
+export async function findManualReplyByToken(
+  clientToken: string,
+): Promise<ExistingManualReply | null> {
+  const { data, error } = await supabaseAdmin()
+    .from("manual_replies")
+    .select("id, gmail_message_id, thread_id, status, sent_at, error")
+    .eq("client_token", clientToken)
+    .maybeSingle();
+
+  if (error) throw repositoryError("findManualReplyByToken", error.message);
+
+  const row = asRecord(data);
+  if (row === null) return null;
+
+  return {
+    id: asString(row.id) ?? "",
+    gmailMessageId: asString(row.gmail_message_id),
+    threadId: asString(row.thread_id) ?? "",
+    status: asString(row.status) ?? "sent",
+    sentAt: asString(row.sent_at) ?? "",
+    error: asString(row.error),
+  };
+}
+
+/**
+ * Reserves the idempotency token before the Gmail send. The unique
+ * `client_token` index makes a concurrent second submission fail here, so two
+ * requests can never both reach `sendMessage`.
+ */
+export async function reserveManualReply(input: {
   mailboxId: string;
   enrollmentId: string | null;
   threadId: string;
-  gmailMessageId: string | null;
+  clientToken: string;
   body: string;
-  status: "sent" | "failed";
-  error: string | null;
-}): Promise<void> {
-  const { error } = await supabaseAdmin()
+}): Promise<string> {
+  const { data, error } = await supabaseAdmin()
     .from("manual_replies")
     .insert({
       mailbox_id: input.mailboxId,
       enrollment_id: input.enrollmentId,
       thread_id: input.threadId,
-      gmail_message_id: input.gmailMessageId,
+      gmail_message_id: null,
+      client_token: input.clientToken,
       body: input.body.slice(0, BODY_MAX),
-      status: input.status,
-      error: input.error === null ? null : input.error.slice(0, ERROR_TEXT_MAX),
-    });
+      status: "pending",
+      error: null,
+    })
+    .select("id")
+    .single();
 
-  if (error) throw repositoryError("insertManualReply", error.message);
+  if (error) throw repositoryError("reserveManualReply", error.message);
+
+  const row = asRecord(data);
+  const id = row === null ? null : asString(row.id);
+  if (id === null) throw repositoryError("reserveManualReply", "missing id");
+  return id;
+}
+
+/** Completes a reserved reply with its Gmail outcome. */
+export async function updateManualReply(
+  id: string,
+  patch: {
+    gmailMessageId: string | null;
+    threadId?: string;
+    status: "sent" | "failed";
+    error: string | null;
+  },
+): Promise<void> {
+  const values: Record<string, unknown> = {
+    gmail_message_id: patch.gmailMessageId,
+    status: patch.status,
+    error: patch.error === null ? null : patch.error.slice(0, ERROR_TEXT_MAX),
+  };
+  if (patch.threadId !== undefined) values.thread_id = patch.threadId;
+
+  const { error } = await supabaseAdmin()
+    .from("manual_replies")
+    .update(values)
+    .eq("id", id);
+
+  if (error) throw repositoryError("updateManualReply", error.message);
 }

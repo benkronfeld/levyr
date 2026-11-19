@@ -41,18 +41,21 @@ function decodeEntities(value: string): string {
 export function replyHtmlToText(html: string): string {
   if (typeof html !== "string") return "";
 
-  // Links become `label (url)` unless the label already is the URL.
+  // Links become `label (url)` unless the label already is the URL. Keep the
+  // raw entities here; the single final decode below handles them once.
   const withLinks = html.replace(LINK, (match, href: string, label: string) => {
-    const text = decodeEntities(label.replace(TAG, "")).trim();
-    const url = decodeEntities(href.trim());
-    if (url === "") return text;
-    if (text === "" || text === url) return url;
+    const text = label.replace(TAG, "").trim();
+    const url = href.trim();
+    const decodedText = decodeEntities(text);
+    const decodedUrl = decodeEntities(url);
+    if (decodedUrl === "") return text;
+    if (decodedText === "" || decodedText === decodedUrl) return url;
     return `${text} (${url})`;
   });
 
   // An image has no text; reference its URL so the plain-text part is useful.
   const withImages = withLinks.replace(IMAGE, (match, src: string) => {
-    const url = decodeEntities(src.trim());
+    const url = src.trim();
     return url === "" ? "" : `\n[Image: ${url}]\n`;
   });
 

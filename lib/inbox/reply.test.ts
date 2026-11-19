@@ -61,6 +61,17 @@ describe("buildReplyPlan recipient", () => {
     expect(result?.to).toBe("replies@acme.com");
   });
 
+  it.each(["", "   ", "<>", "not an address"])(
+    "falls back to From when Reply-To is unusable (%s)",
+    (replyTo) => {
+      const result = plan(
+        [message({ from: "Jordan Lee <jordan@acme.com>", replyTo })],
+        "stored@acme.com",
+      );
+      expect(result?.to).toBe("jordan@acme.com");
+    },
+  );
+
   it("skips a mailer-daemon delivery notice and anchors on the human message", () => {
     const result = plan([
       message({ id: "m1", from: "Jordan <jordan@acme.com>" }),

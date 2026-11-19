@@ -41,7 +41,11 @@ export async function POST(
   }
 
   try {
-    const message = await sendReply(threadId, parsed.data.body);
+    const message = await sendReply(
+      threadId,
+      parsed.data.body,
+      parsed.data.client_token,
+    );
     return json({ message });
   } catch (error) {
     if (error instanceof DataError) {

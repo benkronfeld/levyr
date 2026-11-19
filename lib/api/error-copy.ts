@@ -24,6 +24,8 @@ const COPY: Record<string, string> = {
   thread_open_failed: "The conversation could not be loaded. Try again.",
   recipient_suppressed:
     "That address is on the suppression list and cannot be emailed.",
+  reply_already_attempted:
+    "This reply was already attempted. Edit it to send a new reply.",
   reply_send_failed: "The reply could not be sent. Your draft is still here.",
   invalid_reply_body: "Write a reply first.",
   sequence_not_draft:

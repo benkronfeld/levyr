@@ -63,10 +63,18 @@ export function ReplyComposer({
   onSentUnknown,
 }: ReplyComposerProps) {
   const [html, setHtml] = useState("");
+  const [clientToken, setClientToken] = useState(() => crypto.randomUUID());
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const canSend = hasTemplateBodyContent(html) && !sending;
+
+  function handleBodyChange(value: string) {
+    setHtml(value);
+    // One token per draft: a retry of the same text is idempotent, while an
+    // edited draft is a new intended reply.
+    setClientToken(crypto.randomUUID());
+  }
 
   async function submit() {
     if (!canSend) return;
@@ -83,7 +91,7 @@ export function ReplyComposer({
             "Content-Type": "application/json",
             Accept: "application/json",
           },
-          body: JSON.stringify({ body: html }),
+          body: JSON.stringify({ body: html, client_token: clientToken }),
         },
       );
 
@@ -92,17 +100,30 @@ export function ReplyComposer({
         return;
       }
 
-      const message = readSentMessage(await response.json());
-      if (message === null) {
-        // The server accepted the reply (HTTP 200); an unexpected response
-        // shape must not keep the draft and invite a second send.
+      // A 200 means the server accepted the reply. Parse in its own try so a
+      // truncated or non-JSON body cannot fall through to the generic error
+      // and keep the draft (which would invite a duplicate send).
+      let payload: unknown;
+      try {
+        payload = await response.json();
+      } catch {
         setHtml("");
+        setClientToken(crypto.randomUUID());
+        onSentUnknown();
+        return;
+      }
+
+      const message = readSentMessage(payload);
+      if (message === null) {
+        setHtml("");
+        setClientToken(crypto.randomUUID());
         onSentUnknown();
         return;
       }
 
       onSent(message, { html, text: replyHtmlToText(html) });
       setHtml("");
+      setClientToken(crypto.randomUUID());
     } catch {
       setError(GENERIC_ERROR);
     } finally {
@@ -126,7 +147,7 @@ export function ReplyComposer({
 
       <TemplateComposer
         body={html}
-        onBodyChange={setHtml}
+        onBodyChange={handleBodyChange}
         showSubject={false}
         showAttributes={false}
         editorMinHeightClass="min-h-[160px]"

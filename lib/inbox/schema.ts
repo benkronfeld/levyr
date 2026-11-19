@@ -13,6 +13,8 @@ export const replyBodySchema = z.object({
     .string()
     .max(50_000, "Keep the reply under 50,000 characters.")
     .refine(hasTemplateBodyContent, "Write a reply first."),
+  /** Browser-generated idempotency key; a repeated POST returns the same row. */
+  client_token: z.uuid("That reply token is not valid."),
 });
 
 export type ReplyBodyInput = z.infer<typeof replyBodySchema>;

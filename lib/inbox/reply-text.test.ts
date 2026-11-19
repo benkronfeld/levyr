@@ -43,6 +43,22 @@ describe("replyHtmlToText", () => {
     );
   });
 
+  it("keeps an encoded tag inside a link label as text", () => {
+    expect(
+      replyHtmlToText(
+        '<p><a href="https://example.com">&lt;b&gt;</a></p>',
+      ),
+    ).toBe("<b> (https://example.com)");
+  });
+
+  it("decodes an ampersand in a link URL once", () => {
+    expect(
+      replyHtmlToText(
+        '<p><a href="https://example.com/?a=1&amp;b=2">report</a></p>',
+      ),
+    ).toBe("report (https://example.com/?a=1&b=2)");
+  });
+
   it("returns an empty string for an empty body", () => {
     expect(replyHtmlToText("")).toBe("");
     expect(replyHtmlToText("<p></p>")).toBe("");

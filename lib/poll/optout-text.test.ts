@@ -15,6 +15,8 @@ describe("isUnsubscribeText", () => {
     "STOP",
     "stop, thanks",
     "stop please",
+    "stop, thanks, Ben",
+    "stop please — Ben",
     "please stop emailing me",
     "stop sending these.",
   ])("matches the opt-out text %s", (text) => {
@@ -35,6 +37,8 @@ describe("isUnsubscribeText", () => {
     "Please stop\n\nOn Mon, Nov 17, 2026 at 9:00 AM <alice@example.com> wrote:\n> hello",
     "stop\n-----Original Message-----\nHello",
     "stop\nFrom: Alice <alice@example.com>\nSent: Monday",
+    // Bottom-posted reply: the quote starts the snippet and the answer follows.
+    "On Thu, Nov 19, 2026 at 3:33 AM <x@y.com> wrote:\n> old\n\nstop",
   ])("matches a bare stop followed by a quoted reply %s", (text) => {
     expect(isUnsubscribeText(text)).toBe(true);
   });
@@ -53,6 +57,7 @@ describe("isUnsubscribeText", () => {
     "Sounds good. On Thu, Nov 19, 2026 at 3:33 AM <x@y.com> wrote: Click unsubscribe",
     "Thanks. On Thursday, November 19, 2026 at 3:33 AM <x@y.com> wrote: stop emailing",
     "Great, talk soon.\n\nOn 19 Nov 2026 at 03:33 <x@y.com> wrote:\n> remove me",
+    "On Thu, Nov 19, 2026 at 3:33 AM <x@y.com> wrote: Click unsubscribe",
     "Weekly newsletter",
     "",
     "   ",

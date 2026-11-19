@@ -16,7 +16,12 @@ import type {
   GmailThreadFull,
   GmailThreadFullMessage,
 } from "@/lib/gmail/types";
-import { buildReplyPlan, type ReplyThreadMessage } from "@/lib/inbox/reply";
+import {
+  buildReplyPlan,
+  isAutoReplyMessage,
+  isNonHumanReplySender,
+  type ReplyThreadMessage,
+} from "@/lib/inbox/reply";
 import { replyHtmlToText } from "@/lib/inbox/reply-text";
 import type {
   ThreadMessageView,
@@ -24,7 +29,12 @@ import type {
   ThreadView,
 } from "@/lib/inbox/types";
 import { getMailboxAccess } from "@/lib/spike/access";
-import { getThreadContext, insertManualReply } from "@/lib/supabase/inbox";
+import {
+  findManualReplyByToken,
+  getThreadContext,
+  reserveManualReply,
+  updateManualReply,
+} from "@/lib/supabase/inbox";
 import {
   getMailboxAddressSet,
   setMailboxStatus,
@@ -61,6 +71,31 @@ function domainOf(email: string): string | null {
   if (at === -1) return null;
   const domain = email.slice(at + 1).trim().toLowerCase();
   return domain === "" ? null : domain;
+}
+
+/** Compare RFC 822 Message-IDs without their angle brackets or whitespace. */
+function normalizeMessageId(value: string | null | undefined): string {
+  return (value ?? "").replace(/[<>]/g, "").trim();
+}
+
+/**
+ * Finds a just-sent message in its thread by Message-ID. A thread read is not
+ * subject to Gmail search-index lag, so it is the preferred reconciliation
+ * source after an ambiguous send.
+ */
+function findMessageInThread(
+  thread: Awaited<ReturnType<typeof getThreadMetadata>>,
+  rfc822MessageId: string,
+): GmailMessageRef | null {
+  const target = normalizeMessageId(rfc822MessageId);
+  if (target === "") return null;
+
+  for (const message of thread.messages) {
+    if (normalizeMessageId(message.headers["message-id"]) === target) {
+      return { id: message.id, threadId: message.threadId };
+    }
+  }
+  return null;
 }
 
 function isOwnMessage(
@@ -160,14 +195,28 @@ export async function openThread(threadId: string): Promise<ThreadView> {
     toThreadMessageView(message, ownAddresses),
   );
 
+  // Match the send's anchor rules so the composer label names the address the
+  // reply will actually go to: skip machine/auto messages and prefer Reply-To.
   let recipient: ThreadRecipient | null = null;
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
-    if (message === undefined || message.isOwn) continue;
-    if (message.fromEmail === null) continue;
+    const raw = thread.messages[index];
+    if (message === undefined || raw === undefined || message.isOwn) continue;
 
-    const rawFrom = thread.messages[index]?.headers.from ?? message.from;
-    recipient = { name: displayName(rawFrom), email: message.fromEmail };
+    const rawFrom = raw.headers.from ?? message.from;
+    const replyTo = raw.headers["reply-to"] ?? null;
+    const autoSubmitted = raw.headers["auto-submitted"] ?? null;
+    if (
+      isNonHumanReplySender({ from: rawFrom }) ||
+      isAutoReplyMessage({ autoSubmitted })
+    ) {
+      continue;
+    }
+
+    const email = parseAddress(replyTo) ?? message.fromEmail;
+    if (email === null) continue;
+
+    recipient = { name: displayName(replyTo ?? rawFrom), email };
     break;
   }
 
@@ -192,14 +241,31 @@ export async function openThread(threadId: string): Promise<ThreadView> {
  * `References` chain; it adds no pixel, no opt-out footer, and no daily-cap
  * contribution. The HTML part is the authored composer body; the plain-text
  * alternative keeps its paragraph/list breaks, link targets, and image URLs.
- * Suppression is checked immediately before the send, and an ambiguous Gmail
- * failure is reconciled by the RFC 822 Message-ID so the user never sends the
- * same reply twice.
+ * Suppression is checked immediately before the send. A browser `client_token`
+ * is reserved before the send and completed with the Gmail outcome, so a
+ * repeated POST returns the recorded result instead of resending; an ambiguous
+ * Gmail failure is reconciled from the thread and then the RFC 822 search.
  */
 export async function sendReply(
   threadId: string,
   body: string,
+  clientToken: string,
 ): Promise<{ id: string; threadId: string; date: string }> {
+  // Idempotency first: a repeated POST with the same browser token must never
+  // send the same reply twice. A sent row returns its message; a failed or
+  // in-flight row refuses a blind resend (edit the draft for a new token).
+  const existing = await findManualReplyByToken(clientToken);
+  if (existing !== null) {
+    if (existing.status === "sent" && existing.gmailMessageId !== null) {
+      return {
+        id: existing.gmailMessageId,
+        threadId: existing.threadId,
+        date: existing.sentAt,
+      };
+    }
+    throw new DataError("reply_already_attempted");
+  }
+
   const context = await getThreadContext(threadId);
   if (context === null || context.mailboxId === null) {
     throw new DataError("thread_not_found");
@@ -286,6 +352,34 @@ export async function sendReply(
     references: plan.references,
   });
 
+  // Reserve the token before the one non-idempotent operation. The unique
+  // client_token index makes a concurrent second submission fail here, so two
+  // requests can never both reach sendMessage.
+  let reservedId: string;
+  try {
+    reservedId = await reserveManualReply({
+      mailboxId: context.mailboxId,
+      enrollmentId: context.enrollmentId,
+      threadId,
+      clientToken,
+      body: text,
+    });
+  } catch (reserveError) {
+    const raced = await findManualReplyByToken(clientToken);
+    if (raced !== null) {
+      if (raced.status === "sent" && raced.gmailMessageId !== null) {
+        return {
+          id: raced.gmailMessageId,
+          threadId: raced.threadId,
+          date: raced.sentAt,
+        };
+      }
+      throw new DataError("reply_already_attempted");
+    }
+    logFailure("sendReply.reserve", reserveError);
+    throw new DataError("reply_send_failed");
+  }
+
   let sent: { id: string; threadId: string };
   try {
     sent = await sendMessage(accessToken, built.raw, { threadId });
@@ -303,23 +397,32 @@ export async function sendReply(
     // otherwise the user's retry would send the reply twice.
     if (kind === "ambiguous") {
       let found: GmailMessageRef | null = null;
+
+      // Prefer the thread itself: the search index can lag behind an accepted
+      // send, while a thread read sees the new message immediately.
       try {
-        found = await findMessageByRfc822Id(
-          accessToken,
-          built.rfc822MessageId,
-        );
+        const fresh = await getThreadMetadata(accessToken, threadId);
+        found = findMessageInThread(fresh, built.rfc822MessageId);
       } catch (lookupError) {
-        logFailure("sendReply.reconcile", lookupError);
+        logFailure("sendReply.reconcileThread", lookupError);
+      }
+
+      if (found === null) {
+        try {
+          found = await findMessageByRfc822Id(
+            accessToken,
+            built.rfc822MessageId,
+          );
+        } catch (lookupError) {
+          logFailure("sendReply.reconcile", lookupError);
+        }
       }
 
       if (found !== null) {
         try {
-          await insertManualReply({
-            mailboxId: context.mailboxId,
-            enrollmentId: context.enrollmentId,
-            threadId: found.threadId,
+          await updateManualReply(reservedId, {
             gmailMessageId: found.id,
-            body: text,
+            threadId: found.threadId,
             status: "sent",
             error: null,
           });
@@ -336,12 +439,8 @@ export async function sendReply(
     }
 
     try {
-      await insertManualReply({
-        mailboxId: context.mailboxId,
-        enrollmentId: context.enrollmentId,
-        threadId,
+      await updateManualReply(reservedId, {
         gmailMessageId: null,
-        body: text,
         status: "failed",
         error: error instanceof Error ? error.message : "unknown_error",
       });
@@ -356,12 +455,8 @@ export async function sendReply(
   // send failure: the composer keeps its draft on an error, and the user would
   // send the same reply twice.
   try {
-    await insertManualReply({
-      mailboxId: context.mailboxId,
-      enrollmentId: context.enrollmentId,
-      threadId: sent.threadId,
+    await updateManualReply(reservedId, {
       gmailMessageId: sent.id,
-      body: text,
       status: "sent",
       error: null,
     });

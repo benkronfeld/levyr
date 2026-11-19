@@ -17,6 +17,17 @@
 
 ---
 
+## 2026-11-19 — Fix the second M6 Inbox review round
+
+- **Fixed:** A 200 reply response is parsed in its own `try`; a truncated or non-JSON body now clears the draft and refetches instead of falling into the generic error and keeping a draft that was already sent.
+- **Added:** A browser-generated `client_token` idempotency key on `manual_replies` (migration `20261119120000_manual_reply_client_token.sql`, nullable column plus a unique partial index). The token is reserved as a `pending` row immediately before `sendMessage`, so a repeated POST returns the recorded sent result, a failed or pending token returns `409 reply_already_attempted` and is never blindly resent, and a concurrent submission cannot both send. One token is kept per draft and regenerated after an edit or a completed send.
+- **Changed:** An ambiguous Gmail failure now reconciles from the thread (`getThreadMetadata`, which is not subject to search-index lag) and only then falls back to `findMessageByRfc822Id`.
+- **Fixed:** The reply anchor falls back to `From` when `Reply-To` is empty or malformed; the bare-“stop” matcher splits a quote that starts at position 0 and recognizes a bottom-posted bare “stop” without scanning the quoted body for “unsubscribe”; `replyHtmlToText` decodes link text once; the Inbox’s displayed recipient follows the same machine/auto skip as the send.
+- **Added:** `lib/inbox/reply-service.test.ts` covering suppression, auth/pause, idempotent sent/failed tokens, definite and ambiguous failures, thread/search reconciliation, and post-send bookkeeping.
+- **Fixed:** The remaining “four tabs”/`/steps` claims in `CLAUDE.md` and the Inbox reference doc; both now describe the three-tab detail.
+- **Why:** a second `/review-branch` pass found the 200-parse path, search-index reconciliation, and no browser-to-API idempotency still allowed a duplicate send, plus the anchor and quote edge cases.
+- **Where:** `components/inbox/reply-composer.tsx`, `lib/inbox/{reply-service,reply,reply-text,schema}.ts`, `lib/poll/optout-text.ts`, `lib/supabase/{inbox,poll,pg-errors}.ts`, `lib/api/error-copy.ts`, `supabase/migrations/20261119120000_manual_reply_client_token.sql`, tests, and docs. Typecheck, lint, **905 tests in 64 files**, and build pass. The migration was applied to the linked project on 2026-11-19 (`npx supabase db push --remote --yes`); the fixes are uncommitted.
+
 ## 2026-11-19 — Fix the M6 Inbox review findings
 
 - **Fixed:** Inbox replies now check the suppression list on the resolved recipient (email or domain) immediately before sending; a suppressed address returns `409 recipient_suppressed` instead of being emailed. Replying to a contact who merely replied remains allowed.

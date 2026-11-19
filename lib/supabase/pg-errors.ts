@@ -31,6 +31,7 @@ export type DataErrorCode =
   | "thread_not_found"
   | "thread_open_failed"
   | "recipient_suppressed"
+  | "reply_already_attempted"
   | "reply_send_failed"
   | "unknown";
 
@@ -78,6 +79,7 @@ const CONFLICT_CODES: ReadonlySet<DataErrorCode> = new Set<DataErrorCode>([
   "sequence_not_active",
   "sequence_send_in_flight",
   "recipient_suppressed",
+  "reply_already_attempted",
 ]);
 
 const NOT_FOUND_CODES: ReadonlySet<DataErrorCode> = new Set<DataErrorCode>([
