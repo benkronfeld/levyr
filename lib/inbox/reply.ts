@@ -59,8 +59,16 @@ const EMAIL_PATTERN = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
 const REPLY_PREFIX = /^\s*(?:(?:re|fwd?)\s*:\s*)+/i;
 
 /** Senders that are machines, not the person the reply must reach. */
-const NON_HUMAN_FROM = /mail delivery subsystem|mailer-daemon|postmaster/i;
-const NON_HUMAN_LOCALS = new Set(["mailer-daemon", "postmaster"]);
+const NON_HUMAN_FROM =
+  /mail delivery subsystem|mailer-daemon|postmaster|no-?reply|do-?not-?reply/i;
+const NON_HUMAN_LOCALS = new Set([
+  "mailer-daemon",
+  "postmaster",
+  "no-reply",
+  "noreply",
+  "donotreply",
+  "do-not-reply",
+]);
 
 const SUBJECT_MAX = 250;
 const REFERENCES_MAX = 20;
@@ -82,7 +90,8 @@ export function normalizeSubjectForReply(
   return nonBlank(subject.replace(REPLY_PREFIX, ""));
 }
 
-function fallbackRecipient(value: string | null): string | null {
+/** The stored recipient fallback, lowercased, when it is a bare address. */
+export function fallbackReplyRecipient(value: string | null): string | null {
   if (typeof value !== "string") return null;
   const candidate = value.trim().toLowerCase();
   return EMAIL_PATTERN.test(candidate) ? candidate : null;
@@ -154,7 +163,7 @@ export function buildReplyPlan(input: {
     anchor === null
       ? null
       : (parseAddress(anchor.replyTo) ?? parseAddress(anchor.from));
-  if (to === null) to = fallbackRecipient(input?.fallbackTo ?? null);
+  if (to === null) to = fallbackReplyRecipient(input?.fallbackTo ?? null);
   if (to === null) return null;
 
   const base = normalizeSubjectForReply(input?.fallbackSubject ?? null) ?? "";

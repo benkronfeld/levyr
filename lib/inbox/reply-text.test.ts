@@ -43,6 +43,12 @@ describe("replyHtmlToText", () => {
     );
   });
 
+  it("does not double-decode an escaped entity", () => {
+    expect(replyHtmlToText("<p>They wrote &amp;lt;b&amp;gt;</p>")).toBe(
+      "They wrote &lt;b&gt;",
+    );
+  });
+
   it("keeps an encoded tag inside a link label as text", () => {
     expect(
       replyHtmlToText(

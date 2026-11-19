@@ -114,10 +114,9 @@ function readThreadView(value: unknown): ThreadViewData | null {
   };
 }
 
-/** Drops a leading `Re:`/`Fwd:` chain so a sent reply never stacks prefixes. */
+/** Drops a leading `Re:`/`Fwd:` chain; may return an empty base subject. */
 function stripReplyPrefix(subject: string): string {
-  const stripped = subject.replace(/^\s*((re|fwd)\s*:\s*)+/i, "").trim();
-  return stripped.length > 0 ? stripped : subject;
+  return subject.replace(/^\s*((re|fwd)\s*:\s*)+/i, "").trim();
 }
 
 function replyCountLabel(count: number): string {
@@ -242,12 +241,19 @@ export function InboxWorkspace({
         if (current.threadId !== message.threadId) return current;
 
         const view = current.view;
+        // An idempotent replay can return the same recorded message; never
+        // append a duplicate row (or duplicate React key).
+        if (view.messages.some((existing) => existing.id === message.id)) {
+          return current;
+        }
+
+        const base = stripReplyPrefix(view.subject);
         const sent: ThreadMessageView = {
           id: message.id,
           from: view.mailboxAddress,
           fromEmail: view.mailboxAddress,
           to: view.recipient?.email ?? "",
-          subject: `Re: ${stripReplyPrefix(view.subject)}`,
+          subject: base === "" ? "Re:" : `Re: ${base}`,
           date: message.date,
           text: body.text,
           html: body.html,

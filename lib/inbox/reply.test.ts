@@ -84,6 +84,18 @@ describe("buildReplyPlan recipient", () => {
     expect(result?.inReplyTo).toBe("<m1@acme.com>");
   });
 
+  it("skips a no-reply sender", () => {
+    const result = plan([
+      message({ id: "m1", from: "Jordan <jordan@acme.com>", messageId: "<m1@acme.com>" }),
+      message({
+        id: "m2",
+        from: "Notifications <no-reply@acme.com>",
+        messageId: "<notice@acme.com>",
+      }),
+    ]);
+    expect(result?.inReplyTo).toBe("<m1@acme.com>");
+  });
+
   it("skips an auto-submitted responder", () => {
     const result = plan([
       message({

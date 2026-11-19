@@ -30,11 +30,13 @@ function decodeEntities(value: string): string {
         : match;
     })
     .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
     .replace(/&quot;/gi, '"')
-    .replace(/&#39;/g, "'");
+    .replace(/&#39;/g, "'")
+    // Decode ampersands last so an escaped entity (`&amp;lt;`) stays literal
+    // text instead of being decoded twice.
+    .replace(/&amp;/gi, "&");
 }
 
 /** Visible text of a reply's HTML, keeping block breaks, link URLs, and images. */

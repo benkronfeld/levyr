@@ -5,7 +5,8 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 
 /** PostgREST caps a response at 1,000 rows; page past it explicitly. */
 const PAGE_SIZE = 1_000;
-const BODY_MAX = 20_000;
+/** Match the reply schema's 50k cap; the plain text is derived from it. */
+const BODY_MAX = 50_000;
 const ERROR_TEXT_MAX = 500;
 
 /** The stored context one opened thread reply is built from. */
@@ -165,10 +166,12 @@ export async function getThreadContext(
 /** One already-recorded Inbox reply, looked up by its idempotency token. */
 export interface ExistingManualReply {
   id: string;
+  mailboxId: string | null;
   gmailMessageId: string | null;
   threadId: string;
+  rfc822MessageId: string | null;
   status: string;
-  sentAt: string;
+  sentAt: string | null;
   error: string | null;
 }
 
@@ -181,7 +184,9 @@ export async function findManualReplyByToken(
 ): Promise<ExistingManualReply | null> {
   const { data, error } = await supabaseAdmin()
     .from("manual_replies")
-    .select("id, gmail_message_id, thread_id, status, sent_at, error")
+    .select(
+      "id, mailbox_id, gmail_message_id, thread_id, rfc822_message_id, status, sent_at, error",
+    )
     .eq("client_token", clientToken)
     .maybeSingle();
 
@@ -192,10 +197,12 @@ export async function findManualReplyByToken(
 
   return {
     id: asString(row.id) ?? "",
+    mailboxId: asString(row.mailbox_id),
     gmailMessageId: asString(row.gmail_message_id),
     threadId: asString(row.thread_id) ?? "",
+    rfc822MessageId: asString(row.rfc822_message_id),
     status: asString(row.status) ?? "sent",
-    sentAt: asString(row.sent_at) ?? "",
+    sentAt: asString(row.sent_at),
     error: asString(row.error),
   };
 }
@@ -210,6 +217,7 @@ export async function reserveManualReply(input: {
   enrollmentId: string | null;
   threadId: string;
   clientToken: string;
+  rfc822MessageId: string;
   body: string;
 }): Promise<string> {
   const { data, error } = await supabaseAdmin()
@@ -220,6 +228,8 @@ export async function reserveManualReply(input: {
       thread_id: input.threadId,
       gmail_message_id: null,
       client_token: input.clientToken,
+      rfc822_message_id: input.rfc822MessageId,
+      sent_at: null,
       body: input.body.slice(0, BODY_MAX),
       status: "pending",
       error: null,
@@ -241,7 +251,7 @@ export async function updateManualReply(
   patch: {
     gmailMessageId: string | null;
     threadId?: string;
-    status: "sent" | "failed";
+    status: "sent" | "failed" | "unknown";
     error: string | null;
   },
 ): Promise<void> {
@@ -249,6 +259,8 @@ export async function updateManualReply(
     gmail_message_id: patch.gmailMessageId,
     status: patch.status,
     error: patch.error === null ? null : patch.error.slice(0, ERROR_TEXT_MAX),
+    // A pending/failed/unknown row has no send time; only a sent row does.
+    sent_at: patch.status === "sent" ? new Date().toISOString() : null,
   };
   if (patch.threadId !== undefined) values.thread_id = patch.threadId;
 
@@ -258,4 +270,14 @@ export async function updateManualReply(
     .eq("id", id);
 
   if (error) throw repositoryError("updateManualReply", error.message);
+}
+
+/** Releases a reservation that definitely never reached Gmail. */
+export async function deleteManualReply(id: string): Promise<void> {
+  const { error } = await supabaseAdmin()
+    .from("manual_replies")
+    .delete()
+    .eq("id", id);
+
+  if (error) throw repositoryError("deleteManualReply", error.message);
 }

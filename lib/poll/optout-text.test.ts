@@ -17,6 +17,12 @@ describe("isUnsubscribeText", () => {
     "stop please",
     "stop, thanks, Ben",
     "stop please — Ben",
+    "Thanks, but please stop.",
+    "Sounds good.\n\nstop",
+    "stop\n\nBen",
+    "Don't email me again.",
+    "Please don't contact me.",
+    "opt me out",
     "please stop emailing me",
     "stop sending these.",
   ])("matches the opt-out text %s", (text) => {

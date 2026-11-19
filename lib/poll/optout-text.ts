@@ -13,13 +13,21 @@
  * bottom-posted "stop" line after the quote is still recognized.
  */
 
-const UNSUBSCRIBE_TEXT = /unsubscribe|opt[ -]?out|remove me|do not email|take me off/i;
+const UNSUBSCRIBE_TEXT =
+  /unsubscribe|opt[ -]?out|opt\s+me\s+out|remove me|take me off/i;
+
+const DO_NOT_CONTACT =
+  /\b(?:do\s+not|don'?t|dont)\s+(?:email|contact|message|write\s+to|reach\s+out\s+to)\b/i;
 
 const BARE_STOP =
   /^(?:please\s+)?stop\b[\s,!.']*(?:(?:thanks|thank\s+you|please)(?:[\s,!.'–—-]+[a-z]{1,20})?)?[\s,!.']*$/i;
 
 const STOP_EMAILING =
   /\bstop\s+(?:emailing|sending|contacting|messaging|these\s+emails|the\s+emails|your\s+emails)\b/i;
+
+/** A request that ends with "stop", e.g. "Thanks, but please stop." */
+const STOPS_AT_END =
+  /(?:^|[\s,;:–—-])(?:please\s+)?stop[.!\s]*$/i;
 
 /**
  * The start of a quoted original. Covers the common Gmail ("On Thu, Nov 19,
@@ -37,8 +45,11 @@ const BARE_STOP_LINE =
 function matchesOptOut(text: string): boolean {
   return (
     UNSUBSCRIBE_TEXT.test(text) ||
+    DO_NOT_CONTACT.test(text) ||
     BARE_STOP.test(text) ||
-    STOP_EMAILING.test(text)
+    STOP_EMAILING.test(text) ||
+    BARE_STOP_LINE.test(text) ||
+    STOPS_AT_END.test(text)
   );
 }
 

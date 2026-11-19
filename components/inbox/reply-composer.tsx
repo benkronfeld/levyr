@@ -64,6 +64,9 @@ export function ReplyComposer({
 }: ReplyComposerProps) {
   const [html, setHtml] = useState("");
   const [clientToken, setClientToken] = useState(() => crypto.randomUUID());
+  // Remount the editor after a send so TipTap's undo history cannot restore
+  // the body that was just sent and offer it for a second send.
+  const [editorKey, setEditorKey] = useState(0);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -109,6 +112,7 @@ export function ReplyComposer({
       } catch {
         setHtml("");
         setClientToken(crypto.randomUUID());
+        setEditorKey((value) => value + 1);
         onSentUnknown();
         return;
       }
@@ -117,6 +121,7 @@ export function ReplyComposer({
       if (message === null) {
         setHtml("");
         setClientToken(crypto.randomUUID());
+        setEditorKey((value) => value + 1);
         onSentUnknown();
         return;
       }
@@ -124,6 +129,7 @@ export function ReplyComposer({
       onSent(message, { html, text: replyHtmlToText(html) });
       setHtml("");
       setClientToken(crypto.randomUUID());
+      setEditorKey((value) => value + 1);
     } catch {
       setError(GENERIC_ERROR);
     } finally {
@@ -146,6 +152,7 @@ export function ReplyComposer({
       </p>
 
       <TemplateComposer
+        key={editorKey}
         body={html}
         onBodyChange={handleBodyChange}
         showSubject={false}

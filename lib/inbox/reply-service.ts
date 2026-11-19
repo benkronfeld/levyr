@@ -18,6 +18,7 @@ import type {
 } from "@/lib/gmail/types";
 import {
   buildReplyPlan,
+  fallbackReplyRecipient,
   isAutoReplyMessage,
   isNonHumanReplySender,
   type ReplyThreadMessage,
@@ -30,10 +31,12 @@ import type {
 } from "@/lib/inbox/types";
 import { getMailboxAccess } from "@/lib/spike/access";
 import {
+  deleteManualReply,
   findManualReplyByToken,
   getThreadContext,
   reserveManualReply,
   updateManualReply,
+  type ExistingManualReply,
 } from "@/lib/supabase/inbox";
 import {
   getMailboxAddressSet,
@@ -96,6 +99,84 @@ function findMessageInThread(
     }
   }
   return null;
+}
+
+/**
+ * Looks for an accepted send by Message-ID. The thread read is preferred (the
+ * search index lags); a message found either way is `sent`. Anything else is
+ * `unknown` — never a definite failure from ambiguous evidence, because the
+ * message may still have been accepted.
+ */
+async function reconcileSentMessage(
+  accessToken: string,
+  threadId: string,
+  rfc822MessageId: string,
+): Promise<{ kind: "sent"; ref: GmailMessageRef } | { kind: "unknown" }> {
+  try {
+    const thread = await getThreadMetadata(accessToken, threadId);
+    const found = findMessageInThread(thread, rfc822MessageId);
+    if (found !== null) return { kind: "sent", ref: found };
+  } catch (error) {
+    logFailure("reply.reconcileThread", error);
+  }
+
+  try {
+    const found = await findMessageByRfc822Id(accessToken, rfc822MessageId);
+    if (found !== null) return { kind: "sent", ref: found };
+  } catch (error) {
+    logFailure("reply.reconcile", error);
+  }
+
+  return { kind: "unknown" };
+}
+
+/**
+ * Reconciles a `pending` or `unknown` token on a retry. It returns the sent
+ * result when the message is found, otherwise null so the caller can refuse
+ * with `reply_unknown` (never a blind resend).
+ */
+async function reconcileExistingReply(
+  existing: ExistingManualReply,
+  requestThreadId: string,
+): Promise<{ id: string; threadId: string; date: string } | null> {
+  if (existing.threadId !== requestThreadId) return null;
+  if (existing.rfc822MessageId === null || existing.mailboxId === null) {
+    return null;
+  }
+
+  let access: Awaited<ReturnType<typeof getMailboxAccess>>;
+  try {
+    access = await getMailboxAccess(existing.mailboxId);
+  } catch (error) {
+    if (isAuthFailure(error)) {
+      await pauseMailboxBestEffort(existing.mailboxId);
+    }
+    return null;
+  }
+
+  const outcome = await reconcileSentMessage(
+    access.accessToken,
+    existing.threadId,
+    existing.rfc822MessageId,
+  );
+  if (outcome.kind !== "sent") return null;
+
+  try {
+    await updateManualReply(existing.id, {
+      gmailMessageId: outcome.ref.id,
+      threadId: outcome.ref.threadId,
+      status: "sent",
+      error: null,
+    });
+  } catch (error) {
+    logFailure("reply.reconcileRecord", error);
+  }
+
+  return {
+    id: outcome.ref.id,
+    threadId: outcome.ref.threadId,
+    date: new Date().toISOString(),
+  };
 }
 
 function isOwnMessage(
@@ -196,8 +277,11 @@ export async function openThread(threadId: string): Promise<ThreadView> {
   );
 
   // Match the send's anchor rules so the composer label names the address the
-  // reply will actually go to: skip machine/auto messages and prefer Reply-To.
+  // reply will actually go to: skip machine/auto messages, prefer Reply-To,
+  // then fall back to the stored recipient exactly as `buildReplyPlan` does.
   let recipient: ThreadRecipient | null = null;
+  let anchor: { from: string; replyTo: string | null } | null = null;
+
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
     const raw = thread.messages[index];
@@ -213,11 +297,23 @@ export async function openThread(threadId: string): Promise<ThreadView> {
       continue;
     }
 
-    const email = parseAddress(replyTo) ?? message.fromEmail;
-    if (email === null) continue;
-
-    recipient = { name: displayName(replyTo ?? rawFrom), email };
+    anchor = { from: rawFrom, replyTo };
     break;
+  }
+
+  const recipientEmail =
+    anchor === null
+      ? fallbackReplyRecipient(context.fallbackTo)
+      : (parseAddress(anchor.replyTo) ??
+        parseAddress(anchor.from) ??
+        fallbackReplyRecipient(context.fallbackTo));
+
+  if (recipientEmail !== null) {
+    const nameHeader =
+      anchor !== null && parseAddress(anchor.replyTo) !== null
+        ? (anchor.replyTo ?? "")
+        : (anchor?.from ?? "");
+    recipient = { name: displayName(nameHeader), email: recipientEmail };
   }
 
   const firstSubject = thread.messages[0]?.headers.subject ?? null;
@@ -251,19 +347,35 @@ export async function sendReply(
   body: string,
   clientToken: string,
 ): Promise<{ id: string; threadId: string; date: string }> {
-  // Idempotency first: a repeated POST with the same browser token must never
-  // send the same reply twice. A sent row returns its message; a failed or
-  // in-flight row refuses a blind resend (edit the draft for a new token).
+  // Idempotency first. `sent` returns the recorded message; `failed` is a
+  // definite pre-accept failure, so the token is released for this retry;
+  // `pending`/`unknown` are reconciled from the thread before refusing.
   const existing = await findManualReplyByToken(clientToken);
   if (existing !== null) {
+    if (existing.threadId !== threadId) {
+      throw new DataError("reply_unknown");
+    }
+
     if (existing.status === "sent" && existing.gmailMessageId !== null) {
       return {
         id: existing.gmailMessageId,
         threadId: existing.threadId,
-        date: existing.sentAt,
+        date: existing.sentAt ?? new Date().toISOString(),
       };
     }
-    throw new DataError("reply_already_attempted");
+
+    if (existing.status === "failed") {
+      try {
+        await deleteManualReply(existing.id);
+      } catch (error) {
+        logFailure("sendReply.release", error);
+        throw new DataError("reply_send_failed");
+      }
+    } else {
+      const reconciled = await reconcileExistingReply(existing, threadId);
+      if (reconciled !== null) return reconciled;
+      throw new DataError("reply_unknown");
+    }
   }
 
   const context = await getThreadContext(threadId);
@@ -362,19 +474,29 @@ export async function sendReply(
       enrollmentId: context.enrollmentId,
       threadId,
       clientToken,
+      rfc822MessageId: built.rfc822MessageId,
       body: text,
     });
   } catch (reserveError) {
     const raced = await findManualReplyByToken(clientToken);
     if (raced !== null) {
-      if (raced.status === "sent" && raced.gmailMessageId !== null) {
+      if (raced.status === "failed") {
+        throw new DataError("reply_send_failed");
+      }
+      if (
+        raced.status === "sent" &&
+        raced.gmailMessageId !== null &&
+        raced.threadId === threadId
+      ) {
         return {
           id: raced.gmailMessageId,
           threadId: raced.threadId,
-          date: raced.sentAt,
+          date: raced.sentAt ?? new Date().toISOString(),
         };
       }
-      throw new DataError("reply_already_attempted");
+      const reconciled = await reconcileExistingReply(raced, threadId);
+      if (reconciled !== null) return reconciled;
+      throw new DataError("reply_unknown");
     }
     logFailure("sendReply.reserve", reserveError);
     throw new DataError("reply_send_failed");
@@ -387,42 +509,35 @@ export async function sendReply(
     logFailure("sendReply", error);
 
     const kind = classifySendError(error);
+
     if (kind === "auth") {
       await pauseMailboxBestEffort(context.mailboxId);
+      // Nothing was accepted; record a definite failure so the same token can
+      // retry after a reconnect.
+      try {
+        await updateManualReply(reservedId, {
+          gmailMessageId: null,
+          status: "failed",
+          error: "auth",
+        });
+      } catch (recordError) {
+        logFailure("sendReply.record", recordError);
+      }
       throw new DataError("mailbox_not_active");
     }
 
-    // A timeout, dropped response, or 5xx can arrive after Gmail accepted the
-    // message. Reconcile by the RFC 822 Message-ID before reporting failure,
-    // otherwise the user's retry would send the reply twice.
     if (kind === "ambiguous") {
-      let found: GmailMessageRef | null = null;
+      const outcome = await reconcileSentMessage(
+        accessToken,
+        threadId,
+        built.rfc822MessageId,
+      );
 
-      // Prefer the thread itself: the search index can lag behind an accepted
-      // send, while a thread read sees the new message immediately.
-      try {
-        const fresh = await getThreadMetadata(accessToken, threadId);
-        found = findMessageInThread(fresh, built.rfc822MessageId);
-      } catch (lookupError) {
-        logFailure("sendReply.reconcileThread", lookupError);
-      }
-
-      if (found === null) {
-        try {
-          found = await findMessageByRfc822Id(
-            accessToken,
-            built.rfc822MessageId,
-          );
-        } catch (lookupError) {
-          logFailure("sendReply.reconcile", lookupError);
-        }
-      }
-
-      if (found !== null) {
+      if (outcome.kind === "sent") {
         try {
           await updateManualReply(reservedId, {
-            gmailMessageId: found.id,
-            threadId: found.threadId,
+            gmailMessageId: outcome.ref.id,
+            threadId: outcome.ref.threadId,
             status: "sent",
             error: null,
           });
@@ -431,13 +546,28 @@ export async function sendReply(
         }
 
         return {
-          id: found.id,
-          threadId: found.threadId,
+          id: outcome.ref.id,
+          threadId: outcome.ref.threadId,
           date: new Date().toISOString(),
         };
       }
+
+      // The message may have been accepted; never record this as a definite
+      // failure or invite a blind resend.
+      try {
+        await updateManualReply(reservedId, {
+          gmailMessageId: null,
+          status: "unknown",
+          error: "ambiguous",
+        });
+      } catch (recordError) {
+        logFailure("sendReply.record", recordError);
+      }
+      throw new DataError("reply_unknown");
     }
 
+    // Definite failure (429, sender-side 4xx): nothing was accepted. A failed
+    // row is released on the next same-token retry.
     try {
       await updateManualReply(reservedId, {
         gmailMessageId: null,

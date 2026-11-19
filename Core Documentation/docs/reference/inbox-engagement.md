@@ -46,22 +46,22 @@ The recipient is the **last human inbound message** — skipping mailer-daemon/p
 
 `POST /api/inbox/threads/:threadId/reply` `{ body, client_token }` — rich HTML, up to 50 000 characters, must contain visible text or an image, plus a browser-generated UUID idempotency token. The composer is the shared TipTap email editor used by templates and sequences, with the subject row and attribute inserter hidden (`TemplateComposer showSubject={false} showAttributes={false}`), so it offers bold, italic, underline, lists, links, image/PDF uploads, and undo/redo.
 
-1. Look up `manual_replies.client_token` first. A `sent` row returns its `gmail_message_id`/`thread_id`/`sent_at` without any Gmail call; a `failed` or `pending` row returns `409 reply_already_attempted` and is never blindly resent. The composer keeps one token per draft and generates a new one after an edit or a completed send.
-2. Resolve the context and the mailbox; a paused or disconnected mailbox → `400 mailbox_not_active`. A revoked token or an undecryptable token pauses the mailbox and returns the same copy; a transient failure opening the thread → `502 thread_open_failed`.
+1. Look up `manual_replies.client_token` first. A `sent` row returns its `gmail_message_id`/`thread_id`/`sent_at`; a `failed` row is a definite pre-accept failure, so it is released and the same token retries; a `pending`/`unknown` row is reconciled from the thread and the RFC 822 search and returns the sent message if found, otherwise `409 reply_unknown` (never a blind resend). The composer keeps one token per draft, generates a new one after an edit, and remounts the editor after a send so undo cannot resend the body.
+2. Resolve the context and the mailbox; a paused or disconnected mailbox → `400 mailbox_not_active`. A revoked token or an undecryptable token pauses the mailbox and returns the same copy; a transient failure resolving the mailbox or thread → `502 reply_send_failed` (`thread_open_failed` is only the conversation view).
 3. `getThreadMetadata` (metadata only, cheaper than full) and build a `ReplyThreadMessage[]`. Gmail 404/410 → `404 thread_not_found`; other failures → `502 reply_send_failed`.
-4. `buildReplyPlan` picks the anchor — the last message with `isOwn === false`, skipping mailer-daemon/postmaster notices and auto-submitted messages — and returns:
+4. `buildReplyPlan` picks the anchor — the last message with `isOwn === false`, skipping mailer-daemon/postmaster and no-reply senders and auto-submitted messages — and returns:
    - `to` = the anchor's `Reply-To` address, else its From address (or the stored `to_email` when there is no usable inbound message);
    - `subject` = a single `Re: ` over the live thread subject with any repeated `Re:`/`Fwd:`/`Fw:` prefixes stripped (250-character cap);
    - `inReplyTo` = the anchor's `Message-ID`;
    - `references` = the anchor's chain plus its own `Message-ID`, de-duplicated, newest 20 kept.
 5. Suppression is checked on `to` (email or domain) immediately before the message is built; a hit returns `409 recipient_suppressed`.
 6. `buildMessage` emits a **multipart/alternative** message with those threading headers: the authored HTML plus a plain-text alternative from `replyHtmlToText`, which keeps paragraph/list breaks, link URLs, and image URLs.
-7. Reserve the token with a `status='pending'` `manual_replies` row before the one non-idempotent operation. The unique `client_token` index (`20261119120000_manual_reply_client_token.sql`) makes a concurrent submission lose the insert and return `409 reply_already_attempted` instead of sending.
-8. `sendMessage(..., { threadId })` lands it in the same Gmail conversation; success updates the reserved row to `status='sent'` with the Gmail ids, while a definite or ambiguous failure updates it to `status='failed'` (or `sent` after reconciliation). `body` stores the plain-text alternative.
+7. Reserve the token with a `status='pending'` `manual_replies` row (and the RFC 822 Message-ID) before the one non-idempotent operation. The unique `client_token` index makes a concurrent submission lose the insert; the loser returns the winner's sent result or `409 reply_unknown`.
+8. `sendMessage(..., { threadId })` lands it in the same Gmail conversation. Success updates the reserved row to `status='sent'` with the Gmail ids and `sent_at`; a definite failure (auth, 429, sender-side 4xx) sets `status='failed'` and is released for a same-token retry; an ambiguous failure that cannot be confirmed sets `status='unknown'` and returns `409 reply_unknown`. `body` stores the plain-text alternative.
 
 Deliberately absent: the tracking pixel, the unsubscribe footer, `renderEmail`, the claim RPC, the daily cap, and any write to `messages` or `enrollments`. A reply therefore cannot restart a sequence or change its status.
 
-**Failure split.** A definite rejection (429, sender-side 4xx) records a `manual_replies` row with `status='failed'` (best effort) and returns `502 reply_send_failed`; the composer keeps the draft, and a retry with the same token is refused by the idempotency lookup. An **ambiguous** failure (network/timeout, 408, 5xx) may follow Gmail accepting the message, so `sendReply` first re-reads the thread and looks for `built.rfc822MessageId` there (a thread read is not subject to search-index lag), then falls back to `findMessageByRfc822Id`; if Gmail has it, the reply is recorded as sent and returned as success. A `manual_replies` insert that fails **after** Gmail accepted the message is logged and swallowed for the same reason.
+**Failure split.** A definite rejection (auth, 429, sender-side 4xx) records `status='failed'` (best effort) and returns `502 reply_send_failed`; the composer keeps the draft, and a retry with the same token releases that row and tries again. An **ambiguous** failure (network/timeout, 408, 5xx, a malformed 200) may follow Gmail accepting the message, so `sendReply` re-reads the thread for `built.rfc822MessageId` (not subject to search-index lag), then falls back to `findMessageByRfc822Id`. If found, it records sent; if not, it records `unknown` and returns `409 reply_unknown` with copy telling the user to check the conversation before editing or resending — it is never reported as a definite failure. A post-send row update that fails leaves the row `pending`; a later retry reconciles it from the stored RFC 822 id.
 
 ## Staying out of the poll
 
@@ -102,7 +102,7 @@ A message body is rendered in `<iframe srcdoc sandbox="allow-same-origin allow-p
 
 ## Operational notes
 
-- No migration was needed. The poll's 5-minute cadence is what bounds the "reply appears within ~6 minutes" criterion.
+- Migrations `20261119120000` (client token) and `20261119130000` (RFC 822 id and `pending | sent | failed | unknown` check) support these paths; `20261119130000` is applied to the linked project (2026-11-19). The poll's 5-minute cadence is what bounds the "reply appears within ~6 minutes" criterion.
 - Indexes already cover the reads: `events(type, occurred_at desc)` for the reply list and `events(enrollment_id, occurred_at desc)` for aggregation. At single-user volume a `messages(thread_id)` lookup needs no index.
 - Both pages filter through a `?sequence_id=` URL parameter (server-side); the filter lists every sequence, whatever its status, so finished sequences stay reachable.
 - `GET /api/inbox`, `GET /api/engagement`, and both thread routes are owner-gated; `/api/*` is protected by `proxy.ts` and re-checked by `apiOwnerGate()`.

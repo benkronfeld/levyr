@@ -69,6 +69,24 @@ describe("friendlyApiErrorPayload", () => {
     );
   });
 
+  it("maps inbox reply codes to human copy", () => {
+    expect(friendlyApiErrorPayload({ error: "recipient_suppressed" })).toBe(
+      "That address is on the suppression list and cannot be emailed.",
+    );
+    expect(friendlyApiErrorPayload({ error: "reply_unknown" })).toBe(
+      "We couldn't confirm whether this reply was sent. Check the conversation; edit the reply to send a new one.",
+    );
+    expect(friendlyApiErrorPayload({ error: "reply_send_failed" })).toBe(
+      "The reply could not be sent. Your draft is still here.",
+    );
+    expect(friendlyApiErrorPayload({ error: "thread_not_found" })).toBe(
+      "That conversation is no longer available.",
+    );
+    expect(friendlyApiErrorPayload({ error: "thread_open_failed" })).toBe(
+      "The conversation could not be loaded. Try again.",
+    );
+  });
+
   it("never shows a raw unknown code", () => {
     expect(friendlyApiErrorPayload({ error: "some_new_code" })).toBe(
       "Something went wrong. Try again.",

@@ -19,6 +19,7 @@ vi.mock("@/lib/supabase/inbox", () => ({
   findManualReplyByToken: vi.fn(),
   reserveManualReply: vi.fn(),
   updateManualReply: vi.fn(),
+  deleteManualReply: vi.fn(),
 }));
 vi.mock("@/lib/supabase/mailboxes", () => ({
   getMailboxAddressSet: vi.fn(),
@@ -28,12 +29,18 @@ vi.mock("@/lib/supabase/suppression", () => ({
   isSuppressed: vi.fn(),
 }));
 
-import { findMessageByRfc822Id, getThreadMetadata, sendMessage } from "@/lib/gmail/client";
+import {
+  findMessageByRfc822Id,
+  getThread,
+  getThreadMetadata,
+  sendMessage,
+} from "@/lib/gmail/client";
 import { GmailApiError } from "@/lib/gmail/errors";
 import { buildMessage } from "@/lib/gmail/mime";
-import { sendReply } from "@/lib/inbox/reply-service";
+import { openThread, sendReply } from "@/lib/inbox/reply-service";
 import { getMailboxAccess } from "@/lib/spike/access";
 import {
+  deleteManualReply,
   findManualReplyByToken,
   getThreadContext,
   reserveManualReply,
@@ -48,6 +55,7 @@ import { isSuppressed } from "@/lib/supabase/suppression";
 const TOKEN = "11111111-1111-4111-8111-111111111111";
 const BODY = "<p>Hello <strong>there</strong></p>";
 const SENT_MESSAGE_ID = "<sent@test>";
+const SENT_AT = "2026-11-19T12:00:00.000Z";
 
 const context = {
   threadId: "t1",
@@ -94,6 +102,44 @@ const sentMessage = {
   headers: { "message-id": SENT_MESSAGE_ID },
 };
 
+function existingRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "row1",
+    mailboxId: "mb1",
+    gmailMessageId: null,
+    threadId: "t1",
+    rfc822MessageId: SENT_MESSAGE_ID,
+    status: "pending",
+    sentAt: null,
+    error: null,
+    ...overrides,
+  };
+}
+
+function fullMessage(overrides: Record<string, unknown> = {}) {
+  const headers = {
+    from: "Jordan Lee <jordan@acme.com>",
+    to: "me@example.com",
+    subject: "Hello",
+    date: "Thu, 19 Nov 2026 10:00:00 +0000",
+    "message-id": "<m1@example.com>",
+  };
+  return {
+    id: "m1",
+    threadId: "t1",
+    labelIds: [],
+    snippet: "",
+    payload: {
+      mimeType: "text/plain",
+      headers: [],
+      bodyData: Buffer.from("hello").toString("base64"),
+      parts: [],
+    },
+    ...overrides,
+    headers: { ...headers, ...(overrides.headers as object | undefined) },
+  };
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(buildMessage).mockReturnValue({
@@ -112,22 +158,32 @@ beforeEach(() => {
   vi.mocked(sendMessage).mockResolvedValue({ id: "g1", threadId: "t1" });
   vi.mocked(reserveManualReply).mockResolvedValue("row1");
   vi.mocked(updateManualReply).mockResolvedValue(undefined);
+  vi.mocked(deleteManualReply).mockResolvedValue(undefined);
   vi.mocked(setMailboxStatus).mockResolvedValue(undefined);
   vi.mocked(findMessageByRfc822Id).mockResolvedValue(null);
+  vi.mocked(getThread).mockResolvedValue({
+    id: "t1",
+    historyId: null,
+    messages: [fullMessage()],
+  } as never);
 });
 
 describe("sendReply suppression", () => {
-  it("refuses a suppressed recipient before building or sending", async () => {
+  it("refuses a suppressed recipient (email and domain) before reserving", async () => {
     vi.mocked(isSuppressed).mockResolvedValue(true);
 
     await expect(sendReply("t1", BODY, TOKEN)).rejects.toMatchObject({
       code: "recipient_suppressed",
     });
-    expect(buildMessage).not.toHaveBeenCalled();
+    expect(isSuppressed).toHaveBeenCalledWith(
+      "lead@example.com",
+      "example.com",
+    );
+    expect(reserveManualReply).not.toHaveBeenCalled();
     expect(sendMessage).not.toHaveBeenCalled();
   });
 
-  it("checks the resolved Reply-To address, not the From address", async () => {
+  it("checks the resolved Reply-To address", async () => {
     vi.mocked(getThreadMetadata).mockResolvedValue(
       threadMetadata([
         {
@@ -155,36 +211,60 @@ describe("sendReply suppression", () => {
 
 describe("sendReply idempotency", () => {
   it("returns the recorded result for a sent token without sending again", async () => {
-    vi.mocked(findManualReplyByToken).mockResolvedValue({
-      id: "row1",
-      gmailMessageId: "g1",
-      threadId: "t1",
-      status: "sent",
-      sentAt: "2026-11-19T12:00:00.000Z",
-      error: null,
-    });
+    vi.mocked(findManualReplyByToken).mockResolvedValue(
+      existingRow({ status: "sent", gmailMessageId: "g1", sentAt: SENT_AT }) as never,
+    );
 
     await expect(sendReply("t1", BODY, TOKEN)).resolves.toEqual({
       id: "g1",
       threadId: "t1",
-      date: "2026-11-19T12:00:00.000Z",
+      date: SENT_AT,
     });
     expect(sendMessage).not.toHaveBeenCalled();
     expect(reserveManualReply).not.toHaveBeenCalled();
   });
 
-  it("refuses a blind resend for a failed token", async () => {
-    vi.mocked(findManualReplyByToken).mockResolvedValue({
-      id: "row1",
-      gmailMessageId: null,
-      threadId: "t1",
-      status: "failed",
-      sentAt: "2026-11-19T12:00:00.000Z",
-      error: "rate_limited",
+  it("releases a definite failed row and retries the same token", async () => {
+    vi.mocked(findManualReplyByToken).mockResolvedValue(
+      existingRow({ status: "failed", error: "rate_limited" }) as never,
+    );
+
+    await expect(sendReply("t1", BODY, TOKEN)).resolves.toMatchObject({
+      id: "g1",
     });
+    expect(deleteManualReply).toHaveBeenCalledWith("row1");
+    expect(reserveManualReply).toHaveBeenCalled();
+    expect(sendMessage).toHaveBeenCalled();
+  });
+
+  it("reconciles a pending token from the thread and returns the sent message", async () => {
+    vi.mocked(findManualReplyByToken).mockResolvedValue(
+      existingRow({ status: "pending" }) as never,
+    );
+    vi.mocked(getThreadMetadata).mockResolvedValue(
+      threadMetadata([sentMessage]) as never,
+    );
+
+    await expect(sendReply("t1", BODY, TOKEN)).resolves.toMatchObject({
+      id: "sent1",
+      threadId: "t1",
+    });
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(updateManualReply).toHaveBeenCalledWith(
+      "row1",
+      expect.objectContaining({ status: "sent", gmailMessageId: "sent1" }),
+    );
+  });
+
+  it("refuses an unconfirmed pending token instead of resending", async () => {
+    vi.mocked(findManualReplyByToken).mockResolvedValue(
+      existingRow({ status: "pending" }) as never,
+    );
+    vi.mocked(getThreadMetadata).mockResolvedValue(threadMetadata() as never);
+    vi.mocked(findMessageByRfc822Id).mockResolvedValue(null);
 
     await expect(sendReply("t1", BODY, TOKEN)).rejects.toMatchObject({
-      code: "reply_already_attempted",
+      code: "reply_unknown",
     });
     expect(sendMessage).not.toHaveBeenCalled();
   });
@@ -192,47 +272,36 @@ describe("sendReply idempotency", () => {
   it("returns the winner's result when a concurrent submission loses the reservation", async () => {
     vi.mocked(findManualReplyByToken)
       .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({
-        id: "row1",
-        gmailMessageId: "g1",
-        threadId: "t1",
-        status: "sent",
-        sentAt: "2026-11-19T12:00:00.000Z",
-        error: null,
-      });
+      .mockResolvedValueOnce(
+        existingRow({ status: "sent", gmailMessageId: "g1", sentAt: SENT_AT }) as never,
+      );
     vi.mocked(reserveManualReply).mockRejectedValue(new Error("duplicate key"));
 
     await expect(sendReply("t1", BODY, TOKEN)).resolves.toEqual({
       id: "g1",
       threadId: "t1",
-      date: "2026-11-19T12:00:00.000Z",
+      date: SENT_AT,
     });
     expect(sendMessage).not.toHaveBeenCalled();
   });
 
-  it("refuses a concurrent submission whose row is still in flight", async () => {
+  it("refuses a concurrent submission whose row is still unconfirmed", async () => {
     vi.mocked(findManualReplyByToken)
       .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({
-        id: "row1",
-        gmailMessageId: null,
-        threadId: "t1",
-        status: "pending",
-        sentAt: "2026-11-19T12:00:00.000Z",
-        error: null,
-      });
+      .mockResolvedValueOnce(existingRow({ status: "pending" }) as never);
     vi.mocked(reserveManualReply).mockRejectedValue(new Error("duplicate key"));
+    vi.mocked(getThreadMetadata).mockResolvedValue(threadMetadata() as never);
 
     await expect(sendReply("t1", BODY, TOKEN)).rejects.toMatchObject({
-      code: "reply_already_attempted",
+      code: "reply_unknown",
     });
     expect(sendMessage).not.toHaveBeenCalled();
   });
 });
 
-describe("sendReply failure handling", () => {
-  it("pauses the mailbox and returns mailbox_not_active on an auth failure", async () => {
-    vi.mocked(getMailboxAccess).mockRejectedValue(
+describe("sendReply failure states", () => {
+  it("pauses the mailbox and records a definite failure on auth", async () => {
+    vi.mocked(sendMessage).mockRejectedValue(
       new GmailApiError("revoked", { status: 401, authError: true }),
     );
 
@@ -240,10 +309,13 @@ describe("sendReply failure handling", () => {
       code: "mailbox_not_active",
     });
     expect(setMailboxStatus).toHaveBeenCalledWith("mb1", "paused");
-    expect(sendMessage).not.toHaveBeenCalled();
+    expect(updateManualReply).toHaveBeenCalledWith(
+      "row1",
+      expect.objectContaining({ status: "failed" }),
+    );
   });
 
-  it("records a failed row for a definite 429 failure", async () => {
+  it("records a definite failure for a 429", async () => {
     vi.mocked(sendMessage).mockRejectedValue(
       new GmailApiError("rate limited", { status: 429 }),
     );
@@ -257,7 +329,7 @@ describe("sendReply failure handling", () => {
     );
   });
 
-  it("reconciles an ambiguous failure from the thread before reporting it", async () => {
+  it("reconciles an ambiguous send from the thread and records it sent", async () => {
     vi.mocked(sendMessage).mockRejectedValue(
       new GmailApiError("timeout", { status: 0 }),
     );
@@ -276,7 +348,7 @@ describe("sendReply failure handling", () => {
     );
   });
 
-  it("falls back to the RFC 822 search when the thread does not show it", async () => {
+  it("falls back to the RFC 822 search", async () => {
     vi.mocked(sendMessage).mockRejectedValue(
       new GmailApiError("timeout", { status: 0 }),
     );
@@ -297,7 +369,7 @@ describe("sendReply failure handling", () => {
     );
   });
 
-  it("records a failed row when an ambiguous send is nowhere in Gmail", async () => {
+  it("records unknown (not failed) when an ambiguous send cannot be confirmed", async () => {
     vi.mocked(sendMessage).mockRejectedValue(
       new GmailApiError("timeout", { status: 0 }),
     );
@@ -307,11 +379,11 @@ describe("sendReply failure handling", () => {
     vi.mocked(findMessageByRfc822Id).mockResolvedValue(null);
 
     await expect(sendReply("t1", BODY, TOKEN)).rejects.toMatchObject({
-      code: "reply_send_failed",
+      code: "reply_unknown",
     });
     expect(updateManualReply).toHaveBeenCalledWith(
       "row1",
-      expect.objectContaining({ status: "failed" }),
+      expect.objectContaining({ status: "unknown", gmailMessageId: null }),
     );
   });
 
@@ -319,21 +391,100 @@ describe("sendReply failure handling", () => {
     await expect(sendReply("t1", BODY, TOKEN)).resolves.toMatchObject({
       id: "g1",
     });
-    expect(reserveManualReply).toHaveBeenCalledWith(
-      expect.objectContaining({ clientToken: TOKEN, threadId: "t1" }),
-    );
     expect(updateManualReply).toHaveBeenCalledWith(
       "row1",
       expect.objectContaining({ status: "sent", gmailMessageId: "g1" }),
     );
   });
 
-  it("still succeeds when the post-send manual_replies row cannot be written", async () => {
+  it("reserves the token before sending", async () => {
+    await expect(sendReply("t1", BODY, TOKEN)).resolves.toMatchObject({
+      id: "g1",
+    });
+    expect(
+      vi.mocked(reserveManualReply).mock.invocationCallOrder[0],
+    ).toBeLessThan(
+      vi.mocked(sendMessage).mock.invocationCallOrder[0] ??
+        Number.POSITIVE_INFINITY,
+    );
+  });
+
+  it("still succeeds when the post-send row update fails", async () => {
     vi.mocked(updateManualReply).mockRejectedValue(new Error("db down"));
 
     await expect(sendReply("t1", BODY, TOKEN)).resolves.toMatchObject({
       id: "g1",
       threadId: "t1",
+    });
+  });
+});
+
+describe("openThread recipient", () => {
+  it("skips a newer DSN and names the human sender", async () => {
+    vi.mocked(getThread).mockResolvedValue({
+      id: "t1",
+      historyId: null,
+      messages: [
+        fullMessage(),
+        fullMessage({
+          id: "m2",
+          headers: {
+            from: "Mail Delivery Subsystem <mailer-daemon@googlemail.com>",
+            to: "me@example.com",
+            subject: "Delivery Status Notification",
+            date: "Thu, 19 Nov 2026 11:00:00 +0000",
+            "message-id": "<dsn@googlemail.com>",
+          },
+        }),
+      ],
+    } as never);
+
+    const view = await openThread("t1");
+    expect(view.recipient).toEqual({
+      name: "Jordan Lee",
+      email: "jordan@acme.com",
+    });
+  });
+
+  it("uses the From name when Reply-To is empty", async () => {
+    vi.mocked(getThread).mockResolvedValue({
+      id: "t1",
+      historyId: null,
+      messages: [
+        fullMessage({
+          headers: { "reply-to": "" },
+        }),
+      ],
+    } as never);
+
+    const view = await openThread("t1");
+    expect(view.recipient).toEqual({
+      name: "Jordan Lee",
+      email: "jordan@acme.com",
+    });
+  });
+
+  it("maps a missing thread, auth failure, and transient failure", async () => {
+    vi.mocked(getThread).mockRejectedValue(
+      new GmailApiError("missing", { status: 404 }),
+    );
+    await expect(openThread("t1")).rejects.toMatchObject({
+      code: "thread_not_found",
+    });
+
+    vi.mocked(getThread).mockRejectedValue(
+      new GmailApiError("revoked", { status: 401, authError: true }),
+    );
+    await expect(openThread("t1")).rejects.toMatchObject({
+      code: "mailbox_not_active",
+    });
+    expect(setMailboxStatus).toHaveBeenCalledWith("mb1", "paused");
+
+    vi.mocked(getThread).mockRejectedValue(
+      new GmailApiError("upstream", { status: 500 }),
+    );
+    await expect(openThread("t1")).rejects.toMatchObject({
+      code: "thread_open_failed",
     });
   });
 });
