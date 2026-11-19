@@ -4,6 +4,7 @@ import {
   BAD_REQUEST_CODES,
   DataError,
   isForeignKeyViolation,
+  isLeadDeleteBlocked,
   isUniqueViolation,
   statusForDataError,
   type DataErrorCode,
@@ -23,6 +24,19 @@ describe("postgres error detection", () => {
     expect(isForeignKeyViolation({ code: "23505" })).toBe(false);
     expect(isForeignKeyViolation(undefined)).toBe(false);
     expect(isForeignKeyViolation({ code: 23503 })).toBe(false);
+  });
+
+  it("detects the lead delete guard's refusal", () => {
+    expect(
+      isLeadDeleteBlocked({ code: "P0001", message: "lead_in_enrollments" }),
+    ).toBe(true);
+    expect(
+      isLeadDeleteBlocked({ code: "P0001", message: "other failure" }),
+    ).toBe(false);
+    expect(isLeadDeleteBlocked({ code: "23503", message: "lead_in_enrollments" }))
+      .toBe(false);
+    expect(isLeadDeleteBlocked({ code: "P0001", message: 42 })).toBe(false);
+    expect(isLeadDeleteBlocked(null)).toBe(false);
   });
 });
 

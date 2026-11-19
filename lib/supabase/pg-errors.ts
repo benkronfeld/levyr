@@ -21,6 +21,7 @@ export type DataErrorCode =
   | "sequence_not_found"
   | "sequence_not_draft"
   | "sequence_not_active"
+  | "sequence_send_in_flight"
   | "sequence_no_mailbox"
   | "sequence_no_steps"
   | "invalid_steps"
@@ -56,6 +57,13 @@ export function isForeignKeyViolation(error: unknown): boolean {
   return pgErrorCode(error) === "23503";
 }
 
+/** The `guard_lead_delete` trigger's raise: plpgsql P0001, message-named. */
+export function isLeadDeleteBlocked(error: unknown): boolean {
+  if (pgErrorCode(error) !== "P0001") return false;
+  const message = (error as { message?: unknown }).message;
+  return typeof message === "string" && message.includes("lead_in_enrollments");
+}
+
 const CONFLICT_CODES: ReadonlySet<DataErrorCode> = new Set<DataErrorCode>([
   "duplicate_email",
   "lead_in_enrollments",
@@ -64,6 +72,7 @@ const CONFLICT_CODES: ReadonlySet<DataErrorCode> = new Set<DataErrorCode>([
   "template_in_use",
   "sequence_not_draft",
   "sequence_not_active",
+  "sequence_send_in_flight",
 ]);
 
 const NOT_FOUND_CODES: ReadonlySet<DataErrorCode> = new Set<DataErrorCode>([

@@ -29,7 +29,7 @@ describe("friendlyApiErrorPayload", () => {
       "That folder is no longer available.",
     );
     expect(friendlyApiErrorPayload({ error: "lead_in_enrollments" })).toBe(
-      "This lead belongs to an enrollment and cannot be deleted.",
+      "This lead is in a draft or active sequence and cannot be deleted.",
     );
     expect(friendlyApiErrorPayload({ error: "template_not_found" })).toBe(
       "That template no longer exists.",

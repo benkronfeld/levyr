@@ -17,6 +17,41 @@
 
 ---
 
+## 2026-11-19 — Split the code review out of `/git-main`
+
+- **Changed:** `/git-main` no longer spawns the `feature-dev:code-reviewer` subagent. It still reads the branch diff and applies the blocking checklist itself, runs `lint`/`typecheck`/`test`/`build`, and merges only on a clean review, so a run costs one review pass instead of waiting for a second agent.
+- **Added:** `/review-branch` (`.claude/commands/review-branch.md`) is the standalone, read-only reviewer. It reviews the named branch, the checked-out branch, or the newest unmerged branch against `origin/main`, combines its own reading with a `feature-dev:code-reviewer` pass, and reports findings by severity with `file:line`. It never stages, commits, merges, or edits.
+- **Why:** Ben asked that the reviewer not run again inside every `/git-main` attempt.
+- **Where:** `.claude/commands/git-main.md`, `.claude/commands/review-branch.md`, and the slash-command table in `Core Documentation/CLAUDE.md`. After adding the command, run `/reload-skills` so the session sees it.
+
+## 2026-11-19 — Edit preview emails in place
+
+- **Changed:** In the wizard's Preview stage, each step card is now an editable email composer. Clicking the subject line or the body edits that recipient's message directly, so the **Edit for {first name}** button is gone. **Save** appears once the draft differs from the rendered email, **Cancel** discards the draft, and **Reset to step** still removes the override. The **Edited for {name}**, unresolved-attribute, and template/custom badges remain.
+- **Changed:** The sandboxed iframe preview and its font collection were removed. The composer shows the same rendered subject and HTML body (attributes already resolved for the selected lead). An emptied body is saved as null and falls back to the step body; an untouched inherited subject still saves as null so a subjectless follow-up keeps replying in-thread.
+- **Why:** Ben asked for editing to start by clicking the subject or body rather than pressing a separate edit button.
+- **Where:** `components/sequences/wizard/preview-stage.tsx`; removed `lib/sequences/preview-document.ts` and `lib/sequences/preview-document.test.ts`. Typecheck, lint, **731 tests in 56 files**, and build pass; not browser- or production-verified.
+
+## 2026-11-19 — Deleting a lead depends on sequence status, not on having been enrolled
+
+- **Changed:** A contact in the People table can be deleted unless it is in a draft or active sequence. Previously any `enrollments` row blocked the delete — including one in a sequence that finished — because `enrollments.lead_id` was `NOT NULL` with no `ON DELETE` action, so the foreign key refused the delete.
+- **Changed:** `enrollments.lead_id` is now nullable with `on delete set null`, and a `BEFORE DELETE` trigger (`guard_lead_delete`) refuses the delete only while the lead has an enrollment in a non-completed sequence, or is still in a non-completed sequence's saved audience snapshot (`sequences.audience_lead_ids` — a draft whose audience keeps a deleted id could not launch, since the wizard cannot deselect it). A completed sequence's enrollment, messages, and events survive with `lead_id` cleared, so its sent/reply/open metrics do not change.
+- **Changed:** The refusal is reported as the existing `lead_in_enrollments` 409, with copy updated in the single-delete route, the friendly error map, and the bulk-delete result line: "This lead is in a draft or active sequence and cannot be deleted."
+- **Where:** `supabase/migrations/20261119100000_lead_delete_when_sequences_finished.sql` (**applied to the linked project on 2026-11-19**; behavior verified there in a rolled-back transaction), `lib/supabase/pg-errors.ts` (`isLeadDeleteBlocked`), `lib/supabase/leads.ts` (`deleteLead`), `app/api/leads/[id]/route.ts`, `lib/api/error-copy.ts`, `components/leads/leads-workspace.tsx`, and tests in `lib/supabase/pg-errors.test.ts` / `lib/api/error-copy.test.ts`.
+
+## 2026-11-19 — Keep unsubscribe links working after a sequence is deleted
+
+- **Fixed:** Deleting a sequence removes the `messages` rows that back its delivered `/u/<token>` links, so a recipient clicking Unsubscribe afterwards saw an invalid-link page and was never suppressed — breaking the "never email someone who unsubscribed" invariant if that contact was later re-enrolled. `delete_sequence()` now archives the token and recipient of every sent message into the new owner-selectable `optout_tokens` table before deleting the rows; `getOptOutTarget` prefers the live message and falls back to the archive, which adds suppression and records one deduplicated `unsubscribe` event (`source_message_id = optout:token:<token>`). There is no enrollment left to stop in that case. Migration `20261119110000_optout_token_fallback.sql` (table + `delete_sequence` replacement), **applied to the linked project on 2026-11-19**.
+- **Fixed:** In the wizard Preview stage, **Reset to step** then typing before the refetch returned could snap the composer back to the stale pre-reset render and lose the typed text; a draft-change flag now cancels the pending adoption, so typing after the reset survives.
+- **Fixed:** Deleting from the detail page now calls `router.refresh()` after navigating, so the 30-second dynamic route cache cannot show the deleted row.
+- **Why:** found by the mandatory `/git-main` reviewer, which blocked the merge on the unsubscribe-link break.
+- **Where:** `supabase/migrations/20261119110000_optout_token_fallback.sql`, `lib/supabase/optout.ts`, `components/sequences/wizard/preview-stage.tsx`, `components/sequences/sequence-detail.tsx`. Typecheck, lint, and **731 tests in 56 files** pass. A seeded check on the linked project passed 6/6 with zero residue: a sent message's token was archived on deletion, the archived `/u/<token>` page rendered the recipient's address instead of "not valid", and an unknown token still read invalid.
+
+## 2026-11-19 — Delete a sequence in any status
+
+- **Added:** The all-sequences actions menu and the detail page offer **Delete** for drafts, active (running or paused), and finished sequences. Deleting an active sequence pauses it and removes it with its enrollments, messages, events, per-recipient overrides, and steps in one transaction; the confirmation says what will be lost. A claimed send in flight is refused with `sequence_send_in_flight` (409, "This sequence is sending an email right now. Try again in a minute.").
+- **Why:** Ben asked for a delete action; previously only drafts could be deleted, so a stopped or finished sequence could not be removed at all.
+- **Where:** `supabase/migrations/20261119020000_delete_sequence.sql` (service-role-only `delete_sequence()`, **applied to the linked project on 2026-11-19**), `lib/supabase/sequences.ts` (`deleteSequence` replaces `deleteDraftSequence`), `app/api/sequences/[id]/route.ts`, `lib/sequences/delete.ts` (confirmation copy), `components/sequences/{sequence-columns,sequences-workspace,sequence-detail}.tsx`, and the error-code plumbing (`sequence_send_in_flight`). Typecheck, lint, **731 tests in 56 files**, and build pass. A seeded database check on the linked project passed 12/12: the in-flight refusal (`sequence_send_in_flight`, sequence survives), the full active-sequence delete (sequence, steps, enrollments, overrides, messages, and events gone), `sequence_not_found` on a missing id, and draft deletion — with zero residue. The UI change is not yet browser-verified.
+
 ## 2026-11-19 — Merged M5 (Sequences UI) into `main`
 
 - **Changed:** `milestone-5-sequences-ui-2026-11-16-001056` (tip `95bc5b6`, eight commits ahead of `main` at `3bfdb72`) was merged with `--no-ff` at `a7fd6a9`. The merge brings the all-sequences table, the four-stage wizard, the detail and draft-edit pages, the public opt-out page, company tag colors, optional template subjects, drag-and-drop ordering, and every pre-merge review fix, including the atomic step replace and the save-id idempotency key (migrations through `20261119010000_step_save_idempotency.sql`, already applied to the linked project).

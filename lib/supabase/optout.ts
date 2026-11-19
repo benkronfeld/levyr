@@ -18,7 +18,13 @@ import { addSuppression, isSuppressed } from "@/lib/supabase/suppression";
  */
 
 export interface OptOutTarget {
-  messageId: string;
+  /** The token that was clicked; the event's dedupe key. */
+  token: string;
+  /**
+   * Null when the sequence was deleted and only the archived token remains:
+   * the recipient is still suppressed, but there is no enrollment to stop.
+   */
+  messageId: string | null;
   enrollmentId: string | null;
   sequenceId: string | null;
   /** Enrollment status, or null when the message has no enrollment. */
@@ -52,8 +58,10 @@ function oneEmbedded<T>(value: T | T[] | null): T | null {
 /**
  * Resolves an opt-out token to the message it belongs to. Only sent messages
  * are eligible: a scheduled row's token has never been delivered, so there is
- * nothing the recipient could have clicked. Unknown, unsent, and malformed
- * tokens all return null and are indistinguishable to the caller.
+ * nothing the recipient could have clicked. A token whose message row is gone
+ * (its sequence was deleted) falls back to the address archived at delete
+ * time, so the link in delivered mail keeps working. Unknown, unsent, and
+ * malformed tokens all return null and are indistinguishable to the caller.
  */
 export async function getOptOutTarget(
   token: string,
@@ -65,7 +73,7 @@ export async function getOptOutTarget(
     .maybeSingle();
 
   if (error) throw repositoryError("getOptOutTarget", error.message);
-  if (data === null) return null;
+  if (data === null) return getArchivedOptOutTarget(token);
 
   const record = data as unknown as OptOutMessageRecord;
   if (record.sent_at === null) return null;
@@ -76,10 +84,38 @@ export async function getOptOutTarget(
   const enrollment = oneEmbedded(record.enrollments);
 
   return {
+    token,
     messageId: record.id,
     enrollmentId: record.enrollment_id,
     sequenceId: enrollment?.sequence_id ?? null,
     enrollmentStatus: enrollment?.status ?? null,
+    email,
+    alreadySuppressed: await isSuppressed(email, emailDomainOf(email)),
+  };
+}
+
+/** The recipient archived by `delete_sequence()` when its messages went away. */
+async function getArchivedOptOutTarget(
+  token: string,
+): Promise<OptOutTarget | null> {
+  const { data, error } = await supabaseAdmin()
+    .from("optout_tokens")
+    .select("email")
+    .eq("tracking_token", token)
+    .maybeSingle();
+
+  if (error) throw repositoryError("getArchivedOptOutTarget", error.message);
+  if (data === null) return null;
+
+  const email = ((data as { email: string | null }).email ?? "").trim();
+  if (email === "") return null;
+
+  return {
+    token,
+    messageId: null,
+    enrollmentId: null,
+    sequenceId: null,
+    enrollmentStatus: null,
     email,
     alreadySuppressed: await isSuppressed(email, emailDomainOf(email)),
   };
@@ -122,7 +158,12 @@ export async function applyOptOut(
     type: "unsubscribe",
     messageId: target.messageId,
     enrollmentId: target.enrollmentId,
-    sourceMessageId: `optout:${target.messageId}`,
+    // A live message keys by its id; an archived token keys by the token, so
+    // repeating the click cannot insert a second event either way.
+    sourceMessageId:
+      target.messageId === null
+        ? `optout:token:${target.token}`
+        : `optout:${target.messageId}`,
   });
 
   if (target.enrollmentId === null || target.enrollmentStatus === null) {

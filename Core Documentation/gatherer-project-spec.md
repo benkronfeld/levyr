@@ -426,7 +426,11 @@ create unique index found_emails_lookup
 create table enrollments (
   id uuid primary key default gen_random_uuid(),
   sequence_id uuid not null references sequences(id) on delete cascade,
-  lead_id uuid not null references leads(id),
+  -- Nullable: cleared when the lead is deleted. A BEFORE DELETE guard on leads
+  -- refuses while the lead is in a draft or active sequence's audience or has
+  -- an enrollment in a non-completed sequence, so a deleted lead only ever
+  -- leaves history behind in a completed sequence.
+  lead_id uuid references leads(id) on delete set null,
   status enrollment_status not null default 'active',
   current_step int not null default 0,
   created_at timestamptz default now()

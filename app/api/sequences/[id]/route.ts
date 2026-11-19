@@ -5,7 +5,7 @@ import { apiError, fieldErrors, json, parseJson } from "@/lib/api/responses";
 import { sequenceUpdateSchema, windowOrderIsValid } from "@/lib/sequences/schema";
 import { DataError, statusForDataError } from "@/lib/supabase/pg-errors";
 import {
-  deleteDraftSequence,
+  deleteSequence,
   getSequence,
   getSequenceDetail,
   updateSequenceDraft,
@@ -117,7 +117,10 @@ export async function PATCH(
   }
 }
 
-/** DELETE /api/sequences/:id — draft-only delete. */
+/**
+ * DELETE /api/sequences/:id — deletes any sequence. An active sequence is
+ * paused first; a send already in flight is `sequence_send_in_flight` (409).
+ */
 export async function DELETE(
   _request: Request,
   context: SequenceRouteContext,
@@ -131,7 +134,7 @@ export async function DELETE(
   }
 
   try {
-    const deleted = await deleteDraftSequence(id);
+    const deleted = await deleteSequence(id);
     if (!deleted) return apiError("sequence_not_found", 404);
 
     return new Response(null, {

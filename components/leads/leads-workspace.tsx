@@ -209,7 +209,7 @@ export function LeadsWorkspace({
         const parts = [`${result.deleted} deleted.`];
         if (result.blocked > 0) {
           parts.push(
-            `${result.blocked} could not be deleted because they belong to an enrollment.`,
+            `${result.blocked} could not be deleted because they're in a draft or active sequence.`,
           );
         }
         if (result.failed > 0) {

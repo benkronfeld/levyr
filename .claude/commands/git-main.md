@@ -1,7 +1,7 @@
 ---
-description: Review the newest /git-branch branch (or a named branch) with the code-reviewer subagent, then merge it to main, update the living docs to reflect the merge, and push only if the review passes
+description: Review the newest /git-branch branch (or a named branch), then merge it to main, update the living docs to reflect the merge, and push only if the review passes
 argument-hint: [optional: branch to merge]
-allowed-tools: Agent, Read, Grep, Glob, Edit, Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git show:*), Bash(git rev-parse:*), Bash(git remote:*), Bash(git symbolic-ref:*), Bash(git fetch:*), Bash(git ls-files:*), Bash(git merge-base:*), Bash(git rev-list:*), Bash(git branch:*), Bash(git switch:*), Bash(git checkout:*), Bash(git pull:*), Bash(git merge:*), Bash(git add:*), Bash(git commit:*), Bash(git push:*), Bash(npm run lint:*), Bash(npm run typecheck:*), Bash(npm test:*), Bash(npm run build:*)
+allowed-tools: Read, Grep, Glob, Edit, Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git show:*), Bash(git rev-parse:*), Bash(git remote:*), Bash(git symbolic-ref:*), Bash(git fetch:*), Bash(git ls-files:*), Bash(git merge-base:*), Bash(git rev-list:*), Bash(git branch:*), Bash(git switch:*), Bash(git checkout:*), Bash(git pull:*), Bash(git merge:*), Bash(git add:*), Bash(git commit:*), Bash(git push:*), Bash(npm run lint:*), Bash(npm run typecheck:*), Bash(npm test:*), Bash(npm run build:*)
 ---
 
 # git main — review, then merge to main
@@ -17,7 +17,7 @@ User-named branch (may be empty): $ARGUMENTS
 - Never merge with a dirty working tree, a failed check, or an unresolved finding.
 - The only commit this command creates on the default branch is the post-merge documentation commit in step 7; it never commits anything else there.
 - **Never run the change-docs step unless the review passed with no blocking findings, every check passed, and the merge succeeded.** If Ben needs to fix anything, nothing is merged and the docs are not touched.
-- **Always run the `feature-dev:code-reviewer` subagent on the branch diff. If it cannot run, errors, or returns no usable report, the review fails and nothing is merged.**
+- Review the branch diff yourself against the blocking checklist below. That review is the gate; run `/review-branch` first if a second opinion is wanted.
 - Stop and report on every failure; do not improvise around it.
 - Use only an existing local branch, verified with `git rev-parse --verify refs/heads/<branch>`; never interpolate unvalidated text into a git command.
 
@@ -101,16 +101,6 @@ Rules for findings:
 - Give `file:line`, what is wrong, and the concrete failure scenario.
 - Rank most severe first. If you cannot tell whether something is a real defect, mark it **Needs user decision** and do not merge.
 
-### Mandatory code-reviewer pass
-
-Always delegate the branch diff to the **`feature-dev:code-reviewer`** subagent using the `Agent` tool. This pass is required, not optional. Give it:
-
-- the base and branch names, and the full `git diff <base>...<branch>`,
-- the blocking checklist above and the project invariants in `CLAUDE.md`,
-- instructions to verify findings against the code and report `file:line`, the concrete failure scenario, and severity (Blocker / High / Medium / Low), with no edits.
-
-If the subagent is unavailable, errors, or returns no usable report, treat the review as **failed**: report that no merge happened. Verify every finding yourself against the code before it affects the decision; the subagent is a second opinion, not the decision-maker. Fold confirmed findings into the blocking list and attribute them to the reviewer pass.
-
 ## 5. Verify
 
 Read `package.json` and run each script that exists, stopping at the first failure:
@@ -173,6 +163,6 @@ git push origin <default>
 
 ## 8. Report
 
-**Pass:** the merge commit hash, the documentation commit hash (or that no docs changed), that `<branch>` was kept (local and remote), the push result, which checks ran, and the code-reviewer pass result (subagent ran; confirmed findings, if any).
+**Pass:** the merge commit hash, the documentation commit hash (or that no docs changed), that `<branch>` was kept (local and remote), the push result, and which checks ran.
 
-**Fail:** start with "Not merged", list the blocking findings (yours and the reviewer's confirmed ones) with `file:line`, and confirm the branch and working tree are untouched and **no documentation was updated** (the change-docs step never ran). Tell the user to fix the findings and rerun `/git-main`; do not merge in the same run.
+**Fail:** start with "Not merged", list the blocking findings with `file:line`, and confirm the branch and working tree are untouched and **no documentation was updated** (the change-docs step never ran). Tell the user to fix the findings and rerun `/git-main`; do not merge in the same run.

@@ -17,6 +17,7 @@ import { pageRange, totalPages } from "@/lib/pagination";
 import {
   DataError,
   isForeignKeyViolation,
+  isLeadDeleteBlocked,
   isUniqueViolation,
 } from "@/lib/supabase/pg-errors";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -387,12 +388,12 @@ export async function removeLeadsFromLists(
 
 export interface BulkDeleteResult {
   deleted: number;
-  /** Leads that still belong to an enrollment. */
+  /** Leads still in a draft or active sequence (audience or enrollment). */
   blocked: number;
   failed: number;
 }
 
-/** Deletes each lead independently so one enrollment cannot stop the batch. */
+/** Deletes each lead independently so one refusal cannot stop the batch. */
 export async function deleteLeads(
   ids: readonly string[],
 ): Promise<BulkDeleteResult> {
@@ -417,7 +418,11 @@ export async function deleteLeads(
   return result;
 }
 
-/** Deletes a lead unless an enrollment still references it. */
+/**
+ * Deletes a lead unless it belongs to a draft or active sequence. A completed
+ * sequence's enrollment, messages, and events are kept with `lead_id` cleared
+ * (`guard_lead_delete` + `on delete set null`), so its metrics do not change.
+ */
 export async function deleteLead(id: string): Promise<boolean> {
   const { data, error } = await supabaseAdmin()
     .from("leads")
@@ -427,7 +432,7 @@ export async function deleteLead(id: string): Promise<boolean> {
     .maybeSingle();
 
   if (error) {
-    if (isForeignKeyViolation(error)) {
+    if (isLeadDeleteBlocked(error) || isForeignKeyViolation(error)) {
       throw new DataError("lead_in_enrollments");
     }
     throw repositoryError("deleteLead", error.message);

@@ -23,6 +23,8 @@ const COPY: Record<string, string> = {
   sequence_not_draft:
     "This sequence has launched and can no longer be edited. Pause or resume it instead.",
   sequence_not_active: "This sequence is not active.",
+  sequence_send_in_flight:
+    "This sequence is sending an email right now. Try again in a minute.",
   sequence_no_mailbox: "Choose a sending mailbox before launching.",
   sequence_no_steps: "Add at least one email step before launching.",
   invalid_steps: "Check the email steps and try again.",
@@ -30,7 +32,8 @@ const COPY: Record<string, string> = {
   no_eligible_leads: "None of the selected leads can be enrolled right now.",
   mailbox_not_active: "That mailbox is paused or disconnected.",
   duplicate_email: "A lead with this email already exists.",
-  lead_in_enrollments: "This lead belongs to an enrollment and cannot be deleted.",
+  lead_in_enrollments:
+    "This lead is in a draft or active sequence and cannot be deleted.",
   unauthorized: "Your session expired. Sign in again.",
   internal_error: "Something went wrong. Try again.",
 };

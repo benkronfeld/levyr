@@ -11,12 +11,10 @@ import { sequenceColumns } from "@/components/sequences/sequence-columns";
 import { Button } from "@/components/ui/button";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
 import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
+import { deleteSequenceDescription } from "@/lib/sequences/delete";
 import type { SequenceListRow } from "@/lib/sequences/types";
 
 const GENERIC_ERROR = "Something went wrong. Try again.";
-
-const DELETE_DESCRIPTION =
-  "This permanently deletes the draft and its steps. This cannot be undone.";
 
 interface SequencesWorkspaceProps {
   sequences: SequenceListRow[];
@@ -103,7 +101,7 @@ export function SequencesWorkspace({ sequences }: SequencesWorkspaceProps) {
         headers: { Accept: "application/json" },
       });
 
-      // A 404 means the draft is already gone; treat it as success.
+      // A 404 means the sequence is already gone; treat it as success.
       if (!response.ok && response.status !== 404) {
         setDeleteError(await friendlyApiErrorResponse(response));
         return;
@@ -162,10 +160,15 @@ export function SequencesWorkspace({ sequences }: SequencesWorkspaceProps) {
         }}
         title={
           deleteTarget === null
-            ? "Delete draft?"
+            ? "Delete sequence?"
             : `Delete ${deleteTarget.name}?`
         }
-        description={deleteError ?? DELETE_DESCRIPTION}
+        description={
+          deleteError ??
+          (deleteTarget === null
+            ? ""
+            : deleteSequenceDescription(deleteTarget.status))
+        }
         confirmLabel="Delete"
         onConfirm={() => {
           void handleDelete();

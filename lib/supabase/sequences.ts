@@ -601,6 +601,7 @@ export async function updateSequenceDraft(
 const RPC_ERROR_CODES: readonly DataErrorCode[] = [
   "sequence_not_found",
   "sequence_not_draft",
+  "sequence_send_in_flight",
   "sequence_no_mailbox",
   "mailbox_not_active",
   "sequence_no_steps",
@@ -865,24 +866,21 @@ export async function resumeSequence(id: string): Promise<SequenceRow | null> {
 }
 
 /**
- * Deletes a draft only. False when the id does not exist; an existing
- * non-draft sequence throws `sequence_not_draft`.
+ * Deletes a sequence in any status. An active sequence is paused and its
+ * enrollments, messages, overrides, and steps are removed in the same
+ * transaction. False when the id does not exist; a claimed send in flight
+ * throws `sequence_send_in_flight`.
  */
-export async function deleteDraftSequence(id: string): Promise<boolean> {
-  const { data, error } = await supabaseAdmin()
-    .from("sequences")
-    .delete()
-    .eq("id", id)
-    .eq("status", "draft")
-    .select("id")
-    .maybeSingle();
+export async function deleteSequence(id: string): Promise<boolean> {
+  const { error } = await supabaseAdmin().rpc("delete_sequence", {
+    p_sequence_id: id,
+  });
 
-  if (error) throw repositoryError("deleteDraftSequence", error.message);
-  if (data !== null) return true;
-
-  const existing = await getSequence(id);
-  if (existing === null) return false;
-  throw new DataError("sequence_not_draft");
+  if (error) {
+    if (error.message.includes("sequence_not_found")) return false;
+    throwRpcError("deleteSequence", error.message);
+  }
+  return true;
 }
 
 /**
