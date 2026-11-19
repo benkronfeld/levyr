@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
 import { overrideSubjectForSave } from "@/lib/sequences/overrides";
+import { OVERRIDE_SUBJECT_MAX } from "@/lib/sequences/schema";
 import {
   buildPreviewDocument,
   type PreviewDocumentFonts,
@@ -507,6 +508,7 @@ function PreviewCard({
             <TemplateComposer
               subject={draftSubject}
               body={draftBody}
+              subjectMaxLength={OVERRIDE_SUBJECT_MAX}
               onSubjectChange={setDraftSubject}
               onBodyChange={setDraftBody}
             />

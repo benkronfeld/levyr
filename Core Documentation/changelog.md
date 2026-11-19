@@ -17,6 +17,13 @@
 
 ---
 
+## 2026-11-19 — Atomic step replacement and a longer override subject
+
+- **Fixed:** Step replacement and per-recipient override remapping now run in one transaction. `replace_sequence_steps()` gained `p_removed_positions` and `p_step_count_before`; it swaps the steps, calls `remap_sequence_step_overrides()` only when the current step count still matches, and deletes overrides past the new end. This closes the window where a failed remap left the steps saved while the retry guard skipped recovery, which could leave an override attached to the wrong step. The `(uuid, jsonb)` overload is dropped; the new signature keeps the same service-role-only access. Migration `20261119000000_atomic_step_replace.sql`, **applied to the linked project on 2026-11-19**.
+- **Fixed:** A per-recipient override subject may now be up to 250 characters (`OVERRIDE_SUBJECT_MAX`), matching the renderer's cap, so an inherited rendered subject longer than 200 can be saved. The preview editor's composer uses the same limit.
+- **Why:** the second pre-merge review found the remap was not atomic with the step replace and that a valid inherited subject could be rejected by the 200-character override cap.
+- **Where:** `lib/supabase/sequences.ts`, `lib/sequences/schema.ts`, `components/templates/template-composer.tsx`, `components/sequences/wizard/preview-stage.tsx`, migration `20261119000000_atomic_step_replace.sql`, and `lib/sequences/recipient-override-schema.test.ts`. Typecheck, lint, **728 tests in 56 files**, and build pass; the atomic path was verified through the steps API (a middle-step removal moved the surviving override, and a retried save did not shift it again) and the 250/251-character boundary through the overrides API.
+
 ## 2026-11-18 — Review fixes: preview edits, overrides, and launch guards
 
 - **Fixed:** In the wizard's Preview stage, each card is now keyed by recipient + step. Previously the card was keyed only by step, so switching the active recipient while an edit was open kept the old draft; saving then wrote that draft against the newly selected lead, giving one recipient another's personalized subject/body. Switching recipients now remounts the card and discards an unsaved edit.

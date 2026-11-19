@@ -15,6 +15,8 @@ import {
 import { hasTemplateBodyContent } from "@/lib/templates/body";
 
 export const SEQUENCE_NAME_MAX = 200;
+/** A rendered subject can reach 250 chars (`engine/render`); overrides follow. */
+export const OVERRIDE_SUBJECT_MAX = 250;
 export const SEQUENCE_STEP_DAYS_MAX = 365;
 export const SEQUENCE_MAX_STEPS = 20;
 export const PREVIEW_LEAD_CAP = 25;
@@ -237,7 +239,10 @@ export const sequenceRecipientOverrideSchema = z.object({
   subject: z
     .string()
     .trim()
-    .max(200, "Subject must be 200 characters or fewer.")
+    .max(
+      OVERRIDE_SUBJECT_MAX,
+      `Subject must be ${OVERRIDE_SUBJECT_MAX} characters or fewer.`,
+    )
     .refine(singleLine, "Subject must be a single line.")
     .nullable()
     .default(null),

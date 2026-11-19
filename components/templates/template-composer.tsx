@@ -55,6 +55,8 @@ interface TemplateComposerProps {
   subjectPlaceholder?: string;
   subjectError?: string;
   bodyError?: string;
+  /** Typing cap; per-recipient overrides allow a longer rendered subject. */
+  subjectMaxLength?: number;
 }
 
 const EDITOR_CONTENT_CLASS = [
@@ -127,6 +129,7 @@ export function TemplateComposer({
   onBodyChange,
   subjectPlaceholder = "Subject",
   subjectError,
+  subjectMaxLength = 200,
   bodyError,
 }: TemplateComposerProps) {
   const subjectId = useId();
@@ -314,7 +317,7 @@ export function TemplateComposer({
           value={subject}
           onChange={(event) => onSubjectChange(event.target.value)}
           placeholder={subjectPlaceholder}
-          maxLength={200}
+          maxLength={subjectMaxLength}
           autoComplete="off"
           aria-invalid={subjectError !== undefined}
           aria-describedby={subjectError !== undefined ? subjectErrorId : undefined}

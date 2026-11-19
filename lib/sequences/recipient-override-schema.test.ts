@@ -53,6 +53,19 @@ describe("sequenceRecipientOverrideSchema", () => {
     ).toBe(false);
   });
 
+  it("allows a rendered subject up to 250 characters", () => {
+    expect(
+      sequenceRecipientOverrideSchema.safeParse(
+        override({ subject: "a".repeat(250) }),
+      ).success,
+    ).toBe(true);
+    expect(
+      sequenceRecipientOverrideSchema.safeParse(
+        override({ subject: "a".repeat(251) }),
+      ).success,
+    ).toBe(false);
+  });
+
   it("rejects a body with no visible content", () => {
     expect(
       sequenceRecipientOverrideSchema.safeParse(override({ body: "<p> </p>" }))

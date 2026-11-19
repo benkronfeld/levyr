@@ -657,8 +657,11 @@ async function assertOpenerSubject(input: {
 
 /**
  * Replaces every step through `replace_sequence_steps()`, which locks the
- * sequence, requires draft status, validates the payload, and swaps the rows
- * in one transaction. Re-reads the saved steps ordered by position.
+ * sequence, requires draft status, validates the payload, swaps the rows, and
+ * remaps per-recipient overrides for any removed positions — all in one
+ * transaction, so a failed remap can never leave the steps and overrides out
+ * of step. `p_step_count_before` makes a retried request safe. Re-reads the
+ * saved steps ordered by position.
  */
 export async function replaceSequenceSteps(
   id: string,
@@ -674,57 +677,14 @@ export async function replaceSequenceSteps(
     });
   }
 
-  // The count is read before the replace so a retried request — whose first
-  // attempt already remapped — cannot shift the overrides a second time.
-  const shouldRemap = removedPositions.length > 0 && stepCountBefore !== undefined;
-  let currentStepCount: number | null = null;
-  if (shouldRemap) {
-    const { count, error: countError } = await supabaseAdmin()
-      .from("sequence_steps")
-      .select("id", { count: "exact", head: true })
-      .eq("sequence_id", id);
-
-    if (countError) {
-      throw repositoryError("replaceSequenceSteps", countError.message);
-    }
-    currentStepCount = count ?? 0;
-  }
-
   const { error } = await supabaseAdmin().rpc("replace_sequence_steps", {
     p_sequence_id: id,
     p_steps: steps,
+    p_removed_positions: [...removedPositions],
+    p_step_count_before: stepCountBefore ?? null,
   });
 
   if (error) throwRpcError("replaceSequenceSteps", error.message);
-
-  // A middle-step removal renumbers every later step; move each surviving
-  // override with its step and delete the removed step's rows.
-  if (shouldRemap && currentStepCount === stepCountBefore) {
-    const { error: remapError } = await supabaseAdmin().rpc(
-      "remap_sequence_step_overrides",
-      {
-        p_sequence_id: id,
-        p_removed_positions: [...removedPositions],
-      },
-    );
-
-    if (remapError) {
-      throwRpcError("replaceSequenceSteps", remapError.message);
-    }
-  }
-
-  // Overrides are keyed by position, so a shorter step list leaves rows for
-  // positions that no longer exist. Drop them before they can attach to a
-  // later step added at the same position.
-  const { error: cleanupError } = await supabaseAdmin()
-    .from("sequence_step_overrides")
-    .delete()
-    .eq("sequence_id", id)
-    .gte("step_position", steps.length);
-
-  if (cleanupError) {
-    throw repositoryError("replaceSequenceSteps", cleanupError.message);
-  }
 
   return readSteps(id);
 }
