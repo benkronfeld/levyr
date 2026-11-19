@@ -1,10 +1,16 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useReducer, useState, type FormEvent } from "react";
 
 import { TemplateComposer } from "@/components/templates/template-composer";
 import { Button } from "@/components/ui/button";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
+import {
+  createReplyDraft,
+  reduceReplyDraft,
+  type ReplyDraft,
+  type ReplyDraftAction,
+} from "@/lib/inbox/reply-draft";
 import { replyHtmlToText } from "@/lib/inbox/reply-text";
 import { hasTemplateBodyContent } from "@/lib/templates/body";
 
@@ -55,6 +61,10 @@ function readSentMessage(payload: unknown): SentMessage | null {
  * A rich reply composer: the same body editor as the template/sequence
  * composer (bold, italic, underline, lists, links, images, uploads), without
  * a subject row or attribute tokens. The reply keeps the thread's subject.
+ *
+ * One idempotency token belongs to the draft, not the body text: editing keeps
+ * it so a lost-response retry stays idempotent. Only a confirmed 200 or an
+ * explicit "Start over" rotates it.
  */
 export function ReplyComposer({
   threadId,
@@ -62,21 +72,29 @@ export function ReplyComposer({
   onSent,
   onSentUnknown,
 }: ReplyComposerProps) {
-  const [html, setHtml] = useState("");
-  const [clientToken, setClientToken] = useState(() => crypto.randomUUID());
-  // Remount the editor after a send so TipTap's undo history cannot restore
-  // the body that was just sent and offer it for a second send.
-  const [editorKey, setEditorKey] = useState(0);
+  const [draft, dispatch] = useReducer(
+    (state: ReplyDraft, action: ReplyDraftAction) =>
+      reduceReplyDraft(
+        state,
+        action,
+        action.type === "edit" ? state.token : crypto.randomUUID(),
+      ),
+    undefined,
+    () => createReplyDraft(crypto.randomUUID()),
+  );
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const html = draft.body;
   const canSend = hasTemplateBodyContent(html) && !sending;
 
   function handleBodyChange(value: string) {
-    setHtml(value);
-    // One token per draft: a retry of the same text is idempotent, while an
-    // edited draft is a new intended reply.
-    setClientToken(crypto.randomUUID());
+    dispatch({ type: "edit", body: value });
+  }
+
+  function startOver() {
+    dispatch({ type: "startOver" });
+    setError(null);
   }
 
   async function submit() {
@@ -94,7 +112,10 @@ export function ReplyComposer({
             "Content-Type": "application/json",
             Accept: "application/json",
           },
-          body: JSON.stringify({ body: html, client_token: clientToken }),
+          body: JSON.stringify({
+            body: html,
+            client_token: draft.token,
+          }),
         },
       );
 
@@ -110,26 +131,20 @@ export function ReplyComposer({
       try {
         payload = await response.json();
       } catch {
-        setHtml("");
-        setClientToken(crypto.randomUUID());
-        setEditorKey((value) => value + 1);
+        dispatch({ type: "sent" });
         onSentUnknown();
         return;
       }
 
       const message = readSentMessage(payload);
       if (message === null) {
-        setHtml("");
-        setClientToken(crypto.randomUUID());
-        setEditorKey((value) => value + 1);
+        dispatch({ type: "sent" });
         onSentUnknown();
         return;
       }
 
       onSent(message, { html, text: replyHtmlToText(html) });
-      setHtml("");
-      setClientToken(crypto.randomUUID());
-      setEditorKey((value) => value + 1);
+      dispatch({ type: "sent" });
     } catch {
       setError(GENERIC_ERROR);
     } finally {
@@ -152,7 +167,7 @@ export function ReplyComposer({
       </p>
 
       <TemplateComposer
-        key={editorKey}
+        key={draft.resetKey}
         body={html}
         onBodyChange={handleBodyChange}
         showSubject={false}
@@ -170,7 +185,15 @@ export function ReplyComposer({
         </p>
       ) : null}
 
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={startOver}
+          disabled={sending || !hasTemplateBodyContent(html)}
+        >
+          Start over
+        </Button>
         <Button type="submit" disabled={!canSend} aria-busy={sending}>
           {sending ? "Sending…" : "Send"}
         </Button>

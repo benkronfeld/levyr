@@ -74,7 +74,7 @@ describe("friendlyApiErrorPayload", () => {
       "That address is on the suppression list and cannot be emailed.",
     );
     expect(friendlyApiErrorPayload({ error: "reply_unknown" })).toBe(
-      "We couldn't confirm whether this reply was sent. Check the conversation; edit the reply to send a new one.",
+      "We couldn't confirm whether this reply was sent. Check the conversation; use Start over to send a new one.",
     );
     expect(friendlyApiErrorPayload({ error: "reply_send_failed" })).toBe(
       "The reply could not be sent. Your draft is still here.",

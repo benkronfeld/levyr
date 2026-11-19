@@ -31,7 +31,8 @@ export async function GET(request: Request): Promise<Response> {
 
   const rawSequenceId = new URL(request.url).searchParams.get("sequence_id");
   let sequenceId: string | null = null;
-  if (rawSequenceId !== null) {
+  // Match /api/inbox: an empty `?sequence_id=` means "all sequences".
+  if (rawSequenceId !== null && rawSequenceId !== "") {
     if (!UUID_SCHEMA.safeParse(rawSequenceId).success) {
       return apiError("invalid_request", 400);
     }

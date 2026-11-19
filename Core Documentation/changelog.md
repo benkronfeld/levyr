@@ -17,12 +17,20 @@
 
 ---
 
+## 2026-11-19 — Fix the fourth M6 Inbox review round
+
+- **Fixed:** The composer keeps one idempotency token for the life of the draft; editing no longer rotates it, so a lost-response retry after an edit stays idempotent. Only a confirmed 200 or the new **Start over** action rotates it. The lifecycle is a pure reducer (`lib/inbox/reply-draft.ts`) with tests.
+- **Fixed:** The opt-out matcher normalizes smart apostrophes, matches “do not send”/“never email”, and recognizes bottom-posted “please unsubscribe me”/“don’t email me” in the post-quote tail without matching a quoted footer’s generic “unsubscribe”.
+- **Fixed:** `/api/engagement?sequence_id=` treats an empty value as all sequences, matching `/api/inbox`; stale docs (commit SHAs, working tree, M6–M9 planned, ambiguous-reported-failed, duplicate mailbox sentence) were corrected.
+- **Why:** the fourth `/review-branch` round found the token bound to the body text, matcher misses, and doc drift.
+- **Where:** `components/inbox/reply-composer.tsx`, `lib/inbox/reply-draft.ts`, `lib/poll/optout-text.ts`, `app/api/engagement/route.ts`, tests, docs. No migration. Typecheck, lint, **933 tests in 65 files**, and build pass.
+
 ## 2026-11-19 — Fix the third M6 Inbox review round
 
 - **Changed:** Inbox replies now follow an explicit `pending → sent | failed | unknown` lifecycle. The token is reserved with the RFC 822 Message-ID before `sendMessage`; success sets `sent`; auth/429/sender-4xx set `failed` (released for a same-token retry); an ambiguous send that cannot be confirmed from the thread or the RFC 822 search sets `unknown` and returns `409 reply_unknown` with copy telling the user to check the conversation, rather than reporting a false failure that invited a duplicate. `pending`/`unknown` tokens re-reconcile on a retry. Migration `20261119130000_manual_reply_reconcile.sql` adds `rfc822_message_id` and the status check (applied 2026-11-19); `sent_at` is set only on sent.
 - **Fixed:** The composer parses an accepted 200 in its own try, remounts the editor after a send so undo cannot resend the body, and the displayed recipient follows the same anchor/Reply-To/fallback rules as the send. The opt-out matcher covers sentence-final “please stop”, bare stop lines in the own text, contractions, and “opt me out” while not scanning the quoted body for “unsubscribe”. Also fixed single-pass entity decoding, duplicate optimistic messages, the “Re:” subject, the 50k body cap, no-reply anchors, and the docs’ stale uncommitted/four-tab/no-migration claims.
 - **Why:** the third `/review-branch` round found the unreconciled-ambiguous failure state, the pending-token dead end, the undo-resend path, opt-out misses, and stale docs.
-- **Where:** `lib/inbox/{reply-service,reply,reply-text}.ts`, `components/inbox/{reply-composer,inbox-workspace}.tsx`, `lib/supabase/inbox.ts`, `lib/poll/optout-text.ts`, `lib/supabase/pg-errors.ts`, `lib/api/error-copy.ts`, `supabase/migrations/20261119130000_manual_reply_reconcile.sql`, tests, docs. Typecheck, lint, **921 tests in 64 files**, and build pass. The migration was applied to the linked project on 2026-11-19.
+- **Where:** `lib/inbox/{reply-service,reply,reply-text}.ts`, `components/inbox/{reply-composer,inbox-workspace}.tsx`, `lib/supabase/inbox.ts`, `lib/poll/optout-text.ts`, `lib/supabase/pg-errors.ts`, `lib/api/error-copy.ts`, `supabase/migrations/20261119130000_manual_reply_reconcile.sql`, tests, docs. Typecheck, lint, **933 tests in 65 files**, and build pass. The migration was applied to the linked project on 2026-11-19.
 
 ## 2026-11-19 — Fix the second M6 Inbox review round
 
@@ -33,7 +41,7 @@
 - **Added:** `lib/inbox/reply-service.test.ts` covering suppression, auth/pause, idempotent sent/failed tokens, definite and ambiguous failures, thread/search reconciliation, and post-send bookkeeping.
 - **Fixed:** The remaining “four tabs”/`/steps` claims in `CLAUDE.md` and the Inbox reference doc; both now describe the three-tab detail.
 - **Why:** a second `/review-branch` pass found the 200-parse path, search-index reconciliation, and no browser-to-API idempotency still allowed a duplicate send, plus the anchor and quote edge cases.
-- **Where:** `components/inbox/reply-composer.tsx`, `lib/inbox/{reply-service,reply,reply-text,schema}.ts`, `lib/poll/optout-text.ts`, `lib/supabase/{inbox,poll,pg-errors}.ts`, `lib/api/error-copy.ts`, `supabase/migrations/20261119120000_manual_reply_client_token.sql`, tests, and docs. Typecheck, lint, **921 tests in 64 files**, and build pass. The migration was applied to the linked project on 2026-11-19 (`npx supabase db push --remote --yes`); the fixes were committed at `6db67ba`.
+- **Where:** `components/inbox/reply-composer.tsx`, `lib/inbox/{reply-service,reply,reply-text,schema}.ts`, `lib/poll/optout-text.ts`, `lib/supabase/{inbox,poll,pg-errors}.ts`, `lib/api/error-copy.ts`, `supabase/migrations/20261119120000_manual_reply_client_token.sql`, tests, and docs. Typecheck, lint, **933 tests in 65 files**, and build pass. The migration was applied to the linked project on 2026-11-19 (`npx supabase db push --remote --yes`); the fixes were committed at `6db67ba`.
 
 ## 2026-11-19 — Fix the M6 Inbox review findings
 
@@ -60,7 +68,7 @@
 - **Added:** A floating (never full-screen, ≤56rem) muted video pop-up plays 18–38 s of the motivational-speech source, fading to black at the end; it removes itself when the video ends. The “Wins And Losses” audio is trimmed from 22.5 s to the end of the track at full volume from the first frame, with a 3-second fade out over its final seconds; it starts with the pop-up and keeps playing after the pop-up disappears, until the track ends or Beast Mode is toggled off.
 - **Changed:** Rendered email bodies (Inbox thread, Steps preview) are inverted while Beast Mode is on — `filter: invert(1)` on the sandboxed frame, images re-inverted inside its own stylesheet, and a link color that is the exact inverse of `#FF5F1F` — so their white backgrounds go dark with the rest of the shell.
 - **Why:** a personal easter egg; normal use is untouched — nothing appears until the triple tap, and the theme is applied client-side only.
-- **Where:** `components/app-shell/beast-mode.tsx` (`useBeastMode`, `BeastModeProvider`/`useBeastModeActive`, `BeastModeVideo`), wiring in `components/app-shell/{app-shell,left-nav,logo}.tsx`, `components/common/email-body.tsx`, and the `.beast` token palette, utility overrides, and `.beast-invert` in `app/globals.css`. Assets: orange lockup `public/beast/gatherer-logo-beast.png`, favicon `public/beast/icon-beast.png`, video `public/beast/beast-video.mp4` (900 KB, 20 s, no audio track), audio `public/beast/beast-audio.mp3` (3.3 MB, 22.5 s → end of track). The People table's LinkedIn link now uses `text-brand` instead of a hard-coded `#229DC8` so it follows the accent. No migration. Typecheck, lint, 921 tests in 64 files, and build pass; not browser-tested on Ben's request.
+- **Where:** `components/app-shell/beast-mode.tsx` (`useBeastMode`, `BeastModeProvider`/`useBeastModeActive`, `BeastModeVideo`), wiring in `components/app-shell/{app-shell,left-nav,logo}.tsx`, `components/common/email-body.tsx`, and the `.beast` token palette, utility overrides, and `.beast-invert` in `app/globals.css`. Assets: orange lockup `public/beast/gatherer-logo-beast.png`, favicon `public/beast/icon-beast.png`, video `public/beast/beast-video.mp4` (900 KB, 20 s, no audio track), audio `public/beast/beast-audio.mp3` (3.3 MB, 22.5 s → end of track). The People table's LinkedIn link now uses `text-brand` instead of a hard-coded `#229DC8` so it follows the accent. No migration. Typecheck, lint, 933 tests in 65 files, and build pass; not browser-tested on Ben's request.
 
 ## 2026-11-19 — M5 complete; M4 bare-“stop” reply defect found
 

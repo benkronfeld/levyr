@@ -17,7 +17,7 @@ const UNSUBSCRIBE_TEXT =
   /unsubscribe|opt[ -]?out|opt\s+me\s+out|remove me|take me off/i;
 
 const DO_NOT_CONTACT =
-  /\b(?:do\s+not|don'?t|dont)\s+(?:email|contact|message|write\s+to|reach\s+out\s+to)\b/i;
+  /\b(?:do\s+not|don'?t|dont|never)\s+(?:email|contact|message|send|write\s+to|reach\s+out\s+to)\b/i;
 
 const BARE_STOP =
   /^(?:please\s+)?stop\b[\s,!.']*(?:(?:thanks|thank\s+you|please)(?:[\s,!.'–—-]+[a-z]{1,20})?)?[\s,!.']*$/i;
@@ -36,11 +36,20 @@ const STOPS_AT_END =
  * ("-----Original Message-----" / "From:") shapes, including at position 0.
  */
 const QUOTE_START =
-  /(?:^|\s)(?:On\s+(?:(?:[A-Z][a-z]+),?\s+)?(?:(?:[A-Z][a-z]+\s+\d{1,2},\s+\d{4})|(?:\d{1,2}\s+[A-Z][a-z]+\s+\d{4}))[\s\S]*?\bwrote:|-----Original Message-----|From:\s)/i;
+  /(?:^|\s)(?:On\s+(?:(?:[A-Z][a-z]+),?\s+)?(?:(?:[A-Z][a-z]+\s+\d{1,2},\s+\d{4})|(?:\d{1,2}\s+[A-Z][a-z]+\s+\d{4}))[\s\S]*?\bwrote:|-----Original Message-----)|(?:^|\n)[ \t]*From:\s/i;
 
 /** A bottom-posted bare "stop" on its own line after the quoted original. */
 const BARE_STOP_LINE =
   /(?:^|\n)[ \t]*(?:please\s+)?stop\b[\s,!.']*(?:thanks|thank\s+you|please)?[\s,!.']*$/im;
+
+/**
+ * A bottom-posted opt-out after the quote. Deliberately narrower than
+ * UNSUBSCRIBE_TEXT: a quoted sequence footer ("Click here to unsubscribe")
+ * must not suppress a benign reply, but "please unsubscribe me" or
+ * "don't email me" in the tail is the person's own text.
+ */
+const TAIL_OPTOUT =
+  /\b(?:please\s+)?unsubscribe\s+me\b|\bplease\s+unsubscribe\b|\b(?:don'?t|do\s+not|never)\s+(?:email|contact|message|send)\b|\bopt\s+me\s+out\b/i;
 
 function matchesOptOut(text: string): boolean {
   return (
@@ -56,7 +65,8 @@ function matchesOptOut(text: string): boolean {
 /** True when the text asks to stop receiving email. Never throws on empty input. */
 export function isUnsubscribeText(text: string): boolean {
   if (typeof text !== "string") return false;
-  const value = text.trim();
+  // Normalize the smart apostrophes iOS/macOS clients emit before matching.
+  const value = text.replace(/[‘’´]/g, "'").trim();
   if (value === "") return false;
 
   const quote = value.match(QUOTE_START);
@@ -67,7 +77,10 @@ export function isUnsubscribeText(text: string): boolean {
   const tail = value.slice(index + quote[0].length).trim();
 
   // Check the reply's own text above the quote, plus a bottom-posted bare
-  // "stop" line after it. Never scan the quoted body for "unsubscribe": a
-  // quoted footer must not suppress a benign reply.
-  return matchesOptOut(ownText) || (tail !== "" && BARE_STOP_LINE.test(tail));
+  // "stop"/opt-out after it. Never scan the quoted body for the generic
+  // "unsubscribe" word: a quoted footer must not suppress a benign reply.
+  return (
+    matchesOptOut(ownText) ||
+    (tail !== "" && (BARE_STOP_LINE.test(tail) || TAIL_OPTOUT.test(tail)))
+  );
 }

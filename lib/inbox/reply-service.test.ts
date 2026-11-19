@@ -256,6 +256,33 @@ describe("sendReply idempotency", () => {
     );
   });
 
+  it("returns the recorded result for an unknown token found in the thread", async () => {
+    vi.mocked(findManualReplyByToken).mockResolvedValue(
+      existingRow({ status: "unknown" }) as never,
+    );
+    vi.mocked(getThreadMetadata).mockResolvedValue(
+      threadMetadata([sentMessage]) as never,
+    );
+
+    await expect(sendReply("t1", BODY, TOKEN)).resolves.toMatchObject({
+      id: "sent1",
+      threadId: "t1",
+    });
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("returns reply_send_failed when a failed row cannot be released", async () => {
+    vi.mocked(findManualReplyByToken).mockResolvedValue(
+      existingRow({ status: "failed" }) as never,
+    );
+    vi.mocked(deleteManualReply).mockRejectedValue(new Error("db down"));
+
+    await expect(sendReply("t1", BODY, TOKEN)).rejects.toMatchObject({
+      code: "reply_send_failed",
+    });
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
   it("refuses an unconfirmed pending token instead of resending", async () => {
     vi.mocked(findManualReplyByToken).mockResolvedValue(
       existingRow({ status: "pending" }) as never,
