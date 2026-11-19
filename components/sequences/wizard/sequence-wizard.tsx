@@ -11,7 +11,6 @@ import { PreviewStage } from "./preview-stage";
 import { SettingsStage, type SettingsStageErrors } from "./settings-stage";
 import { StageIndicator } from "./stage-indicator";
 import {
-  eligibleEntries,
   readAudienceClassification,
   readErrorCode,
   readJson,
@@ -22,13 +21,23 @@ import {
   type WizardStage,
 } from "./wizard-utils";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   friendlyApiErrorPayload,
   friendlyApiErrorResponse,
 } from "@/lib/api/error-copy";
 import type { MailboxPublic } from "@/lib/gmail/types";
 import type { ListTree } from "@/lib/lists/types";
-import { sequenceSettingsSchema } from "@/lib/sequences/schema";
+import {
+  SEQUENCE_NAME_MAX,
+  sequenceSettingsSchema,
+} from "@/lib/sequences/schema";
+import {
+  appendStepMemory,
+  removeStepMemory,
+  switchStepMode,
+  type StepModeMemory,
+} from "@/lib/sequences/step-mode-memory";
 import {
   appendFollowUp,
   blankStep,
@@ -37,7 +46,6 @@ import {
   type StepEditorValue,
 } from "@/lib/sequences/steps";
 import type {
-  AudienceBucket,
   AudienceClassification,
   SequenceDetail,
 } from "@/lib/sequences/types";
@@ -53,15 +61,21 @@ export interface SequenceWizardProps {
   mailboxes: MailboxPublic[];
   /** `settings.timezone` on create, the sequence's zone on edit. */
   defaultTimezone: string;
+  /** Settings defaults for a new sequence's send window. */
+  defaultWindowDays: number[];
+  /** Postgres `time`, e.g. "09:00:00". */
+  defaultWindowStart: string;
+  /** Postgres `time`, e.g. "17:00:00". */
+  defaultWindowEnd: string;
   /** Present only in edit mode. */
   sequence?: SequenceDetail;
 }
 
-interface DirtyFlags {
-  audience: boolean;
-  content: boolean;
-  settings: boolean;
-}
+/** One list's classification request: loading, ready, or failed. */
+type ListClassificationState =
+  | { listId: string; status: "loading" }
+  | { listId: string; status: "error"; error: string }
+  | { listId: string; status: "ready"; classification: AudienceClassification };
 
 function initialSteps(sequence: SequenceDetail | undefined): StepEditorValue[] {
   if (sequence === undefined || sequence.steps.length === 0) {
@@ -86,6 +100,9 @@ export function SequenceWizard({
   templates,
   mailboxes,
   defaultTimezone,
+  defaultWindowDays,
+  defaultWindowStart,
+  defaultWindowEnd,
   sequence,
 }: SequenceWizardProps) {
   const router = useRouter();
@@ -97,44 +114,52 @@ export function SequenceWizard({
   );
 
   const [name, setName] = useState(saved?.name ?? "");
-  const [category, setCategory] = useState(saved?.category ?? "");
-  const [listIds, setListIds] = useState<string[]>(
-    () => [...(saved?.audience_list_ids ?? [])],
+  /** The list whose table is showing; one list at a time, People-style. */
+  const [activeListId, setActiveListId] = useState<string | null>(
+    saved?.audience_list_ids[0] ?? null,
   );
+  /** Every list the user has opened; persisted as the audience lists. */
+  const [visitedListIds, setVisitedListIds] = useState<string[]>(() => [
+    ...new Set(saved?.audience_list_ids ?? []),
+  ]);
   const [selectedLeadIds, setSelectedLeadIds] = useState<Set<string>>(
     () => new Set(saved?.audience_lead_ids ?? []),
   );
 
-  const [classification, setClassification] =
-    useState<AudienceClassification | null>(null);
-  const [classificationLoading, setClassificationLoading] = useState(
-    () => (saved?.audience_list_ids.length ?? 0) > 0,
-  );
-  const [classificationError, setClassificationError] = useState<string | null>(
-    null,
-  );
+  const [classificationState, setClassificationState] =
+    useState<ListClassificationState | null>(() => {
+      const first = saved?.audience_list_ids[0];
+      return first === undefined
+        ? null
+        : { listId: first, status: "loading" };
+    });
   const [classificationNonce, setClassificationNonce] = useState(0);
-  const selectionInitialized = useRef(false);
-  const lastClassifiedListKey = useRef<string | null>(null);
 
   const [steps, setSteps] = useState<StepEditorValue[]>(() =>
     initialSteps(sequence),
   );
+  /**
+   * Client-only memory of each step's own custom content. Switching Custom →
+   * Template remembers it, and Template → Custom restores it rather than
+   * copying the template's text. It is never persisted and survives renders.
+   */
+  const stepModeMemory = useRef<StepModeMemory>([]);
 
   const [mailboxId, setMailboxId] = useState<string | null>(
     saved?.mailbox_id ?? null,
   );
   const [windowDays, setWindowDays] = useState<number[]>(() => {
-    const savedDays = (saved?.window_days ?? DEFAULT_WINDOW_DAYS).filter(
-      (day) => day >= 1 && day <= 5,
+    const days = (saved?.window_days ?? defaultWindowDays).filter(
+      (day) => day >= 1 && day <= 7,
     );
-    return savedDays.length > 0 ? savedDays : [...DEFAULT_WINDOW_DAYS];
+    const unique = [...new Set(days)].sort((left, right) => left - right);
+    return unique.length > 0 ? unique : [...DEFAULT_WINDOW_DAYS];
   });
   const [windowStart, setWindowStart] = useState(() =>
-    toTimeInput(saved?.window_start ?? "09:00"),
+    toTimeInput(saved?.window_start ?? defaultWindowStart),
   );
   const [windowEnd, setWindowEnd] = useState(() =>
-    toTimeInput(saved?.window_end ?? "17:00"),
+    toTimeInput(saved?.window_end ?? defaultWindowEnd),
   );
   const [timezone, setTimezone] = useState(
     saved?.timezone ?? defaultTimezone,
@@ -142,12 +167,6 @@ export function SequenceWizard({
   const [includeOptout, setIncludeOptout] = useState(
     saved?.include_optout ?? false,
   );
-
-  const [dirty, setDirty] = useState<DirtyFlags>(() => ({
-    audience: mode === "create",
-    content: mode === "create" || (sequence?.steps.length ?? 0) === 0,
-    settings: false,
-  }));
 
   const [audienceErrors, setAudienceErrors] = useState<AudienceStageErrors>(
     {},
@@ -162,107 +181,96 @@ export function SequenceWizard({
   const [contentPending, setContentPending] = useState(false);
   const [launchPending, setLaunchPending] = useState(false);
 
-  // Classify the selected lists, debounced, and reset the per-lead selection
-  // to every selectable lead whenever the list set changes.
+  // Classify the active list. The response drives the People-style table; it
+  // never changes the selection, which starts empty and only grows on an
+  // explicit click. Loading/error states are scoped to their list, and the
+  // handlers set the loading state before the request starts.
   useEffect(() => {
-    if (listIds.length === 0) return;
+    if (activeListId === null) return;
 
     const controller = new AbortController();
-    const listKey = listIds.join(",");
 
-    const timer = setTimeout(() => {
-      setClassification(null);
-      setClassificationError(null);
-      setClassificationLoading(true);
+    void (async () => {
+      try {
+        const response = await fetch("/api/sequences/audience", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({ list_ids: [activeListId] }),
+          signal: controller.signal,
+        });
 
-      void (async () => {
-        try {
-          const response = await fetch("/api/sequences/audience", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Accept: "application/json",
-            },
-            body: JSON.stringify({ list_ids: listIds }),
-            signal: controller.signal,
-          });
+        if (controller.signal.aborted) return;
 
-          if (controller.signal.aborted) return;
-
-          if (!response.ok) {
-            setClassificationError(
-              await friendlyApiErrorResponse(response, GENERIC_ERROR),
-            );
-            setClassificationLoading(false);
-            return;
-          }
-
-          const next = readAudienceClassification(await readJson(response));
-          if (controller.signal.aborted) return;
-
-          if (next === null) {
-            setClassificationError(GENERIC_ERROR);
-            setClassificationLoading(false);
-            return;
-          }
-
-          setClassification(next);
-
-          const eligible = new Set(
-            [...next.buckets.included, ...next.buckets.warned].map(
-              (entry) => entry.lead.id,
-            ),
+        if (!response.ok) {
+          const error = await friendlyApiErrorResponse(
+            response,
+            GENERIC_ERROR,
           );
-
-          // Decide outside the updater: React invokes updaters twice in
-          // Strict Mode, and mutating refs inside one would see the first
-          // pass's mutation on the second and drop the default selection.
-          const firstClassification = !selectionInitialized.current;
-          const listChanged = lastClassifiedListKey.current !== listKey;
-          selectionInitialized.current = true;
-          lastClassifiedListKey.current = listKey;
-
-          setSelectedLeadIds((current) => {
-            const kept = [...current].filter((id) => eligible.has(id));
-
-            // Before any classification result, keep a restored draft's
-            // per-lead selection when it still has eligible leads; otherwise
-            // start with every selectable lead.
-            if (firstClassification) {
-              return new Set(kept.length > 0 ? kept : eligible);
-            }
-
-            // A new list set defaults to every selectable lead; a retry of the
-            // same lists preserves the user's per-lead selection.
-            return listChanged ? new Set(eligible) : new Set(kept);
+          if (controller.signal.aborted) return;
+          setClassificationState({
+            listId: activeListId,
+            status: "error",
+            error,
           });
-
-          setClassificationLoading(false);
-        } catch {
-          if (!controller.signal.aborted) {
-            setClassificationError(GENERIC_ERROR);
-            setClassificationLoading(false);
-          }
+          return;
         }
-      })();
-    }, 300);
 
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [listIds, classificationNonce]);
+        const next = readAudienceClassification(await readJson(response));
+        if (controller.signal.aborted) return;
+
+        if (next === null) {
+          setClassificationState({
+            listId: activeListId,
+            status: "error",
+            error: GENERIC_ERROR,
+          });
+          return;
+        }
+
+        setClassificationState({
+          listId: activeListId,
+          status: "ready",
+          classification: next,
+        });
+      } catch {
+        if (!controller.signal.aborted) {
+          setClassificationState({
+            listId: activeListId,
+            status: "error",
+            error: GENERIC_ERROR,
+          });
+        }
+      }
+    })();
+
+    return () => controller.abort();
+  }, [activeListId, classificationNonce]);
+
+  const classification =
+    classificationState !== null &&
+    classificationState.listId === activeListId &&
+    classificationState.status === "ready"
+      ? classificationState.classification
+      : null;
+  const classificationLoading =
+    activeListId !== null &&
+    classificationState !== null &&
+    classificationState.listId === activeListId &&
+    classificationState.status === "loading";
+  const classificationError =
+    classificationState !== null &&
+    classificationState.listId === activeListId &&
+    classificationState.status === "error"
+      ? classificationState.error
+      : null;
 
   const previewLeadIds = useMemo(
     () => [...selectedLeadIds],
     [selectedLeadIds],
   );
-
-  function markDirty(flag: keyof DirtyFlags) {
-    setDirty((current) =>
-      current[flag] ? current : { ...current, [flag]: true },
-    );
-  }
 
   function clearAudienceError(field: keyof AudienceStageErrors) {
     setAudienceErrors((current) => {
@@ -284,60 +292,31 @@ export function SequenceWizard({
 
   function handleNameChange(value: string) {
     setName(value);
-    markDirty("audience");
     clearAudienceError("name");
     clearAudienceError("form");
   }
 
-  function handleCategoryChange(value: string) {
-    setCategory(value);
-    markDirty("audience");
-    clearAudienceError("category");
-    clearAudienceError("form");
-  }
-
-  function handleToggleList(listId: string) {
-    const next = listIds.includes(listId)
-      ? listIds.filter((id) => id !== listId)
-      : [...listIds, listId];
-    setListIds(next);
-    if (next.length === 0) {
-      setClassification(null);
-      setClassificationError(null);
-      setClassificationLoading(false);
-      setSelectedLeadIds(new Set());
-    } else {
-      setClassificationLoading(true);
-    }
-    markDirty("audience");
+  function handleChooseList(listId: string) {
+    if (listId === activeListId) return;
+    setClassificationState({ listId, status: "loading" });
+    setVisitedListIds((current) =>
+      current.includes(listId) ? current : [...current, listId],
+    );
+    setActiveListId(listId);
     clearAudienceError("audience");
     clearAudienceError("form");
   }
 
-  function handleToggleLead(leadId: string) {
-    setSelectedLeadIds((current) => {
-      const next = new Set(current);
-      if (next.has(leadId)) next.delete(leadId);
-      else next.add(leadId);
-      return next;
-    });
-    markDirty("audience");
-    clearAudienceError("audience");
+  function handleRetryClassification() {
+    if (activeListId === null) return;
+    setClassificationState({ listId: activeListId, status: "loading" });
+    setClassificationNonce((value) => value + 1);
   }
 
-  function handleSetGroupSelection(bucket: AudienceBucket, selected: boolean) {
-    if (classification === null) return;
-    const entries = eligibleEntries(bucket, classification.buckets[bucket]);
-    setSelectedLeadIds((current) => {
-      const next = new Set(current);
-      for (const entry of entries) {
-        if (selected) next.add(entry.lead.id);
-        else next.delete(entry.lead.id);
-      }
-      return next;
-    });
-    markDirty("audience");
+  function handleSelectionChange(next: Set<string>) {
+    setSelectedLeadIds(next);
     clearAudienceError("audience");
+    clearAudienceError("form");
   }
 
   function handleStepChange(
@@ -349,79 +328,84 @@ export function SequenceWizard({
         index === position ? { ...step, ...patch } : step,
       ),
     );
-    markDirty("content");
     setStepErrors([]);
   }
 
   function handleStepModeChange(position: number, nextMode: StepMode) {
-    if (nextMode === "template") {
-      // With no templates, switching modes would only clear custom content.
-      if (templates.length === 0) return;
-      handleStepChange(position, {
-        template_id: templates[0]?.id ?? null,
-        subject_override: null,
-        body_override: null,
-      });
-      return;
-    }
-    handleStepChange(position, { template_id: null });
+    const step = steps[position];
+    if (step === undefined) return;
+    // With no templates, switching to Template would only clear custom content.
+    if (nextMode === "template" && templates.length === 0) return;
+
+    const result = switchStepMode(
+      stepModeMemory.current,
+      step,
+      position,
+      nextMode,
+      templates[0]?.id ?? null,
+    );
+    if (result === null) return;
+
+    stepModeMemory.current = result.memory;
+    handleStepChange(position, result.patch);
   }
 
   function handleAddFollowUp() {
+    stepModeMemory.current = appendStepMemory(
+      stepModeMemory.current,
+      steps.length,
+    );
     setSteps((current) => appendFollowUp(current));
-    markDirty("content");
     setStepErrors([]);
   }
 
   function handleRemoveStep(position: number) {
+    stepModeMemory.current = removeStepMemory(
+      stepModeMemory.current,
+      position,
+      steps.length,
+    );
     setSteps((current) => removeFollowUp(current, position));
-    markDirty("content");
     setStepErrors([]);
   }
 
   function handleMailboxChange(value: string | null) {
     setMailboxId(value);
-    markDirty("settings");
     clearSettingsError("mailbox");
     clearSettingsError("form");
   }
 
   function handleToggleWindowDay(isoWeekday: number) {
-    if (isoWeekday > 5) return;
+    if (isoWeekday < 1 || isoWeekday > 7) return;
     setWindowDays((current) =>
       current.includes(isoWeekday)
         ? current.filter((day) => day !== isoWeekday)
         : [...current, isoWeekday].sort((a, b) => a - b),
     );
-    markDirty("settings");
     clearSettingsError("windowDays");
     clearSettingsError("form");
   }
 
   function handleWindowStartChange(value: string) {
     setWindowStart(value);
-    markDirty("settings");
     clearSettingsError("windowStart");
     clearSettingsError("form");
   }
 
   function handleWindowEndChange(value: string) {
     setWindowEnd(value);
-    markDirty("settings");
     clearSettingsError("windowEnd");
     clearSettingsError("form");
   }
 
   function handleTimezoneChange(value: string) {
     setTimezone(value);
-    markDirty("settings");
     clearSettingsError("timezone");
     clearSettingsError("form");
   }
 
   function handleIncludeOptoutChange(value: boolean) {
     setIncludeOptout(value);
-    markDirty("settings");
     clearSettingsError("form");
   }
 
@@ -447,12 +431,9 @@ export function SequenceWizard({
   }
 
   async function handleAudienceContinue() {
-    const nextErrors: AudienceStageErrors = validateAudienceBasics(
-      name,
-      category,
-    );
-    if (listIds.length === 0) {
-      nextErrors.audience = "Choose at least one lead list.";
+    const nextErrors: AudienceStageErrors = validateAudienceBasics(name);
+    if (activeListId === null) {
+      nextErrors.audience = "Choose a lead list.";
     } else if (selectedLeadIds.size === 0) {
       nextErrors.audience = "Choose at least one lead.";
     }
@@ -461,10 +442,15 @@ export function SequenceWizard({
 
     setAudiencePending(true);
     try {
+      const audienceListIds = [
+        ...new Set([
+          ...visitedListIds,
+          ...(activeListId === null ? [] : [activeListId]),
+        ]),
+      ];
       const body = {
         name: name.trim(),
-        category: category.trim(),
-        audience_list_ids: listIds,
+        audience_list_ids: audienceListIds,
         audience_lead_ids: [...selectedLeadIds],
       };
 
@@ -486,7 +472,6 @@ export function SequenceWizard({
               },
               body: JSON.stringify({
                 name: body.name,
-                category: body.category,
                 audience_list_ids: body.audience_list_ids,
                 audience_lead_ids: body.audience_lead_ids,
               }),
@@ -508,7 +493,6 @@ export function SequenceWizard({
         setSequenceId(createdId);
       }
 
-      setDirty((current) => ({ ...current, audience: false }));
       setStage("content");
     } catch {
       setAudienceErrors({ form: GENERIC_ERROR });
@@ -518,7 +502,10 @@ export function SequenceWizard({
   }
 
   async function handleContentContinue() {
-    const result = validateSteps(steps);
+    const result = validateSteps(
+      steps,
+      new Map(templates.map((template) => [template.id, template.subject])),
+    );
     if (!result.ok) {
       setStepErrors(result.errors);
       return;
@@ -549,7 +536,6 @@ export function SequenceWizard({
       }
 
       setSteps(result.steps);
-      setDirty((current) => ({ ...current, content: false }));
       setStage("preview");
     } catch {
       setStepErrors([GENERIC_ERROR]);
@@ -566,7 +552,6 @@ export function SequenceWizard({
 
     const parsed = sequenceSettingsSchema.safeParse({
       name,
-      category,
       mailbox_id: mailboxId,
       window_days: windowDays,
       window_start: windowStart,
@@ -611,7 +596,6 @@ export function SequenceWizard({
         },
         body: JSON.stringify({
           name: parsed.data.name,
-          category: parsed.data.category,
           mailbox_id: parsed.data.mailbox_id,
           window_days: parsed.data.window_days,
           window_start: parsed.data.window_start,
@@ -635,12 +619,6 @@ export function SequenceWizard({
         });
         return;
       }
-
-      setDirty((current) => ({
-        ...current,
-        settings: false,
-        audience: false,
-      }));
 
       const response = await fetch(`/api/sequences/${sequenceId}/launch`, {
         method: "POST",
@@ -676,15 +654,14 @@ export function SequenceWizard({
   }
 
   const busy = audiencePending || contentPending || launchPending;
-  const showUnsaved =
-    stage === "audience" || stage === "content" || stage === "settings"
-      ? dirty[stage]
-      : false;
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-4">
+      <h1 className="sr-only">
+        {mode === "create" ? "New sequence" : "Edit sequence"}
+      </h1>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-3">
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
           <Link
             href="/sequences"
             aria-label="Back to sequences"
@@ -692,17 +669,33 @@ export function SequenceWizard({
           >
             <ArrowLeftIcon className="size-4" aria-hidden="true" />
           </Link>
-          <div className="min-w-0">
-            <h1 className="text-lg font-medium tracking-tight text-black">
-              {mode === "create" ? "New sequence" : "Edit sequence"}
-            </h1>
-            <p className="truncate text-xs text-gray-500">
-              {name.trim() === "" ? "Untitled draft" : name.trim()}
-              {category.trim() === "" ? "" : ` · ${category.trim()}`}
-            </p>
+          <div className="min-w-0 flex-1">
+            <Input
+              aria-label="Sequence name"
+              value={name}
+              onChange={(event) => handleNameChange(event.target.value)}
+              placeholder="Sequence name"
+              maxLength={SEQUENCE_NAME_MAX}
+              autoComplete="off"
+              aria-invalid={audienceErrors.name !== undefined}
+              aria-describedby={
+                audienceErrors.name === undefined
+                  ? undefined
+                  : "sequence-name-error"
+              }
+              className="h-7 w-full max-w-md rounded-sm border-0 px-1 text-lg font-medium tracking-tight text-black shadow-none hover:bg-gray-50 focus-visible:bg-gray-50 focus-visible:ring-0 md:text-lg"
+            />
+            {audienceErrors.name === undefined ? null : (
+              <p
+                id="sequence-name-error"
+                className="px-1 pt-1 text-xs text-destructive"
+              >
+                {audienceErrors.name}
+              </p>
+            )}
           </div>
         </div>
-        <span className="rounded-full border border-gray-300 px-2 py-0.5 text-xs font-medium text-gray-600">
+        <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900">
           Draft
         </span>
       </div>
@@ -711,23 +704,16 @@ export function SequenceWizard({
 
       {stage === "audience" ? (
         <AudienceStage
-          name={name}
-          category={category}
-          onNameChange={handleNameChange}
-          onCategoryChange={handleCategoryChange}
           errors={audienceErrors}
           listTree={listTree}
-          listIds={listIds}
-          onToggleList={handleToggleList}
+          activeListId={activeListId}
+          onChooseList={handleChooseList}
           classification={classification}
           classificationLoading={classificationLoading}
           classificationError={classificationError}
-          onRetryClassification={() =>
-            setClassificationNonce((value) => value + 1)
-          }
+          onRetryClassification={handleRetryClassification}
           selectedLeadIds={selectedLeadIds}
-          onToggleLead={handleToggleLead}
-          onSetGroupSelection={handleSetGroupSelection}
+          onSelectionChange={handleSelectionChange}
         />
       ) : null}
 
@@ -782,9 +768,6 @@ export function SequenceWizard({
           >
             {stage === "audience" ? "Cancel" : "Back"}
           </Button>
-          {showUnsaved ? (
-            <span className="text-xs text-gray-500">Unsaved changes</span>
-          ) : null}
         </div>
 
         {stage === "audience" ? (

@@ -27,6 +27,8 @@ import { ListPanel } from "@/components/lists/list-panel";
 import { Button } from "@/components/ui/button";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
 import type { CompanyPage, CompanyRow, Tag } from "@/lib/companies/types";
+import { mergeRowOrder } from "@/lib/lists/member-order-schema";
+import { moveIdAfter, moveIdBefore } from "@/lib/lists/reorder";
 import { folderNameForList } from "@/lib/lists/tree";
 import type { AudienceList, ListTree } from "@/lib/lists/types";
 import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
@@ -88,6 +90,18 @@ export function CompaniesWorkspace({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletePending, setDeletePending] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [order, setOrder] = useState<string[] | null>(null);
+  const [reorderPending, setReorderPending] = useState(false);
+  const [reorderError, setReorderError] = useState<string | null>(null);
+
+  // The row order shown after an optimistic drop. It is cleared on failure and
+  // whenever the workspace remounts for a different list, search, or page.
+  const orderedCompanies = useMemo(() => {
+    const byId = new Map(data.companies.map((company) => [company.id, company]));
+    return mergeRowOrder([...byId.keys()], order)
+      .map((id) => byId.get(id))
+      .filter((company): company is CompanyRow => company !== undefined);
+  }, [data.companies, order]);
 
   const selectedCompanies = data.companies.filter((company) =>
     selectedIds.has(company.id),
@@ -131,13 +145,18 @@ export function CompaniesWorkspace({
     [router],
   );
 
+  const openCompany = useCallback((company: CompanyRow) => {
+    setDialog({ mode: "edit", company });
+  }, []);
+
   const columns = useMemo(
     () =>
       createCompanyColumns({
         onSaveField: saveCompanyField,
         allTags,
+        onOpenCompany: openCompany,
       }),
-    [saveCompanyField, allTags],
+    [saveCompanyField, allTags, openCompany],
   );
 
   const handleSaved = useCallback(() => {
@@ -225,6 +244,66 @@ export function CompaniesWorkspace({
     setMembershipMode(null);
     clearSelection();
     router.refresh();
+  }
+
+  /**
+   * Applies a drop optimistically, then persists the whole visible order via
+   * the anchor. Failure restores the server order and shows a short message.
+   */
+  async function handleReorder(
+    movedId: string,
+    anchor: { beforeId: string } | { afterId: string },
+  ) {
+    if (selectedList === null || reorderPending) return;
+
+    const visibleIds = orderedCompanies.map((company) => company.id);
+    let next: string[];
+    try {
+      next =
+        "beforeId" in anchor
+          ? moveIdBefore(visibleIds, movedId, anchor.beforeId)
+          : moveIdAfter(visibleIds, movedId, anchor.afterId);
+    } catch {
+      return;
+    }
+
+    // Dropping a row onto its own adjacent edge changes nothing.
+    if (next.every((id, index) => id === visibleIds[index])) return;
+
+    setReorderError(null);
+    setReorderPending(true);
+    setOrder(next);
+
+    try {
+      const body =
+        "beforeId" in anchor
+          ? { moved_id: movedId, before_id: anchor.beforeId }
+          : { moved_id: movedId, after_id: anchor.afterId };
+
+      const response = await fetch(`/api/lists/${selectedList.id}/reorder`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+
+      if (!response.ok) {
+        setOrder(null);
+        setReorderError(await friendlyApiErrorResponse(response));
+        router.refresh();
+        return;
+      }
+
+      router.refresh();
+    } catch {
+      setOrder(null);
+      setReorderError(GENERIC_ERROR);
+      router.refresh();
+    } finally {
+      setReorderPending(false);
+    }
   }
 
   const dialogMode = dialog === null ? "create" : dialog.mode;
@@ -340,6 +419,12 @@ export function CompaniesWorkspace({
             </Button>
         </SelectionToolbar>
 
+        {reorderError !== null ? (
+          <p role="alert" className="text-sm text-destructive">
+            {reorderError}
+          </p>
+        ) : null}
+
         {selectedList === null ? (
           <EmptyState
             title="No list selected"
@@ -348,7 +433,7 @@ export function CompaniesWorkspace({
         ) : (
           <DataTable
             columns={columns}
-            data={data.companies}
+            data={orderedCompanies}
             page={data.page}
             pageSize={pageSize}
             total={data.total}
@@ -363,6 +448,10 @@ export function CompaniesWorkspace({
               selected: selectedIds,
               onChange: handleSelectionChange,
               getRowLabel: (company) => company.name,
+            }}
+            rowReorder={{
+              onReorder: handleReorder,
+              disabled: q.length > 0 || reorderPending,
             }}
           />
         )}

@@ -1,9 +1,10 @@
 /**
  * Pure step-editor helpers for the wizard's Email content stage. Client-safe.
  *
- * A step is either template mode (`template_id` set) or custom mode (a subject
- * and body override). Template mode clears overrides during normalization, so
- * switching back to a template never leaves a stale custom body behind.
+ * A step is either template mode (`template_id` set) or custom mode (no
+ * template). A template step may also carry subject/body overrides: the
+ * composer prefills it with the template's content and any edit is saved as a
+ * per-step override, which the send renderer prefers over the template.
  */
 
 import { hasTemplateBodyContent } from "@/lib/templates/body";
@@ -36,26 +37,14 @@ export function blankStep(position: number): StepEditorValue {
   };
 }
 
-/** Trims fields, turns blank strings into null, and clears template overrides. */
+/** Trims fields and turns blank strings into null. */
 export function normalizeStep(
   step: StepEditorValue,
   position: number,
 ): StepEditorValue {
-  const templateId = blank(step.template_id);
-
-  if (templateId !== null) {
-    return {
-      position,
-      template_id: templateId,
-      subject_override: null,
-      body_override: null,
-      days_after_previous: step.days_after_previous,
-    };
-  }
-
   return {
     position,
-    template_id: null,
+    template_id: blank(step.template_id),
     subject_override: blank(step.subject_override),
     body_override: blank(step.body_override),
     days_after_previous: step.days_after_previous,
@@ -104,10 +93,17 @@ const MAX_DAYS = 365;
 /**
  * Validates the editor's steps with the same rules as `sequenceStepsSchema`:
  * 1-20 steps, positions contiguous from 0, opener days 0, non-negative whole
- * days, and either a template id or a custom subject and body with content.
+ * days, and either a template id or a custom body with content. The opener
+ * also needs a subject; a follow-up may leave it blank to reply in the
+ * previous thread.
+ *
+ * `templateSubjects` maps template id to subject so a template-backed opener
+ * can be checked too. Omit it when the caller has no template data; the
+ * template-subject rule is then skipped.
  */
 export function validateSteps(
   steps: readonly StepEditorValue[],
+  templateSubjects?: ReadonlyMap<string, string | null>,
 ): StepsValidationResult {
   const errors: string[] = [];
 
@@ -134,12 +130,32 @@ export function validateSteps(
       errors.push("The opener must send 0 days after the previous step.");
     }
 
-    if (blank(step.template_id) !== null) return;
+    const templateId = blank(step.template_id);
+    if (templateId !== null) {
+      const templateSubject =
+        templateSubjects === undefined
+          ? null
+          : blank(templateSubjects.get(templateId) ?? null);
+
+      if (
+        index === 0 &&
+        templateSubjects !== undefined &&
+        templateSubject === null &&
+        blank(step.subject_override) === null
+      ) {
+        errors.push(
+          "The opener needs a subject. Choose a template with a subject or write one.",
+        );
+      }
+      return;
+    }
 
     const subject = blank(step.subject_override);
     const body = blank(step.body_override);
-    if (subject === null) {
-      errors.push(`${label} needs a template or a custom subject.`);
+    // A follow-up may leave the subject blank to reply in the previous thread;
+    // the opener must always supply one.
+    if (index === 0 && subject === null) {
+      errors.push("The opener needs a custom subject.");
     }
     if (body === null || !hasTemplateBodyContent(body)) {
       errors.push(`${label} needs a template or a custom body.`);

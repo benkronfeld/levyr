@@ -5,7 +5,8 @@ import { MoreHorizontalIcon } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 
 import { SequencePerformanceSummary } from "@/components/sequences/sequence-performance";
-import { SequenceStatusBadge } from "@/components/sequences/sequence-status-badge";
+import { SequenceProgressionBar } from "@/components/sequences/sequence-progression";
+import { SequenceListStatusBadge } from "@/components/sequences/sequence-status-badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -13,7 +14,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { currentStateLabel } from "@/lib/sequences/state";
 import type { SequenceListRow } from "@/lib/sequences/types";
 import { formatTemplateDate } from "@/lib/templates/format";
 
@@ -47,36 +47,20 @@ export function sequenceColumns({
       ),
     },
     {
-      id: "category",
-      accessorKey: "category",
-      header: "Category",
-      enableSorting: false,
-      cell: ({ row }) => (
-        <span className="block max-w-[10rem] truncate text-gray-600">
-          {row.original.category}
-        </span>
-      ),
-    },
-    {
       id: "status",
       accessorKey: "status",
       header: "Status",
       enableSorting: false,
       cell: ({ row }) => (
-        <SequenceStatusBadge
-          status={row.original.status}
-          pausedAt={row.original.paused_at}
-        />
+        <SequenceListStatusBadge sequence={row.original} />
       ),
     },
     {
-      id: "current_state",
-      header: "Current state",
+      id: "progression",
+      header: "Progression",
       enableSorting: false,
       cell: ({ row }) => (
-        <span className="whitespace-nowrap text-gray-600">
-          {currentStateLabel(row.original.current_state)}
-        </span>
+        <SequenceProgressionBar progression={row.original.progression} />
       ),
     },
     {
@@ -100,7 +84,7 @@ export function sequenceColumns({
     },
     {
       id: "actions",
-      header: () => <span className="sr-only">Actions</span>,
+      header: "Actions",
       enableSorting: false,
       cell: ({ row }) => {
         const sequence = row.original;

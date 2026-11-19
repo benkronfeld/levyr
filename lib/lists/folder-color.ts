@@ -121,6 +121,11 @@ export const AUTOMATIC_COLOR_COUNT = 10;
 /** The stored color vocabulary: one name per palette entry. */
 export type FolderColorName = (typeof FOLDER_COLORS)[number]["name"];
 
+/** The palette names as a non-empty tuple, for `z.enum` schemas. */
+export const COLOR_NAMES = FOLDER_COLORS.map(
+  (entry) => entry.name,
+) as [FolderColorName, ...FolderColorName[]];
+
 /** Narrows an arbitrary string (e.g. a submenu value) to a palette name. */
 export function isFolderColorName(value: string): value is FolderColorName {
   return FOLDER_COLORS.some((entry) => entry.name === value);

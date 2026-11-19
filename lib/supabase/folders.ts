@@ -2,18 +2,43 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import type { FolderColorName } from "@/lib/lists/folder-color";
 import type { Folder, ListType } from "@/lib/lists/types";
 
-const FOLDER_COLUMNS = "id,name,type,color";
+const FOLDER_COLUMNS = "id,name,type,color,position";
 
-/** Folders of one type, sorted by name. Read-only. */
+/** The RPC's validation failure; anything else is an unexpected error. */
+const REORDER_MISMATCH = "nav_reorder_mismatch";
+
+/** Folders of one type, in effective sidebar order. Read-only. */
 export async function listFolders(type: ListType): Promise<Folder[]> {
   const { data, error } = await supabaseAdmin()
     .from("folders")
     .select(FOLDER_COLUMNS)
     .eq("type", type)
+    .order("position", { ascending: true, nullsFirst: false })
     .order("name", { ascending: true });
 
   if (error) throw new Error(`listFolders failed: ${error.message}`);
   return (data ?? []) as unknown as Folder[];
+}
+
+/**
+ * Persists the complete folder order for one type as positions 0..n-1. Returns
+ * false when the submitted ids are not exactly the current sibling set (the
+ * RPC validates under a row lock); unexpected failures throw.
+ */
+export async function reorderFolders(
+  type: ListType,
+  ids: readonly string[],
+): Promise<boolean> {
+  const { error } = await supabaseAdmin().rpc("reorder_folders", {
+    p_type: type,
+    p_ids: ids,
+  });
+
+  if (error) {
+    if (error.message.includes(REORDER_MISMATCH)) return false;
+    throw new Error(`reorderFolders failed: ${error.message}`);
+  }
+  return true;
 }
 
 export async function createFolder(input: {

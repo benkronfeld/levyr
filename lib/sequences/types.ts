@@ -26,7 +26,6 @@ export interface CurrentState {
 export interface SequenceRow {
   id: string;
   name: string;
-  category: string;
   status: SequenceStatus;
   mailbox_id: string | null;
   /** ISO weekdays (1 = Monday). */
@@ -83,10 +82,32 @@ export interface SequenceMetrics {
   reply_rate: number | null;
 }
 
+/** One sequence step's send progress: how many of its emails are sent. */
+export interface SequenceProgressionStep {
+  position: number;
+  /** Messages sent for this step. */
+  sent: number;
+  /** Messages created for this step (sent plus currently scheduled). */
+  total: number;
+}
+
+/** How far a sequence has moved through its sections. */
+export interface SequenceProgression {
+  /** One entry per sequence_steps position, ordered by position. */
+  steps: SequenceProgressionStep[];
+  /** Sum of every step's sent messages. */
+  sent_messages: number;
+  /** Sum of every step's created messages (sent plus scheduled). */
+  total_messages: number;
+  /** True when every created message in the sequence has been sent. */
+  complete: boolean;
+}
+
 /** One row on the all-sequences table. */
 export interface SequenceListRow extends SequenceRow {
   metrics: SequenceMetrics;
   current_state: CurrentState;
+  progression: SequenceProgression;
 }
 
 /** The detail page payload. */
@@ -162,6 +183,18 @@ export interface PreviewEmail {
   unresolved: import("@/lib/templates/types").UnresolvedAttribute[];
   /** `RenderError.code` (or another marker) when the step could not render. */
   error: string | null;
+  /** True when this lead/step has its own saved subject or body override. */
+  overridden: boolean;
+}
+
+/** One per-recipient override row (`public.sequence_step_overrides`). */
+export interface SequenceStepOverrideRow {
+  sequence_id: string;
+  step_position: number;
+  lead_id: string;
+  subject: string | null;
+  body: string | null;
+  updated_at: string;
 }
 
 /** Display metadata for one step in the preview stage. */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  compareByPosition,
   flattenLists,
   folderNameForList,
   groupListTree,
@@ -9,12 +10,21 @@ import {
 } from "./tree";
 import type { AudienceList, Folder } from "./types";
 
-function folder(id: string, name: string): Folder {
-  return { id, name, type: "leads", color: null };
+function folder(
+  id: string,
+  name: string,
+  position: number | null = null,
+): Folder {
+  return { id, name, type: "leads", color: null, position };
 }
 
-function list(id: string, name: string, folderId: string | null): AudienceList {
-  return { id, name, type: "leads", folder_id: folderId };
+function list(
+  id: string,
+  name: string,
+  folderId: string | null,
+  position: number | null = null,
+): AudienceList {
+  return { id, name, type: "leads", folder_id: folderId, position };
 }
 
 const fAlpha = folder("f-alpha", "alpha");
@@ -28,6 +38,108 @@ const lBeta = list("l-beta", "Beta", fZulu.id);
 const lUnfiledA = list("l-unfiled-a", "unfiled a", null);
 const lUnfiledB = list("l-unfiled-b", "unfiled B", null);
 const lUnknownFolder = list("l-orphan", "orphan", "missing-folder");
+
+describe("compareByPosition", () => {
+  it("sorts numeric positions ascending with nulls last", () => {
+    const items = [
+      { name: "none", position: null },
+      { name: "second", position: 1 },
+      { name: "first", position: 0 },
+      { name: "ten", position: 10 },
+    ];
+
+    expect(items.sort(compareByPosition).map((item) => item.name)).toEqual([
+      "first",
+      "second",
+      "ten",
+      "none",
+    ]);
+  });
+
+  it("falls back to name order for equal or missing positions", () => {
+    const items = [
+      { name: "Zulu", position: 0 },
+      { name: "apple", position: 0 },
+      { name: "Bravo", position: null },
+      { name: "alpha", position: null },
+    ];
+
+    expect(items.sort(compareByPosition).map((item) => item.name)).toEqual([
+      "apple",
+      "Zulu",
+      "alpha",
+      "Bravo",
+    ]);
+  });
+
+  it("treats an omitted position as null", () => {
+    expect(compareByPosition({ name: "new" }, { name: "placed", position: 5 })).toBe(
+      1,
+    );
+    expect(compareByPosition({ name: "placed", position: 5 }, { name: "new" })).toBe(
+      -1,
+    );
+  });
+});
+
+describe("groupListTree position ordering", () => {
+  it("orders folders by position with unpositioned folders last", () => {
+    const tree = groupListTree(
+      [
+        folder("f-null-b", "bravo"),
+        folder("f-one", "Yankee", 1),
+        folder("f-null-a", "Alpha"),
+        folder("f-zero", "zulu", 0),
+      ],
+      [],
+    );
+
+    expect(tree.folders.map((group) => group.folder.id)).toEqual([
+      "f-zero",
+      "f-one",
+      "f-null-a",
+      "f-null-b",
+    ]);
+  });
+
+  it("orders filed lists by position, then name, with nulls last", () => {
+    const tree = groupListTree(
+      [fAlpha],
+      [
+        list("l-null-b", "Beta", fAlpha.id),
+        list("l-one", "apple", fAlpha.id, 1),
+        list("l-null-a", "alpha", fAlpha.id),
+        list("l-zero", "Zebra", fAlpha.id, 0),
+        list("l-tie", "Beta", fAlpha.id, 1),
+      ],
+    );
+
+    expect(tree.folders[0].lists.map((entry) => entry.id)).toEqual([
+      "l-zero",
+      "l-one",
+      "l-tie",
+      "l-null-a",
+      "l-null-b",
+    ]);
+  });
+
+  it("orders unfiled lists by position, then name, with nulls last", () => {
+    const tree = groupListTree(
+      [],
+      [
+        list("l-null", "Any", null),
+        list("l-one", "Bravo", null, 1),
+        list("l-zero", "Zulu", null, 0),
+      ],
+    );
+
+    expect(tree.unfiled.map((entry) => entry.id)).toEqual([
+      "l-zero",
+      "l-one",
+      "l-null",
+    ]);
+  });
+});
 
 describe("folderNameForList", () => {
   const tree = groupListTree(

@@ -113,10 +113,6 @@ export function TemplateEditor({ mode, template }: TemplateEditorProps) {
     });
   }
 
-  function goBack() {
-    router.push(TEMPLATES_PATH);
-  }
-
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError(null);
@@ -210,14 +206,6 @@ export function TemplateEditor({ mode, template }: TemplateEditorProps) {
               Delete
             </Button>
           ) : null}
-          <Button
-            type="button"
-            variant="outline"
-            onClick={goBack}
-            disabled={pending}
-          >
-            Cancel
-          </Button>
           <Button type="submit" form="template-editor-form" disabled={pending}>
             {pending ? "Saving…" : "Save"}
           </Button>

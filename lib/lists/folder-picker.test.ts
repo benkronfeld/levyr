@@ -8,7 +8,7 @@ import {
 import type { Folder } from "./types";
 
 function folder(id: string, name: string): Folder {
-  return { id, name, type: "leads", color: null };
+  return { id, name, type: "leads", color: null, position: null };
 }
 
 const fWork = folder("f-work", "Work");

@@ -177,10 +177,6 @@ export function SequenceDetail({
               {sequence.name}
             </h1>
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-gray-600">
-              <span className="min-w-0 truncate">{sequence.category}</span>
-              <span aria-hidden="true" className="text-gray-400">
-                ·
-              </span>
               <SequenceStatusBadge
                 status={sequence.status}
                 pausedAt={sequence.paused_at}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
@@ -12,10 +12,12 @@ import {
   LinkIcon,
   ListIcon,
   ListOrderedIcon,
+  Loader2Icon,
   PlusIcon,
   Redo2Icon,
   UnderlineIcon,
   Undo2Icon,
+  UploadIcon,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -36,6 +38,12 @@ import {
 } from "@/components/ui/popover";
 import { TEMPLATE_ATTRIBUTES } from "@/lib/templates/render";
 import type { TemplateAttribute } from "@/lib/templates/types";
+import {
+  UploadError,
+  uploadAttachment,
+  validateUploadFile,
+} from "@/lib/uploads/client";
+import { UPLOAD_ACCEPT } from "@/lib/uploads/schema";
 import { normalizeOptionalHttpUrl } from "@/lib/validation/url";
 import { cn } from "@/lib/utils";
 
@@ -44,6 +52,7 @@ interface TemplateComposerProps {
   body: string;
   onSubjectChange: (value: string) => void;
   onBodyChange: (value: string) => void;
+  subjectPlaceholder?: string;
   subjectError?: string;
   bodyError?: string;
 }
@@ -116,6 +125,7 @@ export function TemplateComposer({
   body,
   onSubjectChange,
   onBodyChange,
+  subjectPlaceholder = "Subject",
   subjectError,
   bodyError,
 }: TemplateComposerProps) {
@@ -127,6 +137,10 @@ export function TemplateComposer({
   const [urlOpen, setUrlOpen] = useState(false);
   const [urlInput, setUrlInput] = useState("");
   const [urlError, setUrlError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadFileName, setUploadFileName] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [attributeOpen, setAttributeOpen] = useState(false);
   const [fallbacks, setFallbacks] = useState<Record<TemplateAttribute, string>>(
     {
@@ -180,12 +194,16 @@ export function TemplateComposer({
     setUrlKind(kind);
     setUrlInput("");
     setUrlError(null);
+    setUploadError(null);
+    setUploadFileName(null);
     setUrlOpen(true);
   }
 
   function closeUrlDialog() {
     setUrlOpen(false);
     setUrlError(null);
+    setUploadError(null);
+    setUploadFileName(null);
   }
 
   function applyUrl() {
@@ -222,6 +240,51 @@ export function TemplateComposer({
     closeUrlDialog();
   }
 
+  async function handleFileChange(
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) {
+    const file = event.target.files?.[0] ?? null;
+    // Allow picking the same file again after a failure.
+    event.target.value = "";
+    if (file === null || editor === null) return;
+
+    const validationError = validateUploadFile(file);
+    if (validationError !== null) {
+      setUploadError(validationError);
+      return;
+    }
+
+    setUploadError(null);
+    setUploadFileName(file.name);
+    setUploading(true);
+
+    try {
+      const uploaded = await uploadAttachment(file);
+
+      if (uploaded.isImage) {
+        editor.chain().focus().setImage({ src: uploaded.url }).run();
+      } else {
+        editor
+          .chain()
+          .focus()
+          .insertContent(
+            `<a href="${escapeHtml(uploaded.url)}">${escapeHtml(uploaded.fileName)}</a>`,
+          )
+          .run();
+      }
+
+      closeUrlDialog();
+    } catch (error) {
+      setUploadError(
+        error instanceof UploadError
+          ? error.message
+          : "Upload failed. Try again.",
+      );
+    } finally {
+      setUploading(false);
+    }
+  }
+
   function insertAttribute(attribute: TemplateAttribute) {
     if (editor === null) return;
 
@@ -250,7 +313,7 @@ export function TemplateComposer({
           id={subjectId}
           value={subject}
           onChange={(event) => onSubjectChange(event.target.value)}
-          placeholder="Subject"
+          placeholder={subjectPlaceholder}
           maxLength={200}
           autoComplete="off"
           aria-invalid={subjectError !== undefined}
@@ -315,7 +378,7 @@ export function TemplateComposer({
           <LinkIcon aria-hidden="true" />
         </ToolbarButton>
         <ToolbarButton
-          label="Insert image"
+          label="Insert image or file"
           disabled={disabled}
           onClick={() => openUrlDialog("image")}
         >
@@ -418,7 +481,7 @@ export function TemplateComposer({
       <Dialog
         open={urlOpen}
         onOpenChange={(open) => {
-          if (!open) closeUrlDialog();
+          if (!open && !uploading) closeUrlDialog();
         }}
       >
         <DialogContent
@@ -430,14 +493,65 @@ export function TemplateComposer({
         >
           <DialogHeader>
             <DialogTitle>
-              {urlKind === "image" ? "Insert image" : "Insert link"}
+              {urlKind === "image" ? "Insert image or file" : "Insert link"}
             </DialogTitle>
             <DialogDescription>
               {urlKind === "image"
-                ? "Paste the URL of an image that is already hosted online. Emails cannot use local files."
+                ? "Upload a file or paste the URL of an image that is already online."
                 : "Paste a web address. Select text first to turn it into a link."}
             </DialogDescription>
           </DialogHeader>
+          {urlKind === "image" ? (
+            <>
+              <div className="space-y-1.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full justify-start"
+                  disabled={uploading}
+                  aria-busy={uploading}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  {uploading ? (
+                    <Loader2Icon
+                      aria-hidden="true"
+                      className="animate-spin"
+                    />
+                  ) : (
+                    <UploadIcon aria-hidden="true" />
+                  )}
+                  {uploading ? "Uploading…" : "Upload from computer"}
+                </Button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept={UPLOAD_ACCEPT}
+                  className="hidden"
+                  disabled={uploading}
+                  aria-label="Upload a file"
+                  onChange={handleFileChange}
+                />
+                {uploading && uploadFileName !== null ? (
+                  <p className="truncate text-xs text-gray-500">
+                    {uploadFileName}
+                  </p>
+                ) : null}
+                {uploadError !== null ? (
+                  <p role="alert" className="text-xs text-destructive">
+                    {uploadError}
+                  </p>
+                ) : null}
+              </div>
+              <div
+                className="flex items-center gap-3 text-xs text-gray-400"
+                aria-hidden="true"
+              >
+                <span className="h-px flex-1 bg-gray-200" />
+                or
+                <span className="h-px flex-1 bg-gray-200" />
+              </div>
+            </>
+          ) : null}
           <div className="space-y-1.5">
             <Label htmlFor="composer-url">URL</Label>
             <Input
@@ -449,6 +563,7 @@ export function TemplateComposer({
               }}
               placeholder="https://example.com"
               autoComplete="off"
+              disabled={uploading}
               aria-invalid={urlError !== null}
               aria-describedby={urlError !== null ? "composer-url-error" : undefined}
               onKeyDown={(event) => {
@@ -465,11 +580,16 @@ export function TemplateComposer({
             ) : null}
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={closeUrlDialog}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={uploading}
+              onClick={closeUrlDialog}
+            >
               Cancel
             </Button>
-            <Button type="button" onClick={applyUrl}>
-              {urlKind === "image" ? "Insert image" : "Insert link"}
+            <Button type="button" disabled={uploading} onClick={applyUrl}>
+              {urlKind === "image" ? "Insert" : "Insert link"}
             </Button>
           </DialogFooter>
         </DialogContent>

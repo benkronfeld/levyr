@@ -16,7 +16,6 @@ const LEAD_ID = "33333333-3333-4333-8333-333333333333";
 function settings(overrides: Record<string, unknown> = {}) {
   return {
     name: "Informational interviews",
-    category: "Networking",
     ...overrides,
   };
 }
@@ -64,12 +63,22 @@ describe("sequenceSettingsSchema", () => {
     expect(parsed.mailbox_id).toBe(LEAD_ID);
   });
 
-  it("rejects weekend and duplicate sending days", () => {
+  it("accepts weekend sending days and rejects duplicates or none", () => {
     expect(
       sequenceSettingsSchema.safeParse(settings({ window_days: [6] })).success,
-    ).toBe(false);
+    ).toBe(true);
     expect(
       sequenceSettingsSchema.safeParse(settings({ window_days: [7] })).success,
+    ).toBe(true);
+    expect(
+      sequenceSettingsSchema.safeParse(settings({ window_days: [1, 6, 7] }))
+        .success,
+    ).toBe(true);
+    expect(
+      sequenceSettingsSchema.safeParse(settings({ window_days: [0] })).success,
+    ).toBe(false);
+    expect(
+      sequenceSettingsSchema.safeParse(settings({ window_days: [8] })).success,
     ).toBe(false);
     expect(
       sequenceSettingsSchema.safeParse(settings({ window_days: [1, 1] })).success,
@@ -180,6 +189,35 @@ describe("sequenceStepsSchema", () => {
       }).success,
     ).toBe(false);
     expect(sequenceStepsSchema.safeParse({ steps: [] }).success).toBe(false);
+  });
+
+  it("allows a blank follow-up subject but not a blank opener subject", () => {
+    expect(
+      sequenceStepsSchema.safeParse({
+        steps: [
+          templateStep(),
+          templateStep({
+            position: 1,
+            days_after_previous: 3,
+            template_id: null,
+            subject_override: "   ",
+            body_override: "<p>Following up</p>",
+          }),
+        ],
+      }).success,
+    ).toBe(true);
+
+    expect(
+      sequenceStepsSchema.safeParse({
+        steps: [
+          templateStep({
+            template_id: null,
+            subject_override: "",
+            body_override: "<p>Opener body</p>",
+          }),
+        ],
+      }).success,
+    ).toBe(false);
   });
 
   it("caps the list at 20 steps and days at 365", () => {

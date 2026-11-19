@@ -3,7 +3,9 @@ import { z } from "zod";
 import { apiOwnerGate } from "@/lib/api/owner";
 import { apiError, fieldErrors, json, parseJson } from "@/lib/api/responses";
 import { RenderError, renderEmail } from "@/lib/engine/render";
+import { hasSubjectSource } from "@/lib/engine/thread";
 import { classifyAudience } from "@/lib/sequences/audience";
+import { overrideKey } from "@/lib/sequences/overrides";
 import {
   PREVIEW_LEAD_CAP,
   PREVIEW_RENDER_CAP,
@@ -21,6 +23,7 @@ import {
   getSequenceDetail,
   loadAudienceByLeadIds,
   loadAudienceSignals,
+  loadStepOverrides,
 } from "@/lib/supabase/sequences";
 import { listTemplates } from "@/lib/supabase/templates";
 
@@ -113,6 +116,10 @@ export async function POST(
     const templateById = new Map(templates.map((template) => [template.id, template]));
 
     const leads = eligibleLeads.slice(0, PREVIEW_LEAD_CAP);
+    const overrides = await loadStepOverrides(
+      id,
+      leads.map((lead) => lead.id),
+    );
     const stepRows = detail.steps.slice(0, PREVIEW_STEP_CAP);
     const truncation = {
       leads: eligibleLeads.length > PREVIEW_LEAD_CAP,
@@ -121,6 +128,9 @@ export async function POST(
     };
 
     const emails: PreviewEmail[] = [];
+    // The last subject that rendered successfully for each lead, so a blank
+    // follow-up subject previews the reply subject instead of failing.
+    const lastSubjectByLead = new Map<string, string>();
     let renderCount = 0;
 
     renderLoop: for (const lead of leads) {
@@ -135,24 +145,34 @@ export async function POST(
           step.template_id === null
             ? null
             : (templateById.get(step.template_id) ?? null);
+        const override = overrides.get(overrideKey(step.position, lead.id));
+        // A recipient override wins per field over the step override.
+        const subjectOverride = override?.subject ?? step.subject_override;
+        const templateSubject = template?.subject ?? null;
         const base = {
           lead_id: lead.id,
           lead_full_name: lead.full_name,
           lead_email: lead.email,
           step_position: step.position,
+          overridden: override !== undefined,
         };
 
         try {
           const rendered = renderEmail({
-            subject: template?.subject ?? null,
+            // A blank follow-up subject reuses the lead's previous subject,
+            // matching the send path's reply-in-thread behavior.
+            subject: hasSubjectSource({ templateSubject, subjectOverride })
+              ? templateSubject
+              : (lastSubjectByLead.get(lead.id) ?? null),
             bodyHtml: template?.body ?? null,
             lead: renderLead(lead),
-            subjectOverride: step.subject_override,
-            bodyOverride: step.body_override,
+            subjectOverride,
+            bodyOverride: override?.body ?? step.body_override,
             // Previews never carry a tracking pixel or opt-out URL.
             pixelUrl: null,
           });
 
+          lastSubjectByLead.set(lead.id, rendered.subject);
           emails.push({
             ...base,
             subject: rendered.subject,

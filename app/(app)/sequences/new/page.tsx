@@ -29,6 +29,9 @@ export default async function NewSequencePage() {
         templates={templates}
         mailboxes={mailboxes}
         defaultTimezone={settings.timezone}
+        defaultWindowDays={settings.default_window_days}
+        defaultWindowStart={settings.default_window_start}
+        defaultWindowEnd={settings.default_window_end}
       />
     </div>
   );

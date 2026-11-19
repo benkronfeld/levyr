@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -34,17 +35,26 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
 import {
+  createDragPreview,
+  REORDER_ANIMATION_ID,
+  REORDER_DURATION_MS,
+  type DragPreview,
+} from "@/lib/drag-preview";
+import {
   FOLDER_COLORS,
   folderColor,
   isFolderColorName,
 } from "@/lib/lists/folder-color";
 import type { FolderColor, FolderColorName } from "@/lib/lists/folder-color";
+import { idAfter, moveIdBefore } from "@/lib/lists/reorder";
 import type {
   AudienceList,
   Folder,
+  FolderGroup,
   ListTree,
   ListType,
 } from "@/lib/lists/types";
+import { useIsomorphicLayoutEffect } from "@/lib/use-isomorphic-layout-effect";
 import { cn } from "@/lib/utils";
 
 interface ListPanelProps {
@@ -97,6 +107,77 @@ function messageFrom(error: unknown): string {
 const LINK_FOCUS =
   "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 
+/** Container key for lists that are not filed in a folder. */
+const UNFILED_KEY = "unfiled";
+
+type DragKind = "folder" | "list";
+
+interface DragSession {
+  kind: DragKind;
+  id: string;
+  /** null for folders; a folder id or UNFILED_KEY for lists. */
+  container: string | null;
+  ids: string[];
+  /** The tree the preview is built from, fixed for the whole drag. */
+  baseTree: ListTree;
+  startOverride: { base: ListTree; tree: ListTree } | null;
+  source: HTMLElement;
+  pointerId: number;
+  startX: number;
+  startY: number;
+  started: boolean;
+  preview: DragPreview | null;
+  listeners: {
+    move: (event: PointerEvent) => void;
+    up: (event: PointerEvent) => void;
+    cancel: (event: PointerEvent) => void;
+    key: (event: KeyboardEvent) => void;
+  } | null;
+}
+
+function sameOrder(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((id, index) => id === b[index]);
+}
+
+/** Replaces the folder order; returns the input unchanged if ids do not match. */
+function withFolderOrder(tree: ListTree, ids: readonly string[]): ListTree {
+  const byId = new Map(tree.folders.map((group) => [group.folder.id, group]));
+  const folders = ids.map((id) => byId.get(id));
+  if (folders.length !== tree.folders.length) return tree;
+  if (folders.some((group) => group === undefined)) return tree;
+  return { ...tree, folders: folders as FolderGroup[] };
+}
+
+/** Replaces the order of one list container; unchanged if ids do not match. */
+function withListOrder(
+  tree: ListTree,
+  container: string,
+  ids: readonly string[],
+): ListTree {
+  function ordered(lists: AudienceList[]): AudienceList[] | null {
+    const byId = new Map(lists.map((list) => [list.id, list]));
+    const next = ids.map((id) => byId.get(id));
+    if (next.length !== lists.length) return null;
+    if (next.some((list) => list === undefined)) return null;
+    return next as AudienceList[];
+  }
+
+  if (container === UNFILED_KEY) {
+    const next = ordered(tree.unfiled);
+    return next === null ? tree : { ...tree, unfiled: next };
+  }
+
+  let found = false;
+  const folders = tree.folders.map((group) => {
+    if (group.folder.id !== container) return group;
+    const next = ordered(group.lists);
+    if (next === null) return group;
+    found = true;
+    return { ...group, lists: next };
+  });
+  return found ? { ...tree, folders } : tree;
+}
+
 export function ListPanel({
   type,
   basePath,
@@ -118,6 +199,83 @@ export function ListPanel({
   >(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Optimistic order for a drop, tied to the props tree it was built from: a
+  // server refresh (new tree) or a failed write drops the override, so the
+  // panel always falls back to the fetched order.
+  const [orderOverride, setOrderOverride] = useState<{
+    base: ListTree;
+    tree: ListTree;
+  } | null>(null);
+  const treeView =
+    orderOverride !== null && orderOverride.base === tree
+      ? orderOverride.tree
+      : tree;
+
+  const dragSessionRef = useRef<DragSession | null>(null);
+  const currentOrderRef = useRef<string[]>([]);
+  const navRef = useRef<HTMLElement>(null);
+  const flipPositionsRef = useRef<Map<string, number> | null>(null);
+  const flipScopeRef = useRef<
+    { kind: "folder" } | { kind: "list"; container: string } | null
+  >(null);
+  const dragStartOverrideRef = useRef<{
+    base: ListTree;
+    tree: ListTree;
+  } | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const reorderSeq = useRef(0);
+
+  /**
+   * FLIP: animate the affected rows from their pre-reorder positions to their
+   * new layout so a live reorder slides vertically instead of jumping. Folder
+   * reorders animate the whole group (header + lists); list reorders animate
+   * the rows in that container.
+   */
+  useIsomorphicLayoutEffect(() => {
+    const before = flipPositionsRef.current;
+    const scope = flipScopeRef.current;
+    flipPositionsRef.current = null;
+    flipScopeRef.current = null;
+    if (before === null || scope === null) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const nav = navRef.current;
+    if (nav === null) return;
+
+    const selector =
+      scope.kind === "folder" ? "[data-drag-group]" : '[data-drag-kind="list"]';
+    for (const element of nav.querySelectorAll<HTMLElement>(selector)) {
+      if (
+        scope.kind === "list" &&
+        element.dataset.dragContainer !== scope.container
+      ) {
+        continue;
+      }
+      const id =
+        scope.kind === "folder"
+          ? element.dataset.dragGroup
+          : element.dataset.dragId;
+      if (id === undefined) continue;
+      const oldTop = before.get(id);
+      if (oldTop === undefined) continue;
+
+      // Replace our previous slide so the layout rect is transform-free.
+      for (const animation of element.getAnimations()) {
+        if (animation.id === REORDER_ANIMATION_ID) animation.cancel();
+      }
+      const delta = oldTop - element.getBoundingClientRect().top;
+      if (Math.abs(delta) < 0.5) continue;
+
+      const animation = element.animate(
+        [
+          { transform: `translateY(${delta}px)` },
+          { transform: "translateY(0)" },
+        ],
+        { duration: REORDER_DURATION_MS, easing: "ease-out" },
+      );
+      animation.id = REORDER_ANIMATION_ID;
+    }
+  }, [orderOverride]);
+
   // The tree is already scoped by type; filter defensively so the picker can
   // never offer a folder that belongs to the other audience type.
   const folderOptions = tree.folders
@@ -127,12 +285,291 @@ export function ListPanel({
     tree.unfiled.length > 0 ||
     tree.folders.some((group) => group.lists.length > 0);
 
+  const folderIds = treeView.folders.map((group) => group.folder.id);
+  const unfiledIds = treeView.unfiled.map((list) => list.id);
+
   function toggleFolder(folderId: string) {
     setCollapsedFolderIds((current) =>
       current.includes(folderId)
         ? current.filter((id) => id !== folderId)
         : [...current, folderId],
     );
+  }
+
+  /** Records the visual tops the next order change should animate from. */
+  function captureFlipPositions(
+    scope: { kind: "folder" } | { kind: "list"; container: string },
+  ) {
+    const nav = navRef.current;
+    if (nav === null) return;
+    const positions = new Map<string, number>();
+
+    if (scope.kind === "folder") {
+      for (const element of nav.querySelectorAll<HTMLElement>(
+        "[data-drag-group]",
+      )) {
+        const id = element.dataset.dragGroup;
+        if (id !== undefined) {
+          positions.set(id, element.getBoundingClientRect().top);
+        }
+      }
+    } else {
+      for (const element of nav.querySelectorAll<HTMLElement>(
+        '[data-drag-kind="list"]',
+      )) {
+        if (element.dataset.dragContainer !== scope.container) continue;
+        const id = element.dataset.dragId;
+        if (id !== undefined) {
+          positions.set(id, element.getBoundingClientRect().top);
+        }
+      }
+    }
+
+    flipScopeRef.current = scope;
+    flipPositionsRef.current = positions;
+  }
+
+  /**
+   * Pointer-based reorder. The source row is pressed, and after a small
+   * movement threshold an opaque clone follows the pointer while the sidebar
+   * reorders under it. A click that never crosses the threshold is untouched.
+   */
+  function handlePointerDown(
+    event: ReactPointerEvent<HTMLElement>,
+    kind: DragKind,
+    container: string | null,
+    id: string,
+    ids: readonly string[],
+  ) {
+    if (
+      event.button !== 0 ||
+      event.pointerType === "touch" ||
+      dragSessionRef.current !== null
+    ) {
+      return;
+    }
+
+    const session: DragSession = {
+      kind,
+      id,
+      container,
+      ids: [...ids],
+      baseTree: treeView,
+      startOverride: orderOverride,
+      source: event.currentTarget,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      started: false,
+      preview: null,
+      listeners: null,
+    };
+    dragSessionRef.current = session;
+    dragStartOverrideRef.current = orderOverride;
+
+    let finished = false;
+
+    function cleanup() {
+      if (session.listeners !== null) {
+        window.removeEventListener("pointermove", session.listeners.move);
+        window.removeEventListener("pointerup", session.listeners.up);
+        window.removeEventListener("pointercancel", session.listeners.cancel);
+        window.removeEventListener("keydown", session.listeners.key);
+        session.listeners = null;
+      }
+      try {
+        if (session.source.hasPointerCapture(session.pointerId)) {
+          session.source.releasePointerCapture(session.pointerId);
+        }
+      } catch {
+        // The pointer may already be released.
+      }
+      session.preview?.remove();
+      session.preview = null;
+      document.body.style.userSelect = "";
+      document.body.style.cursor = "";
+      if (dragSessionRef.current === session) dragSessionRef.current = null;
+      setDraggingId(null);
+    }
+
+    function finish(commit: boolean) {
+      if (finished) return;
+      finished = true;
+      const started = session.started;
+      cleanup();
+      if (!started) return;
+
+      // A completed drag is not a click; swallow the one that follows.
+      const blockClick = (clickEvent: MouseEvent) => {
+        clickEvent.preventDefault();
+        clickEvent.stopPropagation();
+      };
+      window.addEventListener("click", blockClick, {
+        capture: true,
+        once: true,
+      });
+      window.setTimeout(() => {
+        window.removeEventListener("click", blockClick, true);
+      }, 250);
+
+      const changed = !sameOrder(currentOrderRef.current, session.ids);
+      if (!commit || !changed) {
+        if (changed) {
+          captureFlipPositions(
+            session.kind === "folder"
+              ? { kind: "folder" }
+              : {
+                  kind: "list",
+                  container: session.container ?? UNFILED_KEY,
+                },
+          );
+        }
+        setOrderOverride(session.startOverride);
+        return;
+      }
+
+      void persistOrder(kind, container, [...currentOrderRef.current]);
+    }
+
+    const move = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== session.pointerId) return;
+
+      if (!session.started) {
+        const dx = moveEvent.clientX - session.startX;
+        const dy = moveEvent.clientY - session.startY;
+        if (Math.hypot(dx, dy) < 5) return;
+
+        session.started = true;
+        currentOrderRef.current = [...session.ids];
+        session.preview = createDragPreview(
+          session.source,
+          session.startX,
+          session.startY,
+        );
+        document.body.style.userSelect = "none";
+        document.body.style.cursor = "grabbing";
+        setDraggingId(session.id);
+        try {
+          session.source.setPointerCapture(session.pointerId);
+        } catch {
+          // Window listeners still track the drag without capture.
+        }
+      }
+
+      if (moveEvent.cancelable) moveEvent.preventDefault();
+      session.preview?.move(moveEvent.clientX, moveEvent.clientY);
+
+      const over = document.elementFromPoint(
+        moveEvent.clientX,
+        moveEvent.clientY,
+      );
+      const target =
+        over instanceof Element
+          ? over.closest<HTMLElement>("[data-drag-kind]")
+          : null;
+      if (target === null || target.dataset.dragKind !== kind) return;
+      if (
+        kind === "list" &&
+        (target.dataset.dragContainer ?? "") !== (container ?? "")
+      ) {
+        return;
+      }
+
+      const targetId = target.dataset.dragId;
+      if (targetId === undefined || targetId === session.id) return;
+
+      const rect = target.getBoundingClientRect();
+      const after = moveEvent.clientY >= rect.top + rect.height / 2;
+      const idsNow = currentOrderRef.current;
+      const beforeId = after ? idAfter(idsNow, targetId) : targetId;
+      const next = moveIdBefore(idsNow, session.id, beforeId);
+      if (sameOrder(next, idsNow)) return;
+
+      captureFlipPositions(
+        kind === "folder"
+          ? { kind: "folder" }
+          : { kind: "list", container: container ?? UNFILED_KEY },
+      );
+      currentOrderRef.current = next;
+      setOrderOverride({
+        base: tree,
+        tree:
+          kind === "folder"
+            ? withFolderOrder(session.baseTree, next)
+            : withListOrder(session.baseTree, container ?? UNFILED_KEY, next),
+      });
+    };
+
+    const up = (upEvent: PointerEvent) => {
+      if (upEvent.pointerId !== session.pointerId) return;
+      finish(true);
+    };
+
+    const cancel = (cancelEvent: PointerEvent) => {
+      if (cancelEvent.pointerId !== session.pointerId) return;
+      finish(false);
+    };
+
+    const key = (keyEvent: KeyboardEvent) => {
+      if (keyEvent.key === "Escape") finish(false);
+    };
+
+    session.listeners = { move, up, cancel, key };
+    window.addEventListener("pointermove", move, { passive: false });
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("keydown", key);
+  }
+
+  /**
+   * Applies the new order optimistically, then writes positions 0..n-1 through
+   * the reorder endpoint. A failure restores the order the drag started with
+   * and shows the error.
+   */
+  async function persistOrder(
+    kind: DragKind,
+    container: string | null,
+    ids: string[],
+  ) {
+    if (kind === "list" && container === null) return;
+
+    const sequence = reorderSeq.current + 1;
+    reorderSeq.current = sequence;
+    setError(null);
+    setOrderOverride({
+      base: tree,
+      tree:
+        kind === "folder"
+          ? withFolderOrder(treeView, ids)
+          : withListOrder(treeView, container ?? UNFILED_KEY, ids),
+    });
+
+    try {
+      const result = await apiRequest<{ ok: boolean }>(
+        kind === "folder" ? "/api/folders/reorder" : "/api/lists/reorder",
+        "POST",
+        kind === "folder"
+          ? { type, ids }
+          : {
+              type,
+              folder_id: container === UNFILED_KEY ? null : container,
+              ids,
+            },
+      );
+      if (!result?.ok) {
+        throw new Error("The new order could not be saved. Try again.");
+      }
+      router.refresh();
+    } catch (mutationError) {
+      if (sequence !== reorderSeq.current) return;
+      captureFlipPositions(
+        kind === "folder"
+          ? { kind: "folder" }
+          : { kind: "list", container: container ?? UNFILED_KEY },
+      );
+      setOrderOverride(dragStartOverrideRef.current);
+      setError(messageFrom(mutationError));
+    }
   }
 
   function openNewFolder() {
@@ -307,18 +744,33 @@ export function ListPanel({
     }
   }
 
-  function renderListRow(list: AudienceList, color?: FolderColor) {
+  function renderListRow(
+    list: AudienceList,
+    container: string,
+    siblingIds: readonly string[],
+    color?: FolderColor,
+  ) {
     const selected = list.id === selectedListId;
+
     return (
       <li key={list.id}>
         <div
+          data-drag-kind="list"
+          data-drag-id={list.id}
+          data-drag-container={container}
           className={cn(
             "flex items-center gap-0.5 rounded-md",
             selected ? "bg-gray-100" : "hover:bg-gray-50",
+            draggingId === list.id && "ring-1 ring-gray-300 ring-inset",
           )}
+          onPointerDown={(event) =>
+            handlePointerDown(event, "list", container, list.id, siblingIds)
+          }
+          onDragStart={(event) => event.preventDefault()}
         >
           <Link
             href={`${basePath}?list_id=${list.id}`}
+            draggable={false}
             aria-current={selected ? "page" : undefined}
             className={cn(
               "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm",
@@ -375,6 +827,7 @@ export function ListPanel({
 
   return (
     <nav
+      ref={navRef}
       aria-label="Lists"
       className="space-y-3 md:border-t md:border-gray-200 md:pt-4"
     >
@@ -424,13 +877,37 @@ export function ListPanel({
       ) : null}
 
       <div className="space-y-1">
-        {tree.folders.map((group) => {
+        {treeView.folders.map((group) => {
           const collapsed = collapsedFolderIds.includes(group.folder.id);
           const color = folderColor(group.folder.id, group.folder.color);
+          const siblingIds = group.lists.map((entry) => entry.id);
           return (
-            <div key={group.folder.id} className="space-y-1">
-              <div className="flex items-center gap-0.5 rounded-md hover:bg-gray-50">
-                <button
+            <div
+              key={group.folder.id}
+              data-drag-group={group.folder.id}
+              className="space-y-1"
+            >
+              <div>
+                <div
+                  data-drag-kind="folder"
+                  data-drag-id={group.folder.id}
+                  className={cn(
+                    "flex items-center gap-0.5 rounded-md hover:bg-gray-50",
+                    draggingId === group.folder.id &&
+                      "ring-1 ring-gray-300 ring-inset",
+                  )}
+                  onPointerDown={(event) =>
+                    handlePointerDown(
+                      event,
+                      "folder",
+                      null,
+                      group.folder.id,
+                      folderIds,
+                    )
+                  }
+                  onDragStart={(event) => event.preventDefault()}
+                >
+                  <button
                   type="button"
                   onClick={() => toggleFolder(group.folder.id)}
                   aria-expanded={!collapsed}
@@ -532,6 +1009,7 @@ export function ListPanel({
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
+                </div>
               </div>
 
               <div
@@ -544,7 +1022,9 @@ export function ListPanel({
               >
                 <ul className="min-h-0 overflow-hidden space-y-0.5 pl-2">
                   {group.lists.length > 0 ? (
-                    group.lists.map((list) => renderListRow(list, color))
+                    group.lists.map((list) =>
+                      renderListRow(list, group.folder.id, siblingIds, color),
+                    )
                   ) : (
                     <li className="px-2 py-1 text-sm text-gray-500">
                       No lists
@@ -556,13 +1036,15 @@ export function ListPanel({
           );
         })}
 
-        {tree.unfiled.length > 0 ? (
+        {treeView.unfiled.length > 0 ? (
           <div className="space-y-1 pt-1">
             <p className="px-2 text-xs font-medium uppercase tracking-wide text-gray-500">
               Unfiled
             </p>
             <ul className="space-y-0.5">
-              {tree.unfiled.map((list) => renderListRow(list))}
+              {treeView.unfiled.map((list) =>
+                renderListRow(list, UNFILED_KEY, unfiledIds),
+              )}
             </ul>
           </div>
         ) : null}

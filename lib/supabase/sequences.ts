@@ -1,6 +1,10 @@
 import "server-only";
 
 import { computeSequenceMetrics } from "@/lib/sequences/metrics";
+import {
+  overrideKey,
+  type StepOverrideValue,
+} from "@/lib/sequences/overrides";
 import type {
   SequenceSettingsInput,
   SequenceStepInput,
@@ -14,7 +18,9 @@ import type {
   SequenceDetail,
   SequenceListRow,
   SequenceMetrics,
+  SequenceProgression,
   SequenceRow,
+  SequenceStepOverrideRow,
   SequenceStepRow,
   SequenceStepSummary,
 } from "@/lib/sequences/types";
@@ -22,7 +28,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { DataError, type DataErrorCode } from "@/lib/supabase/pg-errors";
 
 const SEQUENCE_COLUMNS =
-  "id,name,category,status,mailbox_id,window_days,window_start,window_end," +
+  "id,name,status,mailbox_id,window_days,window_start,window_end," +
   "timezone,include_optout,audience_list_ids,audience_lead_ids," +
   "launched_at,paused_at,created_at";
 
@@ -58,6 +64,11 @@ function emptyMetrics(): SequenceMetrics {
     replied_enrollments: 0,
     reply_rate: null,
   };
+}
+
+/** The zero shape used before a sequence's steps and messages are counted. */
+function emptyProgression(): SequenceProgression {
+  return { steps: [], sent_messages: 0, total_messages: 0, complete: false };
 }
 
 /**
@@ -101,6 +112,7 @@ interface EnrollmentRecord {
 interface MessageRecord {
   id: string;
   enrollment_id: string;
+  step_id: string;
   status: "scheduled" | "sent";
   scheduled_at: string;
 }
@@ -113,10 +125,17 @@ interface EventEnrollmentRecord {
   enrollment_id: string | null;
 }
 
+interface StepRecord {
+  id: string;
+  sequence_id: string;
+  position: number;
+}
+
 interface MetricsBundle {
   metrics: Map<string, SequenceMetrics>;
   scheduledAts: Map<string, string[]>;
   activeEnrollmentCounts: Map<string, number>;
+  progression: Map<string, SequenceProgression>;
 }
 
 /**
@@ -131,15 +150,100 @@ async function loadMetricsBundle(
   const metrics = new Map<string, SequenceMetrics>();
   const scheduledAts = new Map<string, string[]>();
   const activeEnrollmentCounts = new Map<string, number>();
+  const progression = new Map<string, SequenceProgression>();
 
   for (const id of ids) {
     metrics.set(id, emptyMetrics());
     scheduledAts.set(id, []);
     activeEnrollmentCounts.set(id, 0);
+    progression.set(id, emptyProgression());
   }
   if (ids.length === 0) {
-    return { metrics, scheduledAts, activeEnrollmentCounts };
+    return { metrics, scheduledAts, activeEnrollmentCounts, progression };
   }
+
+  // Steps load before enrollments so a draft with steps still reports its
+  // segment count even when it has never been launched.
+  const steps = await selectInBatches<StepRecord>(
+    ids,
+    "loadSequenceMetrics",
+    (batch, from, to) =>
+      supabaseAdmin()
+        .from("sequence_steps")
+        .select("id,sequence_id,position")
+        .in("sequence_id", batch)
+        .order("id", { ascending: true })
+        .range(from, to),
+  );
+
+  const stepPositions = new Map<
+    string,
+    { sequenceId: string; position: number }
+  >();
+  const positionsBySequence = new Map<string, Set<number>>();
+  /** Per sequence, per step position: how many messages exist and are sent. */
+  const countsBySequence = new Map<
+    string,
+    Map<number, { sent: number; total: number }>
+  >();
+
+  for (const step of steps) {
+    stepPositions.set(step.id, {
+      sequenceId: step.sequence_id,
+      position: step.position,
+    });
+
+    let positions = positionsBySequence.get(step.sequence_id);
+    if (positions === undefined) {
+      positions = new Set<number>();
+      positionsBySequence.set(step.sequence_id, positions);
+    }
+    positions.add(step.position);
+
+    let counts = countsBySequence.get(step.sequence_id);
+    if (counts === undefined) {
+      counts = new Map();
+      countsBySequence.set(step.sequence_id, counts);
+    }
+    if (!counts.has(step.position)) {
+      counts.set(step.position, { sent: 0, total: 0 });
+    }
+  }
+
+  /**
+   * Builds every sequence's progression from the step positions and message
+   * counts. A sequence is complete when every created message (sent or
+   * scheduled) has been sent.
+   */
+  function buildProgressions(): void {
+    for (const id of ids) {
+      const positions = positionsBySequence.get(id) ?? new Set<number>();
+      const counts = countsBySequence.get(id);
+
+      const stepList = [...positions]
+        .sort((a, b) => a - b)
+        .map((position) => {
+          const count = counts?.get(position);
+          return {
+            position,
+            sent: count?.sent ?? 0,
+            total: count?.total ?? 0,
+          };
+        });
+
+      const sent = stepList.reduce((sum, step) => sum + step.sent, 0);
+      const total = stepList.reduce((sum, step) => sum + step.total, 0);
+
+      progression.set(id, {
+        steps: stepList,
+        sent_messages: sent,
+        total_messages: total,
+        complete: total > 0 && sent === total,
+      });
+    }
+  }
+
+  buildProgressions();
 
   const enrollments = await selectInBatches<EnrollmentRecord>(
     ids,
@@ -166,7 +270,7 @@ async function loadMetricsBundle(
     }
   }
   if (enrollmentIds.length === 0) {
-    return { metrics, scheduledAts, activeEnrollmentCounts };
+    return { metrics, scheduledAts, activeEnrollmentCounts, progression };
   }
 
   const messages = await selectInBatches<MessageRecord>(
@@ -175,7 +279,7 @@ async function loadMetricsBundle(
     (batch, from, to) =>
       supabaseAdmin()
         .from("messages")
-        .select("id,enrollment_id,status,scheduled_at")
+        .select("id,enrollment_id,step_id,status,scheduled_at")
         .in("enrollment_id", batch)
         .in("status", ["scheduled", "sent"])
         .order("id", { ascending: true })
@@ -192,6 +296,16 @@ async function loadMetricsBundle(
   for (const message of messages) {
     const sequenceId = enrollmentSequence.get(message.enrollment_id);
     if (sequenceId === undefined) continue;
+
+    const step = stepPositions.get(message.step_id);
+    if (step !== undefined && step.sequenceId === sequenceId) {
+      const counts = countsBySequence.get(sequenceId);
+      const count = counts?.get(step.position);
+      if (count !== undefined) {
+        count.total += 1;
+        if (message.status === "sent") count.sent += 1;
+      }
+    }
 
     if (message.status === "sent") {
       sentMessages.push({
@@ -248,6 +362,8 @@ async function loadMetricsBundle(
     }
   }
 
+  buildProgressions();
+
   const computed = computeSequenceMetrics({
     sequenceIds: ids,
     sentMessages,
@@ -260,6 +376,7 @@ async function loadMetricsBundle(
     metrics: computed,
     scheduledAts,
     activeEnrollmentCounts,
+    progression,
   };
 }
 
@@ -289,6 +406,8 @@ export async function listSequencesWithMetrics(): Promise<SequenceListRow[]> {
 
   return rows.map((row) => {
     const metrics = bundle.metrics.get(row.id) ?? emptyMetrics();
+    const progress = bundle.progression.get(row.id) ?? emptyProgression();
+
     return {
       ...row,
       metrics,
@@ -301,6 +420,7 @@ export async function listSequencesWithMetrics(): Promise<SequenceListRow[]> {
           bundle.activeEnrollmentCounts.get(row.id) ?? 0,
         now,
       }),
+      progression: progress,
     };
   });
 }
@@ -318,7 +438,9 @@ export async function getSequence(id: string): Promise<SequenceRow | null> {
 }
 
 /** Steps ordered by position, without template names. */
-async function readSteps(sequenceId: string): Promise<SequenceStepRow[]> {
+export async function readSteps(
+  sequenceId: string,
+): Promise<SequenceStepRow[]> {
   const { data, error } = await supabaseAdmin()
     .from("sequence_steps")
     .select(STEP_COLUMNS)
@@ -415,7 +537,6 @@ export async function createSequence(
     .from("sequences")
     .insert({
       name: input.name,
-      category: input.category,
       mailbox_id: input.mailbox_id ?? null,
       window_days: input.window_days,
       window_start: input.window_start,
@@ -443,7 +564,6 @@ export async function updateSequenceDraft(
   const patch: Record<string, unknown> = {};
 
   if (input.name !== undefined) patch.name = input.name;
-  if (input.category !== undefined) patch.category = input.category;
   if (input.mailbox_id !== undefined) patch.mailbox_id = input.mailbox_id;
   if (input.window_days !== undefined) patch.window_days = input.window_days;
   if (input.window_start !== undefined) patch.window_start = input.window_start;
@@ -513,7 +633,104 @@ export async function replaceSequenceSteps(
 
   if (error) throwRpcError("replaceSequenceSteps", error.message);
 
+  // Overrides are keyed by position, so a shorter step list leaves rows for
+  // positions that no longer exist. Drop them before they can attach to a
+  // later step added at the same position.
+  const { error: cleanupError } = await supabaseAdmin()
+    .from("sequence_step_overrides")
+    .delete()
+    .eq("sequence_id", id)
+    .gte("step_position", steps.length);
+
+  if (cleanupError) {
+    throw repositoryError("replaceSequenceSteps", cleanupError.message);
+  }
+
   return readSteps(id);
+}
+
+const OVERRIDE_COLUMNS =
+  "sequence_id,step_position,lead_id,subject,body,updated_at";
+
+/**
+ * Every override for the sequence, limited to the given leads, keyed by
+ * `overrideKey(step_position, lead_id)`.
+ */
+export async function loadStepOverrides(
+  sequenceId: string,
+  leadIds: readonly string[],
+): Promise<Map<string, StepOverrideValue>> {
+  const overrides = new Map<string, StepOverrideValue>();
+  const ids = unique(leadIds);
+
+  for (let index = 0; index < ids.length; index += IN_BATCH_SIZE) {
+    const batch = ids.slice(index, index + IN_BATCH_SIZE);
+
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const { data, error } = await supabaseAdmin()
+        .from("sequence_step_overrides")
+        .select(OVERRIDE_COLUMNS)
+        .eq("sequence_id", sequenceId)
+        .in("lead_id", batch)
+        .order("lead_id", { ascending: true })
+        .order("step_position", { ascending: true })
+        .range(from, from + PAGE_SIZE - 1);
+
+      if (error) throw repositoryError("loadStepOverrides", error.message);
+
+      const page = (data ?? []) as unknown as SequenceStepOverrideRow[];
+      for (const row of page) {
+        overrides.set(overrideKey(row.step_position, row.lead_id), {
+          subject: row.subject,
+          body: row.body,
+        });
+      }
+      if (page.length < PAGE_SIZE) break;
+    }
+  }
+
+  return overrides;
+}
+
+/** Inserts or replaces one recipient's override for one step. */
+export async function saveStepOverride(input: {
+  sequenceId: string;
+  stepPosition: number;
+  leadId: string;
+  subject: string | null;
+  body: string | null;
+}): Promise<void> {
+  const { error } = await supabaseAdmin()
+    .from("sequence_step_overrides")
+    .upsert(
+      {
+        sequence_id: input.sequenceId,
+        step_position: input.stepPosition,
+        lead_id: input.leadId,
+        subject: input.subject,
+        body: input.body,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "sequence_id,step_position,lead_id" },
+    );
+
+  if (error) throw repositoryError("saveStepOverride", error.message);
+}
+
+/** Removes one recipient's override for one step. Missing rows are fine. */
+export async function deleteStepOverride(input: {
+  sequenceId: string;
+  stepPosition: number;
+  leadId: string;
+}): Promise<void> {
+  const { error } = await supabaseAdmin()
+    .from("sequence_step_overrides")
+    .delete()
+    .eq("sequence_id", input.sequenceId)
+    .eq("step_position", input.stepPosition)
+    .eq("lead_id", input.leadId);
+
+  if (error) throw repositoryError("deleteStepOverride", error.message);
 }
 
 /**

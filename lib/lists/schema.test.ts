@@ -3,16 +3,23 @@ import { describe, expect, it } from "vitest";
 import {
   bulkActionSchema,
   folderCreateSchema,
+  folderReorderSchema,
   folderUpdateSchema,
   listCreateSchema,
   listMemberSchema,
   listQuerySchema,
+  listReorderSchema,
   listTypeSchema,
   listUpdateSchema,
 } from "./schema";
 
 const FOLDER_ID = "33333333-3333-4333-8333-333333333333";
 const LIST_ID = "44444444-4444-4444-8444-444444444444";
+
+/** A distinct, well-formed uuid for building large id arrays. */
+function uuid(index: number): string {
+  return `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
+}
 
 describe("listTypeSchema", () => {
   it("accepts the two list types", () => {
@@ -171,6 +178,126 @@ describe("listMemberSchema", () => {
     expect(listMemberSchema.safeParse({ member_id: FOLDER_ID }).success).toBe(true);
     expect(listMemberSchema.safeParse({ member_id: "nope" }).success).toBe(false);
     expect(listMemberSchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe("folderReorderSchema", () => {
+  it("accepts a type and a complete id order", () => {
+    expect(
+      folderReorderSchema.safeParse({
+        type: "leads",
+        ids: [FOLDER_ID, LIST_ID],
+      }).success,
+    ).toBe(true);
+    expect(
+      folderReorderSchema.safeParse({ type: "companies", ids: [FOLDER_ID] })
+        .success,
+    ).toBe(true);
+  });
+
+  it("requires a known type", () => {
+    expect(folderReorderSchema.safeParse({ ids: [FOLDER_ID] }).success).toBe(
+      false,
+    );
+    expect(
+      folderReorderSchema.safeParse({ type: "people", ids: [FOLDER_ID] }).success,
+    ).toBe(false);
+  });
+
+  it("requires 1..500 unique uuid ids", () => {
+    expect(folderReorderSchema.safeParse({ type: "leads", ids: [] }).success).toBe(
+      false,
+    );
+    expect(
+      folderReorderSchema.safeParse({ type: "leads", ids: [FOLDER_ID, FOLDER_ID] })
+        .success,
+    ).toBe(false);
+    expect(
+      folderReorderSchema.safeParse({ type: "leads", ids: ["not-a-uuid"] })
+        .success,
+    ).toBe(false);
+    expect(
+      folderReorderSchema.safeParse({
+        type: "leads",
+        ids: Array.from({ length: 500 }, (_, index) => uuid(index)),
+      }).success,
+    ).toBe(true);
+    expect(
+      folderReorderSchema.safeParse({
+        type: "leads",
+        ids: Array.from({ length: 501 }, (_, index) => uuid(index)),
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects missing ids", () => {
+    expect(folderReorderSchema.safeParse({ type: "leads" }).success).toBe(false);
+  });
+});
+
+describe("listReorderSchema", () => {
+  it("accepts a folder id or null (unfiled)", () => {
+    expect(
+      listReorderSchema.safeParse({
+        type: "leads",
+        folder_id: FOLDER_ID,
+        ids: [LIST_ID],
+      }).success,
+    ).toBe(true);
+    expect(
+      listReorderSchema.safeParse({
+        type: "companies",
+        folder_id: null,
+        ids: [LIST_ID],
+      }).success,
+    ).toBe(true);
+  });
+
+  it("requires the folder_id key, even when it is null", () => {
+    expect(
+      listReorderSchema.safeParse({ type: "leads", ids: [LIST_ID] }).success,
+    ).toBe(false);
+  });
+
+  it("rejects a malformed folder id", () => {
+    expect(
+      listReorderSchema.safeParse({
+        type: "leads",
+        folder_id: "nope",
+        ids: [LIST_ID],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("requires a known type and 1..500 unique ids", () => {
+    expect(
+      listReorderSchema.safeParse({
+        type: "people",
+        folder_id: null,
+        ids: [LIST_ID],
+      }).success,
+    ).toBe(false);
+    expect(
+      listReorderSchema.safeParse({
+        type: "leads",
+        folder_id: null,
+        ids: [],
+      }).success,
+    ).toBe(false);
+    expect(
+      listReorderSchema.safeParse({
+        type: "leads",
+        folder_id: null,
+        ids: [LIST_ID, LIST_ID],
+      }).success,
+    ).toBe(false);
+    expect(
+      listReorderSchema.safeParse({
+        type: "leads",
+        folder_id: null,
+        ids: Array.from({ length: 501 }, (_, index) => uuid(index)),
+      }).success,
+    ).toBe(false);
   });
 });
 

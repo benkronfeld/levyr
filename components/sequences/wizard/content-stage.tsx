@@ -28,6 +28,9 @@ import { stepLabel, truncate } from "./wizard-utils";
 
 export type StepMode = "template" | "custom";
 
+const FOLLOW_UP_SUBJECT_PLACEHOLDER =
+  "Leave blank to reply in your most recent email's thread";
+
 interface ContentStageProps {
   steps: readonly StepEditorValue[];
   templates: readonly TemplateRow[];
@@ -83,6 +86,14 @@ export function ContentStage({
           step.template_id !== null ? "template" : "custom";
         const label = stepLabel(index);
         const modeGroupLabel = `${label} content mode`;
+        const selectedTemplate =
+          step.template_id === null
+            ? null
+            : (templates.find(
+                (template) => template.id === step.template_id,
+              ) ?? null);
+        const overridden =
+          step.subject_override !== null || step.body_override !== null;
 
         return (
           <section
@@ -97,11 +108,7 @@ export function ContentStage({
               >
                 {label}
               </h2>
-              {index === 0 ? (
-                <span className="text-xs text-gray-500">
-                  Sends first, as soon as the sequence launches.
-                </span>
-              ) : (
+              {index === 0 ? null : (
                 <div className="ml-auto flex items-center gap-2">
                   <Label
                     htmlFor={`step-days-${index}`}
@@ -163,32 +170,70 @@ export function ContentStage({
 
               {mode === "template" ? (
                 templates.length > 0 ? (
-                  <div className="space-y-1.5">
-                    <Label htmlFor={`step-template-${index}`}>Template</Label>
-                    <Select
-                      value={step.template_id ?? undefined}
-                      onValueChange={(value) =>
-                        onStepChange(index, {
-                          template_id: value,
-                          subject_override: null,
-                          body_override: null,
-                        })
-                      }
-                    >
-                      <SelectTrigger
-                        id={`step-template-${index}`}
-                        className="w-full max-w-xl"
+                  <div className="space-y-3">
+                    <div className="space-y-1.5">
+                      <div className="flex min-h-8 items-center justify-between gap-2">
+                        <Label htmlFor={`step-template-${index}`}>
+                          Template
+                        </Label>
+                        {overridden ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() =>
+                              onStepChange(index, {
+                                subject_override: null,
+                                body_override: null,
+                              })
+                            }
+                          >
+                            Reset to template
+                          </Button>
+                        ) : null}
+                      </div>
+                      <Select
+                        value={step.template_id ?? undefined}
+                        onValueChange={(value) =>
+                          onStepChange(index, {
+                            template_id: value,
+                            subject_override: null,
+                            body_override: null,
+                          })
+                        }
                       >
-                        <SelectValue placeholder="Choose a template" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {templates.map((template) => (
-                          <SelectItem key={template.id} value={template.id}>
-                            {template.name} — {truncate(template.subject, 60)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                        <SelectTrigger
+                          id={`step-template-${index}`}
+                          className="w-full max-w-xl"
+                        >
+                          <SelectValue placeholder="Choose a template" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {templates.map((template) => (
+                            <SelectItem key={template.id} value={template.id}>
+                              {template.name}
+                              {template.subject !== null
+                                ? ` — ${truncate(template.subject, 60)}`
+                                : " — No subject"}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <TemplateComposer
+                      subject={
+                        step.subject_override ??
+                        selectedTemplate?.subject ??
+                        ""
+                      }
+                      body={step.body_override ?? selectedTemplate?.body ?? ""}
+                      onSubjectChange={(value) =>
+                        onStepChange(index, { subject_override: value })
+                      }
+                      onBodyChange={(value) =>
+                        onStepChange(index, { body_override: value })
+                      }
+                    />
                   </div>
                 ) : (
                   <p className="text-sm text-gray-600">
@@ -203,9 +248,15 @@ export function ContentStage({
                   </p>
                 )
               ) : (
+                // Custom-only: clearing a template subject reverts to the
+                // template's own subject on save, so the in-thread promise
+                // holds only here.
                 <TemplateComposer
                   subject={step.subject_override ?? ""}
                   body={step.body_override ?? ""}
+                  subjectPlaceholder={
+                    index > 0 ? FOLLOW_UP_SUBJECT_PLACEHOLDER : undefined
+                  }
                   onSubjectChange={(value) =>
                     onStepChange(index, {
                       subject_override: value === "" ? null : value,
@@ -233,9 +284,6 @@ export function ContentStage({
           <PlusIcon aria-hidden="true" />
           Add follow-up
         </Button>
-        <p className="mt-1.5 text-xs text-gray-500">
-          {steps.length} of {SEQUENCE_MAX_STEPS} steps used.
-        </p>
       </div>
 
       {errors.length > 0 ? (

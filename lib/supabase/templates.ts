@@ -195,8 +195,11 @@ export async function listTemplates(
     const { data, error } = await supabaseAdmin()
       .from("templates")
       .select(TEMPLATE_COLUMNS)
-      .order("name", { ascending: true })
-      .order("id", { ascending: true })
+      // Newest first so a template just created lands at the top. Names are
+      // not unique and `created_at` is nullable, so nulls sort last and the id
+      // breaks ties for stable pagination.
+      .order("created_at", { ascending: false, nullsFirst: false })
+      .order("id", { ascending: false })
       .range(from, from + PAGE_SIZE - 1);
 
     if (error) throw repositoryError("listTemplates", error.message);
@@ -263,7 +266,7 @@ export async function updateTemplate(
   id: string,
   input: TemplateUpdateInput,
 ): Promise<TemplateRow | null> {
-  const patch: { name?: string; subject?: string; body?: string } = {};
+  const patch: { name?: string; subject?: string | null; body?: string } = {};
   if (input.name !== undefined) patch.name = input.name;
   if (input.subject !== undefined) patch.subject = input.subject;
   if (input.body !== undefined) patch.body = input.body;

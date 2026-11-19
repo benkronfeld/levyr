@@ -47,6 +47,7 @@ interface EnrollmentDbRow {
   created_at: string;
 }
 
+
 export interface ListLeadsParams {
   listId: string;
   /** Raw search box value; sanitized here. */
@@ -124,9 +125,11 @@ async function hydrateLeads(
 }
 
 /**
- * One page of leads in a list, newest first. Search is a sanitized ILIKE across
- * the fixed lead columns; pagination is applied with a deterministic
- * `created_at desc, id desc` order so pages never overlap.
+ * One page of leads in a list in the effective order:
+ * `position asc nulls last, created_at desc, id desc`. A list that has never
+ * been manually reordered has all positions null, so it stays newest first.
+ * Search is a sanitized ILIKE across the fixed lead columns; the deterministic
+ * tiebreak keeps pages from overlapping.
  */
 export async function listLeads({
   listId,
@@ -139,7 +142,7 @@ export async function listLeads({
 
   const base = supabaseAdmin()
     .from("leads")
-    .select(`${LEAD_COLUMNS},lead_list_members!inner(list_id)`, {
+    .select(`${LEAD_COLUMNS},lead_list_members!inner(list_id,position)`, {
       count: "exact",
     })
     .eq("lead_list_members.list_id", listId);
@@ -150,6 +153,10 @@ export async function listLeads({
       : base.or(buildOrIlikeFilter(LEAD_SEARCH_COLUMNS, term));
 
   const { data, error, count } = await filtered
+    .order("position", {
+      referencedTable: "lead_list_members",
+      ascending: true,
+    })
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
     .range(from, to);

@@ -1,3 +1,9 @@
+import {
+  CalendarClockIcon,
+  MailOpenIcon,
+  ReplyIcon,
+  SendIcon,
+} from "lucide-react";
 import { formatRate } from "@/lib/sequences/format";
 import type { SequenceMetrics } from "@/lib/sequences/types";
 
@@ -9,8 +15,8 @@ const REPLY_HINT =
   "Enrollments that replied, divided by enrollments that received a message.";
 
 /**
- * The two compact lines used by the all-sequences table:
- * "Scheduled N · Sent N" and "Open X% · Reply Y%".
+ * The compact summary used by the all-sequences table: four icon + value
+ * pairs for scheduled, sent, open rate, and reply rate.
  */
 export function SequencePerformanceSummary({
   metrics,
@@ -18,16 +24,38 @@ export function SequencePerformanceSummary({
   metrics: SequenceMetrics;
 }) {
   return (
-    <div className="min-w-[8.5rem] text-sm leading-5">
-      <p title={SCHEDULED_HINT} className="text-gray-700">
-        Scheduled {metrics.scheduled}{" "}
-        <span aria-hidden="true">·</span> Sent {metrics.sent}
-      </p>
-      <p title={`${OPEN_HINT} ${REPLY_HINT}`} className="text-gray-500">
-        Open {formatRate(metrics.open_rate)}{" "}
-        <span aria-hidden="true">·</span> Reply{" "}
-        {formatRate(metrics.reply_rate)}
-      </p>
+    <div className="flex min-w-[9rem] flex-wrap items-center gap-x-3 gap-y-1">
+      <span title={SCHEDULED_HINT} className="inline-flex items-center gap-1">
+        <CalendarClockIcon
+          aria-hidden="true"
+          className="size-3.5 text-gray-400"
+        />
+        <span className="sr-only">Scheduled: </span>
+        <span className="tabular-nums text-sm text-gray-700">
+          {metrics.scheduled}
+        </span>
+      </span>
+      <span title={SENT_HINT} className="inline-flex items-center gap-1">
+        <SendIcon aria-hidden="true" className="size-3.5 text-gray-400" />
+        <span className="sr-only">Sent: </span>
+        <span className="tabular-nums text-sm text-gray-700">
+          {metrics.sent}
+        </span>
+      </span>
+      <span title={OPEN_HINT} className="inline-flex items-center gap-1">
+        <MailOpenIcon aria-hidden="true" className="size-3.5 text-gray-400" />
+        <span className="sr-only">Open rate: </span>
+        <span className="tabular-nums text-sm text-gray-700">
+          {formatRate(metrics.open_rate)}
+        </span>
+      </span>
+      <span title={REPLY_HINT} className="inline-flex items-center gap-1">
+        <ReplyIcon aria-hidden="true" className="size-3.5 text-gray-400" />
+        <span className="sr-only">Reply rate: </span>
+        <span className="tabular-nums text-sm text-gray-700">
+          {formatRate(metrics.reply_rate)}
+        </span>
+      </span>
     </div>
   );
 }

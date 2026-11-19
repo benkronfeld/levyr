@@ -3,10 +3,7 @@
  * formatting, and local validation. No server-only imports.
  */
 
-import {
-  SEQUENCE_CATEGORY_MAX,
-  SEQUENCE_NAME_MAX,
-} from "@/lib/sequences/schema";
+import { SEQUENCE_NAME_MAX } from "@/lib/sequences/schema";
 import type {
   AudienceClassification,
   AudienceEntry,
@@ -84,14 +81,6 @@ export function toTimeInput(value: string): string {
 /** True when a lead in the given bucket can be selected in the wizard. */
 export function isSelectableBucket(bucket: AudienceBucket): boolean {
   return bucket === "included" || bucket === "warned";
-}
-
-export function eligibleEntries(
-  bucket: AudienceBucket,
-  entries: readonly AudienceEntry[],
-): AudienceEntry[] {
-  if (!isSelectableBucket(bucket)) return [];
-  return [...entries];
 }
 
 export function readReasonLabel(entry: AudienceEntry): string {
@@ -186,17 +175,12 @@ export function readErrorCode(payload: unknown): string | null {
 
 export interface AudienceBasicsErrors {
   name?: string;
-  category?: string;
 }
 
-/** Mirrors the name/category rules in `sequenceSettingsSchema`. */
-export function validateAudienceBasics(
-  name: string,
-  category: string,
-): AudienceBasicsErrors {
+/** Mirrors the name rule in `sequenceSettingsSchema`. */
+export function validateAudienceBasics(name: string): AudienceBasicsErrors {
   const errors: AudienceBasicsErrors = {};
   const trimmedName = name.trim();
-  const trimmedCategory = category.trim();
 
   if (trimmedName === "") {
     errors.name = "Enter a name.";
@@ -204,14 +188,6 @@ export function validateAudienceBasics(
     errors.name = `Name must be ${SEQUENCE_NAME_MAX} characters or fewer.`;
   } else if (/[\r\n]/.test(name)) {
     errors.name = "Name must be a single line.";
-  }
-
-  if (trimmedCategory === "") {
-    errors.category = "Enter a category.";
-  } else if (trimmedCategory.length > SEQUENCE_CATEGORY_MAX) {
-    errors.category = `Category must be ${SEQUENCE_CATEGORY_MAX} characters or fewer.`;
-  } else if (/[\r\n]/.test(category)) {
-    errors.category = "Category must be a single line.";
   }
 
   return errors;

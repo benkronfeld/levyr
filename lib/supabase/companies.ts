@@ -4,7 +4,8 @@ import type {
   CompanyCreateInput,
   CompanyUpdateInput,
 } from "@/lib/companies/schema";
-import type { CompanyPage, CompanyRow, Tag } from "@/lib/companies/types";
+import type { CompanyPage, CompanyRow } from "@/lib/companies/types";
+import type { FolderColorName } from "@/lib/lists/folder-color";
 import {
   buildOrIlikeFilter,
   COMPANY_SEARCH_COLUMNS,
@@ -15,19 +16,24 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { getList } from "@/lib/supabase/lists";
 import { DataError, isForeignKeyViolation } from "@/lib/supabase/pg-errors";
 import { getTag } from "@/lib/supabase/tags";
+import { compareTags, type Tag } from "@/lib/tags/types";
 
 const COMPANY_FIELDS =
-  "id,name,website,location,size,created_at,company_tags(tag_id,tags(id,name))";
+  "id,name,website,location,size,created_at," +
+  "company_tags(tag_id,tags(id,name,color))";
 
 /** Inner join so the list filter also limits the returned rows. */
-const COMPANY_IN_LIST_FIELDS = `${COMPANY_FIELDS},company_list_members!inner(list_id)`;
+const COMPANY_IN_LIST_FIELDS = `${COMPANY_FIELDS},company_list_members!inner(list_id,position)`;
+
+interface TagRecord {
+  id: string;
+  name: string;
+  color: string | null;
+}
 
 interface CompanyTagRecord {
   tag_id: string;
-  tags:
-    | { id: string; name: string }
-    | { id: string; name: string }[]
-    | null;
+  tags: TagRecord | TagRecord[] | null;
 }
 
 interface CompanyRecord {
@@ -40,20 +46,14 @@ interface CompanyRecord {
   company_tags: CompanyTagRecord[] | null;
 }
 
-function compareTags(a: Tag, b: Tag): number {
-  const left = a.name.toLowerCase();
-  const right = b.name.toLowerCase();
-  if (left < right) return -1;
-  if (left > right) return 1;
-  if (a.name < b.name) return -1;
-  if (a.name > b.name) return 1;
-  return 0;
-}
-
 function tagFromRecord(record: CompanyTagRecord): Tag | null {
   const tag = Array.isArray(record.tags) ? record.tags[0] : record.tags;
   if (tag === null || tag === undefined) return null;
-  return { id: tag.id, name: tag.name };
+  return {
+    id: tag.id,
+    name: tag.name,
+    color: tag.color as FolderColorName | null,
+  };
 }
 
 function hydrateCompany(record: CompanyRecord, listIds: readonly string[]): CompanyRow {
@@ -117,7 +117,11 @@ export interface ListCompaniesInput {
   pageSize: number;
 }
 
-/** Newest first, stable on id, filtered to one list. */
+/**
+ * One page of companies in a list in the effective order:
+ * `position asc nulls last, created_at desc, id desc`. A list that has never
+ * been manually reordered has all positions null, so it stays newest first.
+ */
 export async function listCompanies(
   input: ListCompaniesInput,
 ): Promise<CompanyPage> {
@@ -134,6 +138,10 @@ export async function listCompanies(
   }
 
   const { data, error, count } = await query
+    .order("position", {
+      referencedTable: "company_list_members",
+      ascending: true,
+    })
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
     .range(from, to);

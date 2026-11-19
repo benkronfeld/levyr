@@ -119,6 +119,8 @@ function classifyLead(
     return { bucket: "suppressed", reason: "suppressed_domain" };
   }
 
+  // One active sequence per contact: a lead already being sequenced is not
+  // eligible for another one until that enrollment ends.
   if (signals.activeEnrollmentLeadIds.has(lead.id)) {
     return { bucket: "blocked", reason: "active_enrollment" };
   }

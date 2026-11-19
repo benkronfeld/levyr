@@ -163,15 +163,15 @@ export function SettingsStage({
             </SelectContent>
           </Select>
           <FieldError message={errors.mailbox} />
-          <p className="text-xs text-gray-500">
-            {activeMailboxes.length === 0
-              ? "No active mailboxes. Connect one in "
-              : "Only active mailboxes can send. Manage them in "}
-            <Link href="/settings" className="text-brand underline">
-              Settings
-            </Link>
-            .
-          </p>
+          {activeMailboxes.length === 0 ? (
+            <p className="text-xs text-gray-500">
+              No active mailboxes. Connect one in{" "}
+              <Link href="/settings" className="text-brand underline">
+                Settings
+              </Link>
+              .
+            </p>
+          ) : null}
         </div>
       </section>
 
@@ -196,15 +196,15 @@ export function SettingsStage({
                   key={day.iso}
                   htmlFor={checkboxId}
                   className={
-                    day.weekend
+                    locked
                       ? "flex cursor-not-allowed items-center gap-2 text-sm text-gray-400"
                       : "flex cursor-pointer items-center gap-2 text-sm text-gray-700"
                   }
                 >
                   <Checkbox
                     id={checkboxId}
-                    checked={day.weekend ? false : windowDays.includes(day.iso)}
-                    disabled={day.weekend || locked}
+                    checked={windowDays.includes(day.iso)}
+                    disabled={locked}
                     onCheckedChange={() => onToggleWindowDay(day.iso)}
                   />
                   {day.short}
@@ -212,9 +212,6 @@ export function SettingsStage({
               );
             })}
           </div>
-          <p className="mt-1.5 text-xs text-gray-500">
-            Weekends are never sent.
-          </p>
           <FieldError message={errors.windowDays} />
         </fieldset>
 

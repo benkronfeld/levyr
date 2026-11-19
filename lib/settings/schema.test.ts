@@ -81,6 +81,52 @@ describe("settingsUpdateSchema", () => {
       expect(result.error.issues[0]?.path).toEqual(["max_gap_seconds"]);
     }
   });
+
+  it("accepts the default send window fields", () => {
+    expect(
+      settingsUpdateSchema.safeParse({
+        default_window_days: [1, 3, 5],
+        default_window_start: "09:00",
+        default_window_end: "17:00",
+      }).success,
+    ).toBe(true);
+    expect(
+      settingsUpdateSchema.safeParse({ default_window_days: [1] }).success,
+    ).toBe(true);
+  });
+
+  it("rejects an empty, repeated, or out-of-range day set", () => {
+    expect(
+      settingsUpdateSchema.safeParse({ default_window_days: [] }).success,
+    ).toBe(false);
+    expect(
+      settingsUpdateSchema.safeParse({ default_window_days: [1, 1, 2] }).success,
+    ).toBe(false);
+    expect(
+      settingsUpdateSchema.safeParse({ default_window_days: [0, 1] }).success,
+    ).toBe(false);
+    expect(
+      settingsUpdateSchema.safeParse({ default_window_days: [1, 8] }).success,
+    ).toBe(false);
+  });
+
+  it("rejects a malformed time and an end before the start", () => {
+    expect(
+      settingsUpdateSchema.safeParse({ default_window_start: "25:00" }).success,
+    ).toBe(false);
+    expect(
+      settingsUpdateSchema.safeParse({ default_window_end: "9:00" }).success,
+    ).toBe(false);
+
+    const result = settingsUpdateSchema.safeParse({
+      default_window_start: "17:00",
+      default_window_end: "09:00",
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0]?.path).toEqual(["default_window_end"]);
+    }
+  });
 });
 
 describe("mailboxCapSchema", () => {

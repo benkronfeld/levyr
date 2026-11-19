@@ -1,14 +1,15 @@
 import "server-only";
 
-import type { Tag } from "@/lib/companies/types";
 import {
   normalizeTagName,
   tagNameKey,
 } from "@/lib/companies/tags";
+import type { FolderColorName } from "@/lib/lists/folder-color";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { DataError, isUniqueViolation } from "@/lib/supabase/pg-errors";
+import type { Tag } from "@/lib/tags/types";
 
-const TAG_COLUMNS = "id,name";
+const TAG_COLUMNS = "id,name,color";
 
 /** All tags, sorted by name. */
 export async function listTags(): Promise<Tag[]> {
@@ -29,6 +30,25 @@ export async function getTag(id: string): Promise<Tag | null> {
     .maybeSingle();
 
   if (error) throw new Error(`getTag failed: ${error.message}`);
+  return (data as unknown as Tag | null) ?? null;
+}
+
+/**
+ * Stores a tag's palette color. Null clears it, which restores the automatic
+ * id-hash color. Returns null when the tag no longer exists.
+ */
+export async function updateTagColor(
+  id: string,
+  color: FolderColorName | null,
+): Promise<Tag | null> {
+  const { data, error } = await supabaseAdmin()
+    .from("tags")
+    .update({ color })
+    .eq("id", id)
+    .select(TAG_COLUMNS)
+    .maybeSingle();
+
+  if (error) throw new Error(`updateTagColor failed: ${error.message}`);
   return (data as unknown as Tag | null) ?? null;
 }
 

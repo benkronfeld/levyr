@@ -26,12 +26,26 @@ describe("templateCreateSchema", () => {
     expect(parsed.body).toBe("Hi {{first_name}},\n\nSecond line.");
   });
 
-  it("rejects blank name, subject, and body", () => {
-    for (const field of ["name", "subject", "body"] as const) {
+  it("rejects blank name and body but stores a blank subject as null", () => {
+    for (const field of ["name", "body"] as const) {
       expect(
         templateCreateSchema.safeParse({ ...valid, [field]: "   " }).success,
       ).toBe(false);
     }
+
+    const parsed = templateCreateSchema.parse({
+      ...valid,
+      subject: "   ",
+    });
+    expect(parsed.subject).toBeNull();
+  });
+
+  it("accepts a missing subject for follow-up templates", () => {
+    const parsed = templateCreateSchema.parse({
+      name: valid.name,
+      body: valid.body,
+    });
+    expect(parsed.subject).toBeNull();
   });
 
   it("rejects an empty composer document and accepts text or an image", () => {
@@ -105,6 +119,11 @@ describe("templateUpdateSchema", () => {
     expect(
       templateUpdateSchema.safeParse({ body: "a".repeat(20_001) }).success,
     ).toBe(false);
+  });
+
+  it("clears the subject when a patch is blank", () => {
+    const parsed = templateUpdateSchema.parse({ subject: "   " });
+    expect(parsed.subject).toBeNull();
   });
 });
 

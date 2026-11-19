@@ -5,6 +5,7 @@ import { ChevronRightIcon, PlusIcon } from "lucide-react";
 
 import { EmptyState } from "@/components/common/empty-state";
 import { Button } from "@/components/ui/button";
+import { templateBodyText } from "@/lib/templates/body";
 import { formatTemplateDate } from "@/lib/templates/format";
 import type { TemplateRow } from "@/lib/templates/types";
 
@@ -49,7 +50,8 @@ export function TemplatesWorkspace({ templates }: TemplatesWorkspaceProps) {
                       {template.name}
                     </p>
                     <p className="mt-1 truncate text-sm text-gray-500">
-                      {template.subject}
+                      {template.subject ??
+                        (templateBodyText(template.body) || "—")}
                     </p>
                   </div>
                   <span className="w-28 shrink-0 text-sm text-gray-500">

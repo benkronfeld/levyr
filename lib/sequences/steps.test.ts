@@ -63,12 +63,27 @@ describe("normalizeStep", () => {
     });
   });
 
-  it("clears overrides in template mode", () => {
+  it("keeps trimmed per-step overrides in template mode", () => {
     const step = normalizeStep(
       {
         ...templateStep(0),
-        subject_override: "Custom",
-        body_override: "<p>Custom</p>",
+        subject_override: "  Custom  ",
+        body_override: " <p>Custom</p> ",
+      },
+      0,
+    );
+
+    expect(step.template_id).toBe("11111111-1111-4111-8111-111111111111");
+    expect(step.subject_override).toBe("Custom");
+    expect(step.body_override).toBe("<p>Custom</p>");
+  });
+
+  it("turns blank template overrides into null", () => {
+    const step = normalizeStep(
+      {
+        ...templateStep(0),
+        subject_override: "   ",
+        body_override: "",
       },
       0,
     );
@@ -116,6 +131,74 @@ describe("validateSteps", () => {
     expect(validateSteps([customStep(0)]).ok).toBe(true);
   });
 
+  it("checks the template's subject on the opener", () => {
+    const templateId = "11111111-1111-4111-8111-111111111111";
+
+    const withSubject = validateSteps(
+      [templateStep(0)],
+      new Map([[templateId, "Quick question"]]),
+    );
+    expect(withSubject.ok).toBe(true);
+
+    const withoutSubject = validateSteps(
+      [templateStep(0)],
+      new Map([[templateId, null]]),
+    );
+    expect(withoutSubject.ok).toBe(false);
+    if (!withoutSubject.ok) {
+      expect(withoutSubject.errors).toContain(
+        "The opener needs a subject. Choose a template with a subject or write one.",
+      );
+    }
+  });
+
+  it("accepts a written subject over a subjectless template opener", () => {
+    const templateId = "11111111-1111-4111-8111-111111111111";
+
+    const result = validateSteps(
+      [{ ...templateStep(0), subject_override: "Hi there" }],
+      new Map([[templateId, null]]),
+    );
+    expect(result.ok).toBe(true);
+  });
+
+  it("accepts a subjectless template as a follow-up", () => {
+    const openerId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const followUpId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+
+    const result = validateSteps(
+      [templateStep(0, openerId), templateStep(1, followUpId)],
+      new Map([
+        [openerId, "Quick question"],
+        [followUpId, null],
+      ]),
+    );
+    expect(result.ok).toBe(true);
+  });
+
+  it("skips the template-subject rule without template data", () => {
+    expect(validateSteps([templateStep(0)]).ok).toBe(true);
+  });
+
+  it("accepts a template step with per-step overrides", () => {
+    const result = validateSteps([
+      {
+        ...templateStep(0),
+        subject_override: "Edited subject",
+        body_override: "<p>Edited body</p>",
+      },
+    ]);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.steps[0]?.template_id).toBe(
+        "11111111-1111-4111-8111-111111111111",
+      );
+      expect(result.steps[0]?.subject_override).toBe("Edited subject");
+      expect(result.steps[0]?.body_override).toBe("<p>Edited body</p>");
+    }
+  });
+
   it("rejects a non-zero opener delay", () => {
     const result = validateSteps([
       { ...templateStep(0), days_after_previous: 1 },
@@ -140,7 +223,7 @@ describe("validateSteps", () => {
     }
   });
 
-  it("requires a custom subject and a body with content", () => {
+  it("requires a custom opener subject and a body with content", () => {
     const result = validateSteps([
       {
         position: 0,
@@ -153,8 +236,41 @@ describe("validateSteps", () => {
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.errors).toContain("Step 1 needs a template or a custom subject.");
+      expect(result.errors).toContain("The opener needs a custom subject.");
       expect(result.errors).toContain("Step 1 needs a template or a custom body.");
+    }
+  });
+
+  it("allows a blank follow-up subject when it has a body", () => {
+    const result = validateSteps([
+      customStep(0),
+      {
+        position: 1,
+        template_id: null,
+        subject_override: "   ",
+        body_override: "<p>Following up</p>",
+        days_after_previous: 3,
+      },
+    ]);
+
+    expect(result.ok).toBe(true);
+  });
+
+  it("still requires a custom follow-up body", () => {
+    const result = validateSteps([
+      customStep(0),
+      {
+        position: 1,
+        template_id: null,
+        subject_override: "",
+        body_override: "<p></p>",
+        days_after_previous: 3,
+      },
+    ]);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.errors).toContain("Step 2 needs a template or a custom body.");
     }
   });
 

@@ -1,8 +1,8 @@
 import { apiOwnerGate } from "@/lib/api/owner";
 import { apiError, fieldErrors, json, parseJson } from "@/lib/api/responses";
-import { tagCreateSchema } from "@/lib/companies/schema";
 import { DataError, statusForDataError } from "@/lib/supabase/pg-errors";
 import { createOrGetTag, listTags } from "@/lib/supabase/tags";
+import { tagCreateSchema } from "@/lib/tags/schema";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

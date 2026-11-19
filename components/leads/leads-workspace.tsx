@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   ListMinusIcon,
@@ -26,6 +26,8 @@ import { ListPanel } from "@/components/lists/list-panel";
 import { Button } from "@/components/ui/button";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
 import type { LeadPage, LeadRow } from "@/lib/leads/types";
+import { mergeRowOrder } from "@/lib/lists/member-order-schema";
+import { moveIdAfter, moveIdBefore } from "@/lib/lists/reorder";
 import { flattenLists, folderNameForList } from "@/lib/lists/tree";
 import type { AudienceList, ListTree } from "@/lib/lists/types";
 import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
@@ -84,6 +86,18 @@ export function LeadsWorkspace({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletePending, setDeletePending] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [order, setOrder] = useState<string[] | null>(null);
+  const [reorderPending, setReorderPending] = useState(false);
+  const [reorderError, setReorderError] = useState<string | null>(null);
+
+  // The row order shown after an optimistic drop. It is cleared on failure and
+  // whenever the workspace remounts for a different list, search, or page.
+  const orderedLeads = useMemo(() => {
+    const byId = new Map(data.leads.map((lead) => [lead.id, lead]));
+    return mergeRowOrder([...byId.keys()], order)
+      .map((id) => byId.get(id))
+      .filter((lead): lead is LeadRow => lead !== undefined);
+  }, [data.leads, order]);
 
   const selectedLeads = data.leads.filter((lead) => selectedIds.has(lead.id));
   const singleSelected =
@@ -220,6 +234,66 @@ export function LeadsWorkspace({
     router.refresh();
   }
 
+  /**
+   * Applies a drop optimistically, then persists the whole visible order via
+   * the anchor. Failure restores the server order and shows a short message.
+   */
+  async function handleReorder(
+    movedId: string,
+    anchor: { beforeId: string } | { afterId: string },
+  ) {
+    if (selectedList === null || reorderPending) return;
+
+    const visibleIds = orderedLeads.map((lead) => lead.id);
+    let next: string[];
+    try {
+      next =
+        "beforeId" in anchor
+          ? moveIdBefore(visibleIds, movedId, anchor.beforeId)
+          : moveIdAfter(visibleIds, movedId, anchor.afterId);
+    } catch {
+      return;
+    }
+
+    // Dropping a row onto its own adjacent edge changes nothing.
+    if (next.every((id, index) => id === visibleIds[index])) return;
+
+    setReorderError(null);
+    setReorderPending(true);
+    setOrder(next);
+
+    try {
+      const body =
+        "beforeId" in anchor
+          ? { moved_id: movedId, before_id: anchor.beforeId }
+          : { moved_id: movedId, after_id: anchor.afterId };
+
+      const response = await fetch(`/api/lists/${selectedList.id}/reorder`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+
+      if (!response.ok) {
+        setOrder(null);
+        setReorderError(await friendlyApiErrorResponse(response));
+        router.refresh();
+        return;
+      }
+
+      router.refresh();
+    } catch {
+      setOrder(null);
+      setReorderError(GENERIC_ERROR);
+      router.refresh();
+    } finally {
+      setReorderPending(false);
+    }
+  }
+
   /** PATCHes a single lead field for inline cell editing. */
   const saveLeadField: LeadFieldSave = async (leadId, field, value) => {
     const response = await fetch(`/api/leads/${leadId}`, {
@@ -346,9 +420,18 @@ export function LeadsWorkspace({
             </Button>
         </SelectionToolbar>
 
+        {reorderError !== null ? (
+          <p role="alert" className="text-sm text-destructive">
+            {reorderError}
+          </p>
+        ) : null}
+
         <DataTable
-          columns={leadColumns({ onSaveField: saveLeadField })}
-          data={data.leads}
+          columns={leadColumns({
+            onSaveField: saveLeadField,
+            onOpenLead: (lead) => setDialog({ mode: "edit", lead }),
+          })}
+          data={orderedLeads}
           page={data.page}
           pageSize={pageSize}
           total={data.total}
@@ -359,6 +442,10 @@ export function LeadsWorkspace({
             selected: selectedIds,
             onChange: handleSelectionChange,
             getRowLabel: (lead) => lead.full_name,
+          }}
+          rowReorder={{
+            onReorder: handleReorder,
+            disabled: selectedList === null || q.length > 0 || reorderPending,
           }}
         />
 

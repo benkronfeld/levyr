@@ -7,6 +7,7 @@ import { EditableCell } from "@/components/common/editable-cell";
 import { Badge } from "@/components/ui/badge";
 import { leadUpdateSchema } from "@/lib/leads/schema";
 import type { LeadRow, SendingStatus } from "@/lib/leads/types";
+import { cn } from "@/lib/utils";
 
 const STATUS_LABELS: Record<SendingStatus, string> = {
   not_enrolled: "Not enrolled",
@@ -28,6 +29,8 @@ export type LeadFieldSave = (
 
 export interface LeadColumnActions {
   onSaveField: LeadFieldSave;
+  /** Single-click on the name opens the row's edit dialog. */
+  onOpenLead?: (lead: LeadRow) => void;
 }
 
 function validateField(field: LeadInlineField, value: string): string | null {
@@ -36,12 +39,24 @@ function validateField(field: LeadInlineField, value: string): string | null {
   return parsed.error.issues[0]?.message ?? "Check this value.";
 }
 
-function SendingStatusBadge({ status }: { status: SendingStatus }) {
-  // Only the live signals carry the brand color; the rest stay neutral.
-  const highlighted = status === "active" || status === "replied";
+const SENDING_STATUS_CLASS: Record<SendingStatus, string> = {
+  not_enrolled: "border-gray-300 bg-white text-gray-600",
+  // Underway: Gatherer blue.
+  active: "border-brand bg-brand/5 text-brand-hover",
+  // A reply ends this lead's outreach, so it reads as finished: green.
+  replied: "border-emerald-300 bg-emerald-50 text-emerald-800",
+  bounced: "border-gray-300 bg-white text-gray-600",
+  // Completed: green.
+  completed: "border-emerald-300 bg-emerald-50 text-emerald-800",
+  stopped: "border-gray-300 bg-white text-gray-600",
+};
 
+function SendingStatusBadge({ status }: { status: SendingStatus }) {
   return (
-    <Badge variant={highlighted ? "default" : "outline"}>
+    <Badge
+      variant="outline"
+      className={cn("font-normal", SENDING_STATUS_CLASS[status])}
+    >
       {STATUS_LABELS[status]}
     </Badge>
   );
@@ -49,6 +64,7 @@ function SendingStatusBadge({ status }: { status: SendingStatus }) {
 
 export function leadColumns({
   onSaveField,
+  onOpenLead,
 }: LeadColumnActions): ColumnDef<LeadRow>[] {
   return [
     {
@@ -64,6 +80,11 @@ export function leadColumns({
           validate={(value) => validateField("full_name", value)}
           maxLength={200}
           displayClassName="font-medium text-black"
+          onActivate={
+            onOpenLead === undefined
+              ? undefined
+              : () => onOpenLead(row.original)
+          }
           leading={
             <ContactAvatar
               name={row.original.full_name}

@@ -5,12 +5,16 @@
 
 import { z } from "zod";
 
-import { timezoneSchema } from "@/lib/settings/schema";
+import {
+  isTimeOrderValid,
+  timeOfDaySchema,
+  timezoneSchema,
+  windowDaysSchema,
+} from "@/lib/settings/schema";
 
 import { hasTemplateBodyContent } from "@/lib/templates/body";
 
 export const SEQUENCE_NAME_MAX = 200;
-export const SEQUENCE_CATEGORY_MAX = 100;
 export const SEQUENCE_STEP_DAYS_MAX = 365;
 export const SEQUENCE_MAX_STEPS = 20;
 export const PREVIEW_LEAD_CAP = 25;
@@ -21,8 +25,8 @@ export const PREVIEW_RENDER_CAP = 150;
 export const SEQUENCE_AUDIENCE_LIST_MAX = 100;
 export const SEQUENCE_AUDIENCE_LEAD_MAX = 10_000;
 
-/** The send window is Monday-Friday; the claim never sends on weekends. */
-export const SEQUENCE_WINDOW_DAYS = [1, 2, 3, 4, 5] as const;
+/** Every ISO weekday is selectable; weekends are allowed. */
+export const SEQUENCE_WINDOW_DAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 
 const singleLine = (value: string) => !/[\r\n]/.test(value);
 
@@ -36,44 +40,6 @@ const sequenceNameSchema = z
   )
   .refine(singleLine, "Name must be a single line.");
 
-const sequenceCategorySchema = z
-  .string()
-  .trim()
-  .min(1, "Enter a category.")
-  .max(
-    SEQUENCE_CATEGORY_MAX,
-    `Category must be ${SEQUENCE_CATEGORY_MAX} characters or fewer.`,
-  )
-  .refine(singleLine, "Category must be a single line.");
-
-/** "HH:MM" or "HH:MM:SS", 00:00 through 23:59:59. */
-const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/;
-
-const timeOfDaySchema = z
-  .string()
-  .trim()
-  .regex(TIME_OF_DAY, "Use a time like 09:00.");
-
-function secondsOfDay(value: string): number {
-  const [hours = "0", minutes = "0", seconds = "0"] = value.split(":");
-  return Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds);
-}
-
-const windowDaysSchema = z
-  .array(
-    z
-      .number()
-      .int("Sending days must be whole ISO weekdays.")
-      .min(1, "Sending days must be between 1 (Monday) and 5 (Friday).")
-      .max(5, "Sending days must be between 1 (Monday) and 5 (Friday)."),
-  )
-  .min(1, "Choose at least one sending day.")
-  .max(5, "Choose at most five sending days.")
-  .refine(
-    (days) => new Set(days).size === days.length,
-    "Choose each sending day once.",
-  );
-
 const idArraySchema = (max: number, label: string) =>
   z
     .array(z.uuid(`${label} must be valid ids.`))
@@ -81,7 +47,6 @@ const idArraySchema = (max: number, label: string) =>
 
 const settingsFields = {
   name: sequenceNameSchema,
-  category: sequenceCategorySchema,
   mailbox_id: z.uuid("Choose a valid mailbox.").nullable(),
   window_days: windowDaysSchema,
   window_start: timeOfDaySchema,
@@ -102,10 +67,7 @@ function windowOrderIsValid(value: {
   window_start?: string;
   window_end?: string;
 }): boolean {
-  if (value.window_start === undefined || value.window_end === undefined) {
-    return true;
-  }
-  return secondsOfDay(value.window_start) < secondsOfDay(value.window_end);
+  return isTimeOrderValid(value.window_start, value.window_end);
 }
 
 const WINDOW_ORDER_ISSUE: { message: string; path: string[] } = {
@@ -116,7 +78,7 @@ const WINDOW_ORDER_ISSUE: { message: string; path: string[] } = {
 /**
  * A full settings object as the wizard's Settings stage sends it. Every
  * field with a database default is defaulted here too, so stage 1 can create a
- * draft with only a name and category.
+ * draft with only a name.
  */
 export const sequenceSettingsSchema = z
   .object({
@@ -179,8 +141,11 @@ export const sequenceStepInputSchema = z
     }
     const subject = (step.subject_override ?? "").trim();
     const body = (step.body_override ?? "").trim();
-    return subject !== "" && body !== "" && hasTemplateBodyContent(body);
-  }, "Choose a template or write both a custom subject and body.");
+    // A follow-up may leave the subject blank to reply in the previous
+    // thread; the opener must always supply one.
+    const subjectIsValid = step.position === 0 ? subject !== "" : true;
+    return subjectIsValid && body !== "" && hasTemplateBodyContent(body);
+  }, "Choose a template or write a custom body; the opener also needs a custom subject.");
 
 /**
  * Replace-all steps payload. Positions are exactly 0..n-1 in array order and
@@ -229,6 +194,35 @@ const leadIdsSchema = z
   .min(1, "Choose at least one lead.")
   .max(SEQUENCE_AUDIENCE_LEAD_MAX, "Choose at most 10,000 leads.");
 
+/**
+ * One per-recipient override. Blank fields are stored as null so each part
+ * falls back to the step on its own; both blank means "remove the override".
+ */
+export const sequenceRecipientOverrideSchema = z.object({
+  step_position: z
+    .number()
+    .int("Step positions must be whole numbers.")
+    .min(0, "Step positions start at 0."),
+  lead_id: z.uuid("Choose a valid lead."),
+  subject: z
+    .string()
+    .trim()
+    .max(200, "Subject must be 200 characters or fewer.")
+    .refine(singleLine, "Subject must be a single line.")
+    .nullable()
+    .default(null),
+  body: z
+    .string()
+    .trim()
+    .max(20_000, "Body must be 20,000 characters or fewer.")
+    .refine(
+      (value) => value.trim() === "" || hasTemplateBodyContent(value),
+      "Write a body.",
+    )
+    .nullable()
+    .default(null),
+});
+
 /** Preview accepts the full selection; the route caps rendered leads. */
 export const sequencePreviewSchema = z.object({ lead_ids: leadIdsSchema });
 
@@ -240,5 +234,8 @@ export type SequenceUpdateInput = z.infer<typeof sequenceUpdateSchema>;
 export type SequenceStepInput = z.infer<typeof sequenceStepInputSchema>;
 export type SequenceStepsInput = z.infer<typeof sequenceStepsSchema>;
 export type SequenceAudienceInput = z.infer<typeof sequenceAudienceSchema>;
+export type SequenceRecipientOverrideInput = z.infer<
+  typeof sequenceRecipientOverrideSchema
+>;
 export type SequencePreviewInput = z.infer<typeof sequencePreviewSchema>;
 export type SequenceLaunchInput = z.infer<typeof sequenceLaunchSchema>;

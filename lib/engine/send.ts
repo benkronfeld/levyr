@@ -15,6 +15,11 @@ import {
 } from "@/lib/engine/retry";
 import { renderEmail, RenderError, type RenderedEmail } from "@/lib/engine/render";
 import {
+  hasSubjectSource,
+  resolveThreadPlan,
+  type ThreadAnchor,
+} from "@/lib/engine/thread";
+import {
   toClaimedMessage,
   type ClaimedMessage,
   type ClaimedMessageRow,
@@ -27,6 +32,7 @@ import { setMailboxStatus } from "@/lib/supabase/mailboxes";
 import {
   cancelRemainingMessages,
   failMessage,
+  getLatestSentMessage,
   markMessageSent,
   requeueClaimedMessage,
   rescheduleMessage,
@@ -261,10 +267,50 @@ export async function sendClaimedMessage(
       ? `${base}/u/${message.trackingToken}`
       : null;
 
+  // 3a. Decide the thread before rendering. A follow-up with no subject of its
+  // own replies in the thread of the enrollment's most recent sent email and
+  // reuses that email's subject; anything else starts a new thread.
+  let anchor: ThreadAnchor | null = null;
+  if (!hasSubjectSource(message) && message.stepPosition > 0) {
+    try {
+      const latest = await getLatestSentMessage(message.enrollmentId);
+      anchor =
+        latest === null
+          ? null
+          : {
+              threadId: latest.thread_id,
+              rfc822MessageId: latest.rfc822_message_id,
+              renderedSubject: latest.rendered_subject,
+            };
+    } catch (error) {
+      console.error("tick thread anchor failed:", errorName(error));
+      // Unknown failure: leave the row `sending` for reconciliation.
+      return { status: "ambiguous" };
+    }
+  }
+
+  const threadPlan = resolveThreadPlan({
+    stepPosition: message.stepPosition,
+    templateSubject: message.templateSubject,
+    subjectOverride: message.subjectOverride,
+    anchor,
+  });
+
+  if (threadPlan.mode === "missing_anchor") {
+    const reason = "thread_anchor_missing";
+    console.error("tick thread anchor missing");
+    await failAndStop(message, reason);
+    return { status: "failed", error: reason };
+  }
+
   let rendered: RenderedEmail;
   try {
     rendered = renderEmail({
-      subject: message.templateSubject,
+      // A threaded follow-up reuses the anchor's already-rendered subject.
+      subject:
+        threadPlan.mode === "reply"
+          ? threadPlan.subject
+          : message.templateSubject,
       bodyHtml: message.templateBody,
       lead: {
         full_name: message.leadFullName,
@@ -296,6 +342,11 @@ export async function sendClaimedMessage(
       text: rendered.text,
       html: rendered.html,
       rfc822MessageId: message.rfc822MessageId,
+      inReplyTo:
+        threadPlan.mode === "reply"
+          ? (threadPlan.inReplyTo ?? undefined)
+          : undefined,
+      references: threadPlan.mode === "reply" ? threadPlan.references : [],
     }).raw;
   } catch (error) {
     console.error("tick build message failed:", errorName(error));
@@ -303,10 +354,15 @@ export async function sendClaimedMessage(
     return { status: "failed", error: "build_failed" };
   }
 
-  // 5. Send. A new thread, so no threadId is passed.
+  // 5. Send. A threaded follow-up passes the anchor's thread id so Gmail puts
+  // it in the existing conversation; anything else starts a new thread.
   let sent: { id: string; threadId: string };
   try {
-    sent = await sendMessage(accessToken, raw);
+    sent = await sendMessage(
+      accessToken,
+      raw,
+      threadPlan.mode === "reply" ? { threadId: threadPlan.threadId } : {},
+    );
   } catch (error) {
     return handleSendError(message, error, accessToken, rendered);
   }
