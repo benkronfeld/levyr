@@ -17,6 +17,15 @@
 
 ---
 
+## 2026-11-19 — Fix the sixth M6 review round
+
+- **Fixed:** A bottom-posted opt-out after a quoted original (“stop emailing me”, “stop sending these”, “No more emails”, “I don’t want any more emails”, “I want to stop”) is matched again as an unsubscribe. The restored forms are anchored to their own line, so a quoted original’s inline “... wrote: stop emailing” and the sequence footer still do not suppress a benign reply. Regression tests cover both sides.
+- **Fixed:** A failed **Refresh conversation** after `409 reply_unknown` keeps the ready thread view and the composer mounted, so its draft and idempotency token survive; the refresh error appears above the conversation instead of replacing it. This closes a path where losing the token and retyping could resend an already-accepted reply.
+- **Fixed:** The sequence-detail loading fallback no longer duplicates the header and tab chrome, and the Sequences sub-nav marks All Sequences active on the Performance and Engagement tabs.
+- **Docs:** Corrected stale M6 details in `README.md` (rich replies, three tabs, 960 tests), the M6 plan and M7–M9 note in `/production-verification`, the `QUOTE_START`/test-count evidence and a broken HTML comment in `project_status.md`, and the applied-migration note in the inbox reference doc.
+- **Why:** the `/git-main` review pass found the suppression regression and the refresh-failure token loss; the rest are documentation and UI corrections in the same diff.
+- **Where:** `lib/poll/optout-text.ts` and its tests, `components/inbox/inbox-workspace.tsx`, `app/(app)/sequences/[id]/(detail)/loading.tsx`, `components/app-shell/nav-config.ts`, `README.md`, and the living docs. Typecheck, lint, **960 tests in 65 files**, and build pass.
+
 ## 2026-11-19 — Remove the git guard hook
 
 - **Removed:** `.claude/hooks/git-guard.mjs` and its `PreToolUse` entry in the git-ignored `.claude/settings.local.json`. The rule that Claude never commits, pushes, merges, or rewrites history unless Ben invokes `/git-branch` or `/git-main` remains in both `CLAUDE.md` files, now as a standing instruction rather than mechanical enforcement.

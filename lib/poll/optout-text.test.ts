@@ -63,6 +63,14 @@ describe("isUnsubscribeText", () => {
     // Bottom-posted reply: the quote starts the snippet and the answer follows.
     "On Thu, Nov 19, 2026 at 3:33 AM <x@y.com> wrote:\n> old\n\nstop",
     "On Thu, Nov 19, 2026 at 3:33 AM <x@y.com> wrote:\n> old\n\nplease unsubscribe me",
+    // Bottom-posted opt-outs after a quoted original: the split must keep
+    // these forms, not only the ones in TAIL_OPTOUT / TAIL_LINE_OPTOUT.
+    "On Thu, Nov 19, 2026 at 3:33 AM <x@y.com> wrote:\n> old\n\nstop emailing me",
+    "On Thu, Nov 19, 2026 at 3:33 AM <x@y.com> wrote:\n> old\n\nstop sending these.",
+    "On Thu, Nov 19, 2026 at 3:33 AM <x@y.com> wrote:\n> old\n\nNo more emails please.",
+    "On Thu, Nov 19, 2026 at 3:33 AM <x@y.com> wrote:\n> old\n\nI don't want any more emails.",
+    "On Thu, Nov 19, 2026 at 3:33 AM <x@y.com> wrote:\n> old\n\nPlease stop.",
+    "On Thu, Nov 19, 2026 at 3:33 AM <x@y.com> wrote:\n> old\n\nI want to stop.",
   ])("matches a bare stop followed by a quoted reply %s", (text) => {
     expect(isUnsubscribeText(text)).toBe(true);
   });
@@ -82,6 +90,8 @@ describe("isUnsubscribeText", () => {
     "Thanks. On Thursday, November 19, 2026 at 3:33 AM <x@y.com> wrote: stop emailing",
     "Great, talk soon.\n\nOn 19 Nov 2026 at 03:33 <x@y.com> wrote:\n> remove me",
     "On Thu, Nov 19, 2026 at 3:33 AM <x@y.com> wrote: Click unsubscribe",
+    // A quoted sequence footer must not suppress when the reply above it is benign.
+    "Thanks, that helps.\n\nOn Thu, Nov 19, 2026 at 3:33 AM <x@y.com> wrote:\n> Don't want these emails? Unsubscribe.",
     "I heard from: a colleague about the meeting",
     // Third-party or ordinary-prose uses of the same words are not opt-outs.
     "Do not contact my colleague; reach me directly.",

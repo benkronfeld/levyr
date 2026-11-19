@@ -19,9 +19,9 @@ export interface NavChild {
   activePattern?: RegExp;
 }
 
-/** Matches `/sequences/<uuid>` and `/sequences/<uuid>/edit`. */
+/** Matches `/sequences/<uuid>` and its edit, performance, and engagement tabs. */
 export const SEQUENCE_DETAIL_PATTERN =
-  /^\/sequences\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\/edit)?$/i;
+  /^\/sequences\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\/(?:edit|performance|engagement))?$/i;
 
 export interface NavSection {
   key: NavSectionKey;

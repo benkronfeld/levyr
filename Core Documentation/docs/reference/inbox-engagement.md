@@ -102,7 +102,7 @@ A message body is rendered in `<iframe srcdoc sandbox="allow-same-origin allow-p
 
 ## Operational notes
 
-- Migrations `20261119120000` (client token) and `20261119130000` (RFC 822 id and `pending | sent | failed | unknown` check) support these paths; `20261119130000` is applied to the linked project (2026-11-19). The poll's 5-minute cadence is what bounds the "reply appears within ~6 minutes" criterion.
+- Migrations `20261119120000` (client token) and `20261119130000` (RFC 822 id and `pending | sent | failed | unknown` check) support these paths; both are applied to the linked project (2026-11-19). The poll's 5-minute cadence is what bounds the "reply appears within ~6 minutes" criterion.
 - Indexes already cover the reads: `events(type, occurred_at desc)` for the reply list and `events(enrollment_id, occurred_at desc)` for aggregation. At single-user volume a `messages(thread_id)` lookup needs no index.
 - Both pages filter through a `?sequence_id=` URL parameter (server-side); the filter lists every sequence, whatever its status, so finished sequences stay reachable.
 - `GET /api/inbox`, `GET /api/engagement`, and both thread routes are owner-gated; `/api/*` is protected by `proxy.ts` and re-checked by `apiOwnerGate()`.

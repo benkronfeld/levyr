@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { EmptyState } from "@/components/common/empty-state";
 import { SequenceFilter } from "@/components/sequences/sequence-filter";
@@ -135,6 +141,12 @@ export function InboxWorkspace({
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [result, setResult] = useState<ThreadResult | null>(null);
   const [retryToken, setRetryToken] = useState(0);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+  // The last successfully loaded view, so a failed refetch of the thread on
+  // screen keeps it (and the composer's draft/token) mounted.
+  const readyViewRef = useRef<{ threadId: string; view: ThreadViewData } | null>(
+    null,
+  );
   const isDesktop = useSyncExternalStore(
     subscribeToDesktop,
     getDesktopSnapshot,
@@ -167,6 +179,21 @@ export function InboxWorkspace({
     const controller = new AbortController();
     let cancelled = false;
 
+    if (readyViewRef.current?.threadId !== selectedThreadId) {
+      setRefreshError(null);
+    }
+
+    const fail = (error: string) => {
+      if (cancelled) return;
+      // A failed refetch of the thread already on screen must not unmount the
+      // composer: keep the ready view so its draft and idempotency token live.
+      if (readyViewRef.current?.threadId === selectedThreadId) {
+        setRefreshError(error);
+        return;
+      }
+      setResult({ threadId: selectedThreadId, status: "error", error });
+    };
+
     void (async () => {
       try {
         const response = await fetch(
@@ -176,9 +203,7 @@ export function InboxWorkspace({
         if (cancelled) return;
 
         if (!response.ok) {
-          const error = await friendlyApiErrorResponse(response);
-          if (cancelled) return;
-          setResult({ threadId: selectedThreadId, status: "error", error });
+          fail(await friendlyApiErrorResponse(response));
           return;
         }
 
@@ -186,22 +211,16 @@ export function InboxWorkspace({
         if (cancelled) return;
 
         if (view === null) {
-          setResult({
-            threadId: selectedThreadId,
-            status: "error",
-            error: GENERIC_ERROR,
-          });
+          fail(GENERIC_ERROR);
           return;
         }
 
+        readyViewRef.current = { threadId: selectedThreadId, view };
+        setRefreshError(null);
         setResult({ threadId: selectedThreadId, status: "ready", view });
       } catch {
         if (cancelled || controller.signal.aborted) return;
-        setResult({
-          threadId: selectedThreadId,
-          status: "error",
-          error: GENERIC_ERROR,
-        });
+        fail(GENERIC_ERROR);
       }
     })();
 
@@ -225,6 +244,8 @@ export function InboxWorkspace({
     currentResult?.status === "error" ? currentResult.error : null;
 
   const handleRetry = useCallback(() => {
+    readyViewRef.current = null;
+    setRefreshError(null);
     setResult(null);
     setRetryToken((token) => token + 1);
   }, []);
@@ -232,6 +253,7 @@ export function InboxWorkspace({
   // Keeps the current view (and the composer's draft/token) while the
   // conversation refetches, so an unconfirmed reply can be checked in place.
   const handleRefresh = useCallback(() => {
+    setRefreshError(null);
     setRetryToken((token) => token + 1);
   }, []);
 
@@ -317,6 +339,14 @@ export function InboxWorkspace({
               </div>
             ) : (
               <>
+                {refreshError !== null ? (
+                  <div
+                    role="alert"
+                    className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+                  >
+                    {refreshError} Your draft is still here.
+                  </div>
+                ) : null}
                 <ThreadView
                   status={threadStatus}
                   view={threadView}

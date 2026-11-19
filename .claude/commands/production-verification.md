@@ -170,7 +170,13 @@ Use the criteria table as the source of truth; these are the routes, fixtures, a
 - Criterion 4 is also the deferred M4 live sign-off (stop-on-reply, bounce, retry, cap/gap logs). Record it once under M5 and cross-reference M4 rather than marking M4 separately.
 - Cleanup: delete the test sequence (Delete action, confirm), then templates, leads, lists, folder, and suppression entry; zero residue.
 
-**M6–M9** are not merged. If one is named, stop and say it has nothing to verify on production yet.
+**M6 — Inbox and Engagement.**
+- `/sequences/inbox`: the reply list shows sender, sequence, and relative time; the sequence filter narrows it server-side. Open a reply and confirm the two-pane thread and the sandboxed HTML body. Do **not** send a reply unless `--allow-live-send` and Ben confirms the recipient.
+- `/sequences/<id>`: Overview shows the header, sender, days, window, timezone, audience, state, opt-out line, and step timeline; Performance shows the counts and rate colors; Engagement lists every contact as Replied / Opened / Not engaged with last activity, and a draft shows the empty state.
+- Boundaries (read-only): the four new routes return 401 without cookies; an unknown thread returns 404 in an owner session. Do not create fixtures for these checks.
+- Deferred: a real inbound reply within ~6 minutes, a reply landing in the same Gmail thread, and own-reply classification are live-send paths. Use `--allow-live-send` with Ben's plus-address only for the send criterion.
+
+**M7–M9** are not merged. If one is named, stop and say it has nothing to verify on production yet.
 
 ### Live sends — only with `--allow-live-send`
 

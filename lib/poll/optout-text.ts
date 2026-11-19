@@ -92,6 +92,14 @@ const TAIL_OPTOUT =
 const TAIL_LINE_OPTOUT =
   /(?:^|\n)[ \t]*(?:please\s+)?(?:unsubscribe(?:\s+me)?|remove\s+me|take\s+me\s+off|opt\s+me\s+out)[.!]*[ \t]*$/im;
 
+/**
+ * A bottom-posted opt-out sentence that starts its own line ("stop emailing
+ * me"). Anchored so a quoted original such as "… wrote: stop emailing" cannot
+ * suppress a benign reply.
+ */
+const TAIL_BARE_OPTOUT_LINE =
+  /(?:^|\n)[ \t]*(?:please\s+)?(?:stop\s+(?:emailing|sending|contacting|messaging)\b|stop\s+(?:all\s+(?:of\s+)?)?(?:the\s+|these\s+|your\s+)?emails?\b|no\s+more\s+(?:emails?|messages?)\b|(?:i\s+)?(?:do\s+not|don'?t|dont)\s+want\s+(?:any\s+)?more\s+(?:emails?|messages?)\b|i\s+(?:want|need|would\s+like)\s+to\s+stop\b)[^\n]*$/im;
+
 function matchesOptOut(text: string): boolean {
   return (
     UNSUBSCRIBE_TEXT.test(text) ||
@@ -129,6 +137,10 @@ export function isUnsubscribeText(text: string): boolean {
     (tail !== "" &&
       (BARE_STOP_LINE.test(tail) ||
         TAIL_OPTOUT.test(tail) ||
-        TAIL_LINE_OPTOUT.test(tail)))
+        TAIL_LINE_OPTOUT.test(tail) ||
+        // Restore the specific bottom-posted forms, anchored to their own
+        // line so a quoted original cannot suppress a benign reply.
+        // UNSUBSCRIBE_TEXT stays excluded for the same reason.
+        TAIL_BARE_OPTOUT_LINE.test(tail)))
   );
 }
