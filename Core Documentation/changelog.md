@@ -17,6 +17,12 @@
 
 ---
 
+## 2026-11-19 — Merged the delete actions, preview editing, and review-workflow split into `main`
+
+- **Changed:** `split-code-review-from-git-main-2026-11-19-020353` was merged with `--no-ff` at `b4ebb5b`. It brings sequence deletion in any status (with delivered opt-out tokens archived in `optout_tokens`), lead deletion unless in a draft or active sequence, inline per-recipient editing in the wizard Preview stage, and the workflow split: `/git-main` no longer runs a reviewer, and `/review-branch` is the standalone read-only review.
+- **Why:** the branch passed the mandatory reviewer pass on the feature work (no blockers, no High) before the workflow split was committed; the split itself is command-and-docs only.
+- **Where:** `main` at `b4ebb5b`. Migrations `20261119020000`, `20261119100000`, and `20261119110000` are applied to the linked project. Lint, typecheck, **731 tests in 56 files**, and build pass. The branches `split-code-review-from-git-main-2026-11-19-020353` and `m5-delete-actions-and-preview-2026-11-19-011253` are kept. **Not deployed and not production-verified**; the live 3-step send remains the M4/M5 sign-off.
+
 ## 2026-11-19 — Split the code review out of `/git-main`
 
 - **Changed:** `/git-main` no longer spawns the `feature-dev:code-reviewer` subagent. It still reads the branch diff and applies the blocking checklist itself, runs `lint`/`typecheck`/`test`/`build`, and merges only on a clean review, so a run costs one review pass instead of waiting for a second agent.
