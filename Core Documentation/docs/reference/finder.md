@@ -30,7 +30,7 @@ The Finder never auto-adds a lead, never sends anything, and never fetches a Lin
 `POST /api/finder/search { full_name, domain }` normalizes the name (trim, collapse whitespace) and the domain (lowercase, strip scheme/`www.`/path/query, reject IPs and bare names), then:
 
 1. Reads `found_emails` with a case-insensitive exact match on the table's unique key (`lower(full_name), lower(domain), provider`). A hit spends no finder credit and returns `cached: true`.
-2. On a miss, calls the selected `EmailFinderProvider` and inserts the row tagged with that adapter's `name`. The provider is part of the key, so a vendor swap never reuses the other vendor's rows.
+2. On a miss, calls the selected `EmailFinderProvider` and inserts the row tagged with that adapter's `name`. The provider is part of the key, so a vendor swap never reuses the other vendor's rows. The insert is best-effort: if it fails, the paid answer is still returned with `persisted: false` (the page shows the email, but Add to lists and the bio stay unavailable until a search stores it). A stored lookup returns `persisted: true`.
 3. The unique index is expression-based, so an `upsert(onConflict:)` cannot target it. A concurrent insert that loses the race re-selects the winner (`23505` handling); the rare double lookup is accepted rather than adding a migration.
 
 Only `valid` and `accept_all` are returned to the page. A row with any other status (`unknown`, `invalid`, `webmail`, `disposable`) is **stored but hidden**: the API returns `email: null, status: null, hidden: true`, and the page shows `No verified email found for this name and domain.` Hidden rows are never re-purchased and never get a bio.
@@ -48,7 +48,7 @@ The Generect adapter maps `data.result` (`valid` / `invalid` / `unknown`) and `c
 3. Run exactly one basic-depth Tavily search (`"<full name>" <domain>`, five results, trimmed to ~6k characters).
 4. Ask DeepSeek for exactly three plain-text sentences — current role/company, background, something notable — grounded only in those results.
 5. Post-process (`lib/finder/bio.ts`): strip markdown/bullets/labels/quotes, protect common abbreviations, split sentences, drop a sentence that shares fewer than two content tokens with the search corpus, dedupe, keep the first three. Fewer than three → `null`.
-6. Cache only successes on the row (`bio`, `bio_sources`, `bio_generated_at`).
+6. Cache only successes on the row (`bio`, `bio_sources`, `bio_generated_at`). The write is best-effort: a failed cache update logs and still returns the generated bio.
 
 Any Tavily/DeepSeek failure, an empty search, or an ungrounded result returns `{ bio: null }` and leaves the email result untouched. **Failures are not cached**, so a later view may retry once; the UI calls the endpoint once per displayed result and never loops. A hidden row short-circuits before any network call.
 
@@ -106,4 +106,4 @@ Ten lookups were run against existing People records on 2026-11-19 with Hunter: 
 - AI SDK 7 (`ai` + `@ai-sdk/deepseek`) is ESM-only and requires Node ≥ 22, both locally and on Vercel.
 - Import and bio routes set `maxDuration = 60`; outbound timeouts are 12 s (Tavily), 15 s (finder), and 20 s (DeepSeek).
 - `found_emails` is a cache, not a lead source: nothing in the Finder creates a lead except Add to list.
-- The import routes write no rows, call no Gmail code, and never fetch a LinkedIn URL. Import tests mock Tavily, DeepSeek, and the email lookup, so no external host is contacted.
+- The import route writes no lead; it may cache a `found_emails` row when a name and domain are both known. It calls no Gmail code and never fetches a LinkedIn URL. Import tests mock Tavily, DeepSeek, and the email lookup, so no external host is contacted.

@@ -17,6 +17,17 @@
 
 ---
 
+## 2026-11-24 — M7 review fixes and deferred-helper cleanups
+
+- **Fixed:** Profile-card **Regenerate** now actually replaces a stored bio: both bio routes accept an optional `{ regenerate: boolean }` body, the service skips the cache short-circuit when set, and the dialog sends it from Regenerate (Generate remains a normal request). A failed regeneration saves nothing and leaves the old bio in place.
+- **Fixed:** The Finder page has an `error.tsx` boundary. `POST /api/finder/search` sets `maxDuration = 60`. A Finder bio cache-write failure still returns the generated bio (best-effort, logged). A failed `found_emails` insert returns the paid provider result with `persisted: false` — the page shows the email read-only and disables Add/Bio until a search stores it — instead of a 500. The Finder workspace nulls the aborted bio request and checks `signal.aborted`, so a previous search's bio cannot appear under a later result.
+- **Changed:** Editing one field in the wizard **Preview** no longer freezes the other: the preview response returns the step's own render as `base_subject`/`base_html`, and the save helpers store null (inherit) for any field still equal to it or blank. Editing only the subject lets later template or lead-data changes still reach that recipient; an override that repairs a step which cannot render alone is kept (`has_subject_source` was removed).
+- **Changed:** Refiling a list through the edit dialog now goes through `move_list` (target container's complete order with the moved list appended, source renumbered), so positions never duplicate or gap.
+- **Changed:** The duplicated helpers are single modules: `selectInBatches` (`lib/supabase/batch.ts`) and `emailDomain` (`lib/email/domain.ts`), the latter now shared by the audience classifier, opt-out flow, and bio service.
+- **Added:** Idempotent draft creation: `POST /api/sequences` accepts a browser `client_token` (migration `20261124120000_sequence_create_idempotency.sql` adds nullable `sequences.client_token` and a partial unique index; **not yet applied to the linked project**), and the wizard reuses one token per draft, so a retry after a lost response returns the existing draft instead of a second empty one.
+- **Why:** Clear the blocking and Medium findings from the M7 branch review and the non-blocking review notes deferred from M5.
+- **Where:** `lib/bio/{service,schema}.ts`, `app/api/{leads,companies}/[id]/bio/route.ts`, `components/common/contact-profile-dialog.tsx`, `components/finder/{finder-result,finder-workspace}.tsx`, `lib/finder/{service,types}.ts`, `app/api/finder/search/route.ts`, `app/(app)/finder/error.tsx`, `lib/supabase/{batch,lists,sequences}.ts`, `lib/email/domain.ts`, `lib/sequences/{schema,audience}.ts`, `lib/supabase/templates.ts`, `app/api/sequences/route.ts`, `components/sequences/wizard/sequence-wizard.tsx`, and the related tests. Typecheck, lint, **1132 tests in 85 files**, and `npm run build` pass.
+
 ## 2026-11-24 — Import company removed; Add company only
 
 - **Removed:** The LinkedIn **Import company** feature is gone at Ben's request. The Companies page now has only **Add company**. Deleted `POST /api/companies/import`, `components/companies/import-company-dialog.tsx`, the company snippet/AI extraction (`extractCompanyFromSnippet`, the company prompt/schema/grounding, `pickCompanyWebsite`, `readSizeFromResults`), the company prefill props on `CompanyDialog`, and their tests. **Import lead** is unchanged.

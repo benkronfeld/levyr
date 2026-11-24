@@ -38,6 +38,10 @@ const COMPANY_ID = "22222222-2222-4222-8222-222222222222";
 const PERSON_SENTENCES =
   "Jane Doe is the founder of Acme Robotics. Acme Robotics builds warehouse automation for manufacturers. She previously led engineering at Northwind Systems.";
 
+/** The same facts in a different order, so a regenerate is distinguishable. */
+const FRESH_SENTENCES =
+  "Acme Robotics builds warehouse automation for manufacturers. Jane Doe is the founder of Acme Robotics. She previously led engineering at Northwind Systems.";
+
 const RESULTS = [
   {
     title: "Jane Doe — Acme Robotics",
@@ -115,6 +119,32 @@ describe("generateLeadBio", () => {
     });
     expect(searchTavily).not.toHaveBeenCalled();
     expect(generatePlainText).not.toHaveBeenCalled();
+  });
+
+  it("regenerates a stored bio when asked", async () => {
+    vi.mocked(getLead).mockResolvedValue(lead({ bio: "Cached bio." }));
+    vi.mocked(generatePlainText).mockResolvedValue(FRESH_SENTENCES);
+
+    await expect(
+      generateLeadBio(LEAD_ID, { regenerate: true }),
+    ).resolves.toEqual({
+      bio: FRESH_SENTENCES,
+      sources: ["https://acme.com/jane"],
+    });
+    expect(searchTavily).toHaveBeenCalledOnce();
+    expect(saveLeadBio).toHaveBeenCalledWith(LEAD_ID, FRESH_SENTENCES, [
+      "https://acme.com/jane",
+    ]);
+  });
+
+  it("leaves a stored bio in place when a regeneration fails", async () => {
+    vi.mocked(getLead).mockResolvedValue(lead({ bio: "Cached bio." }));
+    vi.mocked(searchTavily).mockRejectedValue(new Error("down"));
+
+    await expect(
+      generateLeadBio(LEAD_ID, { regenerate: true }),
+    ).resolves.toEqual({ bio: null, sources: [] });
+    expect(saveLeadBio).not.toHaveBeenCalled();
   });
 
   it("searches with the company, generates, and caches the bio", async () => {
@@ -234,6 +264,19 @@ describe("generateCompanyBio", () => {
       sources: [],
     });
     expect(searchTavily).not.toHaveBeenCalled();
+  });
+
+  it("regenerates a stored company bio when asked", async () => {
+    vi.mocked(getCompany).mockResolvedValue(
+      company({ bio: "Cached company bio." }),
+    );
+    vi.mocked(generatePlainText).mockResolvedValue(FRESH_SENTENCES);
+
+    await expect(
+      generateCompanyBio(COMPANY_ID, { regenerate: true }),
+    ).resolves.toMatchObject({ bio: FRESH_SENTENCES });
+    expect(searchTavily).toHaveBeenCalledOnce();
+    expect(saveCompanyBio).toHaveBeenCalledOnce();
   });
 
   it("returns the bio even when the cache write fails", async () => {

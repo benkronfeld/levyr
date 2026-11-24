@@ -44,6 +44,11 @@ export interface FinderLookup {
   bio_sources: string[];
   hidden: boolean;
   looked_up_at: string;
+  /**
+   * False when the provider answered but the cache row could not be written;
+   * the email is shown, but Add to lists and the bio need a saved lookup.
+   */
+  persisted: boolean;
 }
 
 /** Only these statuses are shown to Ben; anything else is stored but hidden. */

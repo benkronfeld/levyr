@@ -1,7 +1,13 @@
 import { z } from "zod";
 
 import { apiOwnerGate } from "@/lib/api/owner";
-import { apiError, json } from "@/lib/api/responses";
+import {
+  apiError,
+  fieldErrors,
+  json,
+  parseJson,
+} from "@/lib/api/responses";
+import { bioRequestSchema } from "@/lib/bio/schema";
 import { generateLeadBio } from "@/lib/bio/service";
 import { DataError, statusForDataError } from "@/lib/supabase/pg-errors";
 
@@ -31,7 +37,7 @@ function devDetail(error: unknown): Record<string, string> | undefined {
 
 /** POST /api/leads/:id/bio */
 export async function POST(
-  _request: Request,
+  request: Request,
   context: LeadBioRouteContext,
 ): Promise<Response> {
   const gate = await apiOwnerGate();
@@ -42,8 +48,17 @@ export async function POST(
     return apiError("lead_not_found", 404);
   }
 
+  const parsed = bioRequestSchema.safeParse((await parseJson(request)) ?? {});
+  if (!parsed.success) {
+    return apiError("invalid_request", 400, {
+      field_errors: fieldErrors(parsed.error),
+    });
+  }
+
   try {
-    const result = await generateLeadBio(id);
+    const result = await generateLeadBio(id, {
+      regenerate: parsed.data.regenerate,
+    });
     return json(result);
   } catch (error) {
     if (error instanceof DataError) {

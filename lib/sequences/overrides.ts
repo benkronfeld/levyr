@@ -7,6 +7,8 @@
  * replacement remaps (`remap_sequence_step_overrides`).
  */
 
+import { hasTemplateBodyContent } from "@/lib/templates/body";
+
 export interface StepOverrideValue {
   subject: string | null;
   body: string | null;
@@ -27,20 +29,35 @@ export function blankOverride(
 }
 
 /**
- * The subject to store for a per-recipient edit. A follow-up with no subject of
- * its own previews the inherited subject; leaving that value untouched must not
- * convert the threaded reply into a new conversation, so it stores null.
- * Writing a different subject is an explicit request for a new thread.
+ * The subject to store for a per-recipient edit. `baseSubject` is what the step
+ * renders without this recipient's override, so leaving that value untouched
+ * stores null and keeps inheriting — including a blank-subject follow-up, whose
+ * inherited subject must not be frozen into a new conversation. Only a real
+ * difference becomes an override.
  */
 export function overrideSubjectForSave(input: {
-  hasSubjectSource: boolean;
-  previewSubject: string;
+  baseSubject: string;
   draftSubject: string;
 }): string | null {
   const draft = blankOverride(input.draftSubject);
   if (draft === null) return null;
-  if (!input.hasSubjectSource && draft === input.previewSubject.trim()) {
-    return null;
-  }
-  return draft;
+  // An empty base means the step does not render without this recipient's
+  // override; keep the draft rather than dropping the repair.
+  if (input.baseSubject.trim() === "") return draft;
+  return draft === input.baseSubject.trim() ? null : draft;
+}
+
+/**
+ * The body to store for a per-recipient edit, by the same rule: no visible
+ * content or an unchanged base render stores null, so editing only the subject
+ * does not freeze the body (and vice versa).
+ */
+export function overrideBodyForSave(input: {
+  baseHtml: string;
+  draftBody: string;
+}): string | null {
+  if (!hasTemplateBodyContent(input.draftBody)) return null;
+  // As for the subject: no base render means this override is the repair.
+  if (input.baseHtml === "") return input.draftBody;
+  return input.draftBody === input.baseHtml ? null : input.draftBody;
 }

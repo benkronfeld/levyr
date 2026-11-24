@@ -153,22 +153,22 @@ export async function POST(
           templateSubject,
           subjectOverride,
         });
-        const base = {
+        const common = {
           lead_id: lead.id,
           lead_full_name: lead.full_name,
           lead_email: lead.email ?? "",
           step_position: step.position,
           overridden: override !== undefined,
-          has_subject_source: hasOwnSubject,
         };
+        // A blank follow-up subject reuses the lead's previous subject,
+        // matching the send path's reply-in-thread behavior.
+        const inheritedSubject = hasOwnSubject
+          ? templateSubject
+          : (lastSubjectByLead.get(lead.id) ?? null);
 
         try {
           const rendered = renderEmail({
-            // A blank follow-up subject reuses the lead's previous subject,
-            // matching the send path's reply-in-thread behavior.
-            subject: hasOwnSubject
-              ? templateSubject
-              : (lastSubjectByLead.get(lead.id) ?? null),
+            subject: inheritedSubject,
             bodyHtml: template?.body ?? null,
             lead: renderLead(lead),
             subjectOverride,
@@ -177,9 +177,37 @@ export async function POST(
             pixelUrl: null,
           });
 
+          // The same step without this recipient's override: the client stores
+          // null (inherit) for any field still equal to it, so editing one
+          // field does not freeze the other.
+          let baseSubject = rendered.subject;
+          let baseHtml = rendered.html;
+          if (override !== undefined) {
+            try {
+              const baseRender = renderEmail({
+                subject: inheritedSubject,
+                bodyHtml: template?.body ?? null,
+                lead: renderLead(lead),
+                subjectOverride: step.subject_override,
+                bodyOverride: step.body_override,
+                pixelUrl: null,
+              });
+              baseSubject = baseRender.subject;
+              baseHtml = baseRender.html;
+            } catch {
+              // An override can repair a step that does not render alone.
+              // Blank base fields tell the client there is nothing to compare
+              // against, so the recipient's repair override is kept.
+              baseSubject = "";
+              baseHtml = "";
+            }
+          }
+
           lastSubjectByLead.set(lead.id, rendered.subject);
           emails.push({
-            ...base,
+            ...common,
+            base_subject: baseSubject,
+            base_html: baseHtml,
             subject: rendered.subject,
             html: rendered.html,
             text: rendered.text,
@@ -188,7 +216,9 @@ export async function POST(
           });
         } catch (error) {
           emails.push({
-            ...base,
+            ...common,
+            base_subject: "",
+            base_html: "",
             subject: "",
             html: "",
             text: "",

@@ -186,6 +186,13 @@ export interface PreviewEmail {
   subject: string;
   /** Rendered HTML; empty when rendering failed. */
   html: string;
+  /**
+   * The subject the step renders without this recipient's override. A draft
+   * still equal to it is untouched and must inherit rather than be frozen.
+   */
+  base_subject: string;
+  /** The body the step renders without this recipient's override. */
+  base_html: string;
   /** Rendered plain text; empty when rendering failed. */
   text: string;
   unresolved: import("@/lib/templates/types").UnresolvedAttribute[];
@@ -193,13 +200,6 @@ export interface PreviewEmail {
   error: string | null;
   /** True when this lead/step has its own saved subject or body override. */
   overridden: boolean;
-  /**
-   * True when the step supplies its own subject (template or step override).
-   * False means the rendered subject is inherited from the previous email, and
-   * an unchanged subject must not be saved as an override (it would start a
-   * new thread instead of replying).
-   */
-  has_subject_source: boolean;
 }
 
 /** One per-recipient override row (`public.sequence_step_overrides`). */

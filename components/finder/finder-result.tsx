@@ -68,7 +68,11 @@ export function FinderResult({
           </div>
 
           <div className="mt-5 flex flex-wrap items-center gap-3">
-            {addedListNames !== null ? (
+            {!lookup.persisted ? (
+              <p className="text-sm text-gray-600">
+                Not saved — search again to retry.
+              </p>
+            ) : addedListNames !== null ? (
               <p className="text-sm text-gray-600">
                 {addedListNames.length === 1
                   ? `Added to ${addedListNames[0]}.`

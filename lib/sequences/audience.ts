@@ -22,16 +22,11 @@ import type {
   AudienceSignals,
 } from "./types";
 
-const DAY_MS = 86_400_000;
+import { emailDomain } from "@/lib/email/domain";
 
-/** Lowercased domain of an address, or null when there is no usable one. */
-export function emailDomain(email: string): string | null {
-  const trimmed = email.trim().toLowerCase();
-  const at = trimmed.lastIndexOf("@");
-  if (at === -1) return null;
-  const domain = trimmed.slice(at + 1).trim();
-  return domain === "" ? null : domain;
-}
+export { emailDomain };
+
+const DAY_MS = 86_400_000;
 
 /**
  * True when `lastSentAt` falls inside the inclusive `days`-day window before

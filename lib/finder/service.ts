@@ -45,6 +45,7 @@ export function toFinderLookup(row: FoundEmailRow): FinderLookup {
     bio_sources: visible && Array.isArray(row.bio_sources) ? row.bio_sources : [],
     hidden: !visible,
     looked_up_at: row.looked_up_at,
+    persisted: true,
   };
 }
 
@@ -128,15 +129,41 @@ export async function searchFinder(input: {
     domain: input.domain,
   });
 
-  const row = await insertFoundEmail({
-    full_name: input.full_name,
-    domain: input.domain,
-    email: result.email,
-    hunter_status: result.status,
-    provider: provider.name,
-  });
-
-  return { lookup: toFinderLookup(row), cached: false };
+  try {
+    const row = await insertFoundEmail({
+      full_name: input.full_name,
+      domain: input.domain,
+      email: result.email,
+      hunter_status: result.status,
+      provider: provider.name,
+    });
+    return { lookup: toFinderLookup(row), cached: false };
+  } catch (error) {
+    // The paid lookup succeeded; a failed cache write must not lose it. The
+    // result is returned unsaved, with Add and Bio unavailable until a search
+    // succeeds in storing it.
+    console.error(
+      "insertFoundEmail failed:",
+      error instanceof Error ? error.message : "unknown_error",
+    );
+    const visible =
+      isDisplayableStatus(result.status) && result.email !== null;
+    return {
+      lookup: {
+        id: "",
+        full_name: input.full_name,
+        domain: input.domain,
+        email: visible ? result.email : null,
+        status: visible ? toDisplayStatus(result.status) : null,
+        bio: null,
+        bio_sources: [],
+        hidden: !visible,
+        looked_up_at: new Date().toISOString(),
+        persisted: false,
+      },
+      cached: false,
+    };
+  }
 }
 
 /**
@@ -197,7 +224,15 @@ export async function generateFinderBio(
   if (bio === null) return { bio: null, sources: [] };
 
   const sources = sourcesFromResults(results);
-  await saveFoundEmailBio(id, bio, sources);
+  try {
+    await saveFoundEmailBio(id, bio, sources);
+  } catch (error) {
+    // The bio was generated and paid for; a cache write must not discard it.
+    console.error(
+      "saveFoundEmailBio failed:",
+      error instanceof Error ? error.message : "unknown_error",
+    );
+  }
 
   return { bio, sources };
 }

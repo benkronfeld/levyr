@@ -7,7 +7,7 @@ import {
   type StepOverrideValue,
 } from "@/lib/sequences/overrides";
 import type {
-  SequenceSettingsInput,
+  SequenceCreateInput,
   SequenceStepInput,
   SequenceUpdateInput,
 } from "@/lib/sequences/schema";
@@ -26,7 +26,12 @@ import type {
   SequenceStepSummary,
 } from "@/lib/sequences/types";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { DataError, type DataErrorCode } from "@/lib/supabase/pg-errors";
+import { selectInBatches } from "@/lib/supabase/batch";
+import {
+  DataError,
+  isUniqueViolation,
+  type DataErrorCode,
+} from "@/lib/supabase/pg-errors";
 
 const SEQUENCE_COLUMNS =
   "id,name,status,mailbox_id,window_days,window_start,window_end," +
@@ -38,9 +43,6 @@ const STEP_COLUMNS =
   "days_after_previous";
 
 const LEAD_COLUMNS = "id,full_name,email,company,job_title";
-
-/** PostgREST rejects very long `in.(...)` lists; keep each request modest. */
-const IN_BATCH_SIZE = 100;
 
 /** Supabase caps every response at Max Rows (1,000 by default) with no error. */
 const PAGE_SIZE = 1_000;
@@ -77,33 +79,6 @@ function emptyProgression(): SequenceProgression {
  * cap cannot silently drop rows. Duplicated from the templates repository so
  * this module does not grow a shared helper dependency.
  */
-async function selectInBatches<T>(
-  ids: readonly string[],
-  operation: string,
-  query: (
-    batch: string[],
-    from: number,
-    to: number,
-  ) => PromiseLike<{ data: unknown; error: { message: string } | null }>,
-): Promise<T[]> {
-  const rows: T[] = [];
-
-  for (let index = 0; index < ids.length; index += IN_BATCH_SIZE) {
-    const batch = ids.slice(index, index + IN_BATCH_SIZE);
-
-    for (let from = 0; ; from += PAGE_SIZE) {
-      const { data, error } = await query(batch, from, from + PAGE_SIZE - 1);
-      if (error) throw repositoryError(operation, error.message);
-
-      const page = (data as T[] | null) ?? [];
-      rows.push(...page);
-      if (page.length < PAGE_SIZE) break;
-    }
-  }
-
-  return rows;
-}
-
 interface EnrollmentRecord {
   id: string;
   sequence_id: string;
@@ -557,8 +532,27 @@ export async function getSequenceRuntimeState(id: string): Promise<{
 }
 
 /** Inserts a draft with every settings default applied. */
+/** Finds the draft a retried create already made, by its idempotency token. */
+async function getSequenceByClientToken(
+  token: string,
+): Promise<SequenceRow | null> {
+  const { data, error } = await supabaseAdmin()
+    .from("sequences")
+    .select(SEQUENCE_COLUMNS)
+    .eq("client_token", token)
+    .maybeSingle();
+
+  if (error) throw repositoryError("getSequenceByClientToken", error.message);
+  return (data as unknown as SequenceRow | null) ?? null;
+}
+
+/**
+ * Creates a draft. When the request carries a `client_token`, a repeat after a
+ * lost response returns the row the first attempt committed instead of leaving
+ * a second empty draft.
+ */
 export async function createSequence(
-  input: SequenceSettingsInput,
+  input: SequenceCreateInput,
 ): Promise<SequenceRow> {
   const { data, error } = await supabaseAdmin()
     .from("sequences")
@@ -572,11 +566,19 @@ export async function createSequence(
       include_optout: input.include_optout,
       audience_list_ids: input.audience_list_ids ?? [],
       audience_lead_ids: input.audience_lead_ids ?? [],
+      client_token: input.client_token ?? null,
     })
     .select(SEQUENCE_COLUMNS)
     .single();
 
-  if (error) throw repositoryError("createSequence", error.message);
+  if (error) {
+    if (input.client_token !== undefined && isUniqueViolation(error)) {
+      const existing = await getSequenceByClientToken(input.client_token);
+      if (existing !== null) return existing;
+    }
+    throw repositoryError("createSequence", error.message);
+  }
+
   return data as unknown as SequenceRow;
 }
 
@@ -731,32 +733,26 @@ export async function loadStepOverrides(
   leadIds: readonly string[],
 ): Promise<Map<string, StepOverrideValue>> {
   const overrides = new Map<string, StepOverrideValue>();
-  const ids = unique(leadIds);
 
-  for (let index = 0; index < ids.length; index += IN_BATCH_SIZE) {
-    const batch = ids.slice(index, index + IN_BATCH_SIZE);
-
-    for (let from = 0; ; from += PAGE_SIZE) {
-      const { data, error } = await supabaseAdmin()
+  const rows = await selectInBatches<SequenceStepOverrideRow>(
+    unique(leadIds),
+    "loadStepOverrides",
+    (batch, from, to) =>
+      supabaseAdmin()
         .from("sequence_step_overrides")
         .select(OVERRIDE_COLUMNS)
         .eq("sequence_id", sequenceId)
         .in("lead_id", batch)
         .order("lead_id", { ascending: true })
         .order("step_position", { ascending: true })
-        .range(from, from + PAGE_SIZE - 1);
+        .range(from, to),
+  );
 
-      if (error) throw repositoryError("loadStepOverrides", error.message);
-
-      const page = (data ?? []) as unknown as SequenceStepOverrideRow[];
-      for (const row of page) {
-        overrides.set(overrideKey(row.step_position, row.lead_id), {
-          subject: row.subject,
-          body: row.body,
-        });
-      }
-      if (page.length < PAGE_SIZE) break;
-    }
+  for (const row of rows) {
+    overrides.set(overrideKey(row.step_position, row.lead_id), {
+      subject: row.subject,
+      body: row.body,
+    });
   }
 
   return overrides;

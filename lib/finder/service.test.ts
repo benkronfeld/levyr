@@ -119,6 +119,7 @@ describe("searchFinder", () => {
     });
 
     expect(result.cached).toBe(false);
+    expect(result.lookup.persisted).toBe(true);
     expect(find).toHaveBeenCalledTimes(1);
     expect(insertFoundEmail).toHaveBeenCalledWith({
       full_name: "Jane Doe",
@@ -127,6 +128,38 @@ describe("searchFinder", () => {
       hunter_status: "valid",
       provider: "generect",
     });
+  });
+
+  it("returns the paid result unsaved when the cache write fails", async () => {
+    vi.mocked(findFoundEmail).mockResolvedValue(null);
+    find.mockResolvedValue({
+      email: "jane@acme.com",
+      status: "valid",
+      domain: "acme.com",
+    });
+    vi.mocked(insertFoundEmail).mockRejectedValue(new Error("db down"));
+    const errorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+
+    try {
+      const result = await searchFinder({
+        full_name: "Jane Doe",
+        domain: "acme.com",
+      });
+
+      expect(result.cached).toBe(false);
+      expect(result.lookup).toMatchObject({
+        id: "",
+        email: "jane@acme.com",
+        status: "valid",
+        hidden: false,
+        persisted: false,
+      });
+      expect(errorSpy).toHaveBeenCalled();
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });
 
@@ -207,6 +240,36 @@ describe("generateFinderBio", () => {
       result.bio,
       ["https://example.com/jane"],
     );
+  });
+
+  it("returns the generated bio when the cache write fails", async () => {
+    const content =
+      "Jane Doe is a product designer at Acme Corporation. She previously led design at Globex. Jane studied industrial design at Rhode Island School of Design.";
+    vi.mocked(getFoundEmail).mockResolvedValue(row());
+    vi.mocked(searchTavily).mockResolvedValue({
+      results: [
+        {
+          title: "Jane Doe at Acme",
+          url: "https://example.com/jane",
+          content,
+          score: 0.9,
+        },
+      ],
+    });
+    vi.mocked(generatePlainText).mockResolvedValue(content);
+    vi.mocked(saveFoundEmailBio).mockRejectedValue(new Error("db down"));
+    const errorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+
+    try {
+      const result = await generateFinderBio(LOOKUP_ID);
+      expect(result.bio).toContain("Jane Doe is a product designer");
+      expect(result.sources).toEqual(["https://example.com/jane"]);
+      expect(errorSpy).toHaveBeenCalled();
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 
   it("throws a DataError when the lookup is gone", async () => {

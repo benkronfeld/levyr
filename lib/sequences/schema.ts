@@ -95,6 +95,14 @@ export const sequenceSettingsSchema = z
   })
   .refine(windowOrderIsValid, WINDOW_ORDER_ISSUE);
 
+/**
+ * A create request. `client_token` is the browser's idempotency key: a retry
+ * after a lost response returns the draft the first attempt created.
+ */
+export const sequenceCreateSchema = sequenceSettingsSchema.and(
+  z.object({ client_token: z.uuid("Choose a valid token.").optional() }),
+);
+
 /** A partial settings update; at least one field and a valid window if both. */
 export const sequenceUpdateSchema = z
   .object(settingsFields)
@@ -282,6 +290,7 @@ export const sequencePreviewSchema = z.object({ lead_ids: leadIdsSchema });
 export const sequenceLaunchSchema = z.object({ lead_ids: leadIdsSchema });
 
 export type SequenceSettingsInput = z.infer<typeof sequenceSettingsSchema>;
+export type SequenceCreateInput = z.infer<typeof sequenceCreateSchema>;
 export type SequenceUpdateInput = z.infer<typeof sequenceUpdateSchema>;
 export type SequenceStepInput = z.infer<typeof sequenceStepInputSchema>;
 export type SequenceStepsInput = z.infer<typeof sequenceStepsSchema>;

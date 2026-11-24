@@ -77,14 +77,18 @@ export function ContactProfileDialog({
   // card past the shared limit.
   const shownBio = bio === null ? null : capBio(bio);
 
-  async function generateBio() {
+  async function generateBio(regenerate = false) {
     setPending(true);
     setError(null);
 
     try {
       const response = await fetch(`/api/${endpoint}/${id}/bio`, {
         method: "POST",
-        headers: { Accept: "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ regenerate }),
       });
 
       if (!response.ok) {
@@ -156,7 +160,7 @@ export function ContactProfileDialog({
                   variant="ghost"
                   size="sm"
                   className="-my-2 h-7 px-2 text-xs font-normal text-gray-500"
-                  onClick={generateBio}
+                  onClick={() => generateBio(true)}
                 >
                   <SparklesIcon aria-hidden="true" className="size-3.5" />
                   Regenerate
@@ -180,7 +184,7 @@ export function ContactProfileDialog({
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={generateBio}
+                  onClick={() => generateBio()}
                 >
                   <SparklesIcon aria-hidden="true" />
                   Generate bio

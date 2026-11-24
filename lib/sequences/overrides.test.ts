@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   blankOverride,
+  overrideBodyForSave,
   overrideKey,
   overrideSubjectForSave,
 } from "./overrides";
@@ -30,43 +31,102 @@ describe("blankOverride", () => {
 });
 
 describe("overrideSubjectForSave", () => {
-  it("keeps an untouched inherited subject out of the override", () => {
+  it("stores null when the draft still equals the base render", () => {
     expect(
       overrideSubjectForSave({
-        hasSubjectSource: false,
-        previewSubject: "Re: Intro",
+        baseSubject: "Re: Intro",
         draftSubject: "Re: Intro",
       }),
     ).toBeNull();
   });
 
-  it("saves a changed subject on a subjectless follow-up", () => {
+  it("saves a subject that differs from the base", () => {
     expect(
       overrideSubjectForSave({
-        hasSubjectSource: false,
-        previewSubject: "Re: Intro",
+        baseSubject: "Re: Intro",
         draftSubject: "A new thread",
       }),
     ).toBe("A new thread");
   });
 
-  it("saves the subject when the step supplies one", () => {
+  it("compares a trimmed draft to the base", () => {
     expect(
       overrideSubjectForSave({
-        hasSubjectSource: true,
-        previewSubject: "Intro",
+        baseSubject: "Intro",
         draftSubject: "  Intro  ",
       }),
-    ).toBe("Intro");
+    ).toBeNull();
+  });
+
+  it("saves a real edit to a step that has its own subject", () => {
+    expect(
+      overrideSubjectForSave({
+        baseSubject: "Intro",
+        draftSubject: " Short intro",
+      }),
+    ).toBe("Short intro");
   });
 
   it("treats a blank draft as no override", () => {
     expect(
       overrideSubjectForSave({
-        hasSubjectSource: true,
-        previewSubject: "Intro",
+        baseSubject: "Intro",
         draftSubject: "   ",
       }),
     ).toBeNull();
+  });
+
+  it("keeps the draft when the step has no base render", () => {
+    expect(
+      overrideSubjectForSave({
+        baseSubject: "",
+        draftSubject: "Repair subject",
+      }),
+    ).toBe("Repair subject");
+  });
+});
+
+describe("overrideBodyForSave", () => {
+  it("stores null when the body still equals the base render", () => {
+    expect(
+      overrideBodyForSave({
+        baseHtml: "<p>Hello</p>",
+        draftBody: "<p>Hello</p>",
+      }),
+    ).toBeNull();
+  });
+
+  it("saves a changed body", () => {
+    expect(
+      overrideBodyForSave({
+        baseHtml: "<p>Hello</p>",
+        draftBody: "<p>Hello there</p>",
+      }),
+    ).toBe("<p>Hello there</p>");
+  });
+
+  it("treats an emptied composer as no override", () => {
+    expect(
+      overrideBodyForSave({
+        baseHtml: "<p>Hello</p>",
+        draftBody: "<p></p>",
+      }),
+    ).toBeNull();
+  });
+
+  it("keeps an image-only body that differs", () => {
+    const body = '<p><img src="https://example.com/a.png"></p>';
+    expect(
+      overrideBodyForSave({ baseHtml: "<p>Hello</p>", draftBody: body }),
+    ).toBe(body);
+  });
+
+  it("keeps the draft when the step has no base render", () => {
+    expect(
+      overrideBodyForSave({
+        baseHtml: "",
+        draftBody: "<p>Repair body</p>",
+      }),
+    ).toBe("<p>Repair body</p>");
   });
 });

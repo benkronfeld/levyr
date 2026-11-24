@@ -1,5 +1,6 @@
 import "server-only";
 
+import { emailDomain } from "@/lib/email/domain";
 import type { EnrollmentStatus } from "@/lib/leads/status";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { cancelRemainingMessages } from "@/lib/supabase/messages";
@@ -90,7 +91,7 @@ export async function getOptOutTarget(
     sequenceId: enrollment?.sequence_id ?? null,
     enrollmentStatus: enrollment?.status ?? null,
     email,
-    alreadySuppressed: await isSuppressed(email, emailDomainOf(email)),
+    alreadySuppressed: await isSuppressed(email, emailDomain(email)),
   };
 }
 
@@ -117,13 +118,8 @@ async function getArchivedOptOutTarget(
     sequenceId: null,
     enrollmentStatus: null,
     email,
-    alreadySuppressed: await isSuppressed(email, emailDomainOf(email)),
+    alreadySuppressed: await isSuppressed(email, emailDomain(email)),
   };
-}
-
-function emailDomainOf(email: string): string | null {
-  const at = email.lastIndexOf("@");
-  return at === -1 ? null : email.slice(at + 1).trim() || null;
 }
 
 /** A status an explicit opt-out must never overwrite. */

@@ -7,17 +7,20 @@ import { TemplateComposer } from "@/components/templates/template-composer";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
-import { overrideSubjectForSave } from "@/lib/sequences/overrides";
+import {
+  overrideBodyForSave,
+  overrideSubjectForSave,
+} from "@/lib/sequences/overrides";
 import { OVERRIDE_SUBJECT_MAX } from "@/lib/sequences/schema";
 import type {
   PreviewEmail,
   PreviewStep,
   SequencePreview,
 } from "@/lib/sequences/types";
-import { hasTemplateBodyContent } from "@/lib/templates/body";
 import type { UnresolvedAttribute } from "@/lib/templates/types";
 
 import { readJson, readSequencePreview, stepLabel } from "./wizard-utils";
+
 
 const GENERIC_ERROR = "Something went wrong. Try again.";
 
@@ -449,16 +452,17 @@ function PreviewCard({
             body: JSON.stringify({
               step_position: step.position,
               lead_id: lead.id,
-              // An inherited subject left untouched stays inherited, so the
-              // send still replies in the thread instead of starting a new one.
+              // A field still equal to the step's own render stays inherited,
+              // so editing one field never freezes the other; an inherited
+              // subject on a subjectless follow-up keeps the reply threaded.
               subject: overrideSubjectForSave({
-                hasSubjectSource: current.has_subject_source,
-                previewSubject: current.subject,
+                baseSubject: current.base_subject,
                 draftSubject: subject,
               }),
-              // An emptied composer serializes to "<p></p>"; fall back to the
-              // step body instead of saving a body that can never render.
-              body: hasTemplateBodyContent(body) ? body : "",
+              body: overrideBodyForSave({
+                baseHtml: current.base_html,
+                draftBody: body,
+              }),
             }),
           },
         );

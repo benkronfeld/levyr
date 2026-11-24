@@ -2,6 +2,7 @@ import "server-only";
 
 import { generatePlainText, isDeepseekConfigured } from "@/lib/ai/deepseek";
 import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
+import { emailDomain } from "@/lib/email/domain";
 import {
   resultsCorpus,
   sourcesFromResults,
@@ -30,6 +31,11 @@ export interface BioResult {
   sources: string[];
 }
 
+export interface BioOptions {
+  /** Ignore a stored bio and replace it with a fresh generation. */
+  regenerate?: boolean;
+}
+
 function emptyBio(): BioResult {
   return { bio: null, sources: [] };
 }
@@ -55,14 +61,7 @@ const PUBLIC_MAIL_DOMAINS = new Set([
   "yandex.com",
 ]);
 
-/** The host part of an email, or null; personal mail hosts are excluded later. */
-export function emailDomain(email: string | null): string | null {
-  if (email === null) return null;
-  const at = email.lastIndexOf("@");
-  if (at < 0) return null;
-  const domain = email.slice(at + 1).trim().toLowerCase();
-  return domain === "" ? null : domain;
-}
+export { emailDomain };
 
 function employerDomain(email: string | null): string | null {
   const domain = emailDomain(email);
@@ -124,12 +123,20 @@ async function runBioPipeline(input: {
 /**
  * Returns the lead's cached bio, or generates and caches one. A provider
  * failure returns `{ bio: null }` so the profile can offer Generate again.
+ * `regenerate` skips the cache and replaces the stored bio.
  */
-export async function generateLeadBio(id: string): Promise<BioResult> {
+export async function generateLeadBio(
+  id: string,
+  options: BioOptions = {},
+): Promise<BioResult> {
   const lead = await getLead(id);
   if (lead === null) throw new DataError("lead_not_found");
 
-  if (typeof lead.bio === "string" && lead.bio.trim() !== "") {
+  if (
+    options.regenerate !== true &&
+    typeof lead.bio === "string" &&
+    lead.bio.trim() !== ""
+  ) {
     return { bio: lead.bio, sources: [] };
   }
 
@@ -168,12 +175,20 @@ export async function generateLeadBio(id: string): Promise<BioResult> {
 /**
  * Returns the company's cached bio, or generates and caches one. A provider
  * failure returns `{ bio: null }` so the profile can offer Generate again.
+ * `regenerate` skips the cache and replaces the stored bio.
  */
-export async function generateCompanyBio(id: string): Promise<BioResult> {
+export async function generateCompanyBio(
+  id: string,
+  options: BioOptions = {},
+): Promise<BioResult> {
   const company = await getCompany(id);
   if (company === null) throw new DataError("company_not_found");
 
-  if (typeof company.bio === "string" && company.bio.trim() !== "") {
+  if (
+    options.regenerate !== true &&
+    typeof company.bio === "string" &&
+    company.bio.trim() !== ""
+  ) {
     return { bio: company.bio, sources: [] };
   }
 

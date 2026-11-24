@@ -33,7 +33,8 @@ function isFinderLookup(value: unknown): value is FinderLookup {
     typeof value.full_name === "string" &&
     typeof value.domain === "string" &&
     (value.email === null || typeof value.email === "string") &&
-    typeof value.hidden === "boolean"
+    typeof value.hidden === "boolean" &&
+    typeof value.persisted === "boolean"
   );
 }
 
@@ -84,7 +85,9 @@ export function FinderWorkspace({ tree }: FinderWorkspaceProps) {
   }, []);
 
   function requestBio(nextLookup: FinderLookup) {
-    if (nextLookup.hidden || nextLookup.email === null) return;
+    if (!nextLookup.persisted || nextLookup.hidden || nextLookup.email === null) {
+      return;
+    }
     if (nextLookup.bio !== null && nextLookup.bio.trim() !== "") return;
     if (bioRequested.current === nextLookup.id) return;
 
@@ -104,7 +107,7 @@ export function FinderWorkspace({ tree }: FinderWorkspaceProps) {
         if (!response.ok) return;
 
         const data: unknown = await response.json();
-        if (bioAbort.current !== controller) return;
+        if (controller.signal.aborted || bioAbort.current !== controller) return;
 
         if (isRecord(data)) {
           const bio = data.bio;
@@ -142,6 +145,7 @@ export function FinderWorkspace({ tree }: FinderWorkspaceProps) {
 
     searchAbort.current?.abort();
     bioAbort.current?.abort();
+    bioAbort.current = null;
     const controller = new AbortController();
     searchAbort.current = controller;
     setSearching(true);
@@ -279,7 +283,10 @@ export function FinderWorkspace({ tree }: FinderWorkspaceProps) {
         />
       ) : null}
 
-      {lookup !== null && !lookup.hidden && lookup.email !== null ? (
+      {lookup !== null &&
+      lookup.persisted &&
+      !lookup.hidden &&
+      lookup.email !== null ? (
         <AddToListDialog
           open={addOpen}
           onOpenChange={setAddOpen}
