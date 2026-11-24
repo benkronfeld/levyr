@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BeastModeProvider, BeastModeVideo, useBeastMode } from "./beast-mode";
 import { CloseIcon, MenuIcon } from "./icons";
 import { LeftNav } from "./left-nav";
 import { Logo } from "./logo";
@@ -19,7 +18,6 @@ export function AppShell({ children }: AppShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
-  const beast = useBeastMode();
 
   useEffect(() => {
     if (!drawerOpen) return;
@@ -63,88 +61,82 @@ export function AppShell({ children }: AppShellProps) {
   }
 
   return (
-    <BeastModeProvider active={beast.active}>
-      <div className="min-h-screen bg-white text-black">
-        <a
-          href="#main-content"
-          className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-black focus:shadow"
+    <div className="min-h-screen bg-white text-black">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-black focus:shadow"
+      >
+        Skip to content
+      </a>
+
+      <LeftNav variant="rail" />
+
+      <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-gray-200 bg-white px-3 md:hidden">
+        <button
+          type="button"
+          onClick={() => setDrawerOpen(true)}
+          aria-label="Open navigation"
+          aria-expanded={drawerOpen}
+          aria-controls="mobile-navigation"
+          className={MOBILE_ICON_BUTTON}
         >
-          Skip to content
-        </a>
+          <MenuIcon />
+        </button>
+        <Link
+          href="/leads"
+          aria-label="Gatherer — People"
+          className="flex items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+        >
+          <Logo expanded priority />
+        </Link>
+      </header>
 
-        <LeftNav variant="rail" onLogoTap={beast.onLogoTap} />
+      <div className="md:pl-16">
+        <div className="md:flex md:min-h-screen">
+          <SubNav />
+          <main
+            id="main-content"
+            className="min-w-0 flex-1 px-4 py-6 md:px-8 md:py-10"
+          >
+            {children}
+          </main>
+        </div>
+      </div>
 
-        <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-gray-200 bg-white px-3 md:hidden">
+      {drawerOpen ? (
+        <div className="fixed inset-0 z-40 md:hidden">
           <button
             type="button"
-            onClick={() => setDrawerOpen(true)}
-            aria-label="Open navigation"
-            aria-expanded={drawerOpen}
-            aria-controls="mobile-navigation"
-            className={MOBILE_ICON_BUTTON}
+            tabIndex={-1}
+            aria-label="Close navigation"
+            onClick={closeDrawer}
+            className="absolute inset-0 h-full w-full bg-black/40"
+          />
+          <div
+            ref={drawerRef}
+            id="mobile-navigation"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation"
+            className="absolute inset-y-0 left-0 flex w-44 flex-col bg-white shadow-xl"
           >
-            <MenuIcon />
-          </button>
-          <Link
-            href="/leads"
-            aria-label="Gatherer — People"
-            onClick={beast.onLogoTap}
-            className="flex items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
-          >
-            <Logo expanded priority />
-          </Link>
-        </header>
-
-        <div className="md:pl-16">
-          <div className="md:flex md:min-h-screen">
-            <SubNav />
-            <main
-              id="main-content"
-              className="min-w-0 flex-1 px-4 py-6 md:px-8 md:py-10"
+            <button
+              ref={closeButtonRef}
+              type="button"
+              onClick={closeDrawer}
+              aria-label="Close navigation"
+              className={`${MOBILE_ICON_BUTTON} absolute right-2 top-3 z-10`}
             >
-              {children}
-            </main>
+              <CloseIcon />
+            </button>
+            <LeftNav
+              variant="drawer"
+              onNavigate={closeDrawer}
+              className="min-h-0 flex-1"
+            />
           </div>
         </div>
-
-        {drawerOpen ? (
-          <div className="fixed inset-0 z-40 md:hidden">
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-label="Close navigation"
-              onClick={closeDrawer}
-              className="absolute inset-0 h-full w-full bg-black/40"
-            />
-            <div
-              ref={drawerRef}
-              id="mobile-navigation"
-              role="dialog"
-              aria-modal="true"
-              aria-label="Navigation"
-              className="absolute inset-y-0 left-0 flex w-44 flex-col bg-white shadow-xl"
-            >
-              <button
-                ref={closeButtonRef}
-                type="button"
-                onClick={closeDrawer}
-                aria-label="Close navigation"
-                className={`${MOBILE_ICON_BUTTON} absolute right-2 top-3 z-10`}
-              >
-                <CloseIcon />
-              </button>
-              <LeftNav
-                variant="drawer"
-                onNavigate={closeDrawer}
-                onLogoTap={beast.onLogoTap}
-                className="min-h-0 flex-1"
-              />
-            </div>
-          </div>
-        ) : null}
-
-        {beast.videoVisible ? <BeastModeVideo onEnded={beast.endVideo} /> : null}
-      </div>
-    </BeastModeProvider>
+      ) : null}
+    </div>
   );
 }

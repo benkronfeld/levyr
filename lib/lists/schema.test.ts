@@ -314,24 +314,71 @@ describe("bulkActionSchema", () => {
     ).toBe(true);
   });
 
-  it("requires list_ids for the list actions", () => {
+  it("accepts a list edit with adds, removes, or both", () => {
     expect(
       bulkActionSchema.safeParse({
-        action: "add_lists",
+        action: "set_lists",
         ids: [FOLDER_ID],
-        list_ids: [LIST_ID],
+        add_list_ids: [LIST_ID],
       }).success,
     ).toBe(true);
     expect(
       bulkActionSchema.safeParse({
-        action: "remove_lists",
+        action: "set_lists",
         ids: [FOLDER_ID],
-        list_ids: [LIST_ID],
+        remove_list_ids: [LIST_ID],
       }).success,
     ).toBe(true);
     expect(
-      bulkActionSchema.safeParse({ action: "add_lists", ids: [FOLDER_ID] })
+      bulkActionSchema.safeParse({
+        action: "set_lists",
+        ids: [FOLDER_ID],
+        add_list_ids: [LIST_ID],
+        remove_list_ids: [FOLDER_ID],
+      }).success,
+    ).toBe(true);
+  });
+
+  it("requires at least one list change", () => {
+    expect(
+      bulkActionSchema.safeParse({ action: "set_lists", ids: [FOLDER_ID] })
         .success,
+    ).toBe(false);
+    expect(
+      bulkActionSchema.safeParse({
+        action: "set_lists",
+        ids: [FOLDER_ID],
+        add_list_ids: [],
+        remove_list_ids: [],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects a list that is both added and removed", () => {
+    expect(
+      bulkActionSchema.safeParse({
+        action: "set_lists",
+        ids: [FOLDER_ID],
+        add_list_ids: [LIST_ID],
+        remove_list_ids: [LIST_ID],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects duplicated or oversized list id arrays", () => {
+    expect(
+      bulkActionSchema.safeParse({
+        action: "set_lists",
+        ids: [FOLDER_ID],
+        add_list_ids: [LIST_ID, LIST_ID],
+      }).success,
+    ).toBe(false);
+    expect(
+      bulkActionSchema.safeParse({
+        action: "set_lists",
+        ids: [FOLDER_ID],
+        add_list_ids: Array.from({ length: 101 }, () => LIST_ID),
+      }).success,
     ).toBe(false);
   });
 

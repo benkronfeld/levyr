@@ -3,8 +3,8 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ListMinusIcon,
-  ListPlusIcon,
+  LinkIcon,
+  ListChecksIcon,
   PencilIcon,
   PlusIcon,
   Trash2Icon,
@@ -12,6 +12,11 @@ import {
 
 import { SidebarSlot } from "@/components/app-shell/sidebar-slot";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import {
+  ContactProfileDialog,
+  ProfileEmptyValue,
+  type ProfileDetail,
+} from "@/components/common/contact-profile-dialog";
 import { DataTable } from "@/components/common/data-table";
 import { SearchInput } from "@/components/common/search-input";
 import { SelectionToolbar } from "@/components/common/selection-toolbar";
@@ -21,11 +26,13 @@ import {
   type LeadInlineField,
 } from "@/components/leads/lead-columns";
 import { LeadDialog } from "@/components/leads/lead-dialog";
+import { ImportLeadDialog } from "@/components/leads/import-lead-dialog";
 import { ListBreadcrumb } from "@/components/lists/list-breadcrumb";
 import { ListMembershipDialog } from "@/components/lists/list-membership-dialog";
 import { ListPanel } from "@/components/lists/list-panel";
 import { Button } from "@/components/ui/button";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
+import type { LeadImportResult } from "@/lib/import/types";
 import type { LeadPage, LeadRow } from "@/lib/leads/types";
 import { mergeRowOrder } from "@/lib/lists/member-order-schema";
 import { moveIdAfter, moveIdBefore } from "@/lib/lists/reorder";
@@ -41,8 +48,9 @@ interface LeadsWorkspaceProps {
   pageSize: number;
 }
 
-type LeadDialogState = { mode: "create" } | { mode: "edit"; lead: LeadRow };
-type MembershipMode = "add" | "remove";
+type LeadDialogState =
+  | { mode: "create"; prefill: LeadImportResult | null; prefillKey: number }
+  | { mode: "edit"; lead: LeadRow };
 
 interface BulkDeleteResponse {
   deleted: number;
@@ -51,6 +59,49 @@ interface BulkDeleteResponse {
 }
 
 const GENERIC_ERROR = "Something went wrong. Try again.";
+
+function leadProfileDetails(lead: LeadRow): ProfileDetail[] {
+  return [
+    {
+      label: "Email",
+      value:
+        lead.email === null ? (
+          <ProfileEmptyValue />
+        ) : (
+          <a
+            href={`mailto:${lead.email}`}
+            className="whitespace-nowrap text-brand hover:underline"
+          >
+            {lead.email}
+          </a>
+        ),
+    },
+    {
+      label: "Company",
+      value: lead.company === null ? <ProfileEmptyValue /> : lead.company,
+    },
+    {
+      label: "Job title",
+      value: lead.job_title === null ? <ProfileEmptyValue /> : lead.job_title,
+    },
+    {
+      label: "LinkedIn",
+      value:
+        lead.linkedin_url === null ? (
+          <ProfileEmptyValue />
+        ) : (
+          <a
+            href={lead.linkedin_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-brand hover:underline"
+          >
+            LinkedIn
+          </a>
+        ),
+    },
+  ];
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -78,12 +129,17 @@ export function LeadsWorkspace({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [dialog, setDialog] = useState<LeadDialogState | null>(null);
+  const [profileLead, setProfileLead] = useState<LeadRow | null>(null);
+  // Bios generated this session, keyed by lead id, so reopening a card shows
+  // them immediately even before the refreshed server row arrives.
+  const [generatedBios, setGeneratedBios] = useState<
+    ReadonlyMap<string, string>
+  >(() => new Map());
+  const [importOpen, setImportOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
-  const [membershipMode, setMembershipMode] = useState<MembershipMode | null>(
-    null,
-  );
+  const [membershipOpen, setMembershipOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletePending, setDeletePending] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -103,9 +159,13 @@ export function LeadsWorkspace({
   const selectedLeads = data.leads.filter((lead) => selectedIds.has(lead.id));
   const singleSelected =
     selectedLeads.length === 1 ? selectedLeads[0] : null;
-  const memberListIds = new Set(
-    selectedLeads.flatMap((lead) => lead.list_ids),
-  );
+  // How many selected people are in each list; drives checked / indeterminate.
+  const memberCounts = new Map<string, number>();
+  for (const lead of selectedLeads) {
+    for (const listId of lead.list_ids) {
+      memberCounts.set(listId, (memberCounts.get(listId) ?? 0) + 1);
+    }
+  }
 
   /** Keeps only rows that are on this page, so stale ids never count. */
   function handleSelectionChange(next: Set<string>) {
@@ -129,7 +189,7 @@ export function LeadsWorkspace({
 
   function openCreate() {
     if (selectedList === null) return;
-    setDialog({ mode: "create" });
+    setDialog({ mode: "create", prefill: null, prefillKey: Date.now() });
   }
 
   function handleSearchCommit(next: string) {
@@ -230,7 +290,7 @@ export function LeadsWorkspace({
   }
 
   function handleMembershipDone() {
-    setMembershipMode(null);
+    setMembershipOpen(false);
     clearSelection();
     router.refresh();
   }
@@ -349,6 +409,16 @@ export function LeadsWorkspace({
             </div>
             <Button
               type="button"
+              variant="outline"
+              onClick={() => setImportOpen(true)}
+              disabled={selectedList === null}
+              className="shrink-0"
+            >
+              <LinkIcon aria-hidden="true" />
+              Import lead
+            </Button>
+            <Button
+              type="button"
               variant="brand"
               onClick={openCreate}
               disabled={selectedList === null}
@@ -397,19 +467,10 @@ export function LeadsWorkspace({
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => setMembershipMode("add")}
+              onClick={() => setMembershipOpen(true)}
             >
-              <ListPlusIcon aria-hidden="true" />
-              Add to list
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setMembershipMode("remove")}
-            >
-              <ListMinusIcon aria-hidden="true" />
-              Remove from list
+              <ListChecksIcon aria-hidden="true" />
+              Lists
             </Button>
         </SelectionToolbar>
 
@@ -422,7 +483,7 @@ export function LeadsWorkspace({
         <DataTable
           columns={leadColumns({
             onSaveField: saveLeadField,
-            onOpenLead: (lead) => setDialog({ mode: "edit", lead }),
+            onOpenLead: setProfileLead,
           })}
           data={orderedLeads}
           page={data.page}
@@ -442,17 +503,61 @@ export function LeadsWorkspace({
           }}
         />
 
+        <ImportLeadDialog
+          open={importOpen}
+          onOpenChange={setImportOpen}
+          onImported={(result) => {
+            setImportOpen(false);
+            setDialog({
+              mode: "create",
+              prefill: result,
+              prefillKey: Date.now(),
+            });
+          }}
+        />
+
         {dialog !== null ? (
           <LeadDialog
+            key={
+              dialog.mode === "create" ? dialog.prefillKey : dialog.lead.id
+            }
             open
             onOpenChange={(open) => {
               if (!open) setDialog(null);
             }}
             mode={dialog.mode}
             lead={dialog.mode === "edit" ? dialog.lead : null}
+            initial={dialog.mode === "create" ? dialog.prefill : null}
             tree={tree}
             currentListId={selectedList?.id ?? null}
             onSaved={handleSaved}
+          />
+        ) : null}
+
+        {profileLead !== null ? (
+          <ContactProfileDialog
+            key={profileLead.id}
+            open
+            onOpenChange={(open) => {
+              if (!open) setProfileLead(null);
+            }}
+            kind="person"
+            id={profileLead.id}
+            name={profileLead.full_name}
+            bio={generatedBios.get(profileLead.id) ?? profileLead.bio}
+            details={leadProfileDetails(profileLead)}
+            onBioGenerated={(bio) =>
+              setGeneratedBios((current) => {
+                const next = new Map(current);
+                next.set(profileLead.id, bio);
+                return next;
+              })
+            }
+            onEdit={() => {
+              const lead = profileLead;
+              setProfileLead(null);
+              setDialog({ mode: "edit", lead });
+            }}
           />
         ) : null}
 
@@ -477,18 +582,15 @@ export function LeadsWorkspace({
           destructive
         />
 
-        {membershipMode !== null ? (
+        {membershipOpen ? (
           <ListMembershipDialog
-            key={membershipMode}
             open
             onOpenChange={(open) => {
-              if (!open) setMembershipMode(null);
+              if (!open) setMembershipOpen(false);
             }}
-            mode={membershipMode}
             tree={tree}
-            currentListId={selectedList?.id ?? null}
             memberIds={selectedLeads.map((lead) => lead.id)}
-            memberListIds={memberListIds}
+            memberCounts={memberCounts}
             audience="leads"
             onDone={handleMembershipDone}
           />

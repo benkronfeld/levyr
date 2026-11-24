@@ -1,11 +1,7 @@
 import { apiOwnerGate } from "@/lib/api/owner";
 import { apiError, fieldErrors, json, parseJson } from "@/lib/api/responses";
 import { bulkActionSchema } from "@/lib/lists/schema";
-import {
-  addCompaniesToLists,
-  deleteCompanies,
-  removeCompaniesFromLists,
-} from "@/lib/supabase/companies";
+import { deleteCompanies, setCompanyLists } from "@/lib/supabase/companies";
 import { DataError, statusForDataError } from "@/lib/supabase/pg-errors";
 
 export const runtime = "nodejs";
@@ -29,11 +25,11 @@ export async function POST(request: Request): Promise<Response> {
       return json(await deleteCompanies(parsed.data.ids));
     }
 
-    if (parsed.data.action === "add_lists") {
-      await addCompaniesToLists(parsed.data.ids, parsed.data.list_ids);
-    } else {
-      await removeCompaniesFromLists(parsed.data.ids, parsed.data.list_ids);
-    }
+    await setCompanyLists(
+      parsed.data.ids,
+      parsed.data.add_list_ids,
+      parsed.data.remove_list_ids,
+    );
 
     return json({ ok: true });
   } catch (error) {

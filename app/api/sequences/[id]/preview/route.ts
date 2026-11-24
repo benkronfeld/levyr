@@ -156,7 +156,7 @@ export async function POST(
         const base = {
           lead_id: lead.id,
           lead_full_name: lead.full_name,
-          lead_email: lead.email,
+          lead_email: lead.email ?? "",
           step_position: step.position,
           overridden: override !== undefined,
           has_subject_source: hasOwnSubject,

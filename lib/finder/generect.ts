@@ -1,0 +1,173 @@
+import "server-only";
+
+import { env } from "@/lib/env";
+import { ProviderError, requestJson } from "@/lib/providers/http";
+
+import type {
+  EmailFinderInput,
+  EmailFinderProvider,
+  EmailFinderResult,
+  FinderStatus,
+} from "./types";
+
+const GENERECT_FIND_URL = "https://api.generect.com/api/v1/email/find/";
+const GENERECT_TIMEOUT_MS = 15_000;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+/**
+ * Maps Generect's `result` and `catch_all` to the provider shape. A catch-all
+ * domain is the equivalent of Hunter's `accept_all`.
+ */
+function asStatus(raw: string | null, catchAll: boolean): FinderStatus {
+  switch (raw) {
+    case "valid":
+      return catchAll ? "accept_all" : "valid";
+    case "invalid":
+      return "invalid";
+    default:
+      return "unknown";
+  }
+}
+
+/**
+ * Maps Generect's Find email response to the provider shape. A missing email
+ * (a free, not-found answer) is stored as `unknown` so the lookup is never
+ * purchased twice.
+ */
+export function parseGenerectFinderResponse(body: unknown): EmailFinderResult {
+  if (!isRecord(body) || !isRecord(body.data)) {
+    return { email: null, status: "unknown", domain: null };
+  }
+
+  const data = body.data;
+  const email =
+    typeof data.valid_email === "string" && data.valid_email.trim() !== ""
+      ? data.valid_email.trim().toLowerCase()
+      : null;
+  const rawResult =
+    typeof data.result === "string" ? data.result.trim().toLowerCase() : null;
+  const catchAll = data.catch_all === true;
+
+  if (email === null) {
+    return {
+      email: null,
+      status: rawResult === "invalid" ? "invalid" : "unknown",
+      domain: null,
+    };
+  }
+
+  return { email, status: asStatus(rawResult, catchAll), domain: null };
+}
+
+/** Reads Generect's error detail (a short string, or a field-error map's keys). */
+export function generectErrorDetail(body: unknown): string | null {
+  if (!isRecord(body)) return null;
+  if (typeof body.detail === "string" && body.detail.trim() !== "") {
+    return body.detail.trim().slice(0, 100);
+  }
+  return null;
+}
+
+/** A 200 body that carries `meta.status: "error"` is still a failed lookup. */
+export function generectMetaError(body: unknown): string | null {
+  if (!isRecord(body) || !isRecord(body.meta)) return null;
+  if (body.meta.status !== "error") return null;
+  return typeof body.meta.error === "string" && body.meta.error.trim() !== ""
+    ? body.meta.error.trim().slice(0, 100)
+    : "generect_error";
+}
+
+/**
+ * Splits a full name into the first and last names Generect requires. A name
+ * with one token cannot be looked up by name, so it returns null.
+ */
+export function splitFullName(
+  fullName: string,
+): { first: string; last: string } | null {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length < 2) return null;
+  return {
+    first: parts.slice(0, -1).join(" "),
+    last: parts[parts.length - 1],
+  };
+}
+
+/** Generect takes a profile URL, not the bare LinkedIn slug. */
+export function linkedinProfileUrl(handle: string): string {
+  const trimmed = handle.trim();
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://www.linkedin.com/in/${trimmed.replace(/^\/+|\/+$/g, "")}`;
+}
+
+function generectKey(): string {
+  try {
+    return env.generectApiKey();
+  } catch {
+    throw new ProviderError("generect", "auth", "Generect is not configured");
+  }
+}
+
+/** Generect Find email behind the `EmailFinderProvider` interface. */
+export const generectEmailFinder: EmailFinderProvider = {
+  name: "generect",
+
+  async find(input: EmailFinderInput): Promise<EmailFinderResult> {
+    const body: Record<string, string> = {};
+
+    if (input.linkedinHandle != null && input.linkedinHandle !== "") {
+      body.linkedin_url = linkedinProfileUrl(input.linkedinHandle);
+    } else if (
+      input.fullName != null &&
+      input.fullName !== "" &&
+      input.domain != null
+    ) {
+      const name = splitFullName(input.fullName);
+      if (name === null) {
+        throw new ProviderError(
+          "generect",
+          "invalid_request",
+          "A first and last name are required",
+        );
+      }
+      body.first_name = name.first;
+      body.last_name = name.last;
+      body.domain = input.domain.trim().toLowerCase();
+    } else {
+      throw new ProviderError(
+        "generect",
+        "invalid_request",
+        "A name and company domain, or a LinkedIn profile, is required",
+      );
+    }
+
+    const response = await requestJson<unknown>({
+      provider: "generect",
+      url: GENERECT_FIND_URL,
+      method: "POST",
+      headers: { authorization: `Token ${generectKey()}` },
+      body,
+      timeoutMs: GENERECT_TIMEOUT_MS,
+      classifyStatus: (status) =>
+        status === 402 ? "insufficient_funds" : null,
+      errorDetail: (parsed) => generectErrorDetail(parsed),
+    });
+
+    const metaError = generectMetaError(response);
+    if (metaError !== null) {
+      throw new ProviderError(
+        "generect",
+        "unavailable",
+        "Generect returned an error result",
+        { detail: metaError },
+      );
+    }
+
+    return {
+      ...parseGenerectFinderResponse(response),
+      domain: input.domain ?? null,
+    };
+  },
+};

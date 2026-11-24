@@ -3,10 +3,11 @@
  * server-only imports.
  *
  * Precedence, highest first:
- *   1. suppressed email or exact suppressed domain -> `suppressed` (excluded)
- *   2. lead already active in another sequence   -> `blocked`
- *   3. emailed in the last 30 days               -> `warned` (still selectable)
- *   4. otherwise                                 -> `included`
+ *   1. no usable email address                  -> `blocked` (excluded)
+ *   2. suppressed email or exact suppressed domain -> `suppressed` (excluded)
+ *   3. lead already active in another sequence   -> `blocked`
+ *   4. emailed in the last 30 days               -> `warned` (still selectable)
+ *   5. otherwise                                 -> `included`
  *
  * Candidates are deduped by lead id and by email; memberships from every copy
  * are merged so the UI shows one row per person with all selected lists.
@@ -60,7 +61,7 @@ function mergeCandidates(
   const order: string[] = [];
 
   for (const candidate of candidates) {
-    const email = candidate.email.trim().toLowerCase();
+    const email = (candidate.email ?? "").trim().toLowerCase();
     const emailKey = email === "" ? null : email;
     const existingKey =
       byLeadId.has(candidate.id)
@@ -106,8 +107,13 @@ function classifyLead(
   now: Date,
   warningDays: number,
 ): { bucket: AudienceBucket; reason: AudienceReason } {
-  const email = lead.email.trim().toLowerCase();
-  if (email !== "" && signals.suppressedEmails.has(email)) {
+  const email = (lead.email ?? "").trim().toLowerCase();
+  // A sequence sends email; a contact without an address cannot be enrolled.
+  if (email === "") {
+    return { bucket: "blocked", reason: "no_email" };
+  }
+
+  if (signals.suppressedEmails.has(email)) {
     return { bucket: "suppressed", reason: "suppressed_email" };
   }
 

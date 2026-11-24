@@ -29,7 +29,7 @@ export type LeadFieldSave = (
 
 export interface LeadColumnActions {
   onSaveField: LeadFieldSave;
-  /** Single-click on the name opens the row's edit dialog. */
+  /** Single-click on the name opens the row's profile card. */
   onOpenLead?: (lead: LeadRow) => void;
 }
 
@@ -101,7 +101,7 @@ export function leadColumns({
       enableSorting: false,
       cell: ({ row }) => (
         <EditableCell
-          value={row.original.email}
+          value={row.original.email ?? ""}
           fieldLabel="email"
           rowLabel={row.original.full_name}
           onSave={(value) => onSaveField(row.original.id, "email", value)}

@@ -33,6 +33,8 @@ export type DataErrorCode =
   | "recipient_suppressed"
   | "reply_unknown"
   | "reply_send_failed"
+  | "lookup_not_found"
+  | "no_verified_email"
   | "unknown";
 
 /** A database failure already translated into a product-level error code. */
@@ -80,6 +82,7 @@ const CONFLICT_CODES: ReadonlySet<DataErrorCode> = new Set<DataErrorCode>([
   "sequence_send_in_flight",
   "recipient_suppressed",
   "reply_unknown",
+  "no_verified_email",
 ]);
 
 const NOT_FOUND_CODES: ReadonlySet<DataErrorCode> = new Set<DataErrorCode>([
@@ -94,6 +97,7 @@ const NOT_FOUND_CODES: ReadonlySet<DataErrorCode> = new Set<DataErrorCode>([
   "mailbox_not_found",
   "sequence_not_found",
   "thread_not_found",
+  "lookup_not_found",
 ]);
 
 /** Product-level 400s: the request itself is invalid, not a conflict. */

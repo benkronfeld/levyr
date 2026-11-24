@@ -3,8 +3,9 @@
 import { useId, useState, type FormEvent } from "react";
 import type { ZodError } from "zod";
 
+import { ListOption } from "@/components/lists/list-option";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -14,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import type { LeadImportResult } from "@/lib/import/types";
 import { leadCreateSchema, leadUpdateSchema } from "@/lib/leads/schema";
 import type { LeadRow } from "@/lib/leads/types";
 import { listGroups } from "@/lib/lists/tree";
@@ -28,6 +30,8 @@ interface LeadDialogProps {
   onOpenChange: (open: boolean) => void;
   mode: "create" | "edit";
   lead?: LeadRow | null;
+  /** Prefill from a LinkedIn import. Ignored in edit mode. */
+  initial?: LeadImportResult | null;
   tree: ListTree;
   currentListId: string | null;
   onSaved: (lead: LeadRow) => void;
@@ -87,6 +91,7 @@ export function LeadDialog({
   onOpenChange,
   mode,
   lead = null,
+  initial = null,
   tree,
   currentListId,
   onSaved,
@@ -102,13 +107,23 @@ export function LeadDialog({
   const companyErrorId = useId();
   const jobTitleErrorId = useId();
   const listErrorId = useId();
-  const checkboxGroupId = useId();
 
-  const [fullName, setFullName] = useState(lead?.full_name ?? "");
-  const [email, setEmail] = useState(lead?.email ?? "");
-  const [linkedinUrl, setLinkedinUrl] = useState(lead?.linkedin_url ?? "");
-  const [company, setCompany] = useState(lead?.company ?? "");
-  const [jobTitle, setJobTitle] = useState(lead?.job_title ?? "");
+  // The dialog is remounted (keyed) whenever the prefill changes, so these
+  // initializers run once per opened form.
+  const prefill = mode === "create" ? initial : null;
+  const [fullName, setFullName] = useState(
+    prefill?.full_name ?? lead?.full_name ?? "",
+  );
+  const [email, setEmail] = useState(prefill?.email ?? lead?.email ?? "");
+  const [linkedinUrl, setLinkedinUrl] = useState(
+    prefill?.linkedin_url ?? lead?.linkedin_url ?? "",
+  );
+  const [company, setCompany] = useState(
+    prefill?.company ?? lead?.company ?? "",
+  );
+  const [jobTitle, setJobTitle] = useState(
+    prefill?.job_title ?? lead?.job_title ?? "",
+  );
   const [listIds, setListIds] = useState<string[]>(() => {
     if (lead !== null) return [...lead.list_ids];
     return currentListId === null ? [] : [currentListId];
@@ -119,6 +134,20 @@ export function LeadDialog({
 
   const groups = listGroups(tree);
 
+  const showEmailStatus =
+    mode === "create" &&
+    initial?.email_status != null &&
+    email.trim() !== "";
+
+  const emailNote =
+    mode === "create" && initial !== null && email.trim() === ""
+      ? initial.notices.includes("email_lookup_failed")
+        ? "Email lookup failed."
+        : initial.notices.includes("email_not_found")
+          ? "No verified email found."
+          : null
+      : null;
+
   function clearFieldError(field: string) {
     setFieldErrors((current) => {
       if (!(field in current)) return current;
@@ -128,12 +157,12 @@ export function LeadDialog({
     });
   }
 
-  function toggleList(listId: string, checked: boolean) {
+  function toggleList(listId: string) {
     setListIds((current) => {
-      if (checked) {
-        return current.includes(listId) ? current : [...current, listId];
+      if (current.includes(listId)) {
+        return current.filter((id) => id !== listId);
       }
-      return current.filter((id) => id !== listId);
+      return [...current, listId];
     });
     clearFieldError("list_ids");
   }
@@ -250,7 +279,16 @@ export function LeadDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor={emailId}>Email</Label>
+            <div className="flex items-center gap-2">
+              <Label htmlFor={emailId}>Email (optional)</Label>
+              {showEmailStatus ? (
+                <Badge variant="outline">
+                  {initial?.email_status === "accept_all"
+                    ? "Accept-all"
+                    : "Valid"}
+                </Badge>
+              ) : null}
+            </div>
             <Input
               id={emailId}
               type="email"
@@ -269,6 +307,9 @@ export function LeadDialog({
               <p id={emailErrorId} className="text-xs text-destructive">
                 {fieldErrors.email}
               </p>
+            ) : null}
+            {emailNote !== null ? (
+              <p className="text-xs text-gray-600">{emailNote}</p>
             ) : null}
           </div>
 
@@ -362,29 +403,16 @@ export function LeadDialog({
                     <p className="text-xs font-medium uppercase tracking-wide text-gray-500">
                       {group.label}
                     </p>
-                    <ul className="space-y-1.5">
-                      {group.lists.map((list) => {
-                        const checkboxId = `${checkboxGroupId}-${list.id}`;
-                        return (
-                          <li key={list.id}>
-                            <div className="flex items-center gap-2">
-                              <Checkbox
-                                id={checkboxId}
-                                checked={listIds.includes(list.id)}
-                                onCheckedChange={(checked) =>
-                                  toggleList(list.id, checked === true)
-                                }
-                              />
-                              <Label
-                                htmlFor={checkboxId}
-                                className="text-sm font-normal text-gray-700"
-                              >
-                                {list.name}
-                              </Label>
-                            </div>
-                          </li>
-                        );
-                      })}
+                    <ul className="space-y-1">
+                      {group.lists.map((list) => (
+                        <li key={list.id}>
+                          <ListOption
+                            name={list.name}
+                            selected={listIds.includes(list.id)}
+                            onToggle={() => toggleList(list.id)}
+                          />
+                        </li>
+                      ))}
                     </ul>
                   </div>
                 ))

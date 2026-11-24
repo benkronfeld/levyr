@@ -51,9 +51,9 @@ export function audienceColumns(): ColumnDef<AudienceEntry>[] {
       cell: ({ row }) => (
         <span
           className="block max-w-[13rem] truncate text-gray-700"
-          title={row.original.lead.email}
+          title={row.original.lead.email ?? undefined}
         >
-          {row.original.lead.email}
+          {row.original.lead.email ?? "—"}
         </span>
       ),
     },

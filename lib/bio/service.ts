@@ -1,0 +1,205 @@
+import "server-only";
+
+import { generatePlainText, isDeepseekConfigured } from "@/lib/ai/deepseek";
+import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
+import {
+  resultsCorpus,
+  sourcesFromResults,
+  trimResults,
+  type TavilyResult,
+} from "@/lib/providers/tavily-format";
+import {
+  getCompany,
+  saveCompanyBio,
+} from "@/lib/supabase/companies";
+import { DataError } from "@/lib/supabase/pg-errors";
+import { getLead, saveLeadBio } from "@/lib/supabase/leads";
+
+import {
+  COMPANY_BIO_INSTRUCTIONS,
+  PERSON_BIO_INSTRUCTIONS,
+  buildCompanyBioPrompt,
+  buildPersonBioPrompt,
+  companyBioQuery,
+  personBioQuery,
+} from "./prompts";
+import { extractThreeSentences } from "./text";
+
+export interface BioResult {
+  bio: string | null;
+  sources: string[];
+}
+
+function emptyBio(): BioResult {
+  return { bio: null, sources: [] };
+}
+
+/** Domains that identify a person, not an employer; they make poor context. */
+const PUBLIC_MAIL_DOMAINS = new Set([
+  "gmail.com",
+  "googlemail.com",
+  "yahoo.com",
+  "ymail.com",
+  "outlook.com",
+  "hotmail.com",
+  "live.com",
+  "msn.com",
+  "icloud.com",
+  "me.com",
+  "mac.com",
+  "proton.me",
+  "protonmail.com",
+  "aol.com",
+  "gmx.com",
+  "mail.com",
+  "yandex.com",
+]);
+
+/** The host part of an email, or null; personal mail hosts are excluded later. */
+export function emailDomain(email: string | null): string | null {
+  if (email === null) return null;
+  const at = email.lastIndexOf("@");
+  if (at < 0) return null;
+  const domain = email.slice(at + 1).trim().toLowerCase();
+  return domain === "" ? null : domain;
+}
+
+function employerDomain(email: string | null): string | null {
+  const domain = emailDomain(email);
+  if (domain === null || PUBLIC_MAIL_DOMAINS.has(domain)) return null;
+  return domain;
+}
+
+/** The host of a stored website URL, without `www.`. */
+export function websiteDomain(website: string | null): string | null {
+  if (website === null || website.trim() === "") return null;
+  try {
+    const host = new URL(website).hostname.toLowerCase();
+    return host.replace(/^www\./, "");
+  } catch {
+    const bare = website
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, "")
+      .replace(/^www\./, "")
+      .split(/[/?#]/)[0];
+    return bare === "" ? null : bare;
+  }
+}
+
+/** One Tavily search and one DeepSeek call; every failure degrades to null. */
+async function runBioPipeline(input: {
+  query: string;
+  instructions: string;
+  buildPrompt: (results: readonly TavilyResult[]) => string;
+}): Promise<BioResult> {
+  if (!isTavilyConfigured() || !isDeepseekConfigured()) return emptyBio();
+
+  let results: TavilyResult[];
+  try {
+    const response = await searchTavily({ query: input.query, maxResults: 5 });
+    results = trimResults(response.results);
+  } catch {
+    return emptyBio();
+  }
+
+  if (results.length === 0) return emptyBio();
+
+  let text: string;
+  try {
+    text = await generatePlainText({
+      instructions: input.instructions,
+      prompt: input.buildPrompt(results),
+    });
+  } catch {
+    return emptyBio();
+  }
+
+  const bio = extractThreeSentences(text, resultsCorpus(results));
+  if (bio === null) return emptyBio();
+
+  return { bio, sources: sourcesFromResults(results) };
+}
+
+/**
+ * Returns the lead's cached bio, or generates and caches one. A provider
+ * failure returns `{ bio: null }` so the profile can offer Generate again.
+ */
+export async function generateLeadBio(id: string): Promise<BioResult> {
+  const lead = await getLead(id);
+  if (lead === null) throw new DataError("lead_not_found");
+
+  if (typeof lead.bio === "string" && lead.bio.trim() !== "") {
+    return { bio: lead.bio, sources: [] };
+  }
+
+  const company = lead.company?.trim() ?? "";
+  const companyContext = company === "" ? null : company;
+  const domain = employerDomain(lead.email);
+  const context = companyContext ?? domain;
+
+  const result = await runBioPipeline({
+    query: personBioQuery(lead.full_name, context),
+    instructions: PERSON_BIO_INSTRUCTIONS,
+    buildPrompt: (results) =>
+      buildPersonBioPrompt({
+        fullName: lead.full_name,
+        company: companyContext,
+        domain,
+        results,
+      }),
+  });
+
+  if (result.bio === null) return result;
+
+  // Caching is best-effort: the bio was generated, so show it even when the
+  // write fails; a later view simply regenerates it.
+  try {
+    await saveLeadBio(id, result.bio, result.sources);
+  } catch (error) {
+    console.error(
+      "saveLeadBio failed:",
+      error instanceof Error ? error.message : "unknown_error",
+    );
+  }
+  return result;
+}
+
+/**
+ * Returns the company's cached bio, or generates and caches one. A provider
+ * failure returns `{ bio: null }` so the profile can offer Generate again.
+ */
+export async function generateCompanyBio(id: string): Promise<BioResult> {
+  const company = await getCompany(id);
+  if (company === null) throw new DataError("company_not_found");
+
+  if (typeof company.bio === "string" && company.bio.trim() !== "") {
+    return { bio: company.bio, sources: [] };
+  }
+
+  const domain = websiteDomain(company.website);
+
+  const result = await runBioPipeline({
+    query: companyBioQuery(company.name, domain),
+    instructions: COMPANY_BIO_INSTRUCTIONS,
+    buildPrompt: (results) =>
+      buildCompanyBioPrompt({
+        companyName: company.name,
+        website: domain,
+        results,
+      }),
+  });
+
+  if (result.bio === null) return result;
+
+  // Caching is best-effort, as for a lead.
+  try {
+    await saveCompanyBio(id, result.bio, result.sources);
+  } catch (error) {
+    console.error(
+      "saveCompanyBio failed:",
+      error instanceof Error ? error.message : "unknown_error",
+    );
+  }
+  return result;
+}

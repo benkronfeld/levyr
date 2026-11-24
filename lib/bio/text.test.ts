@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  BIO_MAX_CHARS,
+  BIO_MAX_WORDS,
+  capBio,
+  extractThreeSentences,
+} from "./text";
+
+describe("capBio", () => {
+  it("leaves a short bio untouched", () => {
+    const bio = "Jane leads design at Acme. She studied in Boston.";
+    expect(capBio(bio)).toBe(bio);
+  });
+
+  it("caps an over-long word count with an ellipsis", () => {
+    const bio = Array.from({ length: 90 }, (_, index) => `word${index}`).join(
+      " ",
+    );
+
+    const capped = capBio(bio);
+
+    expect(capped.endsWith("…")).toBe(true);
+    expect(capped.split(/\s+/).length).toBeLessThanOrEqual(BIO_MAX_WORDS);
+  });
+
+  it("never exceeds the character cap", () => {
+    const sentence = "Extraordinarily complicated manufacturing automation systems.";
+    const bio = Array.from({ length: 12 }, () => sentence).join(" ");
+
+    const capped = capBio(bio);
+
+    expect(bio.length).toBeGreaterThan(BIO_MAX_CHARS);
+    expect(capped.length).toBeLessThanOrEqual(BIO_MAX_CHARS);
+    expect(capped.endsWith(".") || capped.endsWith("…")).toBe(true);
+  });
+
+  it("cuts an unbroken tail at a word boundary", () => {
+    const bio = `${"a".repeat(100)} ${"b".repeat(500)}`;
+
+    const capped = capBio(bio);
+
+    expect(capped.length).toBeLessThanOrEqual(BIO_MAX_CHARS);
+    expect(capped.endsWith("…")).toBe(true);
+  });
+});
+
+describe("extractThreeSentences length", () => {
+  it("applies the cap to a generated three-sentence bio", () => {
+    const raw =
+      "Acme Robotics designs, manufactures, and services warehouse automation systems for mid-sized manufacturers across North America. Its customers include regional logistics operators that need reliable automated storage, retrieval, and conveyor equipment. The company raised a seed round in 2025 and plans to expand its manufacturing and deployment operations into Europe.";
+
+    const bio = extractThreeSentences(raw, raw);
+
+    expect(bio).not.toBeNull();
+    expect(bio?.length).toBeLessThanOrEqual(BIO_MAX_CHARS);
+  });
+});

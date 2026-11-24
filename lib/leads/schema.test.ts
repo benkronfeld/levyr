@@ -62,6 +62,12 @@ describe("leadCreateSchema", () => {
     ).toBe(false);
   });
 
+  it("treats a missing, blank, or null email as no email", () => {
+    expect(parseCreate({ email: undefined }).email).toBeNull();
+    expect(parseCreate({ email: "   " }).email).toBeNull();
+    expect(parseCreate({ email: null }).email).toBeNull();
+  });
+
   it("normalizes linkedin URLs and accepts null or empty", () => {
     expect(parseCreate({ linkedin_url: "linkedin.com/in/ben" }).linkedin_url).toBe(
       "https://linkedin.com/in/ben",
@@ -181,6 +187,20 @@ describe("leadUpdateSchema", () => {
     expect(leadUpdateSchema.safeParse({ linkedin_url: "ftp://x" }).success).toBe(
       false,
     );
+  });
+
+  it("clears the email on blank or null but leaves it untouched when omitted", () => {
+    const blank = leadUpdateSchema.safeParse({ email: "  " });
+    expect(blank.success).toBe(true);
+    if (blank.success) expect(blank.data.email).toBeNull();
+
+    const cleared = leadUpdateSchema.safeParse({ email: null });
+    expect(cleared.success).toBe(true);
+    if (cleared.success) expect(cleared.data.email).toBeNull();
+
+    const omitted = leadUpdateSchema.safeParse({ full_name: "Ben" });
+    expect(omitted.success).toBe(true);
+    if (omitted.success) expect(omitted.data.email).toBeUndefined();
   });
 });
 

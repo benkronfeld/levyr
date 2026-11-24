@@ -18,11 +18,14 @@ export type SendingStatus =
 export interface LeadRow {
   id: string;
   full_name: string;
-  email: string;
+  /** Null when no verified address is known; the contact may still be recorded. */
+  email: string | null;
   linkedin_url: string | null;
   company: string | null;
   job_title: string | null;
   created_at: string;
+  /** Cached three-sentence bio; null until generated on the profile card. */
+  bio: string | null;
   list_ids: string[];
   sending_status: SendingStatus;
 }

@@ -12,7 +12,7 @@ const DAY_MS = 86_400_000;
 
 function lead(
   id: string,
-  email: string,
+  email: string | null,
   listIds: string[] = ["list-1"],
 ): AudienceLead {
   return {
@@ -104,6 +104,13 @@ describe("classifyAudience", () => {
     );
 
     expect(result.buckets.blocked[0]?.reason).toBe("active_enrollment");
+    expect(result.buckets.included).toHaveLength(0);
+  });
+
+  it("blocks a lead with no email address", () => {
+    const result = classifyAudience([lead("l1", null)], signals(), NOW);
+
+    expect(result.buckets.blocked[0]?.reason).toBe("no_email");
     expect(result.buckets.included).toHaveLength(0);
   });
 

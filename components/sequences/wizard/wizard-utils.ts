@@ -89,6 +89,8 @@ export function readReasonLabel(entry: AudienceEntry): string {
       return "Emailed in the last 30 days";
     case "active_enrollment":
       return "Already in an active sequence";
+    case "no_email":
+      return "No email address";
     case "suppressed_email":
       return "Suppressed email";
     case "suppressed_domain":

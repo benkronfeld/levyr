@@ -47,6 +47,36 @@ export async function reorderLists(
   return true;
 }
 
+/**
+ * Refiles one list and persists the target container's complete order (which
+ * includes the moved list) in one transaction; the source container is
+ * renumbered in its existing order. Returns false when the ids are not exactly
+ * the target set or the folder does not belong to the list's type.
+ */
+export async function moveList(input: {
+  listId: string;
+  folderId: string | null;
+  ids: readonly string[];
+}): Promise<boolean> {
+  const { error } = await supabaseAdmin().rpc("move_list", {
+    p_list_id: input.listId,
+    p_folder_id: input.folderId,
+    p_ids: input.ids,
+  });
+
+  if (error) {
+    if (
+      error.message.includes("nav_reorder_mismatch") ||
+      error.message.includes("nav_folder_mismatch") ||
+      error.message.includes("nav_list_missing")
+    ) {
+      return false;
+    }
+    throw new Error(`moveList failed: ${error.message}`);
+  }
+  return true;
+}
+
 export async function getList(id: string): Promise<AudienceList | null> {
   const { data, error } = await supabaseAdmin()
     .from("lists")

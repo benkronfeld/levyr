@@ -1001,7 +1001,7 @@ export async function loadAudienceForLists(
   const leads = await selectInBatches<{
     id: string;
     full_name: string;
-    email: string;
+    email: string | null;
     company: string | null;
     job_title: string | null;
   }>(leadIds, "loadAudienceForLists", (batch, from, to) =>
@@ -1033,7 +1033,7 @@ export async function loadAudienceByLeadIds(
   const leads = await selectInBatches<{
     id: string;
     full_name: string;
-    email: string;
+    email: string | null;
     company: string | null;
     job_title: string | null;
   }>(ids, "loadAudienceByLeadIds", (batch, from, to) =>

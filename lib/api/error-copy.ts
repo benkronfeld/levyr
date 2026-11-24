@@ -40,6 +40,24 @@ const COPY: Record<string, string> = {
   no_eligible_leads: "None of the selected leads can be enrolled right now.",
   mailbox_not_active: "That mailbox is paused or disconnected.",
   duplicate_email: "A lead with this email already exists.",
+  lookup_not_found: "That lookup no longer exists. Search again.",
+  no_verified_email: "This lookup has no verified email to add.",
+  finder_unavailable:
+    "The email finder is unavailable right now. Try again in a minute.",
+  finder_rate_limited:
+    "The email finder is rate limited. Try again in a minute.",
+  finder_insufficient_funds:
+    "The email finder account is out of credit. Add funds in Generect, then try again.",
+  finder_invalid_domain: "Enter a company domain like acme.com.",
+  finder_claimed_email:
+    "This person asked not to have their data processed, so no lookup is possible.",
+  finder_failed: "The email lookup failed. Try again.",
+  not_linkedin_url: "Paste a linkedin.com URL.",
+  wrong_url_kind: "That is the wrong kind of LinkedIn URL.",
+  import_unavailable:
+    "The import is unavailable right now. Try again in a minute.",
+  import_no_results: "No public details were found for that URL.",
+  import_failed: "The import failed. Try again.",
   lead_in_enrollments:
     "This lead is in a draft or active sequence and cannot be deleted.",
   unauthorized: "Your session expired. Sign in again.",

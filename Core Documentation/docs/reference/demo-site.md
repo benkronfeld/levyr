@@ -2,7 +2,7 @@
 
 > **Purpose:** Define the shareable demo of the finished app for friends and recruiters: what it must do, what it must never touch, and the recommended way to build it without exposing the real product.
 >
-> **Scope:** Requirements and architecture plan only. The demo is built **after** M0–M9 and MVP acceptance. Nothing here changes the production app, schema, or deployment.
+> **Scope:** Requirements and architecture plan only. The demo is built **after** M0–M8 and MVP acceptance. Nothing here changes the production app, schema, or deployment.
 >
 > **Status:** Planned; not implemented. Source of truth for the requirement is spec §1.6 (final step); milestones live in `project_status.md`.
 
@@ -10,7 +10,7 @@
 
 1. **Separate deployment.** The demo has its own Vercel project and hostname. It is never the production deployment and never shares production environment variables.
 2. **No production data.** It never connects to the production Supabase project and contains no real leads, companies, templates, mailboxes, or email content. All fixtures are fictional.
-3. **No production secrets.** The demo project has no `SUPABASE_SERVICE_ROLE_KEY`, Gmail/OAuth secrets, `TOKEN_ENCRYPTION_KEY`, `CRON_SECRET`, Hunter/Tavily/DeepSeek keys, or mailbox tokens. The build and runtime fail closed if a production secret is present.
+3. **No production secrets.** The demo project has no `SUPABASE_SERVICE_ROLE_KEY`, Gmail/OAuth secrets, `TOKEN_ENCRYPTION_KEY`, `CRON_SECRET`, Generect/Hunter/Tavily/DeepSeek keys, or mailbox tokens. The build and runtime fail closed if a production secret is present.
 4. **No sending.** Gmail send, mailboxes, `/api/cron/tick`, `/api/cron/poll`, the open pixel, and opt-out routes are disabled or absent. Sending-related UI is hidden or clearly marked “disabled in the demo.”
 5. **No storage of visitor input.** Nothing a visitor enters is written to a server database, a shared store, or logs. Demo state is per-browser and resets on reload or an explicit **Reset demo** control.
 6. **No interference.** Taking the demo down, breaking it, or wiping it cannot affect the production app or database. The reverse is also true.
@@ -22,7 +22,7 @@
 - **Build flag:** a `DEMO_MODE` environment variable set only on the demo Vercel project. Production never has it.
 - **Access:** a demo-only auth branch (or a separate `(demo)` route group) bypasses the owner login. The real auth code remains the only path when `DEMO_MODE` is off.
 - **Data seam:** keep the repository boundary (`lib/supabase/**` callers) behind a small data interface so a demo adapter can serve fixtures. Server components read fixtures; client mutations update a per-tab browser store (memory + `sessionStorage`) and re-render. A reset restores the seeded fixtures. No server write path exists in demo mode.
-- **Stubs:** Finder, AI personalization, and template preview return pre-written fixture results. No Hunter, Tavily, or DeepSeek calls.
+- **Stubs:** Finder and template preview return pre-written fixture results. No Generect, Tavily, or DeepSeek calls.
 - **Disabled routes:** mailbox, send, cron, pixel, and opt-out handlers return a demo read-only response (or are not registered) under `DEMO_MODE`.
 - **Deployment:** one extra Vercel project built from the same repository with only demo-safe env values. A dedicated project (rather than a path on production) keeps the URL, env, and blast radius separate.
 

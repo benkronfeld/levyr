@@ -130,7 +130,8 @@ export interface SequenceDetail {
 export interface AudienceLead {
   id: string;
   full_name: string;
-  email: string;
+  /** Null for a contact with no known email; such a lead is never enrollable. */
+  email: string | null;
   company: string | null;
   job_title: string | null;
   /** Every selected list the lead belongs to, deduped. */
@@ -144,6 +145,7 @@ export type AudienceReason =
   | "included"
   | "emailed_recently"
   | "active_enrollment"
+  | "no_email"
   | "suppressed_email"
   | "suppressed_domain";
 

@@ -40,7 +40,7 @@ export function sequenceColumns({
       cell: ({ row }) => (
         <Link
           href={`/sequences/${row.original.id}`}
-          className="block max-w-[16rem] truncate font-medium text-black hover:underline"
+          className="block font-medium text-black hover:underline"
         >
           {row.original.name}
         </Link>
