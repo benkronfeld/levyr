@@ -53,7 +53,8 @@ export interface ClaimedMessageRow {
   days_after_previous: number;
   mailbox_id: string;
   mailbox_address: string;
-  lead_email: string;
+  /** Null when the lead's optional email was cleared after launch. */
+  lead_email: string | null;
   lead_full_name: string;
   lead_company: string | null;
   lead_job_title: string | null;
@@ -83,7 +84,7 @@ export function toClaimedMessage(row: ClaimedMessageRow): ClaimedMessage {
     daysAfterPrevious: row.days_after_previous,
     mailboxId: row.mailbox_id,
     mailboxAddress: row.mailbox_address,
-    leadEmail: row.lead_email,
+    leadEmail: row.lead_email ?? "",
     leadFullName: row.lead_full_name,
     leadCompany: row.lead_company,
     leadJobTitle: row.lead_job_title,

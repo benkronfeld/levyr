@@ -5,6 +5,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { ContactAvatar } from "@/components/common/contact-avatar";
 import { EditableCell } from "@/components/common/editable-cell";
 import { TagsCell } from "@/components/tags/tags-cell";
+import { fallbackCompanyLogoUrl } from "@/lib/companies/logo";
 import { companyUpdateSchema } from "@/lib/companies/schema";
 import type { CompanyRow, Tag } from "@/lib/companies/types";
 
@@ -20,7 +21,7 @@ export type CompanyFieldSave = (
 interface CompanyColumnActions {
   onSaveField: CompanyFieldSave;
   allTags: Tag[];
-  /** Single-click on the name opens the row's edit dialog. */
+  /** Single-click on the name opens the row's profile card. */
   onOpenCompany?: (company: CompanyRow) => void;
 }
 
@@ -67,6 +68,10 @@ export function createCompanyColumns(
               name={row.original.name}
               seed={row.original.id}
               kind="company"
+              imageUrl={
+                row.original.logo_url ??
+                fallbackCompanyLogoUrl(row.original.website)
+              }
             />
           }
         />

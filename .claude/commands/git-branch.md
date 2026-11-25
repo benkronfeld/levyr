@@ -39,7 +39,7 @@ Derive a short name for the work:
 - If the user's note above names it, use that.
 - Otherwise read `git status --short`, `git diff`, and the untracked files, and summarize the dominant change in 2–4 words. If there are no working-tree changes, use the unpushed commits (`git log --oneline @{u}..HEAD`).
 - If the current branch already has commits ahead of the default branch (`git log --oneline <default>..HEAD`), name the work from the whole branch, not just the unstaged diff.
-- If the work belongs to a spec milestone (M0–M9), include it, for example `milestone-0` or `milestone-0-gmail-spike`.
+- If the work belongs to a spec milestone (M0–M8), include it, for example `milestone-0` or `milestone-0-gmail-spike`.
 - If the change spans unrelated areas or you cannot name it confidently, ask the user for a short name with AskUserQuestion. Never fall back to a date-only name.
 
 Normalize the name to a slug:
@@ -84,7 +84,7 @@ git diff --cached --stat
 Review every staged path. Then run these guards and stop on the first failure:
 
 1. **Credential files.** Refuse to commit `.env`, `.env.*` except `.env.example`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*`, `id_ed25519*`, `credentials*.json`, `service-account*.json`, `supabase/.env`. Unstage the offending path with `git restore --staged <path>` (fallback: `git reset HEAD -- <path>`) without touching the file, and report it. Do not delete or rewrite the user's file.
-2. **Secrets on added lines.** Inspect the `+` lines of `git diff --cached -U0` and stop if a real credential appears: private-key blocks, `sk-...`, `ghp_...`, `github_pat_...`, `xox[baprs]-...`, JWTs (`eyJ...`), or a non-placeholder value assigned to `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`, `TOKEN_ENCRYPTION_KEY`, `HUNTER_API_KEY`, `DEEPSEEK_API_KEY`, or `TAVILY_API_KEY`. Placeholders (`...`, `<...>`, `your-...-here`, empty) and `.env.example` are fine.
+2. **Secrets on added lines.** Inspect the `+` lines of `git diff --cached -U0` and stop if a real credential appears: private-key blocks, `sk-...`, `ghp_...`, `github_pat_...`, `xox[baprs]-...`, JWTs (`eyJ...`), or a non-placeholder value assigned to `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`, `TOKEN_ENCRYPTION_KEY`, `GENERECT_API_KEY`, `HUNTER_API_KEY`, `DEEPSEEK_API_KEY`, or `TAVILY_API_KEY`. Placeholders (`...`, `<...>`, `your-...-here`, empty) and `.env.example` are fine.
 3. **Large files.** Check staged blob sizes with `git cat-file -s :<path>`; stop and ask before committing anything over 5 MB.
 
 Do not ignore, delete, or rewrite files to get past a guard.

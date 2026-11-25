@@ -17,8 +17,6 @@ interface LeftNavProps {
   variant?: "rail" | "drawer";
   /** Called after a link is activated (used to close the mobile drawer). */
   onNavigate?: () => void;
-  /** Every click on the logo, whether it navigates or not (Beast Mode taps). */
-  onLogoTap?: () => void;
   className?: string;
 }
 
@@ -37,7 +35,6 @@ const LABEL =
 export function LeftNav({
   variant = "rail",
   onNavigate,
-  onLogoTap,
   className = "",
 }: LeftNavProps) {
   const pathname = usePathname();
@@ -128,10 +125,7 @@ export function LeftNav({
         <Link
           href="/leads"
           aria-label="Gatherer — People"
-          onClick={() => {
-            onLogoTap?.();
-            onNavigate?.();
-          }}
+          onClick={onNavigate}
           className={LOGO_LINK}
         >
           <Logo expanded={expanded} priority />

@@ -14,7 +14,7 @@ The spec is the source of truth for the design this checklist sets up:
 2. **Supabase project** (free tier is fine to start). Note the project URL, project ref, anon key, service role key, and database connection string. Save the **database password** too (the CLI asks for it when you link the project). - DONE
 3. **Vercel project** linked to the repo. Set production branch to `main`. Note the production URL. - DONE
 4. **Google Cloud project** `gatherer`. - DONE
-5. **Hunter** account: create an API key. Confirm API-only pricing (spec open item 1). - DONE
+5. **Generect** account: create an API token and fund the balance (billed per valid email). Confirm the current tier price (spec open item 1). - DONE
 6. **DeepSeek** account: create an API key; fund a small balance. Model ID is "DeepSeek-V4.1-Flash-1017". - DONE
 7. **Tavily** account: create an API key (free tier is enough to start). - DONE
 
@@ -57,7 +57,7 @@ Create both yourself, store them in your password manager, and add them as envir
 ## H. Verify during setup (not yet confirmed)
 - [ ] **Vercel Deployment Protection** does not block `/api/cron/*` on the production URL. The cron test in section I will show this. - DONE
 - [ ] **Vercel plan terms:** check whether outreach for side ventures counts as commercial use, which the free plan may not allow. - DONE
-- [ ] **Function time limits:** the AI personalization route (search plus two DeepSeek calls) may need a longer timeout than the default. - DONE
+- [ ] **Function time limits:** the AI routes (Finder bio and LinkedIn import; later, personalization with search plus two DeepSeek calls) may need a longer timeout than the default. - DONE
 - [ ] **Gmail scope status:** confirm how Google classifies `gmail.readonly` and whether "In production" needs anything extra. - DONE
 
 ## I. Exit criteria (setup is done when all are true)

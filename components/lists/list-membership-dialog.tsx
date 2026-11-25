@@ -1,102 +1,98 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 
+import { ListOption } from "@/components/lists/list-option";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
 import { listGroups } from "@/lib/lists/tree";
 import type { ListTree } from "@/lib/lists/types";
 
-type MembershipMode = "add" | "remove";
-
 interface ListMembershipDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  mode: MembershipMode;
   tree: ListTree;
-  currentListId: string | null;
   memberIds: readonly string[];
-  /** Lists at least one selected record already belongs to. */
-  memberListIds: ReadonlySet<string>;
+  /** How many of the selected records already belong to each list. */
+  memberCounts: ReadonlyMap<string, number>;
   audience: "leads" | "companies";
   onDone: () => void;
 }
 
 const GENERIC_ERROR = "Something went wrong. Try again.";
 
-function plural(count: number, singular: string, pluralForm: string): string {
-  return count === 1 ? singular : pluralForm;
+interface ListChanges {
+  add: string[];
+  remove: string[];
 }
 
-/** Adds or removes the current selection to one or more lists in one request. */
+/**
+ * One dialog for every list membership edit. Each row is highlighted when the
+ * whole selection is in that list and partially highlighted when only some of
+ * it is. Saving applies the rows the user changed: a newly highlighted list is
+ * added and a newly cleared one is removed in the same request.
+ */
 export function ListMembershipDialog({
   open,
   onOpenChange,
-  mode,
   tree,
-  currentListId,
   memberIds,
-  memberListIds,
+  memberCounts,
   audience,
   onDone,
 }: ListMembershipDialogProps) {
-  const checkboxGroupId = useId();
-  // The parent mounts this dialog per open, so the first choice is: none for
-  // adding, the current list for removing (that is what the user was viewing).
-  const [selectedListIds, setSelectedListIds] = useState<string[]>(() =>
-    mode === "remove" && currentListId !== null ? [currentListId] : [],
+  // Only lists the user toggled; untouched lists keep their state.
+  const [changes, setChanges] = useState<ReadonlyMap<string, boolean>>(
+    () => new Map(),
   );
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const groups = listGroups(tree)
-    .map((group) => ({
-      ...group,
-      lists: group.lists.filter((list) =>
-        mode === "add"
-          ? list.id !== currentListId
-          : memberListIds.has(list.id),
-      ),
-    }))
-    .filter((group) => group.lists.length > 0);
+  const groups = listGroups(tree);
+  const total = memberIds.length;
 
-  const count = memberIds.length;
-  const recordLabel =
-    audience === "leads"
-      ? plural(count, "person", "people")
-      : plural(count, "company", "companies");
-  const title = mode === "add" ? "Add to lists" : "Remove from lists";
-  const description =
-    mode === "add"
-      ? `${count} ${recordLabel} selected. Choose the lists to add them to.`
-      : `${count} ${recordLabel} selected. Choose the lists to remove them from. They are not deleted.`;
-  const emptyMessage =
-    mode === "add"
-      ? "There are no other lists to add them to."
-      : "They are not in any other lists.";
+  function stateFor(listId: string): boolean | "indeterminate" {
+    const changed = changes.get(listId);
+    if (changed !== undefined) return changed;
+    const count = memberCounts.get(listId) ?? 0;
+    if (count === 0) return false;
+    return count >= total ? true : "indeterminate";
+  }
+
+  function listChanges(): ListChanges {
+    const result: ListChanges = { add: [], remove: [] };
+    for (const [listId, checked] of changes) {
+      const count = memberCounts.get(listId) ?? 0;
+      if (checked) {
+        if (count < total) result.add.push(listId);
+      } else if (count > 0) {
+        result.remove.push(listId);
+      }
+    }
+    return result;
+  }
 
   function toggleList(listId: string, checked: boolean) {
-    setSelectedListIds((current) => {
-      if (checked) {
-        return current.includes(listId) ? current : [...current, listId];
-      }
-      return current.filter((id) => id !== listId);
+    setChanges((current) => {
+      const next = new Map(current);
+      next.set(listId, checked);
+      return next;
     });
   }
 
+  const diff = listChanges();
+  const changeCount = diff.add.length + diff.remove.length;
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (selectedListIds.length === 0 || count === 0) return;
+    if (changeCount === 0 || total === 0) return;
 
     setPending(true);
     setError(null);
@@ -111,9 +107,10 @@ export function ListMembershipDialog({
             Accept: "application/json",
           },
           body: JSON.stringify({
-            action: mode === "add" ? "add_lists" : "remove_lists",
+            action: "set_lists",
             ids: [...memberIds],
-            list_ids: selectedListIds,
+            add_list_ids: diff.add,
+            remove_list_ids: diff.remove,
           }),
         },
       );
@@ -134,45 +131,33 @@ export function ListMembershipDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent aria-describedby={undefined} className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          <DialogTitle>Lists</DialogTitle>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           <div className="max-h-64 space-y-3 overflow-y-auto rounded-md border border-gray-200 p-3">
             {groups.length === 0 ? (
-              <p className="text-sm text-gray-600">{emptyMessage}</p>
+              <p className="text-sm text-gray-600">No lists yet.</p>
             ) : (
               groups.map((group) => (
                 <div key={group.key} className="space-y-1.5">
                   <p className="text-xs font-medium tracking-wide text-gray-500 uppercase">
                     {group.label}
                   </p>
-                  <ul className="space-y-1.5">
-                    {group.lists.map((list) => {
-                      const checkboxId = `${checkboxGroupId}-${list.id}`;
-                      return (
-                        <li key={list.id}>
-                          <div className="flex items-center gap-2">
-                            <Checkbox
-                              id={checkboxId}
-                              checked={selectedListIds.includes(list.id)}
-                              onCheckedChange={(checked) =>
-                                toggleList(list.id, checked === true)
-                              }
-                            />
-                            <Label
-                              htmlFor={checkboxId}
-                              className="text-sm font-normal text-gray-700"
-                            >
-                              {list.name}
-                            </Label>
-                          </div>
-                        </li>
-                      );
-                    })}
+                  <ul className="space-y-1">
+                    {group.lists.map((list) => (
+                      <li key={list.id}>
+                        <ListOption
+                          name={list.name}
+                          selected={stateFor(list.id)}
+                          onToggle={() =>
+                            toggleList(list.id, stateFor(list.id) !== true)
+                          }
+                        />
+                      </li>
+                    ))}
                   </ul>
                 </div>
               ))
@@ -196,14 +181,10 @@ export function ListMembershipDialog({
             </Button>
             <Button
               type="submit"
-              variant={mode === "add" ? "brand" : "default"}
-              disabled={pending || selectedListIds.length === 0}
+              variant="brand"
+              disabled={pending || changeCount === 0}
             >
-              {pending
-                ? "Saving..."
-                : `${mode === "add" ? "Add to" : "Remove from"} ${
-                    selectedListIds.length
-                  } ${plural(selectedListIds.length, "list", "lists")}`}
+              {pending ? "Saving..." : "Save"}
             </Button>
           </DialogFooter>
         </form>

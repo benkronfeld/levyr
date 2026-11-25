@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   sequenceAudienceSchema,
+  sequenceCreateSchema,
   sequenceLaunchSchema,
   sequencePreviewSchema,
   sequenceSettingsSchema,
@@ -111,6 +112,21 @@ describe("sequenceSettingsSchema", () => {
   it("validates the timezone", () => {
     expect(
       sequenceSettingsSchema.safeParse(settings({ timezone: "Not/AZone" }))
+        .success,
+    ).toBe(false);
+  });
+});
+
+describe("sequenceCreateSchema", () => {
+  it("accepts an optional client token", () => {
+    expect(sequenceCreateSchema.safeParse(settings()).success).toBe(true);
+    expect(
+      sequenceCreateSchema.safeParse(
+        settings({ client_token: LEAD_ID }),
+      ).success,
+    ).toBe(true);
+    expect(
+      sequenceCreateSchema.safeParse(settings({ client_token: "nope" }))
         .success,
     ).toBe(false);
   });

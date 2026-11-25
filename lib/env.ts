@@ -55,6 +55,11 @@ export const env = {
   googleRedirectUri: () => requireEnv("GOOGLE_REDIRECT_URI"),
   tokenEncryptionKey: () => requireEnv("TOKEN_ENCRYPTION_KEY"),
   cronSecret: () => requireEnv("CRON_SECRET"),
+  generectApiKey: () => requireEnv("GENERECT_API_KEY"),
+  hunterApiKey: () => requireEnv("HUNTER_API_KEY"),
+  tavilyApiKey: () => optionalEnv("TAVILY_API_KEY"),
+  deepseekApiKey: () => requireEnv("DEEPSEEK_API_KEY"),
+  deepseekModel: () => requireEnv("DEEPSEEK_MODEL"),
   pixelBaseUrl,
   isProduction: () => process.env.NODE_ENV === "production",
 } as const;

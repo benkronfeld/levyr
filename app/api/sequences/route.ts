@@ -1,6 +1,6 @@
 import { apiOwnerGate } from "@/lib/api/owner";
 import { apiError, fieldErrors, json, parseJson } from "@/lib/api/responses";
-import { sequenceSettingsSchema } from "@/lib/sequences/schema";
+import { sequenceCreateSchema } from "@/lib/sequences/schema";
 import { DataError, statusForDataError } from "@/lib/supabase/pg-errors";
 import {
   createSequence,
@@ -47,7 +47,7 @@ export async function POST(request: Request): Promise<Response> {
     });
   }
 
-  const parsed = sequenceSettingsSchema.safeParse(body);
+  const parsed = sequenceCreateSchema.safeParse(body);
   if (!parsed.success) {
     return apiError("invalid_request", 400, {
       field_errors: fieldErrors(parsed.error),

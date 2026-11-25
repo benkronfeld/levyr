@@ -3,8 +3,7 @@
 import { useCallback, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ListMinusIcon,
-  ListPlusIcon,
+  ListChecksIcon,
   PencilIcon,
   PlusIcon,
   Trash2Icon,
@@ -18,6 +17,11 @@ import {
 } from "@/components/companies/company-columns";
 import { CompanyDialog } from "@/components/companies/company-dialog";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import {
+  ContactProfileDialog,
+  ProfileEmptyValue,
+  type ProfileDetail,
+} from "@/components/common/contact-profile-dialog";
 import { DataTable } from "@/components/common/data-table";
 import { EmptyState } from "@/components/common/empty-state";
 import { SearchInput } from "@/components/common/search-input";
@@ -25,9 +29,13 @@ import { SelectionToolbar } from "@/components/common/selection-toolbar";
 import { ListBreadcrumb } from "@/components/lists/list-breadcrumb";
 import { ListMembershipDialog } from "@/components/lists/list-membership-dialog";
 import { ListPanel } from "@/components/lists/list-panel";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
+import { fallbackCompanyLogoUrl } from "@/lib/companies/logo";
 import type { CompanyPage, CompanyRow, Tag } from "@/lib/companies/types";
+import { tagBadgeClass } from "@/lib/tags/color";
+import { cn } from "@/lib/utils";
 import { mergeRowOrder } from "@/lib/lists/member-order-schema";
 import { moveIdAfter, moveIdBefore } from "@/lib/lists/reorder";
 import { folderForList } from "@/lib/lists/tree";
@@ -46,7 +54,6 @@ interface CompaniesWorkspaceProps {
 type CompanyDialogState =
   | { mode: "create" }
   | { mode: "edit"; company: CompanyRow };
-type MembershipMode = "add" | "remove";
 
 interface BulkDeleteResponse {
   deleted: number;
@@ -54,6 +61,56 @@ interface BulkDeleteResponse {
 }
 
 const GENERIC_ERROR = "Something went wrong. Try again.";
+
+function companyProfileDetails(company: CompanyRow): ProfileDetail[] {
+  const website = company.website;
+
+  return [
+    {
+      label: "Website",
+      value:
+        website === null || website === "" ? (
+          <ProfileEmptyValue />
+        ) : (
+          <a
+            href={website}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-brand hover:underline"
+          >
+            {website.replace(/^https?:\/\//i, "").replace(/\/$/, "")}
+          </a>
+        ),
+    },
+    {
+      label: "Location",
+      value: company.location === null ? <ProfileEmptyValue /> : company.location,
+    },
+    {
+      label: "Size",
+      value: company.size === null ? <ProfileEmptyValue /> : company.size,
+    },
+    {
+      label: "Tags",
+      value:
+        company.tags.length === 0 ? (
+          <ProfileEmptyValue />
+        ) : (
+          <span className="flex flex-wrap gap-1.5">
+            {company.tags.map((tag) => (
+              <Badge
+                key={tag.id}
+                variant="outline"
+                className={cn("font-normal", tagBadgeClass(tag.id, tag.color))}
+              >
+                {tag.name}
+              </Badge>
+            ))}
+          </span>
+        ),
+    },
+  ];
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -82,12 +139,16 @@ export function CompaniesWorkspace({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [dialog, setDialog] = useState<CompanyDialogState | null>(null);
+  const [profileCompany, setProfileCompany] = useState<CompanyRow | null>(null);
+  // Bios generated this session, keyed by company id, so reopening a card
+  // shows them immediately even before the refreshed server row arrives.
+  const [generatedBios, setGeneratedBios] = useState<
+    ReadonlyMap<string, string>
+  >(() => new Map());
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
-  const [membershipMode, setMembershipMode] = useState<MembershipMode | null>(
-    null,
-  );
+  const [membershipOpen, setMembershipOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletePending, setDeletePending] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -109,9 +170,13 @@ export function CompaniesWorkspace({
   );
   const singleSelected =
     selectedCompanies.length === 1 ? selectedCompanies[0] : null;
-  const memberListIds = new Set(
-    selectedCompanies.flatMap((company) => company.list_ids),
-  );
+  // How many selected companies are in each list; drives checked / indeterminate.
+  const memberCounts = new Map<string, number>();
+  for (const company of selectedCompanies) {
+    for (const listId of company.list_ids) {
+      memberCounts.set(listId, (memberCounts.get(listId) ?? 0) + 1);
+    }
+  }
 
   /** Keeps only rows that are on this page, so stale ids never count. */
   function handleSelectionChange(next: Set<string>) {
@@ -147,7 +212,7 @@ export function CompaniesWorkspace({
   );
 
   const openCompany = useCallback((company: CompanyRow) => {
-    setDialog({ mode: "edit", company });
+    setProfileCompany(company);
   }, []);
 
   const columns = useMemo(
@@ -242,7 +307,7 @@ export function CompaniesWorkspace({
   }
 
   function handleMembershipDone() {
-    setMembershipMode(null);
+    setMembershipOpen(false);
     clearSelection();
     router.refresh();
   }
@@ -396,19 +461,10 @@ export function CompaniesWorkspace({
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => setMembershipMode("add")}
+              onClick={() => setMembershipOpen(true)}
             >
-              <ListPlusIcon aria-hidden="true" />
-              Add to list
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setMembershipMode("remove")}
-            >
-              <ListMinusIcon aria-hidden="true" />
-              Remove from list
+              <ListChecksIcon aria-hidden="true" />
+              Lists
             </Button>
         </SelectionToolbar>
 
@@ -449,6 +505,37 @@ export function CompaniesWorkspace({
           />
         )}
 
+        {profileCompany !== null ? (
+          <ContactProfileDialog
+            key={profileCompany.id}
+            open
+            onOpenChange={(open) => {
+              if (!open) setProfileCompany(null);
+            }}
+            kind="company"
+            id={profileCompany.id}
+            name={profileCompany.name}
+            bio={generatedBios.get(profileCompany.id) ?? profileCompany.bio}
+            imageUrl={
+              profileCompany.logo_url ??
+              fallbackCompanyLogoUrl(profileCompany.website)
+            }
+            details={companyProfileDetails(profileCompany)}
+            onBioGenerated={(bio) =>
+              setGeneratedBios((current) => {
+                const next = new Map(current);
+                next.set(profileCompany.id, bio);
+                return next;
+              })
+            }
+            onEdit={() => {
+              const company = profileCompany;
+              setProfileCompany(null);
+              setDialog({ mode: "edit", company });
+            }}
+          />
+        ) : null}
+
         <CompanyDialog
           open={dialog !== null}
           onOpenChange={(open) => {
@@ -481,18 +568,15 @@ export function CompaniesWorkspace({
           destructive
         />
 
-        {membershipMode !== null ? (
+        {membershipOpen ? (
           <ListMembershipDialog
-            key={membershipMode}
             open
             onOpenChange={(open) => {
-              if (!open) setMembershipMode(null);
+              if (!open) setMembershipOpen(false);
             }}
-            mode={membershipMode}
             tree={tree}
-            currentListId={selectedList?.id ?? null}
             memberIds={selectedCompanies.map((company) => company.id)}
-            memberListIds={memberListIds}
+            memberCounts={memberCounts}
             audience="companies"
             onDone={handleMembershipDone}
           />

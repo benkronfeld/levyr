@@ -10,10 +10,7 @@ import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { EditableCell } from "@/components/common/editable-cell";
 import { EmptyState } from "@/components/common/empty-state";
 import { MailboxStatusBadge } from "@/components/settings/status-badge";
-import {
-  formatSettingDateTime,
-  tokenAgeDays,
-} from "@/components/settings/format";
+import { tokenAgeDays } from "@/components/settings/format";
 import { oauthErrorText } from "@/components/settings/oauth-errors";
 import { Button } from "@/components/ui/button";
 import {
@@ -197,7 +194,6 @@ export function MailboxesWorkspace({
                 <TableHead scope="col">Mailbox</TableHead>
                 <TableHead scope="col">Status</TableHead>
                 <TableHead scope="col">Daily cap</TableHead>
-                <TableHead scope="col">Next send</TableHead>
                 <TableHead scope="col">Token age</TableHead>
                 <TableHead scope="col">
                   <span className="sr-only">Actions</span>
@@ -210,8 +206,8 @@ export function MailboxesWorkspace({
 
                 return (
                   <TableRow key={mailbox.id}>
-                    <TableCell className="whitespace-normal">
-                      <span className="break-all text-sm font-medium text-black">
+                    <TableCell>
+                      <span className="text-sm font-medium text-black">
                         {mailbox.address}
                       </span>
                     </TableCell>
@@ -228,13 +224,6 @@ export function MailboxesWorkspace({
                         inputType="number"
                         displayClassName="tabular-nums"
                       />
-                    </TableCell>
-                    <TableCell className="text-sm text-gray-600">
-                      {mailbox.next_send_not_before === null
-                        ? "—"
-                        : `next send after ${formatSettingDateTime(
-                            mailbox.next_send_not_before,
-                          )}`}
                     </TableCell>
                     <TableCell className="text-sm text-gray-600">
                       {age === null

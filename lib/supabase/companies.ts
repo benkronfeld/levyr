@@ -5,6 +5,7 @@ import type {
   CompanyUpdateInput,
 } from "@/lib/companies/schema";
 import type { CompanyPage, CompanyRow } from "@/lib/companies/types";
+import { fetchCompanyLogoUrl } from "@/lib/companies/logo-service";
 import type { FolderColorName } from "@/lib/lists/folder-color";
 import {
   buildOrIlikeFilter,
@@ -19,7 +20,7 @@ import { getTag } from "@/lib/supabase/tags";
 import { compareTags, type Tag } from "@/lib/tags/types";
 
 const COMPANY_FIELDS =
-  "id,name,website,location,size,created_at," +
+  "id,name,website,location,size,bio,logo_url,created_at," +
   "company_tags(tag_id,tags(id,name,color))";
 
 /** Inner join so the list filter also limits the returned rows. */
@@ -42,6 +43,8 @@ interface CompanyRecord {
   website: string | null;
   location: string | null;
   size: string | null;
+  bio: string | null;
+  logo_url: string | null;
   created_at: string;
   company_tags: CompanyTagRecord[] | null;
 }
@@ -70,6 +73,8 @@ function hydrateCompany(record: CompanyRecord, listIds: readonly string[]): Comp
     website: record.website,
     location: record.location,
     size: record.size,
+    bio: record.bio,
+    logo_url: record.logo_url,
     created_at: record.created_at,
     tags: [...tagsById.values()].sort(compareTags),
     list_ids: [...new Set(listIds)].sort(),
@@ -186,6 +191,30 @@ export async function getCompany(id: string): Promise<CompanyRow | null> {
 }
 
 /**
+ * Caches a generated bio on the company. Returns false when the company no
+ * longer exists, so the route can answer 404 instead of reporting a save.
+ */
+export async function saveCompanyBio(
+  id: string,
+  bio: string,
+  sources: readonly string[],
+): Promise<boolean> {
+  const { data, error } = await supabaseAdmin()
+    .from("companies")
+    .update({
+      bio,
+      bio_sources: [...sources],
+      bio_generated_at: new Date().toISOString(),
+    })
+    .eq("id", id)
+    .select("id")
+    .maybeSingle();
+
+  if (error) throw new Error(`saveCompanyBio failed: ${error.message}`);
+  return data !== null;
+}
+
+/**
  * Creates the company and its first list membership. The list must exist and
  * belong to the companies audience. If the membership insert fails, the
  * company row is removed so no orphan is left behind.
@@ -198,6 +227,8 @@ export async function createCompany(
   if (list.type !== "companies") throw new DataError("invalid_list");
 
   const admin = supabaseAdmin();
+  // Best effort: a missing or unreachable website leaves the avatar on initials.
+  const logoUrl = await fetchCompanyLogoUrl(input.website);
   const { data, error } = await admin
     .from("companies")
     .insert({
@@ -205,6 +236,7 @@ export async function createCompany(
       website: input.website,
       location: input.location,
       size: input.size,
+      logo_url: logoUrl,
     })
     .select("id")
     .single();
@@ -248,12 +280,33 @@ export async function updateCompany(
     website?: string | null;
     location?: string | null;
     size?: string | null;
+    logo_url?: string | null;
   } = {};
 
   if (input.name !== undefined) updates.name = input.name;
-  if (input.website !== undefined) updates.website = input.website;
   if (input.location !== undefined) updates.location = input.location;
   if (input.size !== undefined) updates.size = input.size;
+
+  if (input.website !== undefined) {
+    updates.website = input.website;
+
+    const { data, error } = await supabaseAdmin()
+      .from("companies")
+      .select("website,logo_url")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (error) throw new Error(`updateCompany lookup failed: ${error.message}`);
+    if (data === null) return null;
+
+    const current = data as { website: string | null; logo_url: string | null };
+    // Re-resolve when the site changed, or when the previous attempt found no
+    // icon (the site may have gained one since). An unchanged site with a
+    // cached logo costs no extra request.
+    if (current.website !== input.website || current.logo_url === null) {
+      updates.logo_url = await fetchCompanyLogoUrl(input.website);
+    }
+  }
 
   if (Object.keys(updates).length > 0) {
     const { data, error } = await supabaseAdmin()
@@ -330,6 +383,25 @@ export async function removeCompaniesFromLists(
     .in("list_id", [...listIds]);
 
   if (error) throw new Error(`removeCompaniesFromLists failed: ${error.message}`);
+}
+
+/**
+ * Applies one checkbox-style list edit: the checked lists are added, then the
+ * unchecked ones are removed. Both writes are idempotent, and a list on only
+ * one side is never named on the other. Adding first means a failure between
+ * the two writes leaves the records in more lists, never fewer.
+ */
+export async function setCompanyLists(
+  companyIds: readonly string[],
+  addListIds: readonly string[],
+  removeListIds: readonly string[],
+): Promise<void> {
+  if (addListIds.length > 0) {
+    await addCompaniesToLists(companyIds, addListIds);
+  }
+  if (removeListIds.length > 0) {
+    await removeCompaniesFromLists(companyIds, removeListIds);
+  }
 }
 
 export interface CompanyBulkDeleteResult {

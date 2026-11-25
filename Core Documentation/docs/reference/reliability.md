@@ -1,14 +1,14 @@
-# Reliability, observability, and failure-proofing (planned — M9)
+# Reliability, observability, and failure-proofing (planned — M8)
 
 > **Purpose:** Make Gatherer safe to run real networking through: every background job proves it ran, every silent breakage becomes visible, safety invariants are checked continuously, and recovery can never resend an email.
 >
-> **Scope:** Requirements and the planned design for M9. It describes what will be built, not what exists. The milestone criteria are in spec §1.6 M9; status lives in `project_status.md`. This document does not change the production app, schema, or deployment until M9 starts.
+> **Scope:** Requirements and the planned design for M8. It describes what will be built, not what exists. The milestone criteria are in spec §1.6 M8; status lives in `project_status.md`. This document does not change the production app, schema, or deployment until M8 starts.
 >
-> **Status:** Planned; not implemented. M9 comes after M8 and before the demo site.
+> **Status:** Planned; not implemented. M8 comes after M7 and before the demo site.
 
 ## What "reliable" means here
 
-Gatherer replaces a hosted outreach platform, so reliability has to be based on evidence, not on the happy path. Five properties define M9:
+Gatherer replaces a hosted outreach platform, so reliability has to be based on evidence, not on the happy path. Five properties define M8:
 
 1. **No silent failure.** Every scheduled job and every send/poll outcome leaves a durable record. A job that stops firing, crashes, or does nothing is distinguishable from one that worked.
 2. **No unsafe recovery.** No path — automatic or manual — resends an email whose delivery is unknown. Reconciliation by RFC 822 Message-ID comes first.
@@ -18,7 +18,7 @@ Gatherer replaces a hosted outreach platform, so reliability has to be based on 
 
 ## Failure model
 
-| Failure | Blind spot today | M9 response |
+| Failure | Blind spot today | M8 response |
 |---|---|---|
 | The tick stops firing (job disabled, URL or secret changed) | The queue silently stalls; only Supabase/Vercel logs show it | Tick heartbeat, stale-heartbeat banner, alert |
 | The tick runs but throws on every run | No in-app trace | Failed `cron_runs` row with the error, alert |
@@ -40,7 +40,7 @@ Three additive tables (final names settled at implementation):
 - **`app_errors`** — deduplicated operational errors: scope, code, safe message, structured context without secrets or email content, occurrence count, first/last seen, resolved at. Unresolved rows drive the Health page and alerts.
 - **`recovery_actions`** — audit trail for manual recovery: action, target table/id, detail, outcome, timestamp. Written by the server only.
 
-M9 changes no existing table unless an implementation check finds a missing index on the health queries; any such change is additive and migration-only.
+M8 changes no existing table unless an implementation check finds a missing index on the health queries; any such change is additive and migration-only.
 
 ### Heartbeats and thresholds
 
@@ -122,7 +122,7 @@ Fault-injection coverage for the failure paths that matter:
 
 ## Acceptance checklist
 
-Mirrors spec §1.6 M9; each item is verified on the deployed Vercel app:
+Mirrors spec §1.6 M8; each item is verified on the deployed Vercel app:
 
 - [ ] Tick and poll heartbeats exist; a stale job produces a banner and an alert.
 - [ ] The Health page shows jobs, queue, errors, invariants, mailboxes, and backup status with links to records.
@@ -135,10 +135,10 @@ Mirrors spec §1.6 M9; each item is verified on the deployed Vercel app:
 - [ ] The runbook is written and linked from the Health page.
 - [ ] A clean week on production ends with no stale heartbeat and no unresolved invariant finding.
 
-## Open decisions (resolve when M9 starts)
+## Open decisions (resolve when M8 starts)
 
 - **Alert transport:** owner-only webhook (recommended) versus Gmail self-email versus both. Any choice adds at most one optional secret.
-- **Canary:** include it in M9 or leave it as an on-demand recovery check.
+- **Canary:** include it in M8 or leave it as an on-demand recovery check.
 - **Health route:** `/settings/health` versus a dedicated `/status` page. Settings is recommended because sign-out and operational controls already live there.
 - **Third-party error tracking:** stay database-only (recommended for a single-user app) or add a hosted tracker such as Sentry.
 - **Retention:** how long to keep `cron_runs`, `app_errors`, and `recovery_actions` (30 days for runs is the default assumption).

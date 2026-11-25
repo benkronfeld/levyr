@@ -47,6 +47,57 @@ export async function reorderLists(
   return true;
 }
 
+/** The ids of one container, in the order the sidebar displays them. */
+async function listIdsInContainer(
+  type: ListType,
+  folderId: string | null,
+): Promise<string[]> {
+  const query = supabaseAdmin()
+    .from("lists")
+    .select("id")
+    .eq("type", type);
+
+  const { data, error } = await (
+    folderId === null ? query.is("folder_id", null) : query.eq("folder_id", folderId)
+  )
+    .order("position", { ascending: true, nullsFirst: false })
+    .order("name", { ascending: true })
+    .order("id", { ascending: true });
+
+  if (error) throw new Error(`listIdsInContainer failed: ${error.message}`);
+  return ((data ?? []) as unknown as { id: string }[]).map((row) => row.id);
+}
+
+/**
+ * Refiles one list and persists the target container's complete order (which
+ * includes the moved list) in one transaction; the source container is
+ * renumbered in its existing order. Returns false when the ids are not exactly
+ * the target set or the folder does not belong to the list's type.
+ */
+export async function moveList(input: {
+  listId: string;
+  folderId: string | null;
+  ids: readonly string[];
+}): Promise<boolean> {
+  const { error } = await supabaseAdmin().rpc("move_list", {
+    p_list_id: input.listId,
+    p_folder_id: input.folderId,
+    p_ids: input.ids,
+  });
+
+  if (error) {
+    if (
+      error.message.includes("nav_reorder_mismatch") ||
+      error.message.includes("nav_folder_mismatch") ||
+      error.message.includes("nav_list_missing")
+    ) {
+      return false;
+    }
+    throw new Error(`moveList failed: ${error.message}`);
+  }
+  return true;
+}
+
 export async function getList(id: string): Promise<AudienceList | null> {
   const { data, error } = await supabaseAdmin()
     .from("lists")
@@ -172,7 +223,8 @@ export async function createList(input: {
 
 /**
  * Renames and/or refiles a list; null when the id does not exist. `folder_id:
- * null` unfiles the list; omitting it leaves the folder unchanged.
+ * null` unfiles the list; omitting it leaves the folder unchanged. A folder
+ * change goes through `move_list`, so both containers keep a clean order.
  */
 export async function updateList(
   id: string,
@@ -185,19 +237,30 @@ export async function updateList(
     await assertFolderMatches(input.folder_id, existing.type);
   }
 
-  const patch: { name?: string; folder_id?: string | null } = {};
-  if (input.name !== undefined) patch.name = input.name;
-  if (input.folder_id !== undefined) patch.folder_id = input.folder_id;
+  const folderChanged =
+    input.folder_id !== undefined && input.folder_id !== existing.folder_id;
 
-  const { data, error } = await supabaseAdmin()
-    .from("lists")
-    .update(patch)
-    .eq("id", id)
-    .select(LIST_COLUMNS)
-    .maybeSingle();
+  if (folderChanged) {
+    const targetIds = await listIdsInContainer(existing.type, input.folder_id ?? null);
+    const moved = await moveList({
+      listId: id,
+      folderId: input.folder_id ?? null,
+      ids: [...targetIds, id],
+    });
+    if (!moved) throw new DataError("invalid_folder");
+  }
 
-  if (error) throw new Error(`updateList failed: ${error.message}`);
-  return (data as unknown as AudienceList | null) ?? null;
+  if (input.name !== undefined) {
+    const { error } = await supabaseAdmin()
+      .from("lists")
+      .update({ name: input.name })
+      .eq("id", id);
+
+    if (error) throw new Error(`updateList failed: ${error.message}`);
+  }
+
+  if (folderChanged || input.name !== undefined) return getList(id);
+  return existing;
 }
 
 /** Deletes a list; false when the id does not exist. Memberships cascade. */

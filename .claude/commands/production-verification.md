@@ -176,7 +176,7 @@ Use the criteria table as the source of truth; these are the routes, fixtures, a
 - Boundaries (read-only): the four new routes return 401 without cookies; an unknown thread returns 404 in an owner session. Do not create fixtures for these checks.
 - Deferred: a real inbound reply within ~6 minutes, a reply landing in the same Gmail thread, and own-reply classification are live-send paths. Use `--allow-live-send` with Ben's plus-address only for the send criterion.
 
-**M7–M9** are not merged. If one is named, stop and say it has nothing to verify on production yet.
+**M7–M8** are not merged. If one is named, stop and say it has nothing to verify on production yet.
 
 ### Live sends — only with `--allow-live-send`
 

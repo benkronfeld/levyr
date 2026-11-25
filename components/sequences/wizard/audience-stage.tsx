@@ -45,7 +45,7 @@ function matchesQuery(entry: AudienceEntry, query: string): boolean {
   const lead = entry.lead;
   return (
     lead.full_name.toLowerCase().includes(needle) ||
-    lead.email.toLowerCase().includes(needle) ||
+    (lead.email ?? "").toLowerCase().includes(needle) ||
     (lead.company ?? "").toLowerCase().includes(needle) ||
     (lead.job_title ?? "").toLowerCase().includes(needle)
   );

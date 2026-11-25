@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useBeastModeActive } from "@/components/app-shell/beast-mode";
 
 const MIN_FRAME_HEIGHT = 80;
 const MAX_FRAME_HEIGHT = 900;
@@ -12,14 +11,6 @@ const BODY_STYLES = [
   "table{max-width:100%}",
   "a{color:#229DC8}",
 ].join("");
-
-/**
- * Beast Mode darkens the frame from the outside (`filter: invert(1)` on the
- * iframe, in globals.css), because the palette cannot reach inside another
- * document. Images are re-inverted here so they keep their real colors, and
- * the link color is the exact inverse of #FF5F1F, so it inverts back to it.
- */
-const BEAST_BODY_STYLES = ["img{filter:invert(1)}", "a{color:#00a0e0}"].join("");
 
 /**
  * Removes the obvious active content from an email body before it is written
@@ -44,12 +35,12 @@ function sanitizeEmailHtml(html: string): string {
   );
 }
 
-function buildEmailDocument(html: string, beast: boolean): string {
+function buildEmailDocument(html: string): string {
   return [
     '<!doctype html><html><head><meta charset="utf-8">',
     '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; font-src data:">',
     '<base target="_blank">',
-    `<style>${BODY_STYLES}${beast ? BEAST_BODY_STYLES : ""}</style>`,
+    `<style>${BODY_STYLES}</style>`,
     `</head><body>${sanitizeEmailHtml(html)}</body></html>`,
   ].join("");
 }
@@ -57,9 +48,8 @@ function buildEmailDocument(html: string, beast: boolean): string {
 /** An email body in a sandboxed frame that grows to its content. */
 function EmailFrame({ html }: { html: string }) {
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const beast = useBeastModeActive();
   const [height, setHeight] = useState(160);
-  const doc = useMemo(() => buildEmailDocument(html, beast), [html, beast]);
+  const doc = useMemo(() => buildEmailDocument(html), [html]);
 
   const measure = useCallback(() => {
     const document = frameRef.current?.contentDocument;
@@ -85,7 +75,7 @@ function EmailFrame({ html }: { html: string }) {
       title="Message body"
       onLoad={measure}
       style={{ height }}
-      className={`w-full border-0 ${beast ? "beast-invert" : ""}`}
+      className="w-full border-0"
     />
   );
 }

@@ -40,31 +40,34 @@ Multi-user or teams, billing, public signup, LinkedIn sequences, dashboard/home,
 
 ### Leads
 **People tab**
-- Left panel: folders containing lists (e.g. folder "My Startup" > list "Info Interviews"; "Lehigh" > "Fraternity Alumni"). Lists may be unfiled and appear in their own group.
+- Left panel: folders containing lists (e.g. folder "My Startup" > list "Info Interviews"; "Lehigh" > "Fraternity Alumni"). Lists may be unfiled and appear in their own group. Dragging a list row moves it between folders (or to and from Unfiled) and sets its place in the target; folders themselves stay top-level. Dragging a folder row reorders folders.
 - Search bar filters the current list.
-- "Add lead" opens a pop-up form: full name, email, LinkedIn, company (plain text), job title, and which list(s).
-- **Import lead:** a separate **Import lead** button beside **Add lead** opens a small dialog with one LinkedIn profile URL field. Clicking Import runs one Tavily search seeded by that URL, summarized by DeepSeek, then opens the Add lead form prefilled with full name, LinkedIn URL, company, and job title from the results only; a field with no grounded value stays blank. The app then calls the Hunter Email Finder with the extracted full name and company (domain when known) and prefills the email only when the result is `valid` or `accept_all`, showing the status; anything else leaves the email blank. The lists are still chosen in the form, every filled field stays editable, and the lead is created only by the explicit Add click. Manual entry through **Add lead** is unchanged.
+- "Add lead" opens a pop-up form: full name, email (optional), LinkedIn, company (plain text), job title, and which list(s).
+- **Import lead:** a separate **Import lead** button beside **Add lead** opens a small dialog with one LinkedIn profile URL field. Clicking Import runs one Tavily search for the exact profile page, summarized by DeepSeek (with a deterministic snippet fallback), then opens the Add lead form prefilled with full name, LinkedIn URL, company, and job title from the results only; a field with no grounded value stays blank. The app then calls Generect with the profile's LinkedIn URL and prefills the email only when the result is `valid` or `accept_all`, showing the status; anything else leaves the email blank, and the lead can still be added and stored without one. The lists are still chosen in the form, every filled field stays editable, and the lead is created only by the explicit Add click. Manual entry through **Add lead** is unchanged.
 - Table columns: Full name, Email, LinkedIn, Company, Job title, Sending status.
 - Sending status is derived from the lead's latest enrollment (Not enrolled / Active / Replied / Bounced / Completed / Stopped).
-- A lead can be in many lists. Email is unique across all leads.
+- A lead can be in many lists. Email is unique across all leads when present and is optional: a contact with no verified address (for example, one reachable only on LinkedIn) can be saved and organized like any other. A lead without an email cannot be enrolled in a sequence.
+- A person's contact avatar shows the person's initials on a stable pastel tone. The badge is decorative; the adjacent name carries the meaning.
+- Single-click a person's name to open a **profile card**: contact avatar, name, email, company, job title, LinkedIn, and a three-sentence bio. Double-clicking the name still edits that cell inline. When no bio is cached, the card offers **Generate bio**, which runs one Tavily search on the name plus company (or a non-personal email domain) and one DeepSeek summary, then caches the result on the lead so later views cost nothing. The bio is professional and relevant — current role, relevant career background, and one notable work fact — and must not mention college clubs, hobbies, volunteering, or personal life; education appears only when directly relevant. Every bio is capped at 65 words / about 400 characters, so the card never grows taller than its normal content and keeps a steady margin below the bio. A bio is stored once per contact; reopening the card shows the same bio rather than regenerating it, and a deliberate **Regenerate** action can replace it. **Edit** on the card opens the existing add/edit form.
 
 **Companies tab**
 - Same folder/list/search structure (e.g. "Internships" > "Health Tech").
 - "Add company" pop-up: name, website, location, size.
-- **Import company:** a separate **Import company** button beside **Add company** opens a small dialog with one LinkedIn company URL field. Clicking Import runs one Tavily search seeded by that URL, summarized by DeepSeek, then opens the Add company form prefilled with name, website, location, and size under the same grounding rules as Import lead. The list is still chosen in the form, every field stays editable, nothing is saved until the explicit Add click, and manual entry through **Add company** is unchanged.
 - Table columns: Company name, Website, Location, Size, Custom tags.
 - Tags are created inline and applied to many companies.
 - Each tag may store a palette color from the folder/list palette; without one it takes a stable color derived from its id. The Custom tags cell opens the editor, and each applied tag has a "…" menu that stores its color.
 - Companies are standalone in MVP (not linked to leads).
+- A company's contact avatar shows an icon discovered from its website when one is available, and initials otherwise. Adding a company, or changing its website, reads the site's declared icon (apple-touch icon, SVG, or largest favicon) and stores it; an unreachable site or a page with no icon leaves the avatar on initials. A company with a website but no stored icon (including one recorded before this feature) also tries the site's conventional `/favicon.ico` before showing initials.
+- Single-click a company's name to open a **profile card**: contact avatar, name, website, location, size, tags, and a three-sentence bio. When no bio is cached, **Generate bio** runs one Tavily search on the company name plus website and one DeepSeek summary, then caches the result. **Edit** on the card opens the company form.
 
 ### Finder
 1. Ben enters a full name and a company domain and submits.
 2. The app checks its cache (`found_emails`). On a hit, it shows the cached result and spends no credit.
-3. On a miss, it calls Hunter Email Finder and stores the result.
-4. Only results with status `valid` or `accept_all` are shown. Anything else (Hunter's Finder returns `unknown`) is hidden but stored so it is never re-purchased.
-5. Once a result is shown, a **three-sentence bio** of the person appears beneath the email. It is generated from a Tavily web search on the person's name and company/domain, with DeepSeek summarizing the results into exactly three sentences grounded only in what the search returned. The bio is cached on the lookup record, so a repeat lookup costs no Tavily or DeepSeek calls.
+3. On a miss, it calls the email finder (Generect) and stores the result.
+4. Only results with status `valid` or `accept_all` are shown. Anything else (the finder returns `unknown`) is hidden but stored so it is never re-purchased.
+5. Once a result is shown, the card shows a contact avatar and the person's name and email on the left, with a **three-sentence bio** in a column to the right. It is generated from a Tavily web search on the person's name and company/domain, with DeepSeek summarizing the results into exactly three sentences grounded only in what the search returned. The bio stays professional and relevant (current role, relevant background, one notable work fact; no college clubs, hobbies, or personal life), shares one cap of 65 words / about 400 characters so it fits its column without stretching the layout, and is stored once per record. The bio is cached on the lookup record, so a repeat lookup costs no Tavily or DeepSeek calls.
 6. The bio is best-effort: if Tavily is unavailable (no key configured, request fails, or no usable results) or the result is hidden, no bio is shown and the email result is unaffected. The bio is informational only; it never adds a lead.
-7. Each shown result has an **Add to list** button that opens a list picker and creates a lead. Nothing is added automatically.
+7. Each shown result has an **Add to list** button that opens a checkbox list picker and creates a lead from the full name, the found email, and the searched company domain (stored as the lead's company), adding it to every checked list in one click. Nothing is added automatically.
 
 ### Templates (under Sequences)
 - An **Add template** button sits in the top right of the page and opens the template editor (name, optional subject, body).
@@ -78,7 +81,7 @@ Multi-user or teams, billing, public signup, LinkedIn sequences, dashboard/home,
 **All sequences** table: Name, Status (draft / active / finished), Progression (one segment per email step, filled by the share of that section's emails sent; a full bar reads Finished), Created, Performance (scheduled #, sent #, open rate %, reply rate %, each shown as an icon with its value), and Actions.
 
 **New Sequence wizard (4 stages)**
-1. **Audience:** select leads from lists. Audience is a snapshot at launch. Leads added to a list later are not auto-enrolled. Warnings: a lead already in an active sequence is blocked; a lead emailed in the last 30 days shows a warning but can be re-enrolled; suppressed leads are excluded and listed.
+1. **Audience:** select leads from lists. Audience is a snapshot at launch. Leads added to a list later are not auto-enrolled. Warnings: a lead already in an active sequence is blocked; a lead without an email address is blocked (there is nothing to send to); a lead emailed in the last 30 days shows a warning but can be re-enrolled; suppressed leads are excluded and listed.
 2. **Email content:** opener (template or custom) plus "Add follow-up" blocks, each with "days after previous". Optional "Personalize with AI" per email.
 3. **Preview:** step through each email rendered for each selected lead. Unresolved attributes are flagged.
 4. **Settings:** sender mailbox, sending window (days and time), timezone, opt-out line toggle. Launch button.
@@ -95,8 +98,8 @@ Steps are editable only while the sequence is a draft. Once launched they are lo
 
 **Engagement (tab):** every contact enrolled in the sequence, one row each, and what they did — replied, only opened (with the open count when it is more than one), or not engaged at all — plus how long ago. Opens carry a "probable proxy" indicator. A draft has no enrollments, so its Engagement tab shows an empty state. There is no standalone Engagement page or nav item: the Inbox is where a reply is read and answered, and this tab only shows the signal.
 
-### AI personalization
-- In the wizard or template editor, "Personalize" takes a lead (name, company, title, website), runs a web-search step, and asks DeepSeek to draft or adapt an email. Ben always sees and can edit the output before launch. Nothing AI-generated is sent unreviewed.
+### AI personalization (later version, not in MVP)
+- In the wizard or template editor, "Personalize" takes a lead (name, company, title, website), runs a web-search step, and asks DeepSeek to draft or adapt an email. Ben always sees and can edit the output before launch. Nothing AI-generated is sent unreviewed. Moved out of MVP on 2026-11-23; see §1.7.
 
 ### Compliance (lightweight)
 - Suppression list (email or domain) checked before every send.
@@ -128,7 +131,7 @@ Each milestone is done only when every checkbox is true on the deployed (Vercel)
 
 ### M2. Leads and Companies
 - [ ] Create/rename/delete folders and lists (people and companies, kept separate). Unfiled lists display.
-- [ ] Add lead and Add company pop-ups validate with Zod and save. Duplicate email is rejected with a clear message.
+- [ ] Add lead and Add company pop-ups validate with Zod and save. A lead may be saved without an email. Duplicate email is rejected with a clear message.
 - [ ] A lead can belong to multiple lists; tables show the specified columns; search filters live.
 - [ ] Tags can be created and applied to companies; tag column renders.
 - [ ] Tables stay usable with 5,000 leads (pagination or virtualization).
@@ -164,26 +167,19 @@ Each milestone is done only when every checkbox is true on the deployed (Vercel)
 - [ ] A failed reply send (revoked token, API error) shows an error and keeps the draft text.
 - [ ] The sequence detail view has three tabs (Overview, Performance, Engagement), with the step timeline on Overview. The Engagement tab lists every contact in the sequence — who replied, who only opened, who did not engage at all — with last activity, and labels proxy-flagged opens; a draft shows an empty state.
 
-### M7. Finder and LinkedIn import
+### M7. Finder and LinkedIn lead import
 - [ ] A name + domain lookup returns a result and stores it; repeating it costs no credit (cache hit).
 - [ ] Only `valid` and `accept_all` display; others are stored but hidden.
 - [ ] "Add to list" creates a lead in the chosen list; nothing is added otherwise.
 - [ ] A shown result displays a three-sentence bio beneath the email, generated from one Tavily search and grounded in its results; the bio is cached and repeat lookups make no new Tavily or DeepSeek calls.
 - [ ] With Tavily unavailable (no key, failed request, or no results), the email result still shows and the bio is simply omitted.
-- [ ] Early spot-check of Hunter's finder status quality (about 10 lookups) is documented; decide whether a separate Verifier call is needed.
-- [ ] Hunter calls are behind a provider interface so another vendor can be swapped in.
-- [ ] From the People page, **Import lead** accepts a LinkedIn profile URL and opens the Add lead form prefilled with full name, LinkedIn URL, company, and job title from one Tavily search; ungrounded fields stay blank, and the email is prefilled only when the Hunter Email Finder returns `valid` or `accept_all` (status shown). No record exists until Add is clicked.
-- [ ] From the Companies page, **Import company** accepts a LinkedIn company URL and opens the Add company form prefilled with name, website, location, and size under the same grounding rules; every field stays editable and nothing is saved until Add.
-- [ ] Import degrades gracefully: the wrong kind of URL (profile in Import company or the reverse), a non-LinkedIn URL, Tavily unavailability or no results, or a failed Hunter call leaves the import dialog usable with an inline message and no fabricated values; with partial grounding, the Add form still opens with only the grounded fields filled.
+- [ ] Early spot-check of the finder's status quality (about 10 lookups) is documented; decide whether a separate Verifier call is needed. Hunter's spot-check is recorded (2026-11-19); a Generect spot-check is still owed.
+- [ ] Finder calls are behind a provider interface so another vendor can be swapped in (Generect selected 2026-11-20; the Hunter adapter is kept).
+- [ ] From the People page, **Import lead** accepts a LinkedIn profile URL and opens the Add lead form prefilled with full name, LinkedIn URL, company, and job title from one Tavily search; ungrounded fields stay blank, and the email is prefilled only when the finder (Generect, by the profile's LinkedIn URL) returns `valid` or `accept_all` (status shown). No record exists until Add is clicked.
+- [ ] Import degrades gracefully: a company URL pasted into Import lead, a non-LinkedIn URL, Tavily unavailability or no results, or a failed finder call leaves the import dialog usable with an inline message and no fabricated values; with partial grounding, the Add form still opens with only the grounded fields filled.
 
-### M8. DeepSeek personalization
-- [ ] The confirmed model ID ("DeepSeek-V4.1-Flash-1017") is stored in the `DEEPSEEK_MODEL` env var and a test call succeeds with it.
-- [ ] "Personalize" returns a draft grounded in search results for a test lead; sources are visible to Ben.
-- [ ] Drafts are humanized: a second pass strips common AI-writing tells (filler openers, inflated or promotional language, em dash overuse, "rule of three" lists, vague claims) and keeps the email short, plain and in Ben's voice. The pass is built from the rules in the `humanizer` skill (based on Wikipedia's "Signs of AI writing"), written into a reusable prompt and run through DeepSeek. Spot-check on 10 sample drafts: the humanized version reads naturally and keeps every fact and personalization detail from the first draft.
-- [ ] Output is editable and only saved on Ben's confirmation; failures (timeout, empty search) degrade gracefully to the plain template.
-
-### M9. Reliability, observability, and failure-proofing
-The app sends real email and tracks real replies for real networking, so silent failure is the worst outcome. M9 makes every background process prove it ran, surfaces failures inside the app, detects broken safety invariants, and provides recovery that can never resend.
+### M8. Reliability, observability, and failure-proofing
+The app sends real email and tracks real replies for real networking, so silent failure is the worst outcome. M8 makes every background process prove it ran, surfaces failures inside the app, detects broken safety invariants, and provides recovery that can never resend.
 
 - [ ] Every tick and poll run records a heartbeat (job, start, finish, outcome, counters, error). The app shows a warning banner when the tick has not succeeded for 5 minutes or the poll for 15 minutes, and a **Health** page lists the last run, last failure, duration, and counters for each job.
 - [ ] The Health page shows queue state at a glance: messages due now, overdue, stuck in `sending`, waiting on `after_send_pending`, `failed` messages, stopped enrollments, paused mailboxes, and the last invariant-check result, each linking to the affected records.
@@ -197,10 +193,10 @@ The app sends real email and tracks real replies for real networking, so silent 
 - [ ] One week on the deployed app with zero double-sends and zero missed stop-on-reply; every alert received is resolved or explained; the Health page ends the week with no unresolved invariant finding and no stale heartbeat.
 
 ### MVP complete
-All of M0-M9 done, plus: 1 real sequence sent to real recipients, a week of runtime with no double-sends, no missed stop-on-reply, and monthly spend under $49 (tracked).
+All of M0–M8 done, plus: 1 real sequence sent to real recipients, a week of runtime with no double-sends, no missed stop-on-reply, and monthly spend under $49 (tracked).
 
 ### Final step: public demo site (after MVP complete)
-The last build step is a shareable demo for friends and recruiters. It is not part of M0-M9 and never changes the production app or data.
+The last build step is a shareable demo for friends and recruiters. It is not part of M0–M8 and never changes the production app or data.
 - [ ] A separate public deployment and shareable link opens without an owner account and shows the finished UI with fictional data.
 - [ ] It cannot reach the production database, mailboxes, or any production secret; creating, breaking, or deleting the demo cannot affect production.
 - [ ] Sending, mailboxes, cron, the open pixel, and opt-out are disabled; the UI clearly says the demo does not send.
@@ -214,11 +210,14 @@ Details and the recommended architecture: [`docs/reference/demo-site.md`](docs/r
 ## 1.7 Later versions (not in MVP)
 - **V1:** Dashboard/home (greeting, new leads, emails sent/opened/replied, day/week/month stats by category and account), sequence visuals (active, sent today, replies, scheduled), LinkedIn sequences, linking company records to leads.
 - **V1 — Lead heat score:** a new People-table column showing a 1–10 "hotness" score for how close the relationship is, drawn as a fire icon that grows as the score rises. The score is dynamic and replies raise it. Open questions: the starting value, how much a reply moves it, whether it decays when contact goes cold, whether opens (a soft signal) count at all, whether Ben can override it by hand, and whether it is derived from reply events on read or persisted on the lead. Heat is a relationship signal only — it never changes sequence eligibility, suppression, or who can be emailed.
+- **V1 — Queue page:** a new page in the Sequences area that shows the queue of emails needing to send, so the sending pipeline can be inspected without reading the database: what is scheduled and waiting, which mailbox it will go from, when it is due, and why anything is held or blocked. Open questions: whether it is a top-level Sequences sub-page beside All sequences, Inbox, and Templates or a tab on the sequences page; whether it lists only upcoming `scheduled` messages or also sends in flight and reconciling; how much per-recipient detail to show versus a per-sequence summary; whether it is read-only or can pause/cancel one queued email; and how far ahead the window reaches. It is a read-only view of the existing `messages` queue and changes no scheduling behavior. Not part of M0–M8; nothing is built.
+- **V1 — Research page:** a new page for going deeper on one lead or company and keeping what Ben learns with that record. The idea is intentionally loose: open the person or company, gather background (role, the company, recent news, people around them), and keep notes in one place instead of scattered across browser tabs. Open questions: whether it is a new top-level nav item or a tab/panel on the People and Companies records; whether it holds one rich-text note per record or a timestamped notebook of entries; which structured parts earn their place (talking points, questions to ask, background, sources) versus free-form text; whether it stores only Ben's own notes or also runs Tavily/AI research and saves the results for review; whether one research entry can cover a lead and a company together, since companies are not linked to leads in MVP; whether notes are searchable across every record; and whether notes can feed the later AI personalization feature as extra context. Notes are private working material: they are never sent in an email unless Ben copies them, and they never affect sequence eligibility, suppression, or tracking. It is not part of M0–M8 and nothing is built.
+- **V1 — AI personalization (DeepSeek):** moved out of MVP on 2026-11-23 because it is more advanced than the current need. The retained requirements, if it is built later: the confirmed model ID ("DeepSeek-V4.1-Flash-1017") is stored in `DEEPSEEK_MODEL` and a test call succeeds; "Personalize" returns a draft grounded in search results for a test lead with its sources visible; drafts are humanized by a second pass that strips common AI-writing tells (filler openers, inflated or promotional language, em dash overuse, "rule of three" lists, vague claims) and keeps the email short, plain, and in Ben's voice, built from the rules in the `humanizer` skill and spot-checked on 10 sample drafts; and output is editable and saved only on Ben's confirmation, with a timeout or an empty search degrading gracefully to the plain template. The design stays in §2.6. M7's Finder bios and LinkedIn import already use the same Tavily → DeepSeek plumbing.
 
 - **V2:** Agentic AI companion (bottom right), AI lead/company discovery, signals, internship tracker, more integrations with other apps and software.
 
 ## 1.8 Open items (non-blocking)
-1. **Hunter price:** confirm API-only pricing for ~200 searches/month. Published standard plans start at $49/month ($34/month annual) with 2,000 credits; no small-volume API price found. Finder stays swappable.
+1. **Finder price:** Hunter requires a paid plan before it issues an API key (its standard plans start at $49/month), so the finder moved to Generect on 2026-11-20. Generect bills only when a valid email is found, and its per-email price falls with lifetime spend. Confirm the current tier price and run the 10-lookup status spot-check. The finder stays swappable.
 2. **Lehigh OAuth:** resolved. The Lehigh email allows OAuth, so both mailboxes are used. M0 still confirms it end to end.
 3. **DeepSeek model ID:** resolved. Confirmed as "DeepSeek-V4.1-Flash-1017" (stored in `DEEPSEEK_MODEL`).
 4. **Web-search provider:** resolved. Tavily for the AI "research" step and Finder bios. Free tier is 1,000 credits/month (basic search = 1 credit, advanced = 2); pay-as-you-go is $0.008/credit. At ~200 personalized leads plus ~200 first-time bio lookups/month this stays inside the free tier.
@@ -241,7 +240,7 @@ Details and the recommended architecture: [`docs/reference/demo-site.md`](docs/r
 | Authentication | Supabase Auth, email + password login restricted to Ben's account (signups disabled, allowlist check in middleware) |
 | Hosting | Vercel (app + endpoints Supabase calls) |
 | Email sending/reading | Gmail API via OAuth (scopes: `gmail.send`, `gmail.readonly`, plus `gmail.modify` only if labeling is added) |
-| Email finding | Hunter API (Email Finder), behind a provider interface |
+| Email finding | Generect API (Find email), behind a provider interface |
 | AI | DeepSeek ("DeepSeek-V4.1-Flash-1017") via the Vercel AI SDK, plus a Tavily web-search step feeding the model |
 | Secrets at rest | Gmail refresh tokens encrypted (AES-256-GCM, key in env) |
 
@@ -255,7 +254,7 @@ Browser (Next.js UI)
    ▼
 Vercel: Next.js route handlers ───────────────► Supabase Postgres
    ▲        │        │        │                    ▲   (queue, data, RLS)
-   │        │        │        └─► Hunter API       │
+   │        │        │        └─► Generect API     │
    │        │        └─► DeepSeek (+ Tavily)       │
    │        └─► Gmail API (send, history.list)     │
    │                                               │
@@ -368,7 +367,7 @@ create table lists (
 create table leads (
   id uuid primary key default gen_random_uuid(),
   full_name text not null,
-  email citext unique not null,
+  email citext unique,                 -- optional: null for a LinkedIn-only contact
   linkedin_url text,
   company text,                        -- plain text in MVP
   job_title text,
@@ -387,7 +386,8 @@ create table companies (
   website text,
   location text,
   size text,
-  created_at timestamptz default now()
+  created_at timestamptz default now(),
+  logo_url text                       -- website icon; null = initials avatar
 );
 
 create table tags (
@@ -524,7 +524,7 @@ limit 1
 for update of m skip locked;
 ```
 
-- **M9 (planned) reliability tables:** `cron_runs` (job, start/finish, outcome, counters, safe error), `app_errors` (scope, code, safe message, occurrences, first/last seen, resolved), and `recovery_actions` (action, target, detail, outcome, timestamp). They are additive, touch no existing table, and are designed in [`docs/reference/reliability.md`](docs/reference/reliability.md); the DDL lands with the M9 migration.
+- **M8 (planned) reliability tables:** `cron_runs` (job, start/finish, outcome, counters, safe error), `app_errors` (scope, code, safe message, occurrences, first/last seen, resolved), and `recovery_actions` (action, target, detail, outcome, timestamp). They are additive, touch no existing table, and are designed in [`docs/reference/reliability.md`](docs/reference/reliability.md); the DDL lands with the M8 migration.
 
 ## 2.4 API design
 
@@ -542,9 +542,9 @@ All `/api/*` routes require a valid Supabase session unless marked otherwise. Al
 - `GET|POST /api/leads` (query: `list_id`, `q`, pagination), `PATCH|DELETE /api/leads/:id`
 - `POST /api/lists/:id/members` / `DELETE /api/lists/:id/members/:memberId`
 - `GET|POST /api/companies`, `PATCH|DELETE /api/companies/:id`
-- `POST /api/leads/import` `{ linkedin_url }` backs the **Import lead** dialog and returns `{ full_name, linkedin_url, company, job_title, email, email_status, sources }`. Tavily search seeded by the URL, DeepSeek extraction grounded only in results, then Hunter Email Finder on the extracted name + company (domain when known) for `email`/`email_status`. Opens the Add lead form prefilled; saves nothing.
-- `POST /api/companies/import` `{ linkedin_url }` backs **Import company** and returns `{ name, website, location, size, sources }` under the same rules. Opens the Add company form prefilled; saves nothing.
-- Both reject anything that is not a `linkedin.com` profile (lead) or company (company) URL, never fetch or scrape the LinkedIn page itself, and leave every ungrounded field `null`.
+- `POST /api/leads/:id/bio` and `POST /api/companies/:id/bio` return `{ bio, sources }`: the cached three-sentence bio, or one generated with a single Tavily search and a single DeepSeek call and cached on the record. A provider failure returns `{ bio: null }` and saves nothing, so the profile can offer Generate again.
+- `POST /api/leads/import` `{ linkedin_url }` backs the **Import lead** dialog and returns `{ full_name, linkedin_url, company, job_title, email, email_status, sources }`. One Tavily search seeded by the page slug (restricted to `linkedin.com`, accepting only the exact pasted page), DeepSeek extraction grounded only in results with a deterministic snippet fallback, then Generect by the profile's LinkedIn URL for `email`/`email_status`. Opens the Add lead form prefilled; saves nothing.
+- It rejects anything that is not a `linkedin.com` profile URL (a company URL is rejected), never fetches or scrapes the LinkedIn page itself, and leaves every ungrounded field `null`.
 - `GET|POST /api/tags`, `PATCH /api/tags/:id` (color), `POST|DELETE /api/companies/:id/tags`
 
 **Templates**
@@ -574,7 +574,7 @@ All `/api/*` routes require a valid Supabase session unless marked otherwise. Al
 - `GET|PATCH /api/settings` (default daily cap for new mailboxes, gaps, timezone, and the default send-window days/times for new sequences)
 - `PATCH /api/mailboxes/:id` `{ daily_cap }` change a mailbox's daily limit
 - `GET|POST|DELETE /api/suppression`
-- **M9 (planned):** `GET /api/health` for the Health page and banner, plus owner-gated recovery endpoints; the Health page is recommended under Settings. Alert transport is an optional owner-only webhook (`ALERT_WEBHOOK_URL`), independent of Gmail.
+- **M8 (planned):** `GET /api/health` for the Health page and banner, plus owner-gated recovery endpoints; the Health page is recommended under Settings. Alert transport is an optional owner-only webhook (`ALERT_WEBHOOK_URL`), independent of Gmail.
 
 **Machine endpoints (no session; protected otherwise)**
 - `POST /api/cron/tick` header `Authorization: Bearer $CRON_SECRET`; called by `pg_net`
@@ -590,12 +590,13 @@ All `/api/*` routes require a valid Supabase session unless marked otherwise. Al
 - No secrets in the repo; `.env` git-ignored (add it to `.gitignore`; create-next-app only ignores `.env*.local` by default); `.env.example` committed.
 - Tracking tokens are random and unguessable; pixel endpoint rate-limited.
 
-## 2.6 AI personalization design
+## 2.6 AI design (personalization, Finder bios, LinkedIn import)
+AI personalization is a later version, not in MVP (moved out on 2026-11-23; §1.7). The Finder bio and LinkedIn import below are in M7 and already use the same Tavily → DeepSeek plumbing.
 - Vercel AI SDK with a DeepSeek provider; model ID read from `DEEPSEEK_MODEL` (confirmed: "DeepSeek-V4.1-Flash-1017").
 - Pipeline: build query from lead (name, company, title) → Tavily search (basic depth by default) → top results trimmed → prompt with template + results + tone instructions → **humanize pass** (second DeepSeek call using a prompt derived from the `humanizer` skill's rules; must not add or drop facts) → return draft plus source URLs.
 - Guardrails: draft is never auto-sent; do not invent facts not present in sources; if search returns nothing, fall back to the plain template and say so.
 - Finder bio: reuses the same Tavily → DeepSeek plumbing with its own prompt. Exactly three sentences about the person (role, company, notable background), grounded only in the Tavily results; no invented facts. Generated once per displayed lookup and cached on `found_emails`, so repeat lookups are free.
-- LinkedIn import: the **Import lead** / **Import company** dialog sends one Tavily search seeded by the pasted LinkedIn URL (basic depth), then DeepSeek returns strict JSON for the Add form's fields — lead: full name, LinkedIn URL, company, job title; company: name, website, location, size. Only values present in the returned results may be filled; anything missing is `null` and stays blank. The LinkedIn page is never fetched or scraped. Email is a separate call: Hunter Email Finder on the extracted name + company (domain when known), prefilled only for `valid`/`accept_all`. No auto-save; nothing is created without the explicit Add click.
+- LinkedIn import: the **Import lead** dialog sends one Tavily search seeded by the pasted LinkedIn profile URL (basic depth), then DeepSeek returns strict JSON for the Add lead form's fields — full name, LinkedIn URL, company, job title. Only values present in the returned results may be filled; anything missing is `null` and stays blank. The LinkedIn page is never fetched or scraped. Email is a separate call: Generect by the profile's LinkedIn URL, prefilled only for `valid`/`accept_all`. No auto-save; nothing is created without the explicit Add click.
 
 ## 2.7 Services, environment variables and scheduler jobs
 
@@ -608,9 +609,9 @@ One-time setup (accounts, project configuration, exit criteria) lives in `gather
 | Supabase | Postgres, Auth, and the `pg_cron` / `pg_net` scheduler. Required extensions: `pg_cron`, `pg_net`, `citext`, `pgcrypto` |
 | Vercel | Hosting the app and the endpoints Supabase calls |
 | Google Cloud | Gmail API and OAuth client |
-| Hunter | Email Finder (Finder page and LinkedIn import) |
-| DeepSeek | AI personalization and LinkedIn import field extraction |
-| Tavily | Web search for the AI research step, Finder bios, and LinkedIn import |
+| Generect | Email Finder (Finder page and LinkedIn import); the Hunter adapter is kept as a dormant fallback |
+| DeepSeek | LinkedIn import field extraction (MVP) and AI personalization (later version) |
+| Tavily | Web search for Finder bios and LinkedIn import (MVP), and the AI research step (later version) |
 
 ### Environment variables (Vercel production and `.env`)
 
@@ -623,9 +624,9 @@ One-time setup (accounts, project configuration, exit criteria) lives in `gather
 | `TOKEN_ENCRYPTION_KEY` | 32-byte key for refresh token encryption |
 | `CRON_SECRET` | Shared secret for cron endpoints |
 | `PIXEL_BASE_URL` | Tracking pixel base (starts on `vercel.app`) |
-| `HUNTER_API_KEY` | Finder |
-| `DEEPSEEK_API_KEY`, `DEEPSEEK_MODEL` | AI personalization |
-| `TAVILY_API_KEY` | AI research step and Finder bios (Tavily search) |
+| `GENERECT_API_KEY` | Finder (Generect); `HUNTER_API_KEY` is read only if the Hunter adapter is selected |
+| `DEEPSEEK_API_KEY`, `DEEPSEEK_MODEL` | LinkedIn import field extraction; AI personalization (later version) |
+| `TAVILY_API_KEY` | Finder bios, LinkedIn import, and the AI research step (later version) |
 
 ### Scheduler jobs
 Created in Supabase after the app is deployed. `CRON_SECRET` and the app base URL are stored in Supabase Vault so the SQL can reference them.
@@ -656,11 +657,10 @@ Before step 0: complete `gatherer-setup-checklist.md`.
 4. Scheduler and sending engine, plus the Settings page (mailboxes, daily limits, suppression list)
 5. Sequences
 6. Inbox and Engagement
-7. Finder, plus Import lead and Import company from a LinkedIn URL
-8. DeepSeek personalization
-9. Reliability, observability, and failure-proofing (heartbeats, Health page, error log, invariant checks, alerts, recovery, backups, runbook)
+7. Finder, plus Import lead from a LinkedIn profile URL
+8. Reliability, observability, and failure-proofing (heartbeats, Health page, error log, invariant checks, alerts, recovery, backups, runbook)
 
-After step 9 and MVP acceptance, the final separate step is the public demo site.
+DeepSeek personalization is not in the MVP build order; it is a V1 later-version item (§1.7). After step 8 and MVP acceptance, the final separate step is the public demo site.
 
 ## 2.9 Risks and mitigations
 
@@ -669,11 +669,11 @@ After step 9 and MVP acceptance, the final separate step is the public demo site
 | Deliverability from a new `vercel.app` pixel domain | Start there; move to a custom domain only if opens or inbox placement suffer |
 | Apple/Gmail proxies inflate opens | Treat opens as soft; flag probable proxies; judge by replies |
 | Double-send after a crash | `SKIP LOCKED` claim, stored message IDs, Gmail Sent reconciliation before retry |
-| Hunter cost higher than expected | Cache every lookup; provider interface keeps the finder swappable |
-| LinkedIn scraping or Terms-of-Service exposure | Never fetch or automate LinkedIn. Import uses Tavily search results seeded by the pasted URL and leaves ungrounded fields blank; it is one search per explicit Import click |
+| Finder cost higher than expected | Cache every lookup; provider interface keeps the finder swappable |
+| LinkedIn scraping or Terms-of-Service exposure | Never fetch or automate LinkedIn. Import lead uses Tavily search results seeded by the pasted profile URL and leaves ungrounded fields blank; it is one exact-page search per explicit Import click |
 | Google token revocation | Mailbox goes `paused` with a UI alert; queue halts instead of failing silently |
 | Bulk sending from a personal account | Per-mailbox daily limit (default 50), selected send days (weekends optional), randomized gaps; suppression honored |
-| Cron stops firing or errors silently, so nothing sends | M9 job heartbeats, a stale-heartbeat banner, and an alert through a channel independent of the failing component |
-| Reply/bounce tracking quietly stops, so sequences keep running | M9 poll heartbeat and cursor-lag checks, invariant findings for active enrollments, and a weekly end-to-end canary |
-| A sequence stalls (no next step, stuck `sending`, stuck `after_send_pending`) | M9 queue-state checks on the Health page plus safe, audit-logged recovery actions |
-| A bad deploy or data change breaks the app irrecoverably | M9 confirms backup retention and rehearses a restore; schema changes remain migration-only |
+| Cron stops firing or errors silently, so nothing sends | M8 job heartbeats, a stale-heartbeat banner, and an alert through a channel independent of the failing component |
+| Reply/bounce tracking quietly stops, so sequences keep running | M8 poll heartbeat and cursor-lag checks, invariant findings for active enrollments, and a weekly end-to-end canary |
+| A sequence stalls (no next step, stuck `sending`, stuck `after_send_pending`) | M8 queue-state checks on the Health page plus safe, audit-logged recovery actions |
+| A bad deploy or data change breaks the app irrecoverably | M8 confirms backup retention and rehearses a restore; schema changes remain migration-only |

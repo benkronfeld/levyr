@@ -84,20 +84,49 @@ export const listReorderSchema = z.object({
   ids: reorderIdsSchema,
 });
 
-/** One action applied to a selection of leads or companies. */
-export const bulkActionSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("delete"), ids: bulkIdsSchema }),
-  z.object({
-    action: z.literal("add_lists"),
-    ids: bulkIdsSchema,
-    list_ids: bulkIdsSchema,
-  }),
-  z.object({
-    action: z.literal("remove_lists"),
-    ids: bulkIdsSchema,
-    list_ids: bulkIdsSchema,
-  }),
-]);
+/**
+ * POST /api/lists/move — refile one list and persist the target container's
+ * complete order (the moved list included) in one request.
+ */
+export const listMoveSchema = z.object({
+  list_id: z.uuid("Choose a valid list."),
+  folder_id: z.uuid("Choose a valid folder.").nullable(),
+  ids: reorderIdsSchema,
+});
+
+/** Lists a selection is added to or removed from; empty sides are allowed. */
+const changedListIdsSchema = z
+  .array(z.uuid("Choose a valid list."))
+  .max(100, "Choose 100 or fewer lists.")
+  .refine((ids) => new Set(ids).size === ids.length, "Lists must be unique.");
+
+/**
+ * One action applied to a selection of leads or companies. `set_lists` is the
+ * checkbox model: the lists the user checked are added and the ones they
+ * unchecked are removed, in one request.
+ */
+export const bulkActionSchema = z
+  .discriminatedUnion("action", [
+    z.object({ action: z.literal("delete"), ids: bulkIdsSchema }),
+    z.object({
+      action: z.literal("set_lists"),
+      ids: bulkIdsSchema,
+      add_list_ids: changedListIdsSchema.default([]),
+      remove_list_ids: changedListIdsSchema.default([]),
+    }),
+  ])
+  .refine(
+    (value) =>
+      value.action !== "set_lists" ||
+      value.add_list_ids.length + value.remove_list_ids.length > 0,
+    { message: "Choose at least one list." },
+  )
+  .refine(
+    (value) =>
+      value.action !== "set_lists" ||
+      !value.add_list_ids.some((id) => value.remove_list_ids.includes(id)),
+    { message: "A list cannot be both added and removed." },
+  );
 
 export type ListTypeValue = z.infer<typeof listTypeSchema>;
 export type BulkActionInput = z.infer<typeof bulkActionSchema>;
@@ -109,3 +138,4 @@ export type ListQueryInput = z.infer<typeof listQuerySchema>;
 export type ListMemberInput = z.infer<typeof listMemberSchema>;
 export type FolderReorderInput = z.infer<typeof folderReorderSchema>;
 export type ListReorderInput = z.infer<typeof listReorderSchema>;
+export type ListMoveInput = z.infer<typeof listMoveSchema>;

@@ -96,7 +96,7 @@ export function SuppressionWorkspace({ data, q }: SuppressionWorkspaceProps) {
         header: "Entry",
         cell: ({ row }) => (
           <div className="min-w-0">
-            <p className="truncate text-sm font-medium text-black">
+            <p className="text-sm font-medium text-black">
               {entryValue(row.original)}
             </p>
             <p className="text-xs text-gray-500">

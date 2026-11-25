@@ -14,6 +14,10 @@ export interface CompanyRow {
   location: string | null;
   size: string | null;
   created_at: string;
+  /** Icon/logo URL discovered from the website; null means initials. */
+  logo_url: string | null;
+  /** Cached three-sentence bio; null until generated on the profile card. */
+  bio: string | null;
   tags: Tag[];
   list_ids: string[];
 }

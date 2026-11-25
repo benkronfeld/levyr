@@ -157,6 +157,9 @@ export function SequenceWizard({
    * overrides once per batch even when the step count is unchanged.
    */
   const stepSaveId = useRef<string | null>(null);
+  // One idempotency key per draft creation; a retry after a lost response
+  // returns the same draft instead of creating a second one.
+  const createClientToken = useRef<string | null>(null);
   /**
    * The payload of a failed step save, frozen for the retry. While it is set,
    * the Email-content controls are locked and Continue re-sends exactly this
@@ -495,7 +498,11 @@ export function SequenceWizard({
                 "Content-Type": "application/json",
                 Accept: "application/json",
               },
-              body: JSON.stringify(body),
+              body: JSON.stringify({
+                ...body,
+                client_token: (createClientToken.current ??=
+                  crypto.randomUUID()),
+              }),
             })
           : await fetch(`/api/sequences/${sequenceId}`, {
               method: "PATCH",

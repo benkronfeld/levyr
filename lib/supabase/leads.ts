@@ -23,16 +23,17 @@ import {
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 const LEAD_COLUMNS =
-  "id,full_name,email,linkedin_url,company,job_title,created_at";
+  "id,full_name,email,linkedin_url,company,job_title,bio,created_at";
 
 /** The lead columns before memberships and sending status are attached. */
 interface LeadBaseRow {
   id: string;
   full_name: string;
-  email: string;
+  email: string | null;
   linkedin_url: string | null;
   company: string | null;
   job_title: string | null;
+  bio: string | null;
   created_at: string;
 }
 
@@ -117,6 +118,7 @@ async function hydrateLeads(
     linkedin_url: row.linkedin_url,
     company: row.company,
     job_title: row.job_title,
+    bio: row.bio,
     created_at: row.created_at,
     list_ids: [...(listIdsByLead.get(row.id) ?? [])].sort(),
     sending_status: deriveSendingStatus(
@@ -189,6 +191,30 @@ export async function getLead(id: string): Promise<LeadRow | null> {
 
   const [lead] = await hydrateLeads([data as unknown as LeadBaseRow]);
   return lead ?? null;
+}
+
+/**
+ * Caches a generated bio on the lead. Returns false when the lead no longer
+ * exists, so the route can answer 404 instead of reporting a save.
+ */
+export async function saveLeadBio(
+  id: string,
+  bio: string,
+  sources: readonly string[],
+): Promise<boolean> {
+  const { data, error } = await supabaseAdmin()
+    .from("leads")
+    .update({
+      bio,
+      bio_sources: [...sources],
+      bio_generated_at: new Date().toISOString(),
+    })
+    .eq("id", id)
+    .select("id")
+    .maybeSingle();
+
+  if (error) throw repositoryError("saveLeadBio", error.message);
+  return data !== null;
 }
 
 /**
@@ -384,6 +410,25 @@ export async function removeLeadsFromLists(
     .in("list_id", [...listIds]);
 
   if (error) throw repositoryError("removeLeadsFromLists", error.message);
+}
+
+/**
+ * Applies one checkbox-style list edit: the checked lists are added, then the
+ * unchecked ones are removed. Both writes are idempotent, and a list on only
+ * one side is never named on the other. Adding first means a failure between
+ * the two writes leaves the records in more lists, never fewer.
+ */
+export async function setLeadLists(
+  leadIds: readonly string[],
+  addListIds: readonly string[],
+  removeListIds: readonly string[],
+): Promise<void> {
+  if (addListIds.length > 0) {
+    await addLeadsToLists(leadIds, addListIds);
+  }
+  if (removeListIds.length > 0) {
+    await removeLeadsFromLists(leadIds, removeListIds);
+  }
 }
 
 export interface BulkDeleteResult {

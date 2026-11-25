@@ -12,11 +12,22 @@ const fullNameSchema = z
   .max(200, "Name must be 200 characters or fewer.")
   .refine(singleLine, "Name must be a single line.");
 
+/**
+ * A valid, lowercased address, or null when the field is left blank. The email
+ * is optional: a contact may be reachable only on LinkedIn. A blank string is
+ * stored as NULL so the unique constraint never collides on empty values.
+ */
 const emailSchema = z
   .string()
   .trim()
   .transform((value) => value.toLowerCase())
-  .pipe(z.email("Enter a valid email address.").max(320));
+  .refine(
+    (value) =>
+      value === "" ||
+      (value.length <= 320 && z.email().safeParse(value).success),
+    "Enter a valid email address.",
+  )
+  .transform((value) => (value === "" ? null : value));
 
 /**
  * Optional text. Omitted stays undefined (PATCH leaves it untouched); null or
@@ -34,7 +45,7 @@ const nullableText = (max: number) =>
 
 const optionalWebsite = optionalHttpUrlSchema.nullable().optional();
 
-const listIdsSchema = z
+export const listIdsSchema = z
   .array(z.uuid("Choose a valid list."))
   .min(1, "Choose at least one list.")
   .max(50, "A lead can be in at most 50 lists.")
@@ -42,7 +53,7 @@ const listIdsSchema = z
 
 export const leadCreateSchema = z.object({
   full_name: fullNameSchema,
-  email: emailSchema,
+  email: emailSchema.nullable().optional().default(null),
   linkedin_url: optionalWebsite.transform((value) => value ?? null),
   company: nullableText(200).transform((value) => value ?? null),
   job_title: nullableText(200).transform((value) => value ?? null),
@@ -52,7 +63,7 @@ export const leadCreateSchema = z.object({
 /** Every field optional; when `list_ids` is present it must stay non-empty. */
 export const leadUpdateSchema = z.object({
   full_name: fullNameSchema.optional(),
-  email: emailSchema.optional(),
+  email: emailSchema.nullable().optional(),
   linkedin_url: optionalWebsite,
   company: nullableText(200),
   job_title: nullableText(200),

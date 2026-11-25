@@ -140,7 +140,7 @@ interface StepContext {
 interface LeadContext {
   id: string;
   full_name: string;
-  email: string;
+  email: string | null;
   company: string | null;
   job_title: string | null;
 }
@@ -296,7 +296,9 @@ export async function getClaimedMessageByRfc822Id(
     daysAfterPrevious: step.days_after_previous,
     mailboxId: mailbox.id,
     mailboxAddress: mailbox.address,
-    leadEmail: lead.email,
+    // The address is optional on a lead; a missing one fails preflight's
+    // recipient-shape check instead of crashing the engine.
+    leadEmail: lead.email ?? "",
     leadFullName: lead.full_name,
     leadCompany: lead.company,
     leadJobTitle: lead.job_title,
@@ -552,7 +554,7 @@ export async function getSentMessagesForPoll(
       enrollment_id: row.enrollment_id,
       sequence_id: enrollment.sequence_id,
       lead_id: enrollment.lead_id,
-      lead_email: enrollment.leads.email,
+      lead_email: enrollment.leads.email ?? "",
       lead_full_name: enrollment.leads.full_name,
       thread_id: row.thread_id,
       gmail_message_id: row.gmail_message_id,

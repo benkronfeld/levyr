@@ -7,12 +7,10 @@ import type {
 } from "@/lib/templates/schema";
 import type { TemplateOpenRate, TemplateRow } from "@/lib/templates/types";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { selectInBatches } from "@/lib/supabase/batch";
 import { DataError, isForeignKeyViolation } from "@/lib/supabase/pg-errors";
 
 const TEMPLATE_COLUMNS = "id,name,subject,body,created_at";
-
-/** PostgREST rejects very long `in.(...)` lists; keep each request modest. */
-const IN_BATCH_SIZE = 100;
 
 /**
  * Supabase caps every response at the project's Max Rows (1000 by default) with
@@ -55,33 +53,6 @@ function emptyOpenRate(): TemplateOpenRate {
  * `[from, to]` so the response cap cannot silently drop rows. Any batch
  * failure aborts the operation.
  */
-async function selectInBatches<T>(
-  ids: readonly string[],
-  operation: string,
-  query: (
-    batch: string[],
-    from: number,
-    to: number,
-  ) => PromiseLike<{ data: unknown; error: { message: string } | null }>,
-): Promise<T[]> {
-  const rows: T[] = [];
-
-  for (let index = 0; index < ids.length; index += IN_BATCH_SIZE) {
-    const batch = ids.slice(index, index + IN_BATCH_SIZE);
-
-    for (let from = 0; ; from += PAGE_SIZE) {
-      const { data, error } = await query(batch, from, from + PAGE_SIZE - 1);
-      if (error) throw repositoryError(operation, error.message);
-
-      const page = (data as T[] | null) ?? [];
-      rows.push(...page);
-      if (page.length < PAGE_SIZE) break;
-    }
-  }
-
-  return rows;
-}
-
 function unique(ids: readonly string[]): string[] {
   return [...new Set(ids)];
 }

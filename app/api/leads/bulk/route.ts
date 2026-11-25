@@ -2,11 +2,7 @@ import { apiOwnerGate } from "@/lib/api/owner";
 import { apiError, fieldErrors, json, parseJson } from "@/lib/api/responses";
 import { bulkActionSchema } from "@/lib/lists/schema";
 import { DataError, statusForDataError } from "@/lib/supabase/pg-errors";
-import {
-  addLeadsToLists,
-  deleteLeads,
-  removeLeadsFromLists,
-} from "@/lib/supabase/leads";
+import { deleteLeads, setLeadLists } from "@/lib/supabase/leads";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,11 +25,11 @@ export async function POST(request: Request): Promise<Response> {
       return json(await deleteLeads(parsed.data.ids));
     }
 
-    if (parsed.data.action === "add_lists") {
-      await addLeadsToLists(parsed.data.ids, parsed.data.list_ids);
-    } else {
-      await removeLeadsFromLists(parsed.data.ids, parsed.data.list_ids);
-    }
+    await setLeadLists(
+      parsed.data.ids,
+      parsed.data.add_list_ids,
+      parsed.data.remove_list_ids,
+    );
 
     return json({ ok: true });
   } catch (error) {

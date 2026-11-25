@@ -28,7 +28,7 @@ export interface EnrollmentRow {
 export interface EnrollmentLead {
   id: string;
   full_name: string;
-  email: string;
+  email: string | null;
   company: string | null;
   job_title: string | null;
 }
