@@ -17,6 +17,12 @@
 
 ---
 
+## 2026-11-25 — M7 merged to main
+
+- **Changed:** The M7 work — Finder, the swappable Generect provider, LinkedIn lead import, contact profile cards and bios, company logos, multi-list add, highlighted-row list pickers, cross-folder list moves, optional lead emails, idempotent draft creation, and three review passes — is merged to `main` at merge commit `4dc973e` (branch `milestone-7-finder-import-profiles-2026-11-24-022320`, kept). Not deployed or production-verified; migration `20261124120000` is applied to the linked project.
+- **Why:** Every merge-blocking review finding is fixed and the checks pass; deployment and production verification are the remaining milestone steps.
+- **Where:** merge commit `4dc973e`; no new code in this entry. Typecheck, lint, 1147 tests in 86 files, and build pass on the merged tree.
+
 ## 2026-11-25 — M7 review High/Medium fixes; Low notes deferred to M8
 
 - **Fixed (High):** the wizard preview's base render no longer breaks on a subjectless follow-up with a per-recipient subject override. The base's inherited subject now comes from the step's own subject source (`inheritedSubjectForStep`), so a recipient override cannot blank it; when a step needs the override to render at all, `renderPreviewBase` computes the subject and body bases independently, so a body repair cannot freeze the subject (and vice versa). Regression tests cover both fields.
