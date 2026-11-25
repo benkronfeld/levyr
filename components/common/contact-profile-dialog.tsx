@@ -45,6 +45,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+/** Why the server produced no bio; a missing reason uses the generic message. */
+const BIO_FAILURE_COPY: Record<string, string> = {
+  not_configured:
+    "Bio generation isn't configured on the server (Tavily and DeepSeek keys, plus DEEPSEEK_MODEL).",
+  search_failed: "The web search failed. Try again in a minute.",
+  empty_results: "No web results were found for this contact.",
+  model_failed:
+    "The AI provider rejected the request. Check the DeepSeek key and DEEPSEEK_MODEL (deepseek-flash).",
+  ungrounded: "No bio could be grounded in the web results. Try again.",
+};
+
 /** The muted dash used when a profile fact is empty. */
 export function ProfileEmptyValue() {
   return <span className="text-gray-500">—</span>;
@@ -99,7 +110,14 @@ export function ContactProfileDialog({
       const data: unknown = await response.json();
       const next = isRecord(data) && typeof data.bio === "string" ? data.bio : null;
       if (next === null) {
-        setError("No bio could be generated.");
+        const reason =
+          isRecord(data) && typeof data.reason === "string"
+            ? data.reason
+            : null;
+        setError(
+          (reason !== null ? BIO_FAILURE_COPY[reason] : undefined) ??
+            "No bio could be generated.",
+        );
         return;
       }
 

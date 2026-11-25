@@ -26,9 +26,19 @@ import {
 } from "./prompts";
 import { extractThreeSentences } from "./text";
 
+/** Why a bio could not be generated; the card turns this into specific copy. */
+export type BioFailureReason =
+  | "not_configured"
+  | "search_failed"
+  | "empty_results"
+  | "model_failed"
+  | "ungrounded";
+
 export interface BioResult {
   bio: string | null;
   sources: string[];
+  /** Null when a bio was produced or read from the cache. */
+  reason: BioFailureReason | null;
 }
 
 export interface BioOptions {
@@ -36,8 +46,20 @@ export interface BioOptions {
   regenerate?: boolean;
 }
 
-function emptyBio(): BioResult {
-  return { bio: null, sources: [] };
+function failedBio(reason: BioFailureReason): BioResult {
+  // Never log names, emails, or search text; the reason and a provider kind
+  // are enough to diagnose a failure from the server logs.
+  console.error(`bio generation failed: ${reason}`);
+  return { bio: null, sources: [], reason };
+}
+
+/** A provider error's short kind (e.g. "rate_limited") for the server log. */
+function providerFailureLabel(error: unknown): string {
+  if (error instanceof Error) {
+    const kind = (error as { kind?: unknown }).kind;
+    return typeof kind === "string" && kind !== "" ? kind : error.name;
+  }
+  return "unknown_error";
 }
 
 /** Domains that identify a person, not an employer; they make poor context. */
@@ -86,23 +108,29 @@ export function websiteDomain(website: string | null): string | null {
   }
 }
 
-/** One Tavily search and one DeepSeek call; every failure degrades to null. */
+/**
+ * One Tavily search and one DeepSeek call; every failure degrades to a null
+ * bio with a reason the card can show.
+ */
 async function runBioPipeline(input: {
   query: string;
   instructions: string;
   buildPrompt: (results: readonly TavilyResult[]) => string;
 }): Promise<BioResult> {
-  if (!isTavilyConfigured() || !isDeepseekConfigured()) return emptyBio();
+  if (!isTavilyConfigured() || !isDeepseekConfigured()) {
+    return failedBio("not_configured");
+  }
 
   let results: TavilyResult[];
   try {
     const response = await searchTavily({ query: input.query, maxResults: 5 });
     results = trimResults(response.results);
-  } catch {
-    return emptyBio();
+  } catch (error) {
+    console.error("bio search failed:", providerFailureLabel(error));
+    return failedBio("search_failed");
   }
 
-  if (results.length === 0) return emptyBio();
+  if (results.length === 0) return failedBio("empty_results");
 
   let text: string;
   try {
@@ -110,19 +138,20 @@ async function runBioPipeline(input: {
       instructions: input.instructions,
       prompt: input.buildPrompt(results),
     });
-  } catch {
-    return emptyBio();
+  } catch (error) {
+    console.error("bio model failed:", providerFailureLabel(error));
+    return failedBio("model_failed");
   }
 
   const bio = extractThreeSentences(text, resultsCorpus(results));
-  if (bio === null) return emptyBio();
+  if (bio === null) return failedBio("ungrounded");
 
-  return { bio, sources: sourcesFromResults(results) };
+  return { bio, sources: sourcesFromResults(results), reason: null };
 }
 
 /**
  * Returns the lead's cached bio, or generates and caches one. A provider
- * failure returns `{ bio: null }` so the profile can offer Generate again.
+ * failure returns `{ bio: null, reason }` so the profile can say what failed.
  * `regenerate` skips the cache and replaces the stored bio.
  */
 export async function generateLeadBio(
@@ -137,7 +166,7 @@ export async function generateLeadBio(
     typeof lead.bio === "string" &&
     lead.bio.trim() !== ""
   ) {
-    return { bio: lead.bio, sources: [] };
+    return { bio: lead.bio, sources: [], reason: null };
   }
 
   const company = lead.company?.trim() ?? "";
@@ -174,7 +203,7 @@ export async function generateLeadBio(
 
 /**
  * Returns the company's cached bio, or generates and caches one. A provider
- * failure returns `{ bio: null }` so the profile can offer Generate again.
+ * failure returns `{ bio: null, reason }` so the profile can say what failed.
  * `regenerate` skips the cache and replaces the stored bio.
  */
 export async function generateCompanyBio(
@@ -189,7 +218,7 @@ export async function generateCompanyBio(
     typeof company.bio === "string" &&
     company.bio.trim() !== ""
   ) {
-    return { bio: company.bio, sources: [] };
+    return { bio: company.bio, sources: [], reason: null };
   }
 
   const domain = websiteDomain(company.website);

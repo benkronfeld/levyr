@@ -102,7 +102,7 @@ Ten lookups were run against existing People records on 2026-11-19 with Hunter: 
 ## Operational notes
 
 - No migration: `found_emails` and its owner-only, SELECT-only RLS already existed. Writes use `supabaseAdmin()`.
-- Env: `GENERECT_API_KEY`, `TAVILY_API_KEY`, `DEEPSEEK_API_KEY`, `DEEPSEEK_MODEL` (confirmed model `DeepSeek-V4.1-Flash-1017`). `HUNTER_API_KEY` is read only if the Hunter adapter is selected in `lib/finder/provider.ts`. Tavily is optional for the bio (it degrades) but required for an import (`import_unavailable` without it); DeepSeek is optional for an import (the snippet parser runs instead) and required only for the bio.
+- Env: `GENERECT_API_KEY`, `TAVILY_API_KEY`, `DEEPSEEK_API_KEY`, `DEEPSEEK_MODEL` (confirmed model `deepseek-flash`). `HUNTER_API_KEY` is read only if the Hunter adapter is selected in `lib/finder/provider.ts`. Tavily is optional for the bio (it degrades) but required for an import (`import_unavailable` without it); DeepSeek is optional for an import (the snippet parser runs instead) and required only for the bio.
 - AI SDK 7 (`ai` + `@ai-sdk/deepseek`) is ESM-only and requires Node ≥ 22, both locally and on Vercel.
 - Import and bio routes set `maxDuration = 60`; outbound timeouts are 12 s (Tavily), 15 s (finder), and 20 s (DeepSeek).
 - `found_emails` is a cache, not a lead source: nothing in the Finder creates a lead except Add to list.
