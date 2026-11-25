@@ -72,7 +72,8 @@ export function FinderWorkspace({ tree }: FinderWorkspaceProps) {
 
   const searchAbort = useRef<AbortController | null>(null);
   const bioAbort = useRef<AbortController | null>(null);
-  // One bio request per lookup id per session; never retried.
+  // The last lookup id a bio was requested for. A new search clears it, so an
+  // aborted or failed request can be retried; a cached bio is never re-bought.
   const bioRequested = useRef<string | null>(null);
 
   const hasLists = listGroups(tree).length > 0;
@@ -146,6 +147,7 @@ export function FinderWorkspace({ tree }: FinderWorkspaceProps) {
     searchAbort.current?.abort();
     bioAbort.current?.abort();
     bioAbort.current = null;
+    bioRequested.current = null;
     const controller = new AbortController();
     searchAbort.current = controller;
     setSearching(true);

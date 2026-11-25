@@ -17,6 +17,15 @@
 
 ---
 
+## 2026-11-25 — M7 review High/Medium fixes; Low notes deferred to M8
+
+- **Fixed (High):** the wizard preview's base render no longer breaks on a subjectless follow-up with a per-recipient subject override. The base's inherited subject now comes from the step's own subject source (`inheritedSubjectForStep`), so a recipient override cannot blank it; when a step needs the override to render at all, `renderPreviewBase` computes the subject and body bases independently, so a body repair cannot freeze the subject (and vice versa). Regression tests cover both fields.
+- **Fixed (Medium):** a new Finder search clears the bio-request marker, so an aborted or failed bio request can be retried; a cached bio is still never re-bought.
+- **Applied (deployment):** migration `20261124120000_sequence_create_idempotency.sql` was applied to the linked project on 2026-11-25 (`npx supabase db push --remote`); nothing remains pending for this branch.
+- **Deferred to M8 (Low):** one-word Finder name shows a domain error; list-refile error mapping and non-transactional move+rename; idempotent create retry does not reconcile a changed name/audience; import cache-write failure is unlogged; `isFinderLookup` does not validate `bio`; the logo fetch's denylist SSRF guard and one-chunk read overrun; stale helper-extraction comments; and the late “Added to …” message can show on a later result. None affects send or data safety.
+- **Why:** Clear the blocking/High/Medium findings from the second `/review-branch` pass and schedule the remaining Low notes for the next milestone.
+- **Where:** `lib/sequences/preview-base.ts` (new), `app/api/sequences/[id]/preview/route.ts`, `components/finder/finder-workspace.tsx`, `lib/sequences/preview-base.test.ts` (new). Typecheck, lint, **1,147 tests in 86 files**, and `npm run build` pass.
+
 ## 2026-11-24 — M7 review fixes and deferred-helper cleanups
 
 - **Fixed:** Profile-card **Regenerate** now actually replaces a stored bio: both bio routes accept an optional `{ regenerate: boolean }` body, the service skips the cache short-circuit when set, and the dialog sends it from Regenerate (Generate remains a normal request). A failed regeneration saves nothing and leaves the old bio in place.
@@ -24,7 +33,7 @@
 - **Changed:** Editing one field in the wizard **Preview** no longer freezes the other: the preview response returns the step's own render as `base_subject`/`base_html`, and the save helpers store null (inherit) for any field still equal to it or blank. Editing only the subject lets later template or lead-data changes still reach that recipient; an override that repairs a step which cannot render alone is kept (`has_subject_source` was removed).
 - **Changed:** Refiling a list through the edit dialog now goes through `move_list` (target container's complete order with the moved list appended, source renumbered), so positions never duplicate or gap.
 - **Changed:** The duplicated helpers are single modules: `selectInBatches` (`lib/supabase/batch.ts`) and `emailDomain` (`lib/email/domain.ts`), the latter now shared by the audience classifier, opt-out flow, and bio service.
-- **Added:** Idempotent draft creation: `POST /api/sequences` accepts a browser `client_token` (migration `20261124120000_sequence_create_idempotency.sql` adds nullable `sequences.client_token` and a partial unique index; **not yet applied to the linked project**), and the wizard reuses one token per draft, so a retry after a lost response returns the existing draft instead of a second empty one.
+- **Added:** Idempotent draft creation: `POST /api/sequences` accepts a browser `client_token` (migration `20261124120000_sequence_create_idempotency.sql` adds nullable `sequences.client_token` and a partial unique index; applied to the linked project on 2026-11-25), and the wizard reuses one token per draft, so a retry after a lost response returns the existing draft instead of a second empty one.
 - **Why:** Clear the blocking and Medium findings from the M7 branch review and the non-blocking review notes deferred from M5.
 - **Where:** `lib/bio/{service,schema}.ts`, `app/api/{leads,companies}/[id]/bio/route.ts`, `components/common/contact-profile-dialog.tsx`, `components/finder/{finder-result,finder-workspace}.tsx`, `lib/finder/{service,types}.ts`, `app/api/finder/search/route.ts`, `app/(app)/finder/error.tsx`, `lib/supabase/{batch,lists,sequences}.ts`, `lib/email/domain.ts`, `lib/sequences/{schema,audience}.ts`, `lib/supabase/templates.ts`, `app/api/sequences/route.ts`, `components/sequences/wizard/sequence-wizard.tsx`, and the related tests. Typecheck, lint, **1132 tests in 85 files**, and `npm run build` pass.
 

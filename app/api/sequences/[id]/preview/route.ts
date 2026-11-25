@@ -3,9 +3,12 @@ import { z } from "zod";
 import { apiOwnerGate } from "@/lib/api/owner";
 import { apiError, fieldErrors, json, parseJson } from "@/lib/api/responses";
 import { RenderError, renderEmail } from "@/lib/engine/render";
-import { hasSubjectSource } from "@/lib/engine/thread";
 import { classifyAudience } from "@/lib/sequences/audience";
 import { overrideKey } from "@/lib/sequences/overrides";
+import {
+  inheritedSubjectForStep,
+  renderPreviewBase,
+} from "@/lib/sequences/preview-base";
 import {
   PREVIEW_LEAD_CAP,
   PREVIEW_RENDER_CAP,
@@ -149,10 +152,6 @@ export async function POST(
         // A recipient override wins per field over the step override.
         const subjectOverride = override?.subject ?? step.subject_override;
         const templateSubject = template?.subject ?? null;
-        const hasOwnSubject = hasSubjectSource({
-          templateSubject,
-          subjectOverride,
-        });
         const common = {
           lead_id: lead.id,
           lead_full_name: lead.full_name,
@@ -161,10 +160,13 @@ export async function POST(
           overridden: override !== undefined,
         };
         // A blank follow-up subject reuses the lead's previous subject,
-        // matching the send path's reply-in-thread behavior.
-        const inheritedSubject = hasOwnSubject
-          ? templateSubject
-          : (lastSubjectByLead.get(lead.id) ?? null);
+        // matching the send path's reply-in-thread behavior. The step's own
+        // source decides; a recipient override never changes the base.
+        const inheritedSubject = inheritedSubjectForStep({
+          templateSubject,
+          stepSubjectOverride: step.subject_override,
+          previousSubject: lastSubjectByLead.get(lead.id) ?? null,
+        });
 
         try {
           const rendered = renderEmail({
@@ -183,24 +185,18 @@ export async function POST(
           let baseSubject = rendered.subject;
           let baseHtml = rendered.html;
           if (override !== undefined) {
-            try {
-              const baseRender = renderEmail({
-                subject: inheritedSubject,
-                bodyHtml: template?.body ?? null,
-                lead: renderLead(lead),
-                subjectOverride: step.subject_override,
-                bodyOverride: step.body_override,
-                pixelUrl: null,
-              });
-              baseSubject = baseRender.subject;
-              baseHtml = baseRender.html;
-            } catch {
-              // An override can repair a step that does not render alone.
-              // Blank base fields tell the client there is nothing to compare
-              // against, so the recipient's repair override is kept.
-              baseSubject = "";
-              baseHtml = "";
-            }
+            // The step without this recipient's override. Each field is
+            // computed independently when the step needs the override to
+            // render, so a repair never freezes the other field.
+            const base = renderPreviewBase({
+              subject: inheritedSubject,
+              bodyHtml: template?.body ?? null,
+              lead: renderLead(lead),
+              subjectOverride: step.subject_override,
+              bodyOverride: step.body_override,
+            });
+            baseSubject = base.subject;
+            baseHtml = base.html;
           }
 
           lastSubjectByLead.set(lead.id, rendered.subject);
