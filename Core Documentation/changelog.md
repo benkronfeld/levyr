@@ -17,6 +17,13 @@
 
 ---
 
+## 2026-11-25 — Bio failures report a reason
+
+- **Fixed:** Profile-bio generation no longer collapses every failure into “No bio could be generated.” The service now returns a `reason` (`not_configured`, `search_failed`, `empty_results`, `model_failed`, or `ungrounded`), logs that reason plus the provider kind server-side with no names, emails, or search text, and the profile card shows specific copy. A missing Tavily/DeepSeek key in a deployment now says so instead of looking like a data problem; an empty search and an ungrounded answer are distinguished too.
+- **Root cause found:** the documented model ID was invalid. `DeepSeek-V4.1-Flash-1017` is rejected by `api.deepseek.com` with 400 (“The supported API model names are deepseek-flash, deepseek-v4-pro”); with that value in `DEEPSEEK_MODEL`, every bio failed. The spec, setup checklist, `CLAUDE.md`, the Finder reference, and `.env.example` now use **`deepseek-flash`**; the deployed environment needs `DEEPSEEK_MODEL=deepseek-flash` and a redeploy.
+- **Why:** Bios were failing with a generic message while the exact provider pipeline was verified working locally against both Tavily and DeepSeek; the cause was hidden by the silent degradation path and a stale model ID in the setup docs.
+- **Where:** `lib/bio/service.ts`, `components/common/contact-profile-dialog.tsx`, `lib/bio/service.test.ts` (reason cases), `docs/reference/contact-profiles.md`, `gatherer-project-spec.md`, `gatherer-setup-checklist.md`, `CLAUDE.md`, and `.env.example`. Typecheck, lint, 1150 tests in 86 files, and build pass.
+
 ## 2026-11-25 — M7 merged to main
 
 - **Changed:** The M7 work — Finder, the swappable Generect provider, LinkedIn lead import, contact profile cards and bios, company logos, multi-list add, highlighted-row list pickers, cross-folder list moves, optional lead emails, idempotent draft creation, and three review passes — is merged to `main` at merge commit `4dc973e` (branch `milestone-7-finder-import-profiles-2026-11-24-022320`, kept). Not deployed or production-verified; migration `20261124120000` is applied to the linked project.

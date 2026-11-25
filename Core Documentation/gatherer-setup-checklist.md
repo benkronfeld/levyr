@@ -15,7 +15,7 @@ The spec is the source of truth for the design this checklist sets up:
 3. **Vercel project** linked to the repo. Set production branch to `main`. Note the production URL. - DONE
 4. **Google Cloud project** `gatherer`. - DONE
 5. **Generect** account: create an API token and fund the balance (billed per valid email). Confirm the current tier price (spec open item 1). - DONE
-6. **DeepSeek** account: create an API key; fund a small balance. Model ID is "DeepSeek-V4.1-Flash-1017". - DONE
+6. **DeepSeek** account: create an API key; fund a small balance. Model ID is "deepseek-flash" (the API also accepts `deepseek-v4-pro`; the old documented "DeepSeek-V4.1-Flash-1017" is rejected with 400). - DONE
 7. **Tavily** account: create an API key (free tier is enough to start). - DONE
 
 ## B. Generate secrets

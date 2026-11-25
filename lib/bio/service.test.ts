@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/leads", () => ({
@@ -85,12 +85,18 @@ function company(overrides: Partial<CompanyRow> = {}): CompanyRow {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  // Failure paths log a reason; keep the test output clean.
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
   vi.mocked(isTavilyConfigured).mockReturnValue(true);
   vi.mocked(isDeepseekConfigured).mockReturnValue(true);
   vi.mocked(searchTavily).mockResolvedValue({ results: RESULTS });
   vi.mocked(generatePlainText).mockResolvedValue(PERSON_SENTENCES);
   vi.mocked(saveLeadBio).mockResolvedValue(true);
   vi.mocked(saveCompanyBio).mockResolvedValue(true);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe("context helpers", () => {
@@ -116,6 +122,7 @@ describe("generateLeadBio", () => {
     await expect(generateLeadBio(LEAD_ID)).resolves.toEqual({
       bio: "Cached bio.",
       sources: [],
+      reason: null,
     });
     expect(searchTavily).not.toHaveBeenCalled();
     expect(generatePlainText).not.toHaveBeenCalled();
@@ -130,6 +137,7 @@ describe("generateLeadBio", () => {
     ).resolves.toEqual({
       bio: FRESH_SENTENCES,
       sources: ["https://acme.com/jane"],
+      reason: null,
     });
     expect(searchTavily).toHaveBeenCalledOnce();
     expect(saveLeadBio).toHaveBeenCalledWith(LEAD_ID, FRESH_SENTENCES, [
@@ -143,7 +151,11 @@ describe("generateLeadBio", () => {
 
     await expect(
       generateLeadBio(LEAD_ID, { regenerate: true }),
-    ).resolves.toEqual({ bio: null, sources: [] });
+    ).resolves.toEqual({
+      bio: null,
+      sources: [],
+      reason: "search_failed",
+    });
     expect(saveLeadBio).not.toHaveBeenCalled();
   });
 
@@ -213,6 +225,45 @@ describe("generateLeadBio", () => {
     await expect(generateLeadBio(LEAD_ID)).resolves.toEqual({
       bio: null,
       sources: [],
+      reason: "search_failed",
+    });
+    expect(saveLeadBio).not.toHaveBeenCalled();
+  });
+
+  it("reports empty search results", async () => {
+    vi.mocked(getLead).mockResolvedValue(lead());
+    vi.mocked(searchTavily).mockResolvedValue({ results: [] });
+
+    await expect(generateLeadBio(LEAD_ID)).resolves.toEqual({
+      bio: null,
+      sources: [],
+      reason: "empty_results",
+    });
+    expect(generatePlainText).not.toHaveBeenCalled();
+  });
+
+  it("reports a model failure", async () => {
+    vi.mocked(getLead).mockResolvedValue(lead());
+    vi.mocked(generatePlainText).mockRejectedValue(new Error("down"));
+
+    await expect(generateLeadBio(LEAD_ID)).resolves.toEqual({
+      bio: null,
+      sources: [],
+      reason: "model_failed",
+    });
+    expect(saveLeadBio).not.toHaveBeenCalled();
+  });
+
+  it("reports an ungrounded answer", async () => {
+    vi.mocked(getLead).mockResolvedValue(lead());
+    vi.mocked(generatePlainText).mockResolvedValue(
+      "Completely unrelated text. Another unrelated statement. A third unrelated line.",
+    );
+
+    await expect(generateLeadBio(LEAD_ID)).resolves.toEqual({
+      bio: null,
+      sources: [],
+      reason: "ungrounded",
     });
     expect(saveLeadBio).not.toHaveBeenCalled();
   });
@@ -223,6 +274,7 @@ describe("generateLeadBio", () => {
 
     await expect(generateLeadBio(LEAD_ID)).resolves.toMatchObject({
       bio: null,
+      reason: "not_configured",
     });
     expect(searchTavily).not.toHaveBeenCalled();
   });
@@ -262,6 +314,7 @@ describe("generateCompanyBio", () => {
     await expect(generateCompanyBio(COMPANY_ID)).resolves.toEqual({
       bio: "Cached company bio.",
       sources: [],
+      reason: null,
     });
     expect(searchTavily).not.toHaveBeenCalled();
   });
