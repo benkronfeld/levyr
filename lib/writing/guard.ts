@@ -283,17 +283,13 @@ function parseAttributes(source: string): {
         index += 1;
       }
       const quote = source[index];
-      if (quote === undefined || quote === ">") {
-        // The browser abandons an attribute with no value at the tag end.
-        continue;
-      }
       if (quote === '"' || quote === "'") {
         index += 1;
         const start = index;
         while (index < source.length && source[index] !== quote) index += 1;
         value = source.slice(start, index);
         if (source[index] === quote) index += 1;
-      } else {
+      } else if (quote !== undefined && quote !== ">") {
         const start = index;
         while (
           index < source.length &&
@@ -304,6 +300,8 @@ function parseAttributes(source: string): {
         }
         value = source.slice(start, index);
       }
+      // `undefined` (or a stray `>`) means the tag ended right after `=`;
+      // the browser keeps the attribute with an empty value.
     }
 
     const key = name.toLowerCase();

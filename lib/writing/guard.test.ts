@@ -243,10 +243,17 @@ describe("guardWritingSuggestion", () => {
     ).toContain("tag_mismatch");
   });
 
-  it("does not invent a valueless href the browser abandons", () => {
+  it("keeps the empty href a browser records for a missing value", () => {
     expect(
       codes(
         { subject: "", body: '<p>Hi <a href="">x</a></p>' },
+        { subject: "", body: "<p>Hi <a href=>x</a></p>" },
+      ),
+    ).toEqual([]);
+
+    expect(
+      codes(
+        { subject: "", body: "<p>Hi <a>x</a></p>" },
         { subject: "", body: "<p>Hi <a href=>x</a></p>" },
       ),
     ).toContain("link_changed");

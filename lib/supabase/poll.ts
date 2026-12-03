@@ -39,12 +39,15 @@ export interface InsertEventInput {
   type: PollEventType;
   snippet?: string | null;
   sourceMessageId: string;
+  /** The message's own arrival time; the DB default (`now()`) when null. */
+  occurredAt?: string | null;
 }
 
 /** The classified message fields the application layer needs to write. */
 export interface PollClassification {
   sourceMessageId: string;
   snippet?: string | null;
+  occurredAt?: string | null;
 }
 
 export interface AppliedPollAction {
@@ -213,6 +216,12 @@ export async function insertEvent(input: InsertEventInput): Promise<boolean> {
   if (typeof input.snippet === "string" && input.snippet !== "") {
     row.snippet = input.snippet;
   }
+  if (
+    typeof input.occurredAt === "string" &&
+    Number.isFinite(Date.parse(input.occurredAt))
+  ) {
+    row.occurred_at = input.occurredAt;
+  }
 
   const { data, error } = await supabaseAdmin()
     .from("events")
@@ -247,6 +256,7 @@ export async function applyPollAction(
       type: action.event,
       snippet: action.event === "reply" ? (classified.snippet ?? null) : null,
       sourceMessageId: classified.sourceMessageId,
+      occurredAt: classified.occurredAt ?? null,
     });
   }
 

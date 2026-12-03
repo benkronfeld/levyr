@@ -68,6 +68,8 @@ export interface GmailMessageMeta {
   labelIds: string[];
   snippet: string;
   headers: Record<string, string>;
+  /** Gmail's own arrival timestamp, epoch milliseconds as a string. */
+  internalDate?: string | null;
 }
 
 /** One message inside a thread fetched with `format=metadata`. */

@@ -120,6 +120,8 @@ async function applyCompanyTags(
 async function importLeadRow(
   input: CsvImportInput,
   row: readonly string[],
+  /** Emails already claimed by an earlier row in this file. */
+  seenEmails: Set<string>,
 ): Promise<RowOutcome> {
   const parsed = leadCreateSchema.safeParse({
     full_name: cellAt(row, input.mapping.full_name) ?? "",
@@ -135,6 +137,17 @@ async function importLeadRow(
     return { status: "failed", message: firstIssueMessage(parsed.error) };
   }
 
+  // Claim the address before any await: the batch runs concurrently, so a
+  // second row with the same email must not race the first into createLead.
+  const email = parsed.data.email;
+  const emailKey = email === null ? null : email.trim().toLowerCase();
+  if (emailKey !== null) {
+    if (seenEmails.has(emailKey)) {
+      return { status: "skipped", message: "Duplicate email" };
+    }
+    seenEmails.add(emailKey);
+  }
+
   try {
     await createLead(parsed.data);
     return { status: "imported" };
@@ -142,6 +155,8 @@ async function importLeadRow(
     if (error instanceof DataError && error.code === "duplicate_email") {
       return { status: "skipped", message: "Duplicate email" };
     }
+    // The import failed for another reason; let a later-batch duplicate try.
+    if (emailKey !== null) seenEmails.delete(emailKey);
     logFailure("lead row", error);
     return { status: "failed", message: rowFailureMessage(error) };
   }
@@ -190,13 +205,16 @@ export async function importCsvRows(
   if (list.type !== input.kind) throw new DataError("invalid_list");
 
   const outcomes: RowOutcome[] = [];
+  // Emails are claimed synchronously per row, so duplicates inside one batch
+  // are skipped without racing each other into createLead.
+  const seenEmails = new Set<string>();
 
   for (let start = 0; start < input.rows.length; start += CONCURRENCY) {
     const batch = input.rows.slice(start, start + CONCURRENCY);
     const results = await Promise.all(
       batch.map((row) =>
         input.kind === "leads"
-          ? importLeadRow(input, row)
+          ? importLeadRow(input, row, seenEmails)
           : importCompanyRow(input, row),
       ),
     );

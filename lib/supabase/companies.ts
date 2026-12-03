@@ -26,6 +26,9 @@ const COMPANY_FIELDS =
 /** Inner join so the list filter also limits the returned rows. */
 const COMPANY_IN_LIST_FIELDS = `${COMPANY_FIELDS},company_list_members!inner(list_id,position)`;
 
+/** PostgREST caps a response at 1,000 rows; this read pages past it. */
+const READ_PAGE_SIZE = 1_000;
+
 interface TagRecord {
   id: string;
   name: string;
@@ -93,17 +96,27 @@ async function getListIdsForCompanies(
   const result = new Map<string, string[]>();
   if (ids.length === 0) return result;
 
-  const { data, error } = await supabaseAdmin()
-    .from("company_list_members")
-    .select("company_id,list_id")
-    .in("company_id", ids);
+  const rows: { company_id: string; list_id: string }[] = [];
+  for (let from = 0; ; from += READ_PAGE_SIZE) {
+    const { data, error } = await supabaseAdmin()
+      .from("company_list_members")
+      .select("company_id,list_id")
+      .in("company_id", ids)
+      .order("company_id")
+      .order("list_id")
+      .range(from, from + READ_PAGE_SIZE - 1);
 
-  if (error) throw new Error(`getListIdsForCompanies failed: ${error.message}`);
+    if (error) {
+      throw new Error(`getListIdsForCompanies failed: ${error.message}`);
+    }
 
-  const rows = (data ?? []) as unknown as {
-    company_id: string;
-    list_id: string;
-  }[];
+    const page = (data ?? []) as unknown as {
+      company_id: string;
+      list_id: string;
+    }[];
+    rows.push(...page);
+    if (page.length < READ_PAGE_SIZE) break;
+  }
 
   for (const row of rows) {
     const current = result.get(row.company_id);
@@ -266,10 +279,14 @@ export async function createCompany(
     .insert({ company_id: companyId, list_id: input.list_id });
 
   if (membershipError) {
-    try {
-      await admin.from("companies").delete().eq("id", companyId);
-    } catch {
-      // Best effort: the original failure is the one that matters.
+    // Best effort: the original failure is the one that matters, but a failed
+    // cleanup leaves a stray company, so surface it instead of hiding it.
+    const { error: cleanupError } = await admin
+      .from("companies")
+      .delete()
+      .eq("id", companyId);
+    if (cleanupError) {
+      console.error("createCompany cleanup failed:", cleanupError.message);
     }
     throw new Error(
       `createCompany membership failed: ${membershipError.message}`,

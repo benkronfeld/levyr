@@ -25,6 +25,9 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 const LEAD_COLUMNS =
   "id,full_name,email,linkedin_url,company,job_title,location,priority,bio,created_at";
 
+/** PostgREST caps a response at 1,000 rows; these reads page past it. */
+const READ_PAGE_SIZE = 1_000;
+
 /** The lead columns before memberships and sending status are attached. */
 interface LeadBaseRow {
   id: string;
@@ -64,6 +67,47 @@ function repositoryError(operation: string, message: string): Error {
   return new Error(`${operation} failed: ${message}`);
 }
 
+/** Every membership for these leads, paged past the 1,000-row cap. */
+async function readLeadMemberships(
+  leadIds: readonly string[],
+): Promise<MembershipRow[]> {
+  const rows: MembershipRow[] = [];
+  for (let from = 0; ; from += READ_PAGE_SIZE) {
+    const { data, error } = await supabaseAdmin()
+      .from("lead_list_members")
+      .select("lead_id,list_id")
+      .in("lead_id", leadIds)
+      .order("lead_id")
+      .order("list_id")
+      .range(from, from + READ_PAGE_SIZE - 1);
+    if (error) throw repositoryError("hydrateLeads", error.message);
+    const page = (data ?? []) as unknown as MembershipRow[];
+    rows.push(...page);
+    if (page.length < READ_PAGE_SIZE) break;
+  }
+  return rows;
+}
+
+/** Every enrollment for these leads, paged past the 1,000-row cap. */
+async function readLeadEnrollments(
+  leadIds: readonly string[],
+): Promise<EnrollmentDbRow[]> {
+  const rows: EnrollmentDbRow[] = [];
+  for (let from = 0; ; from += READ_PAGE_SIZE) {
+    const { data, error } = await supabaseAdmin()
+      .from("enrollments")
+      .select("id,lead_id,status,created_at")
+      .in("lead_id", leadIds)
+      .order("id")
+      .range(from, from + READ_PAGE_SIZE - 1);
+    if (error) throw repositoryError("hydrateLeads", error.message);
+    const page = (data ?? []) as unknown as EnrollmentDbRow[];
+    rows.push(...page);
+    if (page.length < READ_PAGE_SIZE) break;
+  }
+  return rows;
+}
+
 /**
  * Attaches `list_ids` and the derived `sending_status` to a page of lead rows
  * using two batched queries rather than per-row lookups.
@@ -76,33 +120,19 @@ async function hydrateLeads(
   const leadIds = rows.map((row) => row.id);
 
   const [memberships, enrollments] = await Promise.all([
-    supabaseAdmin()
-      .from("lead_list_members")
-      .select("lead_id,list_id")
-      .in("lead_id", leadIds),
-    supabaseAdmin()
-      .from("enrollments")
-      .select("id,lead_id,status,created_at")
-      .in("lead_id", leadIds),
+    readLeadMemberships(leadIds),
+    readLeadEnrollments(leadIds),
   ]);
 
-  if (memberships.error) {
-    throw repositoryError("hydrateLeads", memberships.error.message);
-  }
-  if (enrollments.error) {
-    throw repositoryError("hydrateLeads", enrollments.error.message);
-  }
-
   const listIdsByLead = new Map<string, string[]>();
-  for (const row of (memberships.data ?? []) as unknown as MembershipRow[]) {
+  for (const row of memberships) {
     const current = listIdsByLead.get(row.lead_id);
     if (current === undefined) listIdsByLead.set(row.lead_id, [row.list_id]);
     else current.push(row.list_id);
   }
 
   const enrollmentsByLead = new Map<string, EnrollmentRow[]>();
-  for (const row of (enrollments.data ??
-    []) as unknown as EnrollmentDbRow[]) {
+  for (const row of enrollments) {
     const enrollment: EnrollmentRow = {
       id: row.id,
       status: row.status,
@@ -356,13 +386,24 @@ export async function createLead(input: LeadCreateInput): Promise<LeadRow> {
     list_id: listId,
   }));
 
+  // Idempotent: a concurrent adoption may have written the same membership,
+  // and that must not surface as a failure that deletes the lead.
   const { error: membershipError } = await supabaseAdmin()
     .from("lead_list_members")
-    .insert(memberships);
+    .upsert(memberships, {
+      onConflict: "lead_id,list_id",
+      ignoreDuplicates: true,
+    });
 
   if (membershipError) {
     // Best effort: leave no lead behind when its memberships could not be saved.
-    await supabaseAdmin().from("leads").delete().eq("id", leadId);
+    const { error: cleanupError } = await supabaseAdmin()
+      .from("leads")
+      .delete()
+      .eq("id", leadId);
+    if (cleanupError) {
+      console.error("createLead cleanup failed:", cleanupError.message);
+    }
     throw repositoryError("createLead", membershipError.message);
   }
 

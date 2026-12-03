@@ -35,6 +35,17 @@ const MAX_PAGES = 20;
 const MAX_REFS = 500;
 const SNIPPET_LIMIT = 300;
 
+/** Gmail's internalDate (epoch milliseconds as a string) as ISO, or null. */
+function internalDateToIso(value: string | null | undefined): string | null {
+  if (typeof value !== "string") return null;
+  const ms = Number(value);
+  // toISOString rejects a date outside ±8.64e15 ms; keep a bad API value from
+  // throwing and fall back to the column's now() default.
+  return Number.isFinite(ms) && ms > 0 && ms <= 8_640_000_000_000_000
+    ? new Date(ms).toISOString()
+    : null;
+}
+
 export interface CheckedMessage {
   id: string;
   thread_id: string;
@@ -225,6 +236,9 @@ export async function checkMailbox(
       const applied = await applyPollAction(action, matched, {
         sourceMessageId: meta.id,
         snippet: meta.snippet ?? "",
+        // The reply's arrival time, not the poll's detection time, so opening
+        // a thread after the reply arrived marks it read.
+        occurredAt: internalDateToIso(meta.internalDate),
       });
 
       if (matched !== null && action.enrollment !== null) {

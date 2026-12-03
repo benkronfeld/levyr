@@ -1,0 +1,65 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// The service imports server-only repositories; they are mocked below.
+vi.mock("server-only", () => ({}));
+
+vi.mock("@/lib/supabase/leads", () => ({ createLead: vi.fn() }));
+vi.mock("@/lib/supabase/companies", () => ({
+  addCompanyTag: vi.fn(),
+  createCompany: vi.fn(),
+}));
+vi.mock("@/lib/supabase/lists", () => ({ getList: vi.fn() }));
+vi.mock("@/lib/supabase/tags", () => ({ createOrGetTag: vi.fn() }));
+
+import { createLead } from "@/lib/supabase/leads";
+import { getList } from "@/lib/supabase/lists";
+
+import { importCsvRows } from "./csv-service";
+
+const LIST_ID = "00000000-0000-4000-8000-000000000001";
+
+const INPUT = {
+  kind: "leads" as const,
+  listId: LIST_ID,
+  headers: ["Name", "Email"],
+  mapping: { full_name: 0, email: 1 },
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(getList).mockResolvedValue({
+    id: LIST_ID,
+    type: "leads",
+  } as unknown as Awaited<ReturnType<typeof getList>>);
+  vi.mocked(createLead).mockResolvedValue(
+    {} as Awaited<ReturnType<typeof createLead>>,
+  );
+});
+
+describe("importCsvRows", () => {
+  it("skips duplicate emails within one file before they can race", async () => {
+    const summary = await importCsvRows({
+      ...INPUT,
+      rows: [
+        ["Jane Doe", "jane@example.com"],
+        ["Jane Again", "JANE@example.com"],
+      ],
+    });
+
+    expect(summary).toMatchObject({ imported: 1, skipped: 1, failed: 0 });
+    expect(createLead).toHaveBeenCalledTimes(1);
+  });
+
+  it("imports distinct emails", async () => {
+    const summary = await importCsvRows({
+      ...INPUT,
+      rows: [
+        ["Jane Doe", "jane@example.com"],
+        ["John Doe", "john@example.com"],
+      ],
+    });
+
+    expect(summary).toMatchObject({ imported: 2, skipped: 0, failed: 0 });
+    expect(createLead).toHaveBeenCalledTimes(2);
+  });
+});
