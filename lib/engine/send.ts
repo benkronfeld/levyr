@@ -247,9 +247,11 @@ export async function sendClaimedMessage(
       await failAndStop(message, "mailbox_not_found");
       return { status: "failed", error: "mailbox_not_found" };
     }
-    // Unknown failure: leave the row `sending` for reconciliation.
+    // Nothing has been sent yet, so a requeue is safe and avoids a transient
+    // DB/network blip being recorded later as an unconfirmed send.
     console.error("tick mailbox access failed:", errorName(error));
-    return { status: "ambiguous" };
+    await requeueQuietly(message.messageId);
+    return { status: "requeued", reason: "mailbox_access_failed" };
   }
 
   // 2. Live preflight. It applies its own side effects (cancel/bounce/stop).
@@ -262,8 +264,10 @@ export async function sendClaimedMessage(
       await requeueQuietly(message.messageId);
       return { status: "paused", error: "mailbox_token_invalid" };
     }
+    // The preflight only reads; nothing was sent, so requeue for the next tick.
     console.error("tick preflight failed:", errorName(error));
-    return { status: "ambiguous" };
+    await requeueQuietly(message.messageId);
+    return { status: "requeued", reason: "preflight_failed" };
   }
   if (!preflight.ok) {
     if (preflight.action === "requeue") {

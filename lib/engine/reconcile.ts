@@ -7,7 +7,7 @@ import { TokenCipherError } from "@/lib/crypto/token-cipher";
 import { markSentAndAdvance, runAfterSend } from "@/lib/engine/after-send";
 import type { ClaimedMessage } from "@/lib/engine/types";
 import { getMailboxAccess } from "@/lib/spike/access";
-import { setEnrollmentStatus } from "@/lib/supabase/enrollments";
+import { stopEnrollmentIfActive } from "@/lib/supabase/enrollments";
 import {
   cancelRemainingMessages,
   clearAfterSendPending,
@@ -59,9 +59,14 @@ function isTransientReconcileError(error: unknown): boolean {
 async function markUnconfirmed(row: MessageRow): Promise<RowOutcome> {
   const attempts = await recordReconcileAttempt(row.id, true);
   if (attempts !== null && attempts >= MAX_RECONCILE_ATTEMPTS) {
-    await failMessage(row.id, "send_unconfirmed");
+    // Stop the sequence before marking the row terminal: if any write fails,
+    // the row stays `sending` and the next tick retries the whole sequence
+    // instead of leaving an active enrollment with no queued message.
     await cancelRemainingMessages(row.enrollment_id, "send_unconfirmed");
-    await setEnrollmentStatus(row.enrollment_id, "stopped");
+    // Only an active enrollment is stopped; a reply/bounce/completion keeps
+    // its terminal status.
+    await stopEnrollmentIfActive(row.enrollment_id);
+    await failMessage(row.id, "send_unconfirmed");
     return "failed";
   }
   return "pending";
@@ -119,7 +124,9 @@ async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
     return markUnconfirmed(row);
   }
 
-  const sentAt = new Date().toISOString();
+  // The claim time is much closer to the real send than reconciliation time,
+  // so next-step scheduling and the daily-cap date do not drift.
+  const sentAt = row.claimed_at ?? new Date().toISOString();
   const renderedSubject = row.rendered_subject ?? "";
   const renderedBody = row.rendered_body ?? "";
   const renderedBodyText = row.rendered_body_text ?? "";
@@ -147,7 +154,7 @@ async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
       return "reconciled";
     } catch (error) {
       console.error("tick reconcile persist failed:", errorName(error));
-      return "pending";
+      return noteTransient(row);
     }
   }
 
@@ -169,7 +176,7 @@ async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
     return "reconciled";
   } catch (error) {
     console.error("tick reconcile persist failed:", errorName(error));
-    return "pending";
+    return noteTransient(row);
   }
 }
 
@@ -219,6 +226,11 @@ export async function resumePendingAfterSend(
 
   for (const row of rows) {
     if (row.rfc822_message_id === null) {
+      // Nothing can rebuild the context; clear the flag so this row does not
+      // occupy a resume slot forever.
+      await clearAfterSendPending(row.id).catch((error) => {
+        console.error("tick after-send clear failed:", errorName(error));
+      });
       result.pending += 1;
       continue;
     }
@@ -226,6 +238,9 @@ export async function resumePendingAfterSend(
     try {
       const message = await getClaimedMessageByRfc822Id(row.rfc822_message_id);
       if (message === null) {
+        await clearAfterSendPending(row.id).catch((error) => {
+          console.error("tick after-send clear failed:", errorName(error));
+        });
         result.pending += 1;
         continue;
       }

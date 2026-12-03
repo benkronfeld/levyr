@@ -99,6 +99,33 @@ export async function setEnrollmentStatus(
   }
 }
 
+/**
+ * Stops an enrollment only while it is still `active`, so a reconcile that
+ * races a reply, bounce, or completion cannot relabel a terminal status.
+ */
+export async function stopEnrollmentIfActive(id: string): Promise<void> {
+  const { data, error } = await supabaseAdmin()
+    .from("enrollments")
+    .update({ status: "stopped" })
+    .eq("id", id)
+    .eq("status", "active")
+    .select("sequence_id");
+
+  if (error) throw repositoryError("stopEnrollmentIfActive", error.message);
+
+  const row = ((data ?? []) as unknown as { sequence_id: string }[])[0];
+  if (row === undefined) return;
+
+  try {
+    await markSequenceCompletedIfDone(row.sequence_id);
+  } catch (completionError) {
+    console.error(
+      "stopEnrollmentIfActive completion failed:",
+      completionError instanceof Error ? completionError.name : "unknown error",
+    );
+  }
+}
+
 export async function setCurrentStep(
   id: string,
   step: number,

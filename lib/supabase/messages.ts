@@ -342,7 +342,10 @@ export async function markMessageSent(
       // A crash between here and after-send is resumed by the tick.
       after_send_pending: true,
     })
-    .eq("id", id);
+    .eq("id", id)
+    // Compare-and-set: never overwrite a row another reconcile already
+    // resolved (sent or failed).
+    .eq("status", "sending");
 
   if (error) throw repositoryError("markMessageSent", error.message);
 }
@@ -450,7 +453,9 @@ export async function failMessage(id: string, error: string): Promise<void> {
       claimed_at: null,
       next_attempt_at: null,
     })
-    .eq("id", id);
+    .eq("id", id)
+    // Compare-and-set: never overwrite a row another reconcile resolved.
+    .eq("status", "sending");
 
   if (updateError) throw repositoryError("failMessage", updateError.message);
 }
@@ -476,8 +481,10 @@ export async function cancelRemainingMessages(
 }
 
 /**
- * Rows stuck in `sending` past the cutoff that have reconciliation attempts
- * left. Never used to resend; used to look the RFC 822 Message-ID up in Gmail.
+ * Rows stuck in `sending` past the cutoff. Includes rows at or over the
+ * attempt cap so a partial failure (the counter committed but the fail write
+ * did not) is seen again and failed on the next visit. Never used to resend;
+ * only to look the RFC 822 Message-ID up in Gmail.
  */
 export async function getStuckSendingMessages(
   olderThanMinutes: number,
@@ -490,7 +497,6 @@ export async function getStuckSendingMessages(
     .select(MESSAGE_COLUMNS)
     .eq("status", "sending")
     .lt("claimed_at", cutoff)
-    .lt("reconcile_attempts", MAX_RECONCILE_ATTEMPTS)
     // Least-recently examined first, so a row that keeps returning pending
     // cannot monopolize the five recovery slots.
     .order("last_reconcile_at", { ascending: true, nullsFirst: true })

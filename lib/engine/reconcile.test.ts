@@ -8,7 +8,7 @@ vi.mock("@/lib/engine/after-send", () => ({
   runAfterSend: vi.fn(),
 }));
 vi.mock("@/lib/supabase/enrollments", () => ({
-  setEnrollmentStatus: vi.fn(),
+  stopEnrollmentIfActive: vi.fn(),
 }));
 vi.mock("@/lib/supabase/messages", () => ({
   cancelRemainingMessages: vi.fn(),

@@ -366,11 +366,6 @@ export async function createLead(
     await assertLeadLists(input.list_ids);
   }
 
-  // One nested insert, one transaction: the lead and its memberships commit
-  // (or roll back) together. A concurrent creator therefore sees a complete
-  // lead when its own insert conflicts, instead of an in-flight lead with no
-  // memberships that the adoption path could steal.
-  const listIds = [...new Set(input.list_ids)];
   const { data, error } = await supabaseAdmin()
     .from("leads")
     .insert({
@@ -381,7 +376,6 @@ export async function createLead(
       job_title: input.job_title,
       location: input.location,
       priority: input.priority,
-      lead_list_members: listIds.map((listId) => ({ list_id: listId })),
     })
     .select("id")
     .single();
@@ -396,6 +390,36 @@ export async function createLead(
   }
 
   const leadId = (data as unknown as { id: string }).id;
+  const memberships = [...new Set(input.list_ids)].map((listId) => ({
+    lead_id: leadId,
+    list_id: listId,
+  }));
+
+  // Idempotent: a concurrent adoption may have written the same membership,
+  // and that must not surface as a failure that deletes the lead.
+  const { error: membershipError } = await supabaseAdmin()
+    .from("lead_list_members")
+    .upsert(memberships, {
+      onConflict: "lead_id,list_id",
+      ignoreDuplicates: true,
+    });
+
+  if (membershipError) {
+    // Best effort: leave no lead behind when its memberships could not be saved.
+    const { error: cleanupError } = await supabaseAdmin()
+      .from("leads")
+      .delete()
+      .eq("id", leadId);
+    if (cleanupError) {
+      console.error("createLead cleanup failed:", cleanupError.message);
+    }
+    // A list deleted between validation and this insert is a client error.
+    if (isForeignKeyViolation(membershipError)) {
+      throw new DataError("invalid_list");
+    }
+    throw repositoryError("createLead", membershipError.message);
+  }
+
   const lead = await getLead(leadId);
   if (lead === null) {
     throw new Error("createLead failed: inserted lead could not be read back");
