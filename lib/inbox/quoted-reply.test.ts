@@ -93,6 +93,11 @@ describe("stripQuotedReplyText", () => {
     expect(stripQuotedReplyText(text)).toBe("Thanks!");
   });
 
+  it("keeps ordinary prose that starts with On without a date", () => {
+    const text = "Hi there.\nOn the call, she wrote:";
+    expect(stripQuotedReplyText(text)).toBe(text);
+  });
+
   it("leaves text with no quote unchanged", () => {
     const text = "Just a plain reply.\nTwo lines.";
     expect(stripQuotedReplyText(text)).toBe(text);

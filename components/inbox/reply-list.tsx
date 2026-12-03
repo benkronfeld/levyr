@@ -18,8 +18,11 @@ interface ReplyListProps {
   referenceNow: number;
   /** The owner's timezone from Settings > Defaults. */
   timeZone: string;
-  /** Threads opened this session, whose rows read as seen immediately. */
-  readThreadIds: ReadonlySet<string>;
+  /**
+   * Read cutoff per thread (milliseconds): a row at or before it is seen
+   * immediately; a newer reply is still unread.
+   */
+  readThreadCutoffs: ReadonlyMap<string, number>;
 }
 
 export function ReplyList({
@@ -28,14 +31,20 @@ export function ReplyList({
   onSelect,
   referenceNow,
   timeZone,
-  readThreadIds,
+  readThreadCutoffs,
 }: ReplyListProps) {
   return (
     <ul className="max-h-[calc(100vh-12rem)] divide-y divide-gray-200 overflow-hidden overflow-y-auto rounded-lg border border-gray-200 bg-white">
       {replies.map((reply) => {
         const selected = reply.id === selectedId;
         const name = displayName(reply);
-        const unread = reply.unread && !readThreadIds.has(reply.threadId);
+        const cutoff = readThreadCutoffs.get(reply.threadId);
+        const occurredMs = Date.parse(reply.occurredAt);
+        const seenHere =
+          cutoff !== undefined &&
+          Number.isFinite(occurredMs) &&
+          occurredMs <= cutoff;
+        const unread = reply.unread && !seenHere;
 
         return (
           <li key={reply.id}>

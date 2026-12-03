@@ -39,7 +39,9 @@ export function capBio(raw: string): string {
     truncatedByWords = true;
   }
 
-  if (value.length <= BIO_MAX_CHARS) {
+  // The ellipsis is part of the cap: a word cut that lands exactly on the
+  // limit must fall through to the budgeted cut rather than become 401.
+  if (value.length + (truncatedByWords ? 1 : 0) <= BIO_MAX_CHARS) {
     return truncatedByWords
       ? `${value.replace(/[.,;:!?]+$/, "")}…`
       : value;

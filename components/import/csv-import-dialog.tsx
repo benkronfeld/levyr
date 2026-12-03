@@ -111,6 +111,9 @@ export function CsvImportDialog({
 
   const abortRef = useRef<AbortController | null>(null);
   const autoCloseRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Bumped on close/reset/unmount and on every new file, so a slow read from
+  // an earlier file cannot repopulate the dialog.
+  const parseGenerationRef = useRef(0);
 
   function clearAutoClose() {
     if (autoCloseRef.current !== null) {
@@ -120,6 +123,7 @@ export function CsvImportDialog({
   }
 
   function reset() {
+    parseGenerationRef.current += 1;
     abortRef.current?.abort();
     abortRef.current = null;
     clearAutoClose();
@@ -142,6 +146,7 @@ export function CsvImportDialog({
 
   useEffect(() => {
     return () => {
+      parseGenerationRef.current += 1;
       abortRef.current?.abort();
       if (autoCloseRef.current !== null) clearTimeout(autoCloseRef.current);
     };
@@ -149,6 +154,7 @@ export function CsvImportDialog({
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const selected = event.target.files?.[0];
+    const generation = (parseGenerationRef.current += 1);
 
     setServerError(null);
     setSummary(null);
@@ -173,9 +179,14 @@ export function CsvImportDialog({
     try {
       text = await selected.text();
     } catch {
+      if (generation !== parseGenerationRef.current) return;
       setFileError("Could not read that file.");
       return;
     }
+
+    // The dialog closed or another file was chosen while this read was in
+    // flight; its result belongs to neither.
+    if (generation !== parseGenerationRef.current) return;
 
     let parsed;
     try {

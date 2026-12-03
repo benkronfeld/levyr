@@ -26,8 +26,8 @@ The model may change only human-readable words. A rewrite is rejected for:
 
 - a different HTML tag sequence (names, order, count; void tags normalize);
 - any changed `href` on `<a>` or `src` on `<img>` (entity differences such as `&amp;` are tolerated);
-- any added, removed, changed, or reordered `{{attribute|fallback}}` token, compared per field with the renderer's linear scanner (`scanTemplateTokens` in `lib/templates/render.ts`);
-- unsafe markup: `script`, `style`, `iframe`, `object`, `embed`, `form`, `meta`, `link`, `base`, `svg`, `on*` / `style` / `srcset` / `srcdoc` attributes, and `javascript:` / `vbscript:` / `data:text/html` URLs;
+- any added, removed, changed, or reordered `{{attribute|fallback}}` token, compared per field with the renderer's linear scanner (`scanTemplateTokens` in `lib/templates/render.ts`); a token moved out of the visible text (into a comment or an attribute) counts as removed, because it no longer personalizes the message;
+- unsafe markup: `script`, `style`, `iframe`, `object`, `embed`, `form`, `meta`, `link`, `base`, `svg`, `on*` / `style` / `srcset` / `srcdoc` attributes, duplicate attribute names (a browser keeps the first value), and `javascript:` / `vbscript:` / `data:text/html` URLs;
 - a subject invented where the draft had none, or dropped where it had one;
 - a new URL, a new multi-digit number, or a new email address in the visible text;
 - visible length outside 50–200% of the original when the original is at least 80 characters;

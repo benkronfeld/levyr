@@ -300,6 +300,40 @@ export async function listEnrollmentMessagePreviews(
     );
   }
 
+  // Scheduled and upcoming rows are rendered the way the send will render
+  // them, including the sequence mailbox's signature.
+  const { data: sequenceMailbox, error: sequenceError } = await supabaseAdmin()
+    .from("sequences")
+    .select("mailbox_id")
+    .eq("id", sequenceId)
+    .maybeSingle();
+  if (sequenceError) {
+    throw repositoryError(
+      "listEnrollmentMessagePreviews",
+      sequenceError.message,
+    );
+  }
+
+  const mailboxId =
+    (sequenceMailbox as { mailbox_id: string | null } | null)?.mailbox_id ??
+    null;
+  let signatureHtml: string | null = null;
+  if (mailboxId !== null) {
+    const { data: mailbox, error: mailboxError } = await supabaseAdmin()
+      .from("mailboxes")
+      .select("signature")
+      .eq("id", mailboxId)
+      .maybeSingle();
+    if (mailboxError) {
+      throw repositoryError(
+        "listEnrollmentMessagePreviews",
+        mailboxError.message,
+      );
+    }
+    signatureHtml =
+      (mailbox as { signature: string | null } | null)?.signature ?? null;
+  }
+
   return buildEngagementMessages({
     steps,
     templates: (templateResult.data ??
@@ -314,5 +348,6 @@ export async function listEnrollmentMessagePreviews(
       job_title: lead?.job_title ?? null,
     },
     enrollmentActive: row.status === "active",
+    signatureHtml,
   });
 }

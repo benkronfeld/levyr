@@ -93,6 +93,8 @@ export function buildEngagementMessages(input: {
   lead: EngagementLeadInput;
   /** False once the enrollment stopped, replied, bounced, or completed. */
   enrollmentActive: boolean;
+  /** The sending mailbox's signature, so previews match the real message. */
+  signatureHtml?: string | null;
 }): EngagementMessage[] {
   const templateById = new Map(
     input.templates.map((template) => [template.id, template]),
@@ -159,6 +161,7 @@ export function buildEngagementMessages(input: {
           subjectOverride: override?.subject ?? step.subject_override,
           bodyOverride: override?.body ?? step.body_override,
           pixelUrl: null,
+          signatureHtml: input.signatureHtml ?? null,
         });
         subject = rendered.subject;
         // Match the sent snapshot's document styling so a queued step and a

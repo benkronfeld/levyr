@@ -26,6 +26,8 @@ interface ParsedTag {
   name: string;
   kind: "open" | "close" | "void";
   attributes: Record<string, string>;
+  /** A repeated attribute name: browsers keep the first value, so it is unsafe. */
+  duplicateAttributes: boolean;
 }
 
 const VOID_ELEMENTS = new Set([
@@ -143,35 +145,190 @@ function tokenIssue(
   return "token_changed";
 }
 
-/** Quote-aware `>` search, so an attribute value like `title="a > b"` works. */
-function findTagEnd(html: string, from: number): number {
-  let quote: string | null = null;
+/** HTML's ASCII whitespace: tab, LF, FF, CR, and space (never Unicode `\s`). */
+function isHtmlSpace(char: string): boolean {
+  return (
+    char === " " ||
+    char === "\t" ||
+    char === "\n" ||
+    char === "\f" ||
+    char === "\r"
+  );
+}
 
-  for (let index = from; index < html.length; index += 1) {
-    const char = html[index];
-    if (quote !== null) {
-      if (char === quote) quote = null;
-    } else if (char === '"' || char === "'") {
-      quote = char;
-    } else if (char === ">") {
-      return index;
+type TagScanState =
+  | "tagName"
+  | "beforeAttribute"
+  | "attributeName"
+  | "afterAttributeName"
+  | "beforeAttributeValue"
+  | "quotedValue"
+  | "unquotedValue"
+  | "selfClosing";
+
+/**
+ * The `>` that ends a start/end tag, tracked through the tag, attribute, and
+ * self-closing states a browser uses. The tag name keeps `=` and quotes as
+ * ordinary characters, a `=` inside an unquoted value does not start a new
+ * value, and quotes only delimit a value right after `=`, so malformed markup
+ * cannot make the scan swallow a later `>` and hide a tag.
+ */
+function findTagEnd(html: string, from: number): number {
+  // An end tag starts with `/`; consume it, then scan the name.
+  let index = html[from] === "/" ? from + 1 : from;
+  let state: TagScanState = "tagName";
+  let quote = "";
+
+  for (; index < html.length; index += 1) {
+    const char = html[index] ?? "";
+
+    switch (state) {
+      case "tagName":
+        if (char === ">") return index;
+        if (isHtmlSpace(char)) state = "beforeAttribute";
+        else if (char === "/") state = "selfClosing";
+        break;
+      case "beforeAttribute":
+        if (char === ">") return index;
+        if (isHtmlSpace(char)) break;
+        if (char === "/") state = "selfClosing";
+        else state = "attributeName";
+        break;
+      case "attributeName":
+        if (char === ">") return index;
+        if (isHtmlSpace(char)) state = "afterAttributeName";
+        else if (char === "=") state = "beforeAttributeValue";
+        else if (char === "/") state = "selfClosing";
+        break;
+      case "afterAttributeName":
+        if (char === ">") return index;
+        if (isHtmlSpace(char)) break;
+        if (char === "=") state = "beforeAttributeValue";
+        else if (char === "/") state = "selfClosing";
+        else state = "attributeName";
+        break;
+      case "beforeAttributeValue":
+        if (char === ">") return index;
+        if (isHtmlSpace(char)) break;
+        if (char === '"' || char === "'") {
+          quote = char;
+          state = "quotedValue";
+        } else {
+          state = "unquotedValue";
+        }
+        break;
+      case "quotedValue":
+        if (char === quote) state = "beforeAttribute";
+        break;
+      case "unquotedValue":
+        if (char === ">") return index;
+        if (isHtmlSpace(char)) state = "beforeAttribute";
+        break;
+      case "selfClosing":
+        if (char === ">") return index;
+        // Reconsume in before-attribute-name: whitespace and `/` stay there;
+        // anything else starts a new attribute name.
+        if (isHtmlSpace(char) || char === "/") state = "beforeAttribute";
+        else state = "attributeName";
+        break;
     }
   }
 
   return -1;
 }
 
-function parseAttributes(source: string): Record<string, string> {
+function parseAttributes(source: string): {
+  attributes: Record<string, string>;
+  duplicate: boolean;
+} {
   const attributes: Record<string, string> = {};
-  const pattern =
-    /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+  let duplicate = false;
+  let index = 0;
 
-  let match: RegExpExecArray | null;
-  while ((match = pattern.exec(source)) !== null) {
-    attributes[match[1].toLowerCase()] = match[2] ?? match[3] ?? match[4] ?? "";
+  while (index < source.length) {
+    while (
+      index < source.length &&
+      (isHtmlSpace(source[index] ?? "") || source[index] === "/")
+    ) {
+      index += 1;
+    }
+    if (index >= source.length) break;
+
+    // A name starts at a real boundary. The first character belongs to the
+    // name even when it is `=`, a quote, or `<` (a browser keeps those); `=`,
+    // `/`, `>`, and ASCII whitespace end it. Starting a match mid-token would
+    // let `"href=…` masquerade as a real href.
+    let name = source[index] ?? "";
+    index += 1;
+    while (index < source.length) {
+      const char = source[index] ?? "";
+      if (isHtmlSpace(char) || char === "=" || char === "/" || char === ">") {
+        break;
+      }
+      name += char;
+      index += 1;
+    }
+
+    while (index < source.length && isHtmlSpace(source[index] ?? "")) {
+      index += 1;
+    }
+
+    // An unquoted value runs to ASCII whitespace (the scanned tag already
+    // ends at its `>`), exactly as the browser keeps `=`, quotes, `<`, and
+    // Unicode spaces inside it.
+    let value = "";
+    if (source[index] === "=") {
+      index += 1;
+      while (index < source.length && isHtmlSpace(source[index] ?? "")) {
+        index += 1;
+      }
+      const quote = source[index];
+      if (quote === undefined || quote === ">") {
+        // The browser abandons an attribute with no value at the tag end.
+        continue;
+      }
+      if (quote === '"' || quote === "'") {
+        index += 1;
+        const start = index;
+        while (index < source.length && source[index] !== quote) index += 1;
+        value = source.slice(start, index);
+        if (source[index] === quote) index += 1;
+      } else {
+        const start = index;
+        while (
+          index < source.length &&
+          !isHtmlSpace(source[index] ?? "") &&
+          source[index] !== ">"
+        ) {
+          index += 1;
+        }
+        value = source.slice(start, index);
+      }
+    }
+
+    const key = name.toLowerCase();
+    // Browsers keep the first occurrence of a repeated attribute; the map
+    // keeps the last, so a duplicate could hide an unsafe value from the
+    // checks. Reject duplicates rather than pick a winner.
+    if (Object.prototype.hasOwnProperty.call(attributes, key)) duplicate = true;
+    attributes[key] = value;
   }
 
-  return attributes;
+  return { attributes, duplicate };
+}
+
+/** Index just past the comment terminator at or after `from`, or -1. */
+function commentEnd(html: string, from: number): number {
+  const dash = html.indexOf("-->", from);
+  const bang = html.indexOf("--!>", from);
+
+  let end = -1;
+  if (dash !== -1) end = dash + 3;
+  if (bang !== -1) {
+    const bangEnd = bang + 4;
+    if (end === -1 || bangEnd < end) end = bangEnd;
+  }
+  return end;
 }
 
 function parseHtml(html: string): ParsedTag[] {
@@ -183,39 +340,128 @@ function parseHtml(html: string): ParsedTag[] {
     if (open === -1) break;
 
     if (html.startsWith("<!--", open)) {
-      const commentEnd = html.indexOf("-->", open + 4);
-      cursor = commentEnd === -1 ? html.length : commentEnd + 3;
+      // `<!-->` and `<!--->` close abruptly at the opener's own `>`; start the
+      // search at the opener's hyphens so those terminators are found.
+      const end = commentEnd(html, open + 2);
+      // An unterminated comment is text to the end in a browser, but keep
+      // scanning inside it so a later tag cannot hide from the checks.
+      cursor = end === -1 ? open + 4 : end;
+      continue;
+    }
+
+    // A `<` that cannot start a tag (`<<img>`, `<3`, a stray `<`) is text in
+    // the browser; resume at the next character so a following tag is seen.
+    const next = html[open + 1] ?? "";
+    if (!/[A-Za-z/!?]/.test(next)) {
+      cursor = open + 1;
+      continue;
+    }
+
+    // `<!…`/`<?…` (other than a real comment) is a bogus comment in a
+    // browser and ends at the first `>`, whatever quotes it contains.
+    if (next === "!" || next === "?") {
+      const end = html.indexOf(">", open + 1);
+      cursor = end === -1 ? html.length : end + 1;
+      continue;
+    }
+
+    // `</` not followed by a letter is a bogus comment ending at the first `>`.
+    if (next === "/" && !/[A-Za-z]/.test(html[open + 2] ?? "")) {
+      const end = html.indexOf(">", open + 1);
+      cursor = end === -1 ? html.length : end + 1;
       continue;
     }
 
     const end = findTagEnd(html, open + 1);
     if (end === -1) break;
 
-    const raw = html.slice(open + 1, end).trim();
+    const raw = html.slice(open + 1, end);
     cursor = end + 1;
     if (raw === "" || raw.startsWith("!") || raw.startsWith("?")) continue;
 
     const closing = raw.startsWith("/");
-    let inner = closing ? raw.slice(1).trim() : raw;
-    const selfClosing = inner.endsWith("/");
-    if (selfClosing) inner = inner.slice(0, -1).trim();
+    const inner = closing ? raw.slice(1) : raw;
 
-    const nameMatch = /^([a-zA-Z][a-zA-Z0-9-]*)/.exec(inner);
-    if (nameMatch === null) continue;
+    // The tag name runs to ASCII whitespace, `/`, or `>`; a browser keeps
+    // `=`, quotes, `<`, and Unicode spaces in an (unknown) name.
+    let nameEnd = 0;
+    while (nameEnd < inner.length) {
+      const char = inner[nameEnd] ?? "";
+      if (isHtmlSpace(char) || char === "/" || char === ">") break;
+      nameEnd += 1;
+    }
+    if (nameEnd === 0) {
+      // Not a tag after all; resume after the `<` so no later tag is skipped.
+      cursor = open + 1;
+      continue;
+    }
 
-    const name = nameMatch[1].toLowerCase();
+    const name = inner.slice(0, nameEnd).toLowerCase();
+    const parsed = parseAttributes(inner.slice(nameEnd));
     tags.push({
       name,
-      kind: closing
-        ? "close"
-        : VOID_ELEMENTS.has(name) || selfClosing
-          ? "void"
-          : "open",
-      attributes: parseAttributes(inner.slice(nameMatch[0].length)),
+      // Only the HTML void elements are self-closing; a trailing `/` on any
+      // other tag stays in its last unquoted value, as a browser keeps it.
+      kind: closing ? "close" : VOID_ELEMENTS.has(name) ? "void" : "open",
+      attributes: parsed.attributes,
+      duplicateAttributes: parsed.duplicate,
     });
   }
 
   return tags;
+}
+
+/**
+ * The text a mail client renders: everything outside tags and comments. A
+ * template token that only survives inside a comment or an attribute is no
+ * longer part of the visible message, so tokens are compared on this text.
+ */
+function visibleMarkupText(html: string): string {
+  let text = "";
+  let cursor = 0;
+
+  while (cursor < html.length) {
+    const open = html.indexOf("<", cursor);
+    if (open === -1) {
+      text += html.slice(cursor);
+      break;
+    }
+    text += html.slice(cursor, open);
+
+    if (html.startsWith("<!--", open)) {
+      const end = commentEnd(html, open + 2);
+      if (end === -1) break; // the rest is a comment
+      cursor = end;
+      continue;
+    }
+
+    const next = html[open + 1] ?? "";
+    if (!/[A-Za-z/!?]/.test(next)) {
+      text += "<";
+      cursor = open + 1;
+      continue;
+    }
+
+    if (next === "!" || next === "?") {
+      const end = html.indexOf(">", open + 1);
+      if (end === -1) break;
+      cursor = end + 1;
+      continue;
+    }
+
+    if (next === "/" && !/[A-Za-z]/.test(html[open + 2] ?? "")) {
+      const end = html.indexOf(">", open + 1);
+      if (end === -1) break;
+      cursor = end + 1;
+      continue;
+    }
+
+    const end = findTagEnd(html, open + 1);
+    if (end === -1) break;
+    cursor = end + 1;
+  }
+
+  return text;
 }
 
 function tagSignature(tags: readonly ParsedTag[]): string {
@@ -237,7 +483,11 @@ function attributeValues(
 }
 
 function unsafeUrl(value: string): boolean {
-  const normalized = value.trim().toLowerCase();
+  // A URL parser removes ASCII tab, LF, and CR before it reads the scheme.
+  const normalized = value
+    .replace(/[\t\n\r]/g, "")
+    .trim()
+    .toLowerCase();
   return (
     normalized.startsWith("javascript:") ||
     normalized.startsWith("vbscript:") ||
@@ -254,6 +504,7 @@ function hasUnsafeMarkup(tags: readonly ParsedTag[]): {
 
   for (const item of tags) {
     if (UNSAFE_TAGS.has(item.name)) tag = true;
+    if (item.duplicateAttributes) attribute = true;
     for (const [name, value] of Object.entries(item.attributes)) {
       if (
         /^on[a-z]/.test(name) ||
@@ -295,6 +546,14 @@ function emailsIn(text: string): string[] {
 
 function numbersIn(text: string): string[] {
   return matchesOf(text, NUMBER_PATTERN);
+}
+
+/** Order-sensitive equality that distinguishes `[""]` from `[]`. */
+function sameValues(left: readonly string[], right: readonly string[]): boolean {
+  return (
+    left.length === right.length &&
+    left.every((value, index) => value === right[index])
+  );
 }
 
 function hasNewValue(
@@ -368,6 +627,16 @@ export function guardWritingSuggestion(input: {
     pushIssue(issues, "body", bodyTokenIssue);
   }
 
+  // A token can also be "kept" while being moved into a comment or attribute,
+  // where it no longer renders. Compare the visible text as well.
+  const bodyVisibleTokenIssue = tokenIssue(
+    normalizedTokens(visibleMarkupText(originalBody)),
+    normalizedTokens(visibleMarkupText(suggestionBody)),
+  );
+  if (bodyVisibleTokenIssue !== null) {
+    pushIssue(issues, "body", bodyVisibleTokenIssue);
+  }
+
   const originalTags = parseHtml(originalBody);
   const suggestionTags = parseHtml(suggestionBody);
 
@@ -381,13 +650,13 @@ export function guardWritingSuggestion(input: {
 
   const originalLinks = attributeValues(originalTags, "a", "href");
   const suggestionLinks = attributeValues(suggestionTags, "a", "href");
-  if (originalLinks.join("\u0000") !== suggestionLinks.join("\u0000")) {
+  if (!sameValues(originalLinks, suggestionLinks)) {
     pushIssue(issues, "body", "link_changed");
   }
 
   const originalImages = attributeValues(originalTags, "img", "src");
   const suggestionImages = attributeValues(suggestionTags, "img", "src");
-  if (originalImages.join("\u0000") !== suggestionImages.join("\u0000")) {
+  if (!sameValues(originalImages, suggestionImages)) {
     pushIssue(issues, "body", "image_changed");
   }
 

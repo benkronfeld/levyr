@@ -190,6 +190,275 @@ describe("guardWritingSuggestion", () => {
     ).toContain("unsafe_attribute");
   });
 
+  it("rejects a duplicate attribute that could hide a changed link", () => {
+    expect(
+      codes(
+        {
+          subject: "",
+          body: '<p>Hi <a href="https://good.example">there</a></p>',
+        },
+        {
+          subject: "",
+          body: '<p>Hi <a href="https://evil.example" href="https://good.example">there</a></p>',
+        },
+      ),
+    ).toContain("unsafe_attribute");
+  });
+
+  it("sees a tag hidden behind a raw < or a --!> comment", () => {
+    expect(
+      codes(
+        { subject: "", body: "<p>Hi there</p>" },
+        {
+          subject: "",
+          body: '<p>Hi <<img src="https://evil.example/x.png"></p>',
+        },
+      ),
+    ).toContain("tag_mismatch");
+
+    expect(
+      codes(
+        { subject: "", body: "<p>Hi there</p>" },
+        {
+          subject: "",
+          body: '<p>Hi</p><!--x--!><img src="https://evil.example/x.png">',
+        },
+      ),
+    ).toContain("tag_mismatch");
+  });
+
+  it("keeps a malformed tag name distinct from the element it resembles", () => {
+    expect(
+      codes(
+        { subject: "", body: "<p>Hi</p>" },
+        { subject: "", body: '<p="x>Hi</p>' },
+      ),
+    ).toContain("tag_mismatch");
+
+    expect(
+      codes(
+        { subject: "", body: "<p>Hi</p>" },
+        { subject: "", body: "<p >Hi</p>" },
+      ),
+    ).toContain("tag_mismatch");
+  });
+
+  it("does not invent a valueless href the browser abandons", () => {
+    expect(
+      codes(
+        { subject: "", body: '<p>Hi <a href="">x</a></p>' },
+        { subject: "", body: "<p>Hi <a href=>x</a></p>" },
+      ),
+    ).toContain("link_changed");
+  });
+
+  it("flags a scheme split by tab or newline as unsafe", () => {
+    expect(
+      codes(
+        {
+          subject: "",
+          body: '<p>Hi <a href="https://good.example">x</a></p>',
+        },
+        {
+          subject: "",
+          body: '<p>Hi <a href="java\tscript:alert(1)">x</a></p>',
+        },
+      ),
+    ).toContain("unsafe_attribute");
+  });
+
+  it("keeps Unicode spaces inside an unquoted href", () => {
+    expect(
+      codes(
+        {
+          subject: "",
+          body: '<p>Hi <a href="https://good.example">book a time</a></p>',
+        },
+        {
+          subject: "",
+          body: '<p>Hello <a href=https://good.example @evil.example>book a time</a></p>',
+        },
+      ),
+    ).toContain("link_changed");
+  });
+
+  it("does not treat a Unicode space as HTML whitespace in a tag", () => {
+    expect(
+      codes(
+        { subject: "", body: "<p>Hi</p>" },
+        {
+          subject: "",
+          body: '<p href=x a="b><img src=https://evil.example/x.png>" >Hi</p>',
+        },
+      ),
+    ).toContain("tag_mismatch");
+  });
+
+  it("does not read an attribute name that starts mid-token", () => {
+    expect(
+      codes(
+        {
+          subject: "",
+          body: '<p>Hi <a href="https://good.example">book a time</a></p>',
+        },
+        {
+          subject: "",
+          body: '<p>Hello <a "href=https://good.example>book a time</a></p>',
+        },
+      ),
+    ).toContain("link_changed");
+  });
+
+  it("compares the full unquoted href a browser would use", () => {
+    expect(
+      codes(
+        {
+          subject: "",
+          body: '<p>Hi <a href="https://good.example">book a time</a></p>',
+        },
+        {
+          subject: "",
+          body: '<p>Hello <a href=https://good.example=@evil.example>book a time</a></p>',
+        },
+      ),
+    ).toContain("link_changed");
+  });
+
+  it("compares the full unquoted image source", () => {
+    expect(
+      codes(
+        {
+          subject: "",
+          body: '<p>Hi</p><img src="https://good.example/a.png">',
+        },
+        {
+          subject: "",
+          body: "<p>Hello</p><img src=https://good.example=@evil.example/a.png>",
+        },
+      ),
+    ).toContain("image_changed");
+  });
+
+  it("does not treat = or a quote in the tag name as an attribute", () => {
+    expect(
+      codes(
+        { subject: "", body: "<p>Hi</p>" },
+        {
+          subject: "",
+          body: '<p="x><img src=https://evil.example/x.png>" >Hi</p>',
+        },
+      ),
+    ).toContain("tag_mismatch");
+
+    expect(
+      codes(
+        { subject: "", body: "<p>Hi</p>" },
+        {
+          subject: "",
+          body: '<p a/="c><img src=https://evil.example/x.png>" >Hi</p>',
+        },
+      ),
+    ).toContain("tag_mismatch");
+  });
+
+  it("does not treat an = inside an unquoted value as a new value", () => {
+    expect(
+      codes(
+        {
+          subject: "",
+          body: '<p>Hi <a href="https://good.example">x</a></p>',
+        },
+        {
+          subject: "",
+          body: '<p title=a="b><a href=https://evil.example>click" >Hi <a href="https://good.example">x</a></p>',
+        },
+      ),
+    ).toContain("tag_mismatch");
+  });
+
+  it("ends a bogus </ comment at its first >", () => {
+    expect(
+      codes(
+        { subject: "", body: "<p>Hi there.</p>" },
+        {
+          subject: "",
+          body: '<p>Hello</p></3 a=" ><img src=https://evil.example/x.png>',
+        },
+      ),
+    ).toContain("tag_mismatch");
+  });
+
+  it("sees tags after abrupt empty comments", () => {
+    expect(
+      codes(
+        { subject: "", body: "<p>Hi</p>" },
+        {
+          subject: "",
+          body: '<p>Hello</p><!--><img src=https://evil.example/x.png><!--x-->',
+        },
+      ),
+    ).toContain("tag_mismatch");
+
+    expect(
+      codes(
+        { subject: "", body: "<p>Hi</p>" },
+        {
+          subject: "",
+          body: '<p>Hello</p><!---><img src=https://evil.example/x.png>',
+        },
+      ),
+    ).toContain("tag_mismatch");
+  });
+
+  it("ends a bogus <! declaration at its first >, not a quoted one", () => {
+    expect(
+      codes(
+        { subject: "", body: "<p>Hi there</p>" },
+        {
+          subject: "",
+          body: '<p>Hello.</p><!x a=" ><a href="https://evil.example">click</a>',
+        },
+      ),
+    ).toContain("tag_mismatch");
+  });
+
+  it("keeps literal less-than text from changing the parse", () => {
+    expect(
+      codes(
+        { subject: "", body: "<p>Price < 5 today &amp; tomorrow.</p>" },
+        { subject: "", body: "<p>Cost < 5 today &amp; tomorrow.</p>" },
+      ),
+    ).toEqual([]);
+  });
+
+  it("does not let a stray quote in a tag hide a later tag", () => {
+    expect(
+      codes(
+        { subject: "", body: "<p class=it's>Hi</p>" },
+        {
+          subject: "",
+          body: '<p class=it\'s>Hi <img src="https://evil.example/x.png"></p>',
+        },
+      ),
+    ).toContain("tag_mismatch");
+  });
+
+  it("rejects a token moved out of the visible text", () => {
+    expect(
+      codes(
+        { subject: "", body: "<p>Hi {{first_name}}.</p>" },
+        { subject: "", body: "<p>Hi <!--{{first_name}}-->.</p>" },
+      ),
+    ).toContain("token_missing");
+
+    expect(
+      codes(
+        { subject: "", body: "<p>Hi {{first_name}}.</p>" },
+        { subject: "", body: '<p title="{{first_name}}">Hi.</p>' },
+      ),
+    ).toContain("token_missing");
+  });
+
   it("rejects over-length fields and an empty rewrite", () => {
     expect(
       codes(

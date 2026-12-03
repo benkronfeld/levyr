@@ -335,7 +335,7 @@ create table templates (
   name text not null,
   subject text,                       -- nullable: follow-ups may reply in thread
   body text not null,
-  position integer,                   -- Templates-page order; first row is the default; -1 = new at top
+  position integer,                   -- Templates-page order; first row is the default
   created_at timestamptz default now()
 );
 

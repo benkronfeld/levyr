@@ -27,6 +27,10 @@ export interface AutofillController {
   notices: ReadonlyMap<string, string>;
   error: string | null;
   run: (ids: readonly string[]) => Promise<void>;
+  /** Drops a transient value so a cleared field does not reappear. */
+  clearValue: (key: string) => void;
+  /** Drops every transient value for one row after a full-row edit. */
+  clearRow: (rowId: string) => void;
 }
 
 function cellKey(rowId: string, field: string): string {
@@ -222,5 +226,27 @@ export function useAutofill({
     [kind],
   );
 
-  return { running, values, notices, error, run };
+  const clearValue = useCallback((key: string) => {
+    setValues((previous) => {
+      if (!previous.has(key)) return previous;
+      const next = new Map(previous);
+      next.delete(key);
+      return next;
+    });
+  }, []);
+
+  const clearRow = useCallback((rowId: string) => {
+    const prefix = `${rowId}:`;
+    setValues((previous) => {
+      let next: Map<string, string> | null = null;
+      for (const key of previous.keys()) {
+        if (!key.startsWith(prefix)) continue;
+        next ??= new Map(previous);
+        next.delete(key);
+      }
+      return next ?? previous;
+    });
+  }, []);
+
+  return { running, values, notices, error, run, clearValue, clearRow };
 }

@@ -14,7 +14,6 @@ import { SuppressionAddDialog } from "@/components/settings/suppression-add-dial
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
-import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
 import type { SuppressionReason } from "@/lib/settings/schema";
 
 const GENERIC_ERROR = "Something went wrong. Try again.";
@@ -67,9 +66,7 @@ export function SuppressionWorkspace({ data, q }: SuppressionWorkspaceProps) {
     if (nextPage > 1) params.set("page", String(nextPage));
 
     const nextPageSize = overrides.pageSize ?? data.page_size;
-    if (nextPageSize !== DEFAULT_PAGE_SIZE) {
-      params.set("page_size", String(nextPageSize));
-    }
+    params.set("page_size", String(nextPageSize));
 
     const query = params.toString();
     return query.length > 0

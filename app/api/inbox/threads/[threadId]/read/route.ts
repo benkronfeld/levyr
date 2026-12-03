@@ -38,9 +38,9 @@ export async function POST(
   }
 
   try {
-    await markInboxThreadRead(threadId);
+    const readAt = await markInboxThreadRead(threadId);
     const count = await countUnreadInboxReplies();
-    return json({ count });
+    return json({ count, read_at: readAt });
   } catch (error) {
     if (error instanceof DataError) {
       return apiError(error.code, statusForDataError(error.code));

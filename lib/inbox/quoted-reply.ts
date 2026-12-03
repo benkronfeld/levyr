@@ -40,8 +40,9 @@ const TEXT_QUOTE_MARKERS: readonly RegExp[] = [
   /(?:^|\n)[ \t]*-{2,}\s*Original Message\s*-{2,}/i,
   /(?:^|\n)[ \t]*_{8,}[ \t]*(?=\n|$)/,
   /(?:^|\n)[ \t]*From:\s.+\n(?:[ \t]*(?:Sent|Date|To|Subject|Cc):\s)/i,
-  // "On <date> … wrote:" on its own line.
-  /(?:^|\n)[ \t]*On\s+[\s\S]{0,350}?wrote:[ \t]*(?=\n|$)/i,
+  // "On <date> … wrote:" on its own line. As in the HTML pattern, the date
+  // keeps ordinary prose such as "On the call, she wrote:" from matching.
+  /(?:^|\n)[ \t]*On\s+(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,?\s+)?(?:(?:[A-Z][a-z]+\s+\d{1,2},?\s+\d{4})|(?:\d{1,2}\s+[A-Z][a-z]+\s+\d{4})|\d{1,2}\/\d{1,2}\/\d{2,4})[\s\S]{0,350}?wrote:[ \t]*(?=\n|$)/i,
 ];
 
 /** The index where the first quote marker starts, or null when there is none. */

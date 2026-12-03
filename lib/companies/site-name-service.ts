@@ -22,5 +22,10 @@ export async function fetchCompanyName(
   );
   if (page === null) return null;
 
-  return extractSiteName(page.html, domain);
+  try {
+    return extractSiteName(page.html, domain);
+  } catch {
+    // A malformed page is enrichment noise, never a reason to fail the save.
+    return null;
+  }
 }

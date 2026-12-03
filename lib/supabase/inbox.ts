@@ -159,15 +159,16 @@ export async function listInboxReplies(
  * in the same thread become unread again. Called when the Inbox opens a
  * conversation; idempotent.
  */
-export async function markInboxThreadRead(threadId: string): Promise<void> {
+export async function markInboxThreadRead(threadId: string): Promise<string> {
+  // Return the exact timestamp written: the unread rule compares event times
+  // against `read_at`, so the client must use this server value as its cutoff.
+  const readAt = new Date().toISOString();
   const { error } = await supabaseAdmin()
     .from("inbox_reads")
-    .upsert(
-      { thread_id: threadId, read_at: new Date().toISOString() },
-      { onConflict: "thread_id" },
-    );
+    .upsert({ thread_id: threadId, read_at: readAt }, { onConflict: "thread_id" });
 
   if (error) throw repositoryError("markInboxThreadRead", error.message);
+  return readAt;
 }
 
 /** How many Inbox replies the owner has not opened yet. */

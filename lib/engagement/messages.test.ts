@@ -125,6 +125,22 @@ describe("buildEngagementMessages", () => {
     expect(opener.text).toBe("First email");
   });
 
+  it("includes the mailbox signature in a scheduled preview", () => {
+    const [opener] = buildEngagementMessages({
+      steps: [OPENER_STEP],
+      templates: [OPENER_TEMPLATE],
+      messages: [message()],
+      overrides: new Map(),
+      lead: LEAD,
+      enrollmentActive: true,
+      signatureHtml: "<p>Ben Kronfeld</p>",
+    });
+
+    expect(opener.html).toContain("Ben Kronfeld");
+    expect(opener.html).toContain("margin-top:16px");
+    expect(opener.text).toContain("Ben Kronfeld");
+  });
+
   it("prefers a complete sent snapshot over re-rendering", () => {
     const [opener] = buildEngagementMessages({
       steps: [OPENER_STEP],

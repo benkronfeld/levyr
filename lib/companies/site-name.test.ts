@@ -82,6 +82,15 @@ describe("extractSiteName", () => {
     ).toBe("Atano Labs");
   });
 
+  it("drops an out-of-range numeric entity instead of throwing", () => {
+    expect(() =>
+      extractSiteName(html("<title>Acme &#x110000; Labs</title>"), "acme.com"),
+    ).not.toThrow();
+    expect(
+      extractSiteName(html("<title>Atano &#1114112;</title>"), "getatano.com"),
+    ).toBe("Atano");
+  });
+
   it("returns null for placeholder and bot-check pages", () => {
     expect(extractSiteName(html("<title>Just a moment...</title>"), "acme.com")).toBeNull();
     expect(extractSiteName(html("<title>Home</title>"), "acme.com")).toBeNull();

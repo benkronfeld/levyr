@@ -44,7 +44,6 @@ import { mergeRowOrder } from "@/lib/lists/member-order-schema";
 import { moveIdAfter, moveIdBefore } from "@/lib/lists/reorder";
 import { folderForList } from "@/lib/lists/tree";
 import type { AudienceList, ListTree } from "@/lib/lists/types";
-import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
 
 interface CompaniesWorkspaceProps {
   tree: ListTree;
@@ -145,6 +144,8 @@ export function CompaniesWorkspace({
     kind: "companies",
     onRefresh: () => router.refresh(),
   });
+  const clearAutofillValue = autofill.clearValue;
+  const clearAutofillRow = autofill.clearRow;
   const [isPending, startTransition] = useTransition();
   const [dialog, setDialog] = useState<CompanyDialogState | null>(null);
   const [profileCompany, setProfileCompany] = useState<CompanyRow | null>(null);
@@ -214,10 +215,14 @@ export function CompaniesWorkspace({
         field,
         value,
       );
+      // A manual clear must not resurrect the value autofill put there.
+      if (saved === null || saved === "") {
+        clearAutofillValue(`${companyId}:${field}`);
+      }
       router.refresh();
       return saved;
     },
-    [router],
+    [router, clearAutofillValue],
   );
 
   const openCompany = useCallback((company: CompanyRow) => {
@@ -237,9 +242,14 @@ export function CompaniesWorkspace({
   );
 
   const handleSaved = useCallback(() => {
+    // The dialog may have cleared fields autofill filled; the refreshed row
+    // is authoritative, so drop its transient values.
+    if (dialog !== null && dialog.mode === "edit") {
+      clearAutofillRow(dialog.company.id);
+    }
     setDialog(null);
     router.refresh();
-  }, [router]);
+  }, [dialog, clearAutofillRow, router]);
 
   function buildUrl(overrides: {
     q?: string;
@@ -258,9 +268,7 @@ export function CompaniesWorkspace({
     if (nextPage > 1) params.set("page", String(nextPage));
 
     const nextPageSize = overrides.pageSize ?? pageSize;
-    if (nextPageSize !== DEFAULT_PAGE_SIZE) {
-      params.set("page_size", String(nextPageSize));
-    }
+    params.set("page_size", String(nextPageSize));
 
     return `/leads/companies?${params.toString()}`;
   }
@@ -408,6 +416,7 @@ export function CompaniesWorkspace({
           basePath="/leads/companies"
           tree={tree}
           selectedListId={selectedList?.id ?? null}
+          pageSize={pageSize}
         />
       </SidebarSlot>
 

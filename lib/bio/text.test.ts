@@ -41,6 +41,15 @@ describe("capBio", () => {
     expect(capped.split(/\s+/).length).toBeLessThanOrEqual(BIO_MAX_WORDS);
   });
 
+  it("never exceeds the cap when a word cut lands exactly on it", () => {
+    const text = `${Array.from({ length: 64 }, () => "a").join(" ")} ${"b".repeat(272)} extra`;
+    expect(text.length).toBeGreaterThan(BIO_MAX_CHARS);
+
+    const capped = capBio(text);
+
+    expect(capped.length).toBeLessThanOrEqual(BIO_MAX_CHARS);
+  });
+
   it("never exceeds the character cap", () => {
     const sentence = "Extraordinarily complicated manufacturing automation systems.";
     const bio = Array.from({ length: 12 }, () => sentence).join(" ");

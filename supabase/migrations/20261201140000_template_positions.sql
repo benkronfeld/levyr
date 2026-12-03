@@ -7,17 +7,16 @@
 --
 -- Rows are ordered `position asc nulls last, created_at desc nulls last,
 -- id desc`. Templates created before this migration have a null position and
--- keep the previous newest-first order; a template created afterwards is
--- inserted at `position = -1`, above every rewritten `0..n-1` row, so a new
--- template lands at the top (and becomes the default) until the next drag
--- normalizes the order.
+-- keep the previous newest-first order. `createTemplate` inserts a new
+-- template at position 1 (directly below the first row, the default) and
+-- renumbers the whole list to `0..n-1`, so the default keeps its place.
 
 set search_path = public, extensions;
 
 alter table public.templates add column position integer;
 
 comment on column public.templates.position is
-  'Manual list order; -1 marks a new template at the top, null falls back to newest-first.';
+  'Manual list order; the first row is the default and null falls back to newest-first.';
 
 -- ---------------------------------------------------------------------------
 -- Rewrite the whole template order from a complete template-id array

@@ -92,7 +92,7 @@ export function createCompanyColumns(
         );
         const notice =
           actions.autofillNotices?.get(`${row.original.id}:website`) ?? null;
-        const website = transient ?? row.original.website;
+        const website = row.original.website ?? transient ?? null;
 
         if (website === null || website === "") {
           return notice === null ? (
@@ -128,7 +128,7 @@ export function createCompanyColumns(
 
         return (
           <EditableCell
-            value={transient ?? row.original.location ?? ""}
+            value={row.original.location ?? transient ?? ""}
             fieldLabel="location"
             rowLabel={row.original.name}
             onSave={(value) =>
@@ -156,7 +156,7 @@ export function createCompanyColumns(
 
         return (
           <EditableCell
-            value={transient ?? row.original.size ?? ""}
+            value={row.original.size ?? transient ?? ""}
             fieldLabel="size"
             rowLabel={row.original.name}
             onSave={(value) =>

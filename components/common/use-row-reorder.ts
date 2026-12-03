@@ -79,6 +79,9 @@ export function useRowReorder({
   const containerRef = useRef<HTMLElement | null>(null);
   const idsRef = useRef<string[]>([...ids]);
   const flipPositionsRef = useRef<Map<string, number> | null>(null);
+  // The active session's cleanup, so an unmount mid-drag cannot leave window
+  // listeners, body styles, or a preview behind.
+  const activeCleanupRef = useRef<(() => void) | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   // Live order while a row is dragged: the rows themselves move as the pointer
   // crosses midpoints, so the user sees the dragged row take its new place.
@@ -90,6 +93,13 @@ export function useRowReorder({
 
   const setContainerRef = useCallback((node: HTMLElement | null) => {
     containerRef.current = node;
+  }, []);
+
+  useIsomorphicLayoutEffect(() => {
+    return () => {
+      activeCleanupRef.current?.();
+      activeCleanupRef.current = null;
+    };
   }, []);
 
   /**
@@ -204,6 +214,7 @@ export function useRowReorder({
       document.body.style.userSelect = "";
       document.body.style.cursor = "";
       if (dragSessionRef.current === session) dragSessionRef.current = null;
+      if (activeCleanupRef.current === cleanup) activeCleanupRef.current = null;
       setDraggingId(null);
       if (session.started) captureFlipPositions();
       setPreviewOrder(null);
@@ -314,6 +325,7 @@ export function useRowReorder({
     };
 
     session.listeners = { move, up, cancel, key };
+    activeCleanupRef.current = cleanup;
     window.addEventListener("pointermove", move, { passive: false });
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", cancel);

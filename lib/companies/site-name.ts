@@ -69,13 +69,20 @@ interface Candidate {
   priority: number;
 }
 
+/** A numeric entity outside Unicode is dropped rather than throwing. */
+function safeCodePoint(value: number): string {
+  return Number.isFinite(value) && value >= 0 && value <= 0x10ffff
+    ? String.fromCodePoint(value)
+    : "";
+}
+
 function decodeEntities(value: string): string {
   return value
     .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) =>
-      String.fromCodePoint(Number.parseInt(hex, 16)),
+      safeCodePoint(Number.parseInt(hex, 16)),
     )
     .replace(/&#(\d+);/g, (_, decimal: string) =>
-      String.fromCodePoint(Number.parseInt(decimal, 10)),
+      safeCodePoint(Number.parseInt(decimal, 10)),
     )
     .replace(/&nbsp;/gi, " ")
     .replace(/&quot;/gi, '"')

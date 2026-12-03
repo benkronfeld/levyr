@@ -42,7 +42,6 @@ import { mergeRowOrder } from "@/lib/lists/member-order-schema";
 import { moveIdAfter, moveIdBefore } from "@/lib/lists/reorder";
 import { flattenLists, folderForList } from "@/lib/lists/tree";
 import type { AudienceList, ListTree } from "@/lib/lists/types";
-import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
 
 interface LeadsWorkspaceProps {
   tree: ListTree;
@@ -213,7 +212,7 @@ export function LeadsWorkspace({
       page: "1",
     });
     if (next.length > 0) params.set("q", next);
-    if (pageSize !== DEFAULT_PAGE_SIZE) params.set("page_size", String(pageSize));
+    params.set("page_size", String(pageSize));
 
     startTransition(() => router.replace(`/leads?${params.toString()}`));
   }
@@ -226,7 +225,7 @@ export function LeadsWorkspace({
       page: String(next),
     });
     if (q.length > 0) params.set("q", q);
-    if (pageSize !== DEFAULT_PAGE_SIZE) params.set("page_size", String(pageSize));
+    params.set("page_size", String(pageSize));
 
     startTransition(() => router.replace(`/leads?${params.toString()}`));
   }
@@ -239,13 +238,16 @@ export function LeadsWorkspace({
       page: "1",
     });
     if (q.length > 0) params.set("q", q);
-    if (next !== DEFAULT_PAGE_SIZE) params.set("page_size", String(next));
+    params.set("page_size", String(next));
 
     startTransition(() => router.replace(`/leads?${params.toString()}`));
   }
 
   function handleSaved(saved: LeadRow) {
     const previous = dialog;
+    // The dialog may have cleared fields autofill filled; the refreshed row
+    // is authoritative, so drop its transient values.
+    autofill.clearRow(saved.id);
     setDialog(null);
 
     // A new lead may not be in the list being viewed; jump to its first list
@@ -259,7 +261,7 @@ export function LeadsWorkspace({
         saved.list_ids.includes(list.id),
       );
       if (first !== undefined) {
-        router.push(`/leads?list_id=${first.id}`);
+        router.push(`/leads?list_id=${first.id}&page_size=${pageSize}`);
         return;
       }
     }
@@ -397,6 +399,11 @@ export function LeadsWorkspace({
     }
 
     const saved = readSavedLeadField(await response.json(), field, value);
+    // A manual clear must not resurrect the value autofill put there: the
+    // server now holds null, and the transient overlay would win again.
+    if (saved === null || saved === "") {
+      autofill.clearValue(`${leadId}:${field}`);
+    }
     router.refresh();
     return saved;
   };
@@ -409,6 +416,7 @@ export function LeadsWorkspace({
           basePath="/leads"
           tree={tree}
           selectedListId={selectedList?.id ?? null}
+          pageSize={pageSize}
         />
       </SidebarSlot>
 

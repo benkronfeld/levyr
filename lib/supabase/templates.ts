@@ -207,7 +207,15 @@ export async function getTemplate(id: string): Promise<TemplateRow | null> {
 
 /** Best-effort removal of a just-inserted row whose placement failed. */
 async function discardTemplate(id: string): Promise<void> {
-  await supabaseAdmin().from("templates").delete().eq("id", id);
+  const { error } = await supabaseAdmin()
+    .from("templates")
+    .delete()
+    .eq("id", id);
+  if (error) {
+    // The caller still rethrows the original failure; surface the stray row
+    // rather than hiding it.
+    console.error("discardTemplate failed:", error.message);
+  }
 }
 
 /**

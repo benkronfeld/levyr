@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useEffect,
   useMemo,
   type CSSProperties,
 } from "react";
@@ -123,10 +124,18 @@ export function DataTable<TData>({
     rowReorder !== undefined && rowReorder.disabled !== true;
 
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  // Deleting the last row(s) of the final page can leave the requested page
+  // past the end. Show the last real page, and fetch it if the parent owns
+  // pagination.
+  const currentPage = Math.min(Math.max(1, page), pageCount);
   const pagination = useMemo(
-    () => ({ pageIndex: page - 1, pageSize }),
-    [page, pageSize],
+    () => ({ pageIndex: currentPage - 1, pageSize }),
+    [currentPage, pageSize],
   );
+
+  useEffect(() => {
+    if (page > pageCount) onPageChange(pageCount);
+  }, [page, pageCount, onPageChange]);
 
   const allColumns = useMemo<ColumnDef<TData, unknown>[]>(() => {
     const leading: ColumnDef<TData, unknown>[] = [];
@@ -337,7 +346,7 @@ export function DataTable<TData>({
         </Table>
       </div>
       <TablePagination
-        page={page}
+        page={currentPage}
         pageCount={pageCount}
         total={total}
         pageSize={pageSize}

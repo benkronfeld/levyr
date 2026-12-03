@@ -121,7 +121,7 @@ export function leadColumns({
 
         return (
           <EditableCell
-            value={transient ?? row.original.email ?? ""}
+            value={row.original.email ?? transient ?? ""}
             fieldLabel="email"
             rowLabel={row.original.full_name}
             onSave={(value) => onSaveField(row.original.id, "email", value)}
@@ -145,7 +145,7 @@ export function leadColumns({
 
         return (
           <EditableCell
-            value={transient ?? row.original.company ?? ""}
+            value={row.original.company ?? transient ?? ""}
             fieldLabel="company"
             rowLabel={row.original.full_name}
             onSave={(value) => onSaveField(row.original.id, "company", value)}
@@ -168,7 +168,7 @@ export function leadColumns({
 
         return (
           <EditableCell
-            value={transient ?? row.original.job_title ?? ""}
+            value={row.original.job_title ?? transient ?? ""}
             fieldLabel="job title"
             rowLabel={row.original.full_name}
             onSave={(value) => onSaveField(row.original.id, "job_title", value)}
@@ -191,7 +191,7 @@ export function leadColumns({
 
         return (
           <EditableCell
-            value={transient ?? row.original.location ?? ""}
+            value={row.original.location ?? transient ?? ""}
             fieldLabel="location"
             rowLabel={row.original.full_name}
             onSave={(value) => onSaveField(row.original.id, "location", value)}
@@ -213,7 +213,7 @@ export function leadColumns({
         );
         const notice =
           autofillNotices?.get(`${row.original.id}:linkedin_url`) ?? null;
-        const url = transient ?? row.original.linkedin_url;
+        const url = row.original.linkedin_url ?? transient ?? null;
 
         // Empty: double-click to paste a profile URL. Filled: the anchor opens
         // the profile on click.
