@@ -6,7 +6,7 @@ How a queued sequence message becomes an email, how failures are handled, and ho
 
 | Piece | Path | Responsibility |
 |---|---|---|
-| Claim RPC | `supabase/migrations/20261115190000_m4_sending_engine.sql` | One transaction selects, locks, marks `sending`, stamps the RFC 822 Message-ID, and pushes the mailbox gap. |
+| Claim RPC | `supabase/migrations/20261201160000_message_review_delay.sql` + `20261202140000_message_review_window_end.sql` (replaces `20261115190000`, `20261116090000`, `20261116140000`) | One transaction selects, locks, marks `sending`, stamps the RFC 822 Message-ID, and pushes the mailbox gap; a due message normally waits two minutes for review, shortened to the time remaining near the window close. |
 | Tick | `app/api/cron/tick/route.ts` | Cron-secret endpoint: reconcile stuck sends, claim, send, report. |
 | Preflight | `lib/engine/preflight.ts` | Enrollment still active, suppression, prior-thread reply re-check, recipient shape. |
 | Render | `lib/engine/render.ts` | Attribute substitution with HTML escaping, subject sanitation, plain-text fallback, pixel. |

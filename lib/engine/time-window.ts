@@ -191,6 +191,10 @@ function addCivilDays(
  * - A desired time before the window jumps to the window start that day.
  * - A desired time at or after the end-exclusive window close rolls to the
  *   next allowed weekday, keeping the same local window start (DST-safe).
+ * - A time in the final three minutes of the window is pulled back to
+ *   `window_end - 3 minutes` (or the window start for a shorter window) so the
+ *   message can still be reviewed and claimed that day. Near the close this
+ *   result may precede `now`, but it never falls outside the window.
  *
  * Every ISO weekday (1-7) is honored, including weekends. An empty day list
  * falls back to all seven days; the schema and the database both reject an

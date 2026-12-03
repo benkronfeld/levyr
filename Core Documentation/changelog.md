@@ -17,6 +17,12 @@
 
 ---
 
+## 2026-12-02 — Review hardening: scheduling, reconciliation, and import
+
+- **Fixed:** The review pass closed every finding on the branch. The writing guard now follows the browser tokenizer (tag names, attributes, comments, ASCII whitespace, duplicate attributes, visible tokens) and rejects href/src repoints and hidden tags. The CSV import de-duplicates emails per file before the concurrent batch, retries a duplicate when the first row fails, makes membership writes idempotent, and validates its one list once instead of per row. Reconcile leaves rows pending on transient context/access/lookup errors, rotates the recovery batch through `last_reconcile_at`, and counts attempts atomically. The actual recipient is persisted at claim time for the opt-out page; the opt-out keeps replied/bounced statuses and works during the reconciliation window. A late-due message no longer slips to the next day: scheduling leaves a three-minute lead and the claim shortens the review near the window close. Autofill transients and Inbox read cutoffs were corrected, table pages clamp, and `page_size` survives navigation.
+- **Why:** These were the remaining High/Medium/Low review findings, including the two-minute review window's end-of-window edge and a CSV duplicate race that could delete an imported lead.
+- **Where:** `lib/writing/guard.ts`, `lib/import/csv-service.ts`, `lib/supabase/leads.ts`, `lib/engine/reconcile.ts`, `lib/engine/time-window.ts`, `lib/engine/send.ts`, `lib/supabase/{messages,optout,inbox,companies}.ts`, `app/u/[token]/actions.ts`, migrations `20261202140000_message_review_window_end.sql` and `20261202150000_reconcile_rotation.sql` (both applied to the linked project on 2026-12-02). `CLAUDE.md`, `gatherer-project-spec.md`, and `docs/reference/{writing-check,sending-engine}.md` updated. Typecheck, lint, 1,402 tests in 104 files, and build pass.
+
 ## 2026-12-02 — New templates land below the default
 
 - **Changed:** Creating an email template now places it directly below the first row instead of making it the new first row. The default template keeps its place and Default badge; the new template appears second and the older ones shift down. When no templates exist yet, the first one created is still the default.

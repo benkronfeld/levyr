@@ -518,32 +518,52 @@ Notes:
 - Inbox unread state (additive, `inbox_reads`): the Inbox nav badge counts replies whose `occurred_at` is later than their thread's `read_at`; a thread never opened counts as unread. Loading a conversation upserts `read_at = now()`, so opening clears its replies and a later reply turns the thread unread again. This is app-local state and never marks the Gmail thread read.
 - Per-recipient edits (M5 extension, additive): `sequence_step_overrides` stores a draft-only subject/body for one `(sequence, step position, lead)`. The claim coalesces it over the step's template/override, and a blank field falls back to the step on its own. Rows are written only from the wizard's Preview stage; when steps are removed, `remap_sequence_step_overrides()` deletes the removed step's overrides and shifts the surviving ones down with their steps, and a trailing cleanup removes positions past the new end.
 - Daily cap is per mailbox: count of that mailbox's `messages` (via sequence → mailbox) with `status='sent'` and `sent_at` on today's date in `settings.timezone`, compared against `mailboxes.daily_cap`.
-- Claiming query (inside the tick). It only returns a message whose enrollment and sequence are active, whose mailbox is active and past its gap, that has been due for at least two minutes (the review window), that falls inside the sequence's selected send days and send window, and whose mailbox is under its daily limit:
+- Claiming query (inside the tick). It only returns a message whose enrollment and sequence are active and unpaused, whose mailbox is active and past its gap, that has been due for at least two minutes (the review window) — except in the final two minutes of the send window, where the wait shortens to the time remaining so a late message still sends that day — that has no pending retry, that falls inside the sequence's selected send days and end-exclusive send window, and whose mailbox is under its daily limit. The current definition is `20261201160000_message_review_delay.sql` as amended by `20261202140000_message_review_window_end.sql`:
 
 ```sql
-select m.*
-from messages m
-join enrollments e on e.id = m.enrollment_id and e.status = 'active'
-join sequences s  on s.id = e.sequence_id and s.status = 'active'
-join mailboxes mb on mb.id = s.mailbox_id and mb.status = 'active'
-where m.status = 'scheduled'
-  and m.scheduled_at <= now() - interval '2 minutes'
-  and (mb.next_send_not_before is null or mb.next_send_not_before <= now())
-  and extract(isodow from now() at time zone s.timezone) = any (s.window_days)
-  and (now() at time zone s.timezone)::time between s.window_start and s.window_end
-  and (
-    select count(*)
-    from messages sm
-    join enrollments se on se.id = sm.enrollment_id
-    join sequences ss   on ss.id = se.sequence_id
-    where ss.mailbox_id = mb.id
-      and sm.status = 'sent'
-      and (sm.sent_at at time zone (select timezone from settings))::date
-        = (now() at time zone (select timezone from settings))::date
-  ) < mb.daily_cap
-order by m.scheduled_at
-limit 1
-for update of m skip locked;
+with candidate as (
+  select m.id, m.scheduled_at, mb.id as mailbox_id, s.include_optout,
+         s.timezone, s.window_days, s.window_start, s.window_end, /* … */
+  from messages m
+  join enrollments e on e.id = m.enrollment_id and e.status = 'active'
+  join sequences s  on s.id = e.sequence_id and s.status = 'active'
+                   and s.paused_at is null
+  join mailboxes mb on mb.id = coalesce(m.mailbox_id, s.mailbox_id)
+                   and mb.status = 'active'
+  /* joins: step, lead, settings, template, recipient override */
+  where m.status = 'scheduled'
+    and (
+      m.scheduled_at <= now() - interval '2 minutes'
+      or (
+        m.scheduled_at <= now()
+        and s.window_end - (now() at time zone s.timezone)::time
+            <= interval '2 minutes'
+      )
+    )
+    and (m.next_attempt_at is null or m.next_attempt_at <= now())
+    and (mb.next_send_not_before is null or mb.next_send_not_before <= now())
+    and extract(isodow from (now() at time zone s.timezone))::int
+        = any (s.window_days)
+    and (now() at time zone s.timezone)::time >= s.window_start
+    and (now() at time zone s.timezone)::time < s.window_end
+    and (
+      select count(*)
+      from messages sm
+      where sm.mailbox_id = mb.id
+        and sm.status = 'sent'
+        and (sm.sent_at at time zone (select timezone from settings))::date
+          = (now() at time zone (select timezone from settings))::date
+    ) < mb.daily_cap
+  order by m.scheduled_at, m.id
+  limit 1
+  for update of m, mb skip locked
+)
+update messages m
+set status = 'sending', attempts = m.attempts + 1, claimed_at = now(),
+    mailbox_id = c.mailbox_id, rfc822_message_id = /* … */
+from candidate c
+where m.id = c.id
+returning /* … */;
 ```
 
 - **M9 (planned) reliability tables:** `cron_runs` (job, start/finish, outcome, counters, safe error), `app_errors` (scope, code, safe message, occurrences, first/last seen, resolved), and `recovery_actions` (action, target, detail, outcome, timestamp). They are additive, touch no existing table, and are designed in [`docs/reference/reliability.md`](docs/reference/reliability.md); the DDL lands with the M9 migration.

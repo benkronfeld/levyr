@@ -222,7 +222,11 @@ export async function sendClaimedMessage(
   try {
     await setMessageRecipient(message.messageId, message.leadEmail);
   } catch (error) {
+    // The opt-out target must match the address that receives the email. Hold
+    // the claim rather than send with a stale snapshot.
     console.error("tick recipient update failed:", errorName(error));
+    await requeueQuietly(message.messageId);
+    return { status: "requeued", reason: "recipient_update_failed" };
   }
 
   // 1. Access token. A dead token pauses the mailbox and requeues the claim.

@@ -41,6 +41,7 @@ interface OptOutMessageRecord {
   enrollment_id: string | null;
   to_email: string | null;
   sent_at: string | null;
+  status: string;
   enrollments:
     | { status: EnrollmentStatus; sequence_id: string }
     | { status: EnrollmentStatus; sequence_id: string }[]
@@ -69,7 +70,9 @@ export async function getOptOutTarget(
 ): Promise<OptOutTarget | null> {
   const { data, error } = await supabaseAdmin()
     .from("messages")
-    .select("id,enrollment_id,to_email,sent_at,enrollments(status,sequence_id)")
+    .select(
+      "id,enrollment_id,to_email,sent_at,status,enrollments(status,sequence_id)",
+    )
     .eq("tracking_token", token)
     .maybeSingle();
 
@@ -77,7 +80,10 @@ export async function getOptOutTarget(
   if (data === null) return getArchivedOptOutTarget(token);
 
   const record = data as unknown as OptOutMessageRecord;
-  if (record.sent_at === null) return null;
+  // A `sending` row may already have been accepted by Gmail (the outcome is
+  // being reconciled); its token is in that email, so let the link work during
+  // the reconciliation window. Scheduled rows have never been rendered.
+  if (record.sent_at === null && record.status !== "sending") return null;
 
   const email = (record.to_email ?? "").trim();
   if (email === "") return null;
@@ -122,9 +128,14 @@ async function getArchivedOptOutTarget(
   };
 }
 
-/** A status an explicit opt-out must never overwrite. */
+/** A terminal status an explicit opt-out must not relabel. */
 function optOutKeepsStatus(status: EnrollmentStatus): boolean {
-  return status === "stopped" || status === "completed";
+  return (
+    status === "stopped" ||
+    status === "completed" ||
+    status === "replied" ||
+    status === "bounced"
+  );
 }
 
 export interface ApplyOptOutResult {

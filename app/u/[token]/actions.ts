@@ -41,8 +41,17 @@ export async function unsubscribeAction(token: string): Promise<void> {
       "opt-out apply failed:",
       error instanceof Error ? error.name : "unknown error",
     );
+    // Suppression is written first. If it landed, the recipient is
+    // unsubscribed even though a later step failed; show the confirmed state.
+    let suppressed = false;
+    try {
+      const after = await getOptOutTarget(safeToken);
+      suppressed = after?.alreadySuppressed === true;
+    } catch {
+      // The re-check failed too; keep the error state.
+    }
     revalidatePath(page);
-    redirect(`${page}?error=1`);
+    redirect(suppressed ? page : `${page}?error=1`);
   }
 
   // Revalidate before redirecting to the same URL: a bare redirect to the

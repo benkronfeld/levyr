@@ -15,15 +15,14 @@ import {
   getAfterSendPendingMessages,
   getClaimedMessageByRfc822Id,
   getStuckSendingMessages,
-  incrementReconcileAttempts,
+  MAX_RECONCILE_ATTEMPTS,
   markMessageSent,
+  recordReconcileAttempt,
   type MessageRow,
 } from "@/lib/supabase/messages";
 
 /** Rows stuck in `sending` are reconciled after this many minutes. */
 const STUCK_AFTER_MINUTES = 10;
-/** After this many failed lookups the send is declared unconfirmed. */
-const MAX_RECONCILE_ATTEMPTS = 3;
 
 export interface ReconcileResult {
   reconciled: number;
@@ -58,12 +57,25 @@ function isTransientReconcileError(error: unknown): boolean {
  * Never resend.
  */
 async function markUnconfirmed(row: MessageRow): Promise<RowOutcome> {
-  const attempts = await incrementReconcileAttempts(row.id);
+  const attempts = await recordReconcileAttempt(row.id, true);
   if (attempts !== null && attempts >= MAX_RECONCILE_ATTEMPTS) {
     await failMessage(row.id, "send_unconfirmed");
     await cancelRemainingMessages(row.enrollment_id, "send_unconfirmed");
     await setEnrollmentStatus(row.enrollment_id, "stopped");
     return "failed";
+  }
+  return "pending";
+}
+
+/**
+ * Leaves a row for the next tick without counting an attempt, but stamps it so
+ * the reconcile batch rotates instead of re-examining the same oldest rows.
+ */
+async function noteTransient(row: MessageRow): Promise<RowOutcome> {
+  try {
+    await recordReconcileAttempt(row.id, false);
+  } catch (error) {
+    console.error("tick reconcile rotation failed:", errorName(error));
   }
   return "pending";
 }
@@ -88,7 +100,7 @@ async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
     // A revoked token or missing mailbox cannot be retried; count it so the
     // row cannot occupy a recovery slot forever. A transient failure leaves
     // the row untouched for the next tick.
-    if (isTransientReconcileError(error)) return "pending";
+    if (isTransientReconcileError(error)) return noteTransient(row);
     return markUnconfirmed(row);
   }
 
@@ -99,7 +111,7 @@ async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
     console.error("tick reconcile lookup failed:", errorName(error));
     // A network/429/5xx lookup error is transient; never treat a failed
     // lookup as proof the send did not happen.
-    if (isTransientReconcileError(error)) return "pending";
+    if (isTransientReconcileError(error)) return noteTransient(row);
     return markUnconfirmed(row);
   }
 
@@ -119,7 +131,7 @@ async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
     // A read failure does not mean the context is gone; leave the row for the
     // next tick instead of marking it sent and skipping next-step scheduling.
     console.error("tick reconcile context failed:", errorName(error));
-    return "pending";
+    return noteTransient(row);
   }
 
   if (message !== null) {

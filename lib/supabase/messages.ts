@@ -23,6 +23,9 @@ const CLAIMED_COLUMNS =
 
 const PAGE_SIZE = 1_000;
 
+/** After this many failed reconciliations the send is declared unconfirmed. */
+export const MAX_RECONCILE_ATTEMPTS = 3;
+
 export interface MessageRow {
   id: string;
   enrollment_id: string;
@@ -487,7 +490,10 @@ export async function getStuckSendingMessages(
     .select(MESSAGE_COLUMNS)
     .eq("status", "sending")
     .lt("claimed_at", cutoff)
-    .lt("reconcile_attempts", 3)
+    .lt("reconcile_attempts", MAX_RECONCILE_ATTEMPTS)
+    // Least-recently examined first, so a row that keeps returning pending
+    // cannot monopolize the five recovery slots.
+    .order("last_reconcile_at", { ascending: true, nullsFirst: true })
     .order("claimed_at", { ascending: true })
     .limit(limit);
 
@@ -496,34 +502,22 @@ export async function getStuckSendingMessages(
 }
 
 /**
- * Advances one row's reconciliation counter and returns the new value, or null
- * when the row is gone. Callers fail the message when this reaches 3.
+ * Atomically records one reconciliation visit and returns the new attempt
+ * count, or null when the row is gone. `count` is false for a transient error
+ * that should leave the cap untouched but still rotate the row. Callers fail
+ * the message when the count reaches MAX_RECONCILE_ATTEMPTS.
  */
-export async function incrementReconcileAttempts(
+export async function recordReconcileAttempt(
   id: string,
+  count: boolean,
 ): Promise<number | null> {
-  const { data, error } = await supabaseAdmin()
-    .from("messages")
-    .select("reconcile_attempts")
-    .eq("id", id)
-    .maybeSingle();
+  const { data, error } = await supabaseAdmin().rpc(
+    "record_reconcile_attempt",
+    { p_message_id: id, p_count: count },
+  );
 
-  if (error) throw repositoryError("incrementReconcileAttempts", error.message);
-  if (data === null) return null;
-
-  const current =
-    (data as unknown as { reconcile_attempts: number }).reconcile_attempts ?? 0;
-  const next = current + 1;
-
-  const { error: updateError } = await supabaseAdmin()
-    .from("messages")
-    .update({ reconcile_attempts: next })
-    .eq("id", id);
-
-  if (updateError) {
-    throw repositoryError("incrementReconcileAttempts", updateError.message);
-  }
-  return next;
+  if (error) throw repositoryError("recordReconcileAttempt", error.message);
+  return typeof data === "number" ? data : null;
 }
 
 /**
