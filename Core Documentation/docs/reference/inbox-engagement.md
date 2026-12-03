@@ -10,6 +10,7 @@ The sending engine and the poll are described in [`sending-engine.md`](sending-e
 |---|---|---|
 | Thread fetch | `lib/gmail/client.ts` — `getThread` | `threads.get?format=full`, payload tree mapped to `GmailThreadPayloadPart`. |
 | Body extraction | `lib/gmail/body.ts` | Pure MIME walk: first `text/html`, first `text/plain`, CRLF normalized. |
+| Quoted-reply strip | `lib/inbox/quoted-reply.ts` | Pure: cuts the quoted earlier message a client appends to a reply, in HTML and plain text. |
 | Inbox repository | `lib/supabase/inbox.ts` | Reply list with sequence/lead context (sender, sequence, relative time; no snippet), thread context lookup, `manual_replies` insert. |
 | Reply planner | `lib/inbox/reply.ts` | Pure: recipient, `Re:` subject, `In-Reply-To`, `References` from the thread. |
 | Reply service | `lib/inbox/reply-service.ts` | Opens a thread (context → token → Gmail → view) and sends a reply, checking suppression and reconciling ambiguous sends. |
@@ -31,6 +32,15 @@ The open pixel writes `events(type='open', message_id, enrollment_id, probable_p
 
 `events` carries no sender and no thread id, so the Inbox list joins `messages` (for `thread_id`, `mailbox_id`, `to_email`) and `enrollments → sequences + leads`. A reply row is skipped when it cannot open a conversation (no `thread_id`) or name a sender (lead deleted and `to_email` null).
 
+## Unread state
+
+The Inbox nav badge counts replies the owner has not opened. Read state is app-local, in `inbox_reads` (`thread_id` → `read_at`); it never changes Gmail's own read labels.
+
+- A reply is unread when its `events.occurred_at` is later than its thread's `read_at`, or the thread has no row (`isReplyUnread`, `lib/inbox/unread.ts`). A later reply in a thread the owner already opened is therefore unread again.
+- `GET /api/inbox/unread` returns `{ count }`; the shell provider (`components/app-shell/inbox-unread.tsx`) polls it once a minute while the tab is visible and refetches on focus, so the badge is current from any page.
+- When a conversation finishes loading, the workspace calls `POST /api/inbox/threads/:threadId/read`, which upserts `read_at = now()` and returns the new count; the row's dot and the badge clear without a reload. The same POST runs on a refresh, which also clears replies that arrived since.
+- Unread reply rows show a blue dot and a semibold name. A failed mark-read is not retried in place; the next poll or refresh catches up.
+
 ## Opening a thread
 
 `GET /api/inbox/threads/:threadId` →
@@ -38,7 +48,7 @@ The open pixel writes `events(type='open', message_id, enrollment_id, probable_p
 1. `getThreadContext(threadId)` — the newest `messages` row for that thread. It supplies the mailbox (`messages.mailbox_id`, else `sequences.mailbox_id`), the enrollment, and the `to_email`/`rendered_subject` fallbacks. Unknown thread → `404 thread_not_found`.
 2. `getMailboxAccess(mailboxId)` — the cached access token; a dead refresh token pauses the mailbox and returns `400 mailbox_not_active`; any other failure returns `502 thread_open_failed`.
 3. `getThread(accessToken, threadId)` — full bodies. Gmail 404/410 → `404 thread_not_found`; a revoked token pauses the mailbox and returns `mailbox_not_active`; anything else → `502 thread_open_failed`, so the UI shows friendly copy instead of a raw API error.
-4. Each message becomes `ThreadMessageView`: raw `From`/`To`/`Subject`, `Date` parsed to ISO (empty when unparseable), bodies from `extractBodies`, and `isOwn` from the `SENT` label or the mailbox address set.
+4. Each message becomes `ThreadMessageView`: raw `From`/`To`/`Subject`, `Date` parsed to ISO (empty when unparseable), bodies from `extractBodies`, and `isOwn` from the `SENT` label or the mailbox address set. Every message after the first also has its quoted original cut by `stripQuotedReplyHtml`/`stripQuotedReplyText` (`lib/inbox/quoted-reply.ts`): the thread already shows the message being answered, so a reply renders only what its sender wrote. The strip recognizes the Gmail, Yahoo, Outlook, and Apple Mail quote wrappers, the `>`-quoted text block, and the generic "On <date> … wrote:" line; a body that is only a quote is left unchanged rather than emptied.
 
 The recipient is the **last human inbound message** — skipping mailer-daemon/postmaster notices and auto-submitted messages, and preferring `Reply-To` over `From` — never one of our own. A reply is always sent by the mailbox that sent the original step, because the thread context is anchored on the stored `messages` row.
 
@@ -55,7 +65,7 @@ The recipient is the **last human inbound message** — skipping mailer-daemon/p
    - `inReplyTo` = the anchor's `Message-ID`;
    - `references` = the anchor's chain plus its own `Message-ID`, de-duplicated, newest 20 kept.
 5. Suppression is checked on `to` (email or domain) immediately before the message is built; a hit returns `409 recipient_suppressed`.
-6. `buildMessage` emits a **multipart/alternative** message with those threading headers: the authored HTML plus a plain-text alternative from `replyHtmlToText`, which keeps paragraph/list breaks, link URLs, and image URLs.
+6. The sending mailbox's signature (`mailboxes.signature`) is appended to the authored HTML by `lib/engine/signature.ts`. `buildMessage` emits a **multipart/alternative** message with those threading headers: the authored HTML plus a plain-text alternative from `replyHtmlToText`, which keeps paragraph/list breaks, link URLs, and image URLs.
 7. Reserve the token with a `status='pending'` `manual_replies` row (and the RFC 822 Message-ID) before the one non-idempotent operation. The unique `client_token` index makes a concurrent submission lose the insert; the loser returns the winner's sent result or `409 reply_unknown`.
 8. `sendMessage(..., { threadId })` lands it in the same Gmail conversation. Success updates the reserved row to `status='sent'` with the Gmail ids and `sent_at`; a definite failure (auth, 429, sender-side 4xx) sets `status='failed'` and is released for a same-token retry; an ambiguous failure that cannot be confirmed sets `status='unknown'` and returns `409 reply_unknown`. `body` stores the plain-text alternative.
 

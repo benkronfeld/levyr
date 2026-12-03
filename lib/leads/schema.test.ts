@@ -31,12 +31,29 @@ describe("leadCreateSchema", () => {
     expect(parsed.email).toBe("ben@example.com");
   });
 
-  it("defaults optional text and URL fields to null", () => {
+  it("defaults optional text, URL, and priority fields to null", () => {
     const parsed = parseCreate();
 
     expect(parsed.linkedin_url).toBeNull();
     expect(parsed.company).toBeNull();
     expect(parsed.job_title).toBeNull();
+    expect(parsed.location).toBeNull();
+    expect(parsed.priority).toBeNull();
+  });
+
+  it("accepts only low, medium, or high as a priority", () => {
+    expect(parseCreate({ priority: "low" }).priority).toBe("low");
+    expect(parseCreate({ priority: "medium" }).priority).toBe("medium");
+    expect(parseCreate({ priority: "high" }).priority).toBe("high");
+    expect(parseCreate({ priority: null }).priority).toBeNull();
+    expect(
+      leadCreateSchema.safeParse({
+        full_name: "Ben",
+        email: "a@b.com",
+        priority: "urgent",
+        list_ids: [LIST_A],
+      }).success,
+    ).toBe(false);
   });
 
   it("rejects blank, multiline, and oversized names", () => {
@@ -84,22 +101,30 @@ describe("leadCreateSchema", () => {
     ).toBe(false);
   });
 
-  it("trims company and job title, mapping empty strings to null", () => {
+  it("trims company, job title, and location, mapping empty strings to null", () => {
     const parsed = parseCreate({
       company: "  Acme  ",
       job_title: "  Founder  ",
+      location: "  Boston, MA  ",
     });
     expect(parsed.company).toBe("Acme");
     expect(parsed.job_title).toBe("Founder");
+    expect(parsed.location).toBe("Boston, MA");
 
-    expect(parseCreate({ company: "", job_title: "" })).toMatchObject({
+    expect(
+      parseCreate({ company: "", job_title: "", location: "" }),
+    ).toMatchObject({
       company: null,
       job_title: null,
+      location: null,
     });
 
-    expect(parseCreate({ company: null, job_title: null })).toMatchObject({
+    expect(
+      parseCreate({ company: null, job_title: null, location: null }),
+    ).toMatchObject({
       company: null,
       job_title: null,
+      location: null,
     });
   });
 
@@ -117,6 +142,22 @@ describe("leadCreateSchema", () => {
         full_name: "Ben",
         email: "a@b.com",
         job_title: "a".repeat(201),
+        list_ids: [LIST_A],
+      }).success,
+    ).toBe(false);
+    expect(
+      leadCreateSchema.safeParse({
+        full_name: "Ben",
+        email: "a@b.com",
+        location: "Boston\nMA",
+        list_ids: [LIST_A],
+      }).success,
+    ).toBe(false);
+    expect(
+      leadCreateSchema.safeParse({
+        full_name: "Ben",
+        email: "a@b.com",
+        location: "a".repeat(201),
         list_ids: [LIST_A],
       }).success,
     ).toBe(false);
@@ -172,6 +213,7 @@ describe("leadUpdateSchema", () => {
     if (parsed.success) {
       expect(parsed.data.company).toBeNull();
       expect(parsed.data.job_title).toBeUndefined();
+      expect(parsed.data.location).toBeUndefined();
       expect(parsed.data.linkedin_url).toBeUndefined();
     }
   });
@@ -179,6 +221,24 @@ describe("leadUpdateSchema", () => {
   it("still rejects an empty list_ids array", () => {
     expect(leadUpdateSchema.safeParse({ list_ids: [] }).success).toBe(false);
     expect(leadUpdateSchema.safeParse({ list_ids: [LIST_A] }).success).toBe(true);
+  });
+
+  it("accepts a priority value or null but leaves it untouched when omitted", () => {
+    const set = leadUpdateSchema.safeParse({ priority: "high" });
+    expect(set.success).toBe(true);
+    if (set.success) expect(set.data.priority).toBe("high");
+
+    const cleared = leadUpdateSchema.safeParse({ priority: null });
+    expect(cleared.success).toBe(true);
+    if (cleared.success) expect(cleared.data.priority).toBeNull();
+
+    const omitted = leadUpdateSchema.safeParse({ full_name: "Ben" });
+    expect(omitted.success).toBe(true);
+    if (omitted.success) expect(omitted.data.priority).toBeUndefined();
+
+    expect(leadUpdateSchema.safeParse({ priority: "urgent" }).success).toBe(
+      false,
+    );
   });
 
   it("applies the same field rules as create", () => {

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { pageRange, paginationSchema, totalPages } from "./pagination";
+import {
+  PAGE_SIZE_OPTIONS,
+  isPageSizeOption,
+  pageRange,
+  paginationSchema,
+  parsePageSizeOption,
+  resolvePageSize,
+  totalPages,
+} from "./pagination";
 
 describe("paginationSchema", () => {
   it("defaults to page 1 and page_size 50", () => {
@@ -40,6 +48,37 @@ describe("paginationSchema", () => {
     expect(paginationSchema.safeParse({ page_size: 0 }).success).toBe(false);
     expect(paginationSchema.safeParse({ page_size: 101 }).success).toBe(false);
     expect(paginationSchema.safeParse({ page_size: 2.5 }).success).toBe(false);
+  });
+});
+
+describe("page size options", () => {
+  it("offers 25, 50, and 100", () => {
+    expect(PAGE_SIZE_OPTIONS).toEqual([25, 50, 100]);
+  });
+
+  it("accepts only the offered sizes as a typed option", () => {
+    for (const size of PAGE_SIZE_OPTIONS) {
+      expect(isPageSizeOption(size)).toBe(true);
+    }
+    for (const value of [1, 24, 30, 101, 25.5, "25", null, undefined]) {
+      expect(isPageSizeOption(value)).toBe(false);
+    }
+  });
+
+  it("parses strings and numbers, rejecting anything else", () => {
+    expect(parsePageSizeOption("25")).toBe(25);
+    expect(parsePageSizeOption(100)).toBe(100);
+    expect(parsePageSizeOption("30")).toBeNull();
+    expect(parsePageSizeOption("")).toBeNull();
+    expect(parsePageSizeOption(null)).toBeNull();
+    expect(parsePageSizeOption(undefined)).toBeNull();
+  });
+
+  it("lets an explicit size win over the remembered preference", () => {
+    expect(resolvePageSize("25", 100)).toBe(25);
+    expect(resolvePageSize(50, 25)).toBe(50);
+    expect(resolvePageSize("30", 100)).toBe(100);
+    expect(resolvePageSize(undefined, 25)).toBe(25);
   });
 });
 

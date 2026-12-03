@@ -59,7 +59,12 @@ export function FinderResult({
                 <h2 className="text-base font-medium text-black">
                   {lookup.full_name}
                 </h2>
-                <Badge variant="outline">{statusLabel}</Badge>
+                <Badge
+                  variant="outline"
+                  className="bg-gray-200 text-black"
+                >
+                  {statusLabel}
+                </Badge>
               </div>
               <p className="text-lg font-medium tracking-tight break-all text-black">
                 {lookup.email}

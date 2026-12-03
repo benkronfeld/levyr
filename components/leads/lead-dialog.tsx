@@ -101,11 +101,13 @@ export function LeadDialog({
   const linkedinId = useId();
   const companyId = useId();
   const jobTitleId = useId();
+  const locationId = useId();
   const fullNameErrorId = useId();
   const emailErrorId = useId();
   const linkedinErrorId = useId();
   const companyErrorId = useId();
   const jobTitleErrorId = useId();
+  const locationErrorId = useId();
   const listErrorId = useId();
 
   // The dialog is remounted (keyed) whenever the prefill changes, so these
@@ -123,6 +125,9 @@ export function LeadDialog({
   );
   const [jobTitle, setJobTitle] = useState(
     prefill?.job_title ?? lead?.job_title ?? "",
+  );
+  const [location, setLocation] = useState(
+    prefill?.location ?? lead?.location ?? "",
   );
   const [listIds, setListIds] = useState<string[]>(() => {
     if (lead !== null) return [...lead.list_ids];
@@ -177,6 +182,7 @@ export function LeadDialog({
       linkedin_url: linkedinUrl,
       company,
       job_title: jobTitle,
+      location,
       list_ids: listIds,
     };
 
@@ -282,7 +288,10 @@ export function LeadDialog({
             <div className="flex items-center gap-2">
               <Label htmlFor={emailId}>Email (optional)</Label>
               {showEmailStatus ? (
-                <Badge variant="outline">
+                <Badge
+                  variant="outline"
+                  className="bg-gray-200 text-black"
+                >
                   {initial?.email_status === "accept_all"
                     ? "Accept-all"
                     : "Valid"}
@@ -385,6 +394,31 @@ export function LeadDialog({
                 </p>
               ) : null}
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor={locationId}>Location</Label>
+            <Input
+              id={locationId}
+              value={location}
+              onChange={(event) => {
+                setLocation(event.target.value);
+                clearFieldError("location");
+              }}
+              maxLength={200}
+              placeholder="City, State"
+              aria-invalid={fieldErrors.location !== undefined}
+              aria-describedby={
+                fieldErrors.location !== undefined
+                  ? locationErrorId
+                  : undefined
+              }
+            />
+            {fieldErrors.location !== undefined ? (
+              <p id={locationErrorId} className="text-xs text-destructive">
+                {fieldErrors.location}
+              </p>
+            ) : null}
           </div>
 
           <fieldset

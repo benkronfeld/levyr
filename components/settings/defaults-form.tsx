@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  useId,
-  useMemo,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import { useId, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
@@ -92,12 +86,7 @@ function FieldError({ message }: { message?: string }) {
   return <p className="text-xs text-destructive">{message}</p>;
 }
 
-/** One plain-language line under a setting name, above its control. */
-function FieldDescription({ children }: { children: ReactNode }) {
-  return <p className="text-xs text-gray-500">{children}</p>;
-}
-
-/** Defaults form: timezone, send window, daily cap, and min/max gap. */
+/** Defaults form: timezone, send window, daily cap, gaps. */
 export function DefaultsForm({ settings }: DefaultsFormProps) {
   const router = useRouter();
 
@@ -257,10 +246,10 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
     <form
       id="settings-defaults-form"
       onSubmit={handleSubmit}
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-5"
       noValidate
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-gray-200 pb-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-gray-200 pb-3">
         <h1 className="text-lg font-medium tracking-tight text-black">Defaults</h1>
         <div className="ml-auto flex items-center gap-3">
           {saved ? (
@@ -288,12 +277,9 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
         </div>
       ) : null}
 
-      <section className="rounded-lg border border-gray-200 bg-white p-4">
-        <div className="space-y-1">
+      <section className="rounded-lg border border-gray-200 bg-white p-5">
+        <div className="space-y-1.5">
           <Label htmlFor={timezoneId}>Timezone</Label>
-          <FieldDescription>
-            Sets the clock for send windows and the daily cap.
-          </FieldDescription>
           <Select
             value={timezoneChoice}
             onValueChange={(next) => {
@@ -338,13 +324,10 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
         </div>
       </section>
 
-      <section className="rounded-lg border border-gray-200 bg-white p-4">
-        <div className="space-y-3">
-          <div className="space-y-1">
+      <section className="rounded-lg border border-gray-200 bg-white p-5">
+        <div className="space-y-4">
+          <div className="space-y-1.5">
             <Label>Days</Label>
-            <FieldDescription>
-              Days a new sequence sends on by default.
-            </FieldDescription>
             <div className="flex flex-wrap gap-3">
               {WEEKDAYS.map((day) => (
                 <label
@@ -365,12 +348,9 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
             <FieldError message={fieldErrors.default_window_days} />
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1">
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div className="space-y-1.5">
               <Label htmlFor={windowStartId}>Start time</Label>
-              <FieldDescription>
-                When the default send window opens.
-              </FieldDescription>
               <Input
                 id={windowStartId}
                 type="time"
@@ -386,11 +366,8 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
               <FieldError message={fieldErrors.default_window_start} />
             </div>
 
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               <Label htmlFor={windowEndId}>End time</Label>
-              <FieldDescription>
-                When it closes. Must be after the start.
-              </FieldDescription>
               <Input
                 id={windowEndId}
                 type="time"
@@ -409,12 +386,9 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
         </div>
       </section>
 
-      <section className="rounded-lg border border-gray-200 bg-white p-4">
-        <div className="space-y-1">
+      <section className="rounded-lg border border-gray-200 bg-white p-5">
+        <div className="space-y-1.5">
           <Label htmlFor={capId}>Default daily cap</Label>
-          <FieldDescription>
-            New mailboxes start with this many sends per day.
-          </FieldDescription>
           <Input
             id={capId}
             type="number"
@@ -434,13 +408,10 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
         </div>
       </section>
 
-      <section className="rounded-lg border border-gray-200 bg-white p-4">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1">
+      <section className="rounded-lg border border-gray-200 bg-white p-5">
+        <div className="grid gap-5 sm:grid-cols-2">
+          <div className="space-y-1.5">
             <Label htmlFor={minGapId}>Minimum gap (seconds)</Label>
-            <FieldDescription>
-              Shortest wait between two sends from one mailbox.
-            </FieldDescription>
             <Input
               id={minGapId}
               type="number"
@@ -459,11 +430,8 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
             <FieldError message={fieldErrors.min_gap_seconds} />
           </div>
 
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <Label htmlFor={maxGapId}>Maximum gap (seconds)</Label>
-            <FieldDescription>
-              Longest wait; each send waits a random time in the range.
-            </FieldDescription>
             <Input
               id={maxGapId}
               type="number"

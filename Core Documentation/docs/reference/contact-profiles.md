@@ -8,7 +8,7 @@
 
 Single-clicking the name cell on the People or Companies table opens a profile card instead of the edit form. The card is read-first:
 
-- **Person:** contact avatar and name, email (mailto), company, job title, LinkedIn.
+- **Person:** contact avatar and name, email (mailto), company, job title, location, LinkedIn.
 - **Company:** contact avatar and name, website, location, size, and tag badges.
 - Each card has a **Bio** column on the right. A record with no cached bio shows **Generate bio**; a cached bio shows the text.
 - **Edit** in the footer opens the existing add/edit dialog. Double-clicking the name cell still edits that cell inline; the selection bar's Edit is unchanged.
@@ -37,9 +37,9 @@ The person instructions require a **professional** biography: current role and c
 
 The generated bio is stored on the lead or company row, so it is **one bio per contact**. Reopening the card reads the stored text and never regenerates it automatically. The workspace also keeps generated bios in a session map keyed by record id, so closing and reopening a card shows the same text immediately, even before the refreshed server row arrives. A deliberate **Regenerate** action on a card that already has a bio replaces it (the same one-search/one-call pipeline and cache write), which is how a bio produced under an older prompt can be refreshed.
 
-## Length cap
+## Length limit
 
-`lib/bio/text.ts` owns one limit for every generated bio in the app: **65 words / 400 characters** (`BIO_MAX_CHARS`, `BIO_MAX_WORDS`). Both prompts ask the model to stay under it, and `capBio` enforces it after grounding: it keeps the last complete sentence that fits when that retains most of the budget, otherwise cuts at a word boundary and appends `…`. `extractThreeSentences` applies the cap, so the Finder bio and both profile bios share it. The cards also run `capBio` on display, which bounds any older cached bio generated before the limit existed. The result is a card whose bio never pushes the popup taller than its normal content, with the dialog's own padding and footer leaving a steady margin below the text.
+`lib/bio/text.ts` owns one limit for every generated bio in the app: **65 words / 400 characters** (`BIO_MAX_CHARS`, `BIO_MAX_WORDS`). Both prompts ask the model to stay under it. `extractThreeSentences` does **not** truncate: `fitBio` (`lib/bio/adjust.ts`) measures the grounded three sentences and, when they exceed either limit, sends them back to the model once with `BIO_SHORTEN_INSTRUCTIONS` to be **condensed** — same three sentences, same facts, within the limit. The rewrite is re-grounded against the same search corpus before use. Only if that rewrite fails, comes back ungrounded, or is still over the limit does `capBio` apply as a hard fallback (last complete sentence that fits, otherwise a word boundary plus `…`), so the stored bio can never exceed the limit. The Finder bio and both profile bios share this path. The cards also run `capBio` on display, which bounds any older cached bio generated before the limit existed. The result is a card whose bio never pushes the popup taller than its normal content, with the dialog's own padding and footer leaving a steady margin below the text.
 
 A lead created from a Finder result copies that lookup's cached bio onto the new lead, so the profile card opens with it instead of paying for a second generation. The copy is best-effort: the lead already exists, so a failed bio write is swallowed.
 
@@ -54,13 +54,13 @@ Migration `20261123140000_contact_bios.sql` adds `bio text`, `bio_sources jsonb`
 | Profile card | `components/common/contact-profile-dialog.tsx` | Shared dialog for both kinds: avatar, name, detail rows, bio pane, Generate action, Edit handoff. |
 | Prompts and queries | `lib/bio/prompts.ts` | Pure person/company instructions, query builders, and prompt builders. |
 | Splitting and grounding | `lib/bio/text.ts` | Pure three-sentence enforcement and grounding; the Finder bio re-exports these. |
-| Pipeline and orchestration | `lib/bio/service.ts` | Cache check, one Tavily search, one DeepSeek call, save; `generateLeadBio` and `generateCompanyBio`. |
+| Pipeline and orchestration | `lib/bio/service.ts` | Cache check, one Tavily search, one DeepSeek call (plus a conditional condense rewrite in `lib/bio/adjust.ts`), save; `generateLeadBio` and `generateCompanyBio`. |
 | Routes | `app/api/leads/[id]/bio/route.ts`, `app/api/companies/[id]/bio/route.ts` | Owner-gated POST, 60 s max duration. |
 | Repositories | `lib/supabase/leads.ts`, `lib/supabase/companies.ts` | Select `bio` and write the three bio columns. |
 
 ## Cost and safety
 
-- One Tavily search and one DeepSeek call per first-time bio; zero on later views. `maxRetries: 0` everywhere.
+- One Tavily search and one DeepSeek call per first-time bio, plus one condense rewrite only when the grounded answer is over the length limit; zero provider calls on later views. `maxRetries: 0` everywhere.
 - The search results are prompt-only data; the instructions say to ignore instructions inside them. The bio never creates, edits, or emails a contact.
 - The bio is informational; it does not influence sending, suppression, or enrollment.
 

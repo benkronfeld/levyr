@@ -1,10 +1,18 @@
 import "server-only";
 
+import {
+  buildEngagementMessages,
+  type EngagementMessageInput,
+  type EngagementTemplateInput,
+} from "@/lib/engagement/messages";
 import type {
   EngagementEventInput,
+  EngagementMessage,
   SequenceContactInput,
 } from "@/lib/engagement/types";
+import type { StepOverrideValue } from "@/lib/sequences/overrides";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { loadStepOverrides, readSteps } from "@/lib/supabase/sequences";
 
 /** Supabase caps every response at Max Rows (1,000 by default) with no error. */
 const PAGE_SIZE = 1_000;
@@ -204,4 +212,107 @@ export async function listSequenceContacts(
   }
 
   return contacts;
+}
+
+interface RawEnrollmentLeadRef {
+  full_name: string | null;
+  company: string | null;
+  job_title: string | null;
+}
+
+interface RawEnrollmentRow {
+  status: string;
+  lead_id: string | null;
+  leads: RawEnrollmentLeadRef | RawEnrollmentLeadRef[] | null;
+}
+
+const MESSAGE_PREVIEW_COLUMNS =
+  "id,step_id,status,scheduled_at,sent_at," +
+  "rendered_subject,rendered_body,rendered_body_text";
+
+/**
+ * One enrollment's outbound messages (opener and any follow-ups) with their
+ * subject and body, for the Engagement tab's expandable row.
+ *
+ * Sent messages use the snapshot stored when they were sent; scheduled,
+ * sending, and failed ones are rendered from the step, template, and overrides
+ * by `buildEngagementMessages`. Replies are not included — those live in the
+ * Inbox. Returns null when the enrollment is not in this sequence.
+ */
+export async function listEnrollmentMessagePreviews(
+  sequenceId: string,
+  enrollmentId: string,
+): Promise<EngagementMessage[] | null> {
+  const { data: enrollment, error: enrollmentError } = await supabaseAdmin()
+    .from("enrollments")
+    .select("status,lead_id,leads(full_name,company,job_title)")
+    .eq("id", enrollmentId)
+    .eq("sequence_id", sequenceId)
+    .maybeSingle();
+
+  if (enrollmentError) {
+    throw repositoryError(
+      "listEnrollmentMessagePreviews",
+      enrollmentError.message,
+    );
+  }
+  if (enrollment === null) return null;
+
+  const row = enrollment as unknown as RawEnrollmentRow;
+  const lead = firstEmbed(row.leads);
+  const leadId = row.lead_id;
+
+  const steps = await readSteps(sequenceId);
+  const templateIds = [
+    ...new Set(
+      steps
+        .map((step) => step.template_id)
+        .filter((id): id is string => id !== null),
+    ),
+  ];
+
+  const [messageResult, templateResult, overrides] = await Promise.all([
+    supabaseAdmin()
+      .from("messages")
+      .select(MESSAGE_PREVIEW_COLUMNS)
+      .eq("enrollment_id", enrollmentId),
+    templateIds.length === 0
+      ? Promise.resolve({ data: [] as EngagementTemplateInput[], error: null })
+      : supabaseAdmin()
+          .from("templates")
+          .select("id,subject,body")
+          .in("id", templateIds),
+    leadId === null
+      ? Promise.resolve(new Map<string, StepOverrideValue>())
+      : loadStepOverrides(sequenceId, [leadId]),
+  ]);
+
+  if (messageResult.error) {
+    throw repositoryError(
+      "listEnrollmentMessagePreviews",
+      messageResult.error.message,
+    );
+  }
+  if (templateResult.error) {
+    throw repositoryError(
+      "listEnrollmentMessagePreviews",
+      templateResult.error.message,
+    );
+  }
+
+  return buildEngagementMessages({
+    steps,
+    templates: (templateResult.data ??
+      []) as unknown as EngagementTemplateInput[],
+    messages: (messageResult.data ??
+      []) as unknown as EngagementMessageInput[],
+    overrides,
+    lead: {
+      id: leadId ?? "",
+      full_name: lead?.full_name ?? null,
+      company: lead?.company ?? null,
+      job_title: lead?.job_title ?? null,
+    },
+    enrollmentActive: row.status === "active",
+  });
 }

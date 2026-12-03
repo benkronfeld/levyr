@@ -53,7 +53,11 @@ export function SuppressionWorkspace({ data, q }: SuppressionWorkspaceProps) {
   const [removePending, setRemovePending] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
 
-  function buildUrl(overrides: { q?: string; page?: number }): string {
+  function buildUrl(overrides: {
+    q?: string;
+    page?: number;
+    pageSize?: number;
+  }): string {
     const params = new URLSearchParams();
 
     const nextQ = overrides.q ?? q;
@@ -62,8 +66,9 @@ export function SuppressionWorkspace({ data, q }: SuppressionWorkspaceProps) {
     const nextPage = overrides.page ?? data.page;
     if (nextPage > 1) params.set("page", String(nextPage));
 
-    if (data.page_size !== DEFAULT_PAGE_SIZE) {
-      params.set("page_size", String(data.page_size));
+    const nextPageSize = overrides.pageSize ?? data.page_size;
+    if (nextPageSize !== DEFAULT_PAGE_SIZE) {
+      params.set("page_size", String(nextPageSize));
     }
 
     const query = params.toString();
@@ -81,6 +86,12 @@ export function SuppressionWorkspace({ data, q }: SuppressionWorkspaceProps) {
   function handlePageChange(next: number) {
     startTransition(() => {
       router.push(buildUrl({ page: next }));
+    });
+  }
+
+  function handlePageSizeChange(next: number) {
+    startTransition(() => {
+      router.replace(buildUrl({ page: 1, pageSize: next }));
     });
   }
 
@@ -109,7 +120,10 @@ export function SuppressionWorkspace({ data, q }: SuppressionWorkspaceProps) {
         id: "reason",
         header: "Reason",
         cell: ({ row }) => (
-          <Badge variant="outline" className="font-normal capitalize">
+          <Badge
+            variant="outline"
+            className="bg-gray-200 font-normal text-black capitalize"
+          >
             {row.original.reason}
           </Badge>
         ),
@@ -229,6 +243,7 @@ export function SuppressionWorkspace({ data, q }: SuppressionWorkspaceProps) {
           pageSize={data.page_size}
           total={data.total}
           onPageChange={handlePageChange}
+          onPageSizeChange={handlePageSizeChange}
           emptyMessage={
             q.length > 0
               ? "No entries match your search."

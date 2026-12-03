@@ -5,6 +5,7 @@ import { findMessageByRfc822Id, sendMessage } from "@/lib/gmail/client";
 import { isInvalidGrant } from "@/lib/gmail/errors";
 import type { GmailMessageRef } from "@/lib/gmail/types";
 import { TokenCipherError } from "@/lib/crypto/token-cipher";
+import { formatEmailHtml } from "@/lib/email/html";
 import { pixelBaseUrl } from "@/lib/env";
 import { runAfterSend } from "@/lib/engine/after-send";
 import { runPreflight, type PreflightResult } from "@/lib/engine/preflight";
@@ -215,10 +216,13 @@ export async function sendClaimedMessage(
   message: ClaimedMessage,
 ): Promise<SendOutcome> {
   // 1. Access token. A dead token pauses the mailbox and requeues the claim.
+  // The same read carries the mailbox's signature for the render below.
   let accessToken: string;
+  let signatureHtml: string | null = null;
   try {
     const access = await getMailboxAccess(message.mailboxId);
     accessToken = access.accessToken;
+    signatureHtml = access.mailbox.signature;
   } catch (error) {
     if (isTokenFailure(error)) {
       await pauseMailbox(message.mailboxId);
@@ -331,6 +335,7 @@ export async function sendClaimedMessage(
       bodyOverride: message.bodyOverride,
       pixelUrl,
       optOutUrl,
+      signatureHtml,
     });
   } catch (error) {
     const reason =
@@ -339,6 +344,12 @@ export async function sendClaimedMessage(
     await failAndStop(message, reason);
     return { status: "failed", error: reason };
   }
+
+  // Wrap the authored body in the email document styling here, at the last
+  // point before encoding: every send (and every stored sent snapshot) then
+  // renders with the same font, line height, and paragraph rhythm. The
+  // renderer itself stays a bare fragment for the preview editors.
+  rendered = { ...rendered, html: formatEmailHtml(rendered.html) };
 
   // 4. Encode the MIME message. Header injection and encoding failures are
   // terminal: the message can never be sent as constructed.

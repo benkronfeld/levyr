@@ -6,6 +6,7 @@
 import { z } from "zod";
 
 import { paginationSchema } from "@/lib/pagination";
+import { hasTemplateBodyContent } from "@/lib/templates/body";
 
 export const SETTINGS_CAP_MIN = 0;
 export const SETTINGS_CAP_MAX = 1000;
@@ -139,6 +140,33 @@ export const mailboxCapSchema = z.object({
   daily_cap: dailyCapSchema,
 });
 
+export const MAILBOX_SIGNATURE_MAX = 20_000;
+
+/**
+ * A mailbox signature is composer HTML. It is stored as null when the editor
+ * holds nothing visible, so an empty editor clears the signature instead of
+ * saving "<p></p>".
+ */
+const mailboxSignatureSchema = z
+  .string()
+  .trim()
+  .max(
+    MAILBOX_SIGNATURE_MAX,
+    `Signature must be ${MAILBOX_SIGNATURE_MAX.toLocaleString("en-US")} characters or fewer.`,
+  )
+  .transform((value) => (hasTemplateBodyContent(value) ? value : null));
+
+/** Every field optional, but a mailbox patch must change something. */
+export const mailboxUpdateSchema = z
+  .object({
+    daily_cap: dailyCapSchema.optional(),
+    signature: mailboxSignatureSchema.optional(),
+  })
+  .refine(
+    (value) => value.daily_cap !== undefined || value.signature !== undefined,
+    { message: "Provide a daily cap or signature." },
+  );
+
 export const SUPPRESSION_REASONS = ["unsubscribe", "bounce", "manual"] as const;
 export type SuppressionReason = (typeof SUPPRESSION_REASONS)[number];
 
@@ -206,5 +234,6 @@ export const suppressionQuerySchema = z
 
 export type SettingsUpdateInput = z.infer<typeof settingsUpdateSchema>;
 export type MailboxCapInput = z.infer<typeof mailboxCapSchema>;
+export type MailboxUpdateInput = z.infer<typeof mailboxUpdateSchema>;
 export type SuppressionCreateInput = z.infer<typeof suppressionCreateSchema>;
 export type SuppressionQueryInput = z.infer<typeof suppressionQuerySchema>;

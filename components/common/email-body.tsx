@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-const MIN_FRAME_HEIGHT = 80;
 const MAX_FRAME_HEIGHT = 900;
 
 const BODY_STYLES = [
-  "body{margin:0;font:14px/1.6 -apple-system,BlinkMacSystemFont,'Inter',sans-serif;color:#111;word-break:break-word}",
+  // `flow-root` keeps the last block's margins inside the body box, so the
+  // measured height matches what is actually drawn.
+  "body{display:flow-root;margin:0;font:14px/1.6 -apple-system,BlinkMacSystemFont,'Inter',sans-serif;color:#111;word-break:break-word}",
   "img{max-width:100%;height:auto}",
   "table{max-width:100%}",
   "a{color:#229DC8}",
@@ -48,24 +49,43 @@ function buildEmailDocument(html: string): string {
 /** An email body in a sandboxed frame that grows to its content. */
 function EmailFrame({ html }: { html: string }) {
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const [height, setHeight] = useState(160);
+  const observerRef = useRef<ResizeObserver | null>(null);
+  const [height, setHeight] = useState(0);
   const doc = useMemo(() => buildEmailDocument(html), [html]);
 
   const measure = useCallback(() => {
     const document = frameRef.current?.contentDocument;
     if (document === null || document === undefined) return;
 
-    const scrollHeight = document.documentElement?.scrollHeight ?? 0;
-    setHeight(
-      Math.min(MAX_FRAME_HEIGHT, Math.max(MIN_FRAME_HEIGHT, scrollHeight)),
-    );
+    // Measure the body, not the document: the document is always at least the
+    // frame's own viewport height, which would leave short messages with a
+    // large blank tail inside the frame.
+    const body = document.body;
+    const contentHeight =
+      body?.getBoundingClientRect().height ?? document.documentElement.scrollHeight;
+    const next = Math.min(MAX_FRAME_HEIGHT, Math.ceil(contentHeight));
+    // Ignore sub-pixel jitter so a height write can never feed back into the
+    // observer as another change.
+    setHeight((current) => (Math.abs(current - next) < 1 ? current : next));
   }, []);
 
-  // Re-measure after each document commit; `onLoad` corrects the first pass
-  // once the frame has actually parsed the `srcDoc` markup.
-  useEffect(() => {
+  // The `srcDoc` document is only there once the frame has loaded, so the
+  // observer is attached from `onLoad`. It keeps the frame sized through later
+  // reflow: fonts loading, images decoding, or a width change from a scrollbar.
+  const handleLoad = useCallback(() => {
     measure();
-  }, [doc, measure]);
+
+    observerRef.current?.disconnect();
+    const body = frameRef.current?.contentDocument?.body;
+    if (body === null || body === undefined || typeof ResizeObserver === "undefined") {
+      return;
+    }
+
+    observerRef.current = new ResizeObserver(measure);
+    observerRef.current.observe(body);
+  }, [measure]);
+
+  useEffect(() => () => observerRef.current?.disconnect(), []);
 
   return (
     <iframe
@@ -73,7 +93,7 @@ function EmailFrame({ html }: { html: string }) {
       srcDoc={doc}
       sandbox="allow-same-origin allow-popups"
       title="Message body"
-      onLoad={measure}
+      onLoad={handleLoad}
       style={{ height }}
       className="w-full border-0"
     />

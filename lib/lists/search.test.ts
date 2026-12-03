@@ -88,6 +88,7 @@ describe("buildOrIlikeFilter", () => {
       "email",
       "company",
       "job_title",
+      "location",
     ]);
     expect(COMPANY_SEARCH_COLUMNS).toEqual(["name", "website", "location"]);
   });

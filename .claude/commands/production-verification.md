@@ -1,6 +1,6 @@
 ---
 description: Verify the newest merged milestone that still needs it against the live production app with Playwright, clean up after itself, and record a passing run in the living docs
-argument-hint: [optional: milestone such as M5 | --allow-live-send | --reverify]
+argument-hint: [optional: milestone such as M5 | --allow-live-send | --allow-provider-calls | --reverify]
 allowed-tools: Read, Grep, Glob, Edit, ToolSearch, Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git show:*), Bash(git rev-parse:*), Bash(git remote:*), Bash(git fetch:*), Bash(git ls-files:*), Bash(git merge-base:*), Bash(git branch:*), Bash(curl:*), mcp__playwright__browser_navigate, mcp__playwright__browser_navigate_back, mcp__playwright__browser_snapshot, mcp__playwright__browser_find, mcp__playwright__browser_click, mcp__playwright__browser_type, mcp__playwright__browser_fill_form, mcp__playwright__browser_select_option, mcp__playwright__browser_press_key, mcp__playwright__browser_hover, mcp__playwright__browser_drag, mcp__playwright__browser_drop, mcp__playwright__browser_wait_for, mcp__playwright__browser_tabs, mcp__playwright__browser_resize, mcp__playwright__browser_evaluate, mcp__playwright__browser_take_screenshot, mcp__playwright__browser_console_messages, mcp__playwright__browser_network_requests, mcp__playwright__browser_network_request, mcp__playwright__browser_handle_dialog, mcp__playwright__browser_file_upload, mcp__playwright__browser_emulate_media, mcp__playwright__browser_close
 ---
 
@@ -17,6 +17,7 @@ User input (may be empty): $ARGUMENTS
 - **Production holds real data.** Ben's real leads, companies, sequences, mailboxes, and settings are behind this URL. Read before you click, and never improvise a destructive action.
 - **Default is read-only.** Writes are allowed only for fixtures this run creates, tagged with the run token, and deleted in cleanup. Never edit or delete a record this run did not create.
 - **No email is sent unless `--allow-live-send` is present and Ben confirms the exact test addresses in this run.** A sequence launch creates sendable messages and the tick runs every minute — never launch one without that flag and confirmation. Sending is not the default and is never inferred.
+- **Paid provider calls are off by default.** A Finder search or LinkedIn import spends Generect/Tavily/DeepSeek credit and may write a `found_emails` cache row this run cannot delete. Run one only when `--allow-provider-calls` is present **and** Ben names the exact lookup in this run; never pick a real prospect's name or domain yourself.
 - **Test data only.** Non-sending fixtures use `pv-<run-token>-<n>@example.com` (reserved, undeliverable) and obviously fake names. A flow that can send may use only Ben's own plus-addressed mailbox (`<owner-local>+pv-<run-token>@gmail.com`) or a dedicated test mailbox Ben names in this run. Never a real prospect, never an external person, never a connected mailbox as the recipient.
 - **Never read, print, or enter a secret.** The only values read from `.env` are `PIXEL_BASE_URL` and, if needed to confirm identity, `OWNER_EMAIL`. Never read `CRON_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, `TOKEN_ENCRYPTION_KEY`, `GOOGLE_CLIENT_SECRET`, or any other key. Never enter the `/spike` unlock key, never call `/api/cron/*` with the secret, never click Connect/Reconnect on a mailbox (that resets `token_issued_at` and destroys the M0 day-8 evidence), never disconnect a mailbox.
 - **Never** commit, stage, push, merge, or switch branches; never touch git history or the remote. Read-only git only.
@@ -74,6 +75,7 @@ From the chosen milestone's criteria table, classify each criterion:
 |---|---|---|
 | **Safe** | Observable in the browser with test fixtures and no sending | PASS / FAIL |
 | **Live-send** | Needs a real email sent or a sequence launched | DEFERRED unless `--allow-live-send` + Ben confirms |
+| **Paid** | Needs a Finder/Tavily/DeepSeek call (credit spent, possibly an undeletable cache row) | DEFERRED unless `--allow-provider-calls` + Ben names the lookup |
 | **Time** | Needs elapsed time (day-8 token, multi-day sequence steps) | DEFERRED |
 | **External** | Needs a secret, the database directly, or a dashboard (cron secret, concurrent-claim SQL, Vercel/Supabase logs) | DEFERRED, name who/what must check it |
 
@@ -115,16 +117,16 @@ Exercise the app the way a user would: navigate, snapshot, click by role/name, t
   ```
 
   Never use this to perform a write.
-- **Public probes** (read-only, no secrets) may use `curl -i` for endpoints a browser cannot exercise (custom User-Agent, HEAD): `/api/cron/tick` without `Authorization` must be 401; `/api/t/o/<unknown-token>` must return a 1×1 GIF; HEAD must behave. Never attach the cron secret.
+- **Public probes** (read-only, no secrets) may use `curl -i` for endpoints a browser cannot exercise (custom User-Agent, HEAD): `POST /api/cron/tick` and `POST /api/cron/poll` without `Authorization` must be 401 (a `GET` returns 405 by design — both routes are POST-only); `/api/t/o/<unknown-token>` must return a 1×1 GIF; HEAD must behave. Never attach the cron secret.
 
 ### Per-milestone plans
 
 Use the criteria table as the source of truth; these are the routes, fixtures, and flows that produce the evidence. Adapt to the labels actually rendered, and note any adaption.
 
 **M0 — Gmail spike, production round trip.**
-- Safe: `/settings` lists both mailboxes as active; no missing-token or paused state.
+- Safe: `/settings` lists both mailboxes as active with their daily cap and token age; record the age and any “day-8 check due” label. That is context for the manual check, not the check itself.
 - Forbidden: Connect / Reconnect / Disconnect, `/spike` unlock (needs `CRON_SECRET`), any send.
-- Deferred: criteria 1–4 need live sends (test email, reply, bounce) → `--allow-live-send` and Ben present; criterion 5 is day-8 token age → Ben checks it, not this command.
+- Deferred: criteria 1–4 need live sends (test email, reply, bounce) → `--allow-live-send` and Ben present; criterion 5 is the day-8 refresh-token test → Ben runs **Test refresh token** in `/spike` himself (this command must not enter the key).
 
 **M1 — auth, shell, theme.**
 - Unauthenticated boundary (above), owner sign-in, non-owner rejection is a manual/account action (defer if no non-owner account exists; never create one in production).
@@ -154,7 +156,7 @@ Use the criteria table as the source of truth; these are the routes, fixtures, a
 - Suppression: add `pv-<token>@example.com`, confirm it lists, remove it, confirm zero residue.
 - Defaults: capture every current value exactly, change one value, save, reload to confirm, restore the exact values, reload to confirm. If any step fails, restore immediately and report.
 - Mailbox daily cap: capture, edit, save, restore. Never disconnect/reconnect/pause.
-- `/api/cron/tick` 401 without the secret; public pixel behavior with `curl` (GIF, content type, unknown token, HEAD).
+- `POST /api/cron/tick` 401 without the secret (GET is 405 by design); public pixel behavior with `curl` (GIF, content type, unknown token, HEAD).
 - Deferred: everything that needs a real send (preflight suppression, stop-on-reply, DSN bounce, retries, cap/gap logs) and every claim/concurrency check that needs the database.
 
 **M5 — Sequences UI.**
@@ -176,7 +178,21 @@ Use the criteria table as the source of truth; these are the routes, fixtures, a
 - Boundaries (read-only): the four new routes return 401 without cookies; an unknown thread returns 404 in an owner session. Do not create fixtures for these checks.
 - Deferred: a real inbound reply within ~6 minutes, a reply landing in the same Gmail thread, and own-reply classification are live-send paths. Use `--allow-live-send` with Ben's plus-address only for the send criterion.
 
-**M7–M8** are not merged. If one is named, stop and say it has nothing to verify on production yet.
+**M7 — Finder and LinkedIn lead import.**
+M7 is merged (`4dc973e`, in `origin/main`). Its criteria are the eight bullets under **“M7. Finder and LinkedIn lead import”** in spec §1.6; `project_status.md` carries a milestone row, not a criteria table.
+- Safe: `/finder` renders the Full name + Company domain form. Empty submit shows “Enter a name.” / “Enter a company domain.”; `acme` shows “Enter a company domain like acme.com.” — all client-side, no request issued.
+- Safe: People → **Import lead** rejects a non-LinkedIn URL with “Paste a linkedin.com URL.” and a company URL with “That looks like a company page. Use a LinkedIn profile URL.”, inline, with the dialog still usable. Nothing is written (recheck the list count) and no provider is called.
+- Paid (deferred by default; `--allow-provider-calls` + Ben names the lookup): the Search result and cache hit, valid/`accept_all`-only display, Add to list, the three-sentence bio and its cache, Tavily-failure degradation, the Generect status spot-check, and the LinkedIn import happy path. A lookup writes an undeletable `found_emails` row.
+- Local-only: the provider interface (`lib/finder/provider.ts`) is a code fact, not production-observable.
+- Cleanup for an approved lookup: delete the lead it adds; report the `found_emails` row by id because the app cannot delete it.
+
+**M8** is not started and has nothing to verify on production.
+
+### Paid provider calls — only with `--allow-provider-calls`
+
+- One lookup, using the exact name/domain or LinkedIn URL Ben names in this run; never a real prospect he did not name.
+- Record what the call spent and the `found_emails` row it wrote; the app has no delete path, so report the residue.
+- Do not repeat a lookup just to prove the cache; repeat only if the first succeeded and Ben agrees.
 
 ### Live sends — only with `--allow-live-send`
 

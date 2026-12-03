@@ -1,6 +1,7 @@
 import "server-only";
 
 import { generatePlainText, isDeepseekConfigured } from "@/lib/ai/deepseek";
+import { fetchCompanyName } from "@/lib/companies/site-name-service";
 import {
   resultsCorpus,
   sourcesFromResults,
@@ -18,7 +19,9 @@ import {
 import { createLead, saveLeadBio } from "@/lib/supabase/leads";
 import type { LeadRow } from "@/lib/leads/types";
 
-import { BIO_INSTRUCTIONS, buildBioPrompt, extractThreeSentences } from "./bio";
+import { fitBio } from "@/lib/bio/adjust";
+
+import { BIO_INSTRUCTIONS, buildBioPrompt } from "./bio";
 import { bioSearchQuery } from "./domain";
 import { emailFinderProvider } from "./provider";
 import {
@@ -72,13 +75,21 @@ function rawFromRow(row: FoundEmailRow): EmailLookup {
  * Looks up an email through the provider, reusing the cache when a name and
  * domain are both known. Caching is best-effort here: a cache write must not
  * fail an import.
+ *
+ * A LinkedIn profile URL is the precise identity the vendor accepts, so a
+ * lookup that has one never consults the name+domain cache: with a common name
+ * (Sway, Blue, Tiger) a cached row for the same name at that domain can belong
+ * to a namesake at a different company. It is not stored under the domain key
+ * for the same reason.
  */
 export async function lookupEmailCached(
   input: EmailFinderInput,
 ): Promise<EmailLookup> {
   const fullName = input.fullName;
   const domain = input.domain ?? null;
-  const cacheable = fullName !== null && domain !== null;
+  const hasHandle =
+    input.linkedinHandle != null && input.linkedinHandle !== "";
+  const cacheable = fullName !== null && domain !== null && !hasHandle;
   const provider = emailFinderProvider();
 
   if (cacheable) {
@@ -220,7 +231,7 @@ export async function generateFinderBio(
     return { bio: null, sources: [] };
   }
 
-  const bio = extractThreeSentences(text, resultsCorpus(results));
+  const bio = await fitBio(text, resultsCorpus(results));
   if (bio === null) return { bio: null, sources: [] };
 
   const sources = sourcesFromResults(results);
@@ -249,13 +260,19 @@ export async function addFinderLookupToLead(
     throw new DataError("no_verified_email");
   }
 
+  // The finder only knows the domain; the site itself knows the company name.
+  // When the site cannot be read, the lead's company stays empty rather than
+  // repeating the domain there.
+  const company = await fetchCompanyName(row.domain);
+
   const lead = await createLead({
     full_name: row.full_name,
     email: row.email,
     linkedin_url: null,
-    // The domain is the only company fact the finder lookup holds.
-    company: row.domain,
+    company,
     job_title: null,
+    location: null,
+    priority: null,
     list_ids: listIds,
   });
 

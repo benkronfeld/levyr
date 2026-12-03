@@ -8,6 +8,7 @@ import type { ZodError } from "zod";
 
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { TemplateComposer } from "@/components/templates/template-composer";
+import { WritingCheck } from "@/components/writing/writing-check";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -242,6 +243,22 @@ export function TemplateEditor({ mode, template }: TemplateEditorProps) {
             </p>
           ) : null}
         </div>
+
+        <WritingCheck
+          subject={subject}
+          body={body}
+          disabled={pending}
+          onApply={(patch) => {
+            if (patch.subject !== undefined) {
+              setSubject(patch.subject);
+              clearFieldError("subject");
+            }
+            if (patch.body !== undefined) {
+              setBody(patch.body);
+              clearFieldError("body");
+            }
+          }}
+        />
 
         <TemplateComposer
           subject={subject}

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CloseIcon, MenuIcon } from "./icons";
+import { InboxUnreadProvider } from "./inbox-unread";
 import { LeftNav } from "./left-nav";
 import { Logo } from "./logo";
 import { SubNav } from "./sub-nav";
@@ -61,7 +62,8 @@ export function AppShell({ children }: AppShellProps) {
   }
 
   return (
-    <div className="min-h-screen bg-white text-black">
+    <InboxUnreadProvider>
+      <div className="min-h-screen bg-white text-black">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-black focus:shadow"
@@ -137,6 +139,7 @@ export function AppShell({ children }: AppShellProps) {
           </div>
         </div>
       ) : null}
-    </div>
+      </div>
+    </InboxUnreadProvider>
   );
 }

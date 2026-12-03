@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { LEAD_PRIORITIES } from "@/lib/leads/types";
 import { paginationSchema } from "@/lib/pagination";
 import { optionalHttpUrlSchema } from "@/lib/validation/url";
 
@@ -45,6 +46,9 @@ const nullableText = (max: number) =>
 
 const optionalWebsite = optionalHttpUrlSchema.nullable().optional();
 
+/** Null clears the ranking; omitted leaves it untouched. */
+const prioritySchema = z.enum(LEAD_PRIORITIES).nullable();
+
 export const listIdsSchema = z
   .array(z.uuid("Choose a valid list."))
   .min(1, "Choose at least one list.")
@@ -57,6 +61,8 @@ export const leadCreateSchema = z.object({
   linkedin_url: optionalWebsite.transform((value) => value ?? null),
   company: nullableText(200).transform((value) => value ?? null),
   job_title: nullableText(200).transform((value) => value ?? null),
+  location: nullableText(200).transform((value) => value ?? null),
+  priority: prioritySchema.optional().default(null),
   list_ids: listIdsSchema,
 });
 
@@ -67,6 +73,8 @@ export const leadUpdateSchema = z.object({
   linkedin_url: optionalWebsite,
   company: nullableText(200),
   job_title: nullableText(200),
+  location: nullableText(200),
+  priority: prioritySchema.optional(),
   list_ids: listIdsSchema.optional(),
 });
 

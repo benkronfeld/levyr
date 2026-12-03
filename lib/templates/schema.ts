@@ -123,7 +123,23 @@ export const templatePreviewSchema = z.object({
   sample_lead: templateSampleLeadSchema.nullish(),
 });
 
+/**
+ * A complete template order, first row first. The first id is the default
+ * template (and the sequence wizard's pre-selection).
+ */
+export const templateOrderSchema = z.object({
+  ids: z
+    .array(z.uuid("Choose a valid template."))
+    .min(1, "Choose at least one template.")
+    .max(500, "Reorder 500 or fewer templates.")
+    .refine(
+      (ids) => new Set(ids).size === ids.length,
+      "Templates must be unique.",
+    ),
+});
+
 export type TemplateCreateInput = z.infer<typeof templateCreateSchema>;
 export type TemplateUpdateInput = z.infer<typeof templateUpdateSchema>;
 export type TemplateSampleLeadInput = z.infer<typeof templateSampleLeadSchema>;
 export type TemplatePreviewInput = z.infer<typeof templatePreviewSchema>;
+export type TemplateOrderInput = z.infer<typeof templateOrderSchema>;

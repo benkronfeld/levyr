@@ -152,9 +152,12 @@ async function hydrateOpenRates(
 }
 
 /**
- * Every template, sorted by name then id. Pages past the response cap like the
- * open-rate helper; `withRates: false` skips the three extra query chains when
- * the caller (the list page) does not display open rates.
+ * Every template in the Templates-page order: manual `position` first
+ * (`0..n-1`, rewritten by a drag), then the newest-first fallback for rows
+ * that have never been positioned. The first row is the default template; a
+ * newly created template lands directly below it. Pages past the response cap
+ * like the open-rate helper; `withRates: false` skips the three extra query
+ * chains when the caller (the list page) does not display open rates.
  */
 export async function listTemplates(
   options: { withRates?: boolean } = {},
@@ -165,9 +168,7 @@ export async function listTemplates(
     const { data, error } = await supabaseAdmin()
       .from("templates")
       .select(TEMPLATE_COLUMNS)
-      // Newest first so a template just created lands at the top. Names are
-      // not unique and `created_at` is nullable, so nulls sort last and the id
-      // breaks ties for stable pagination.
+      .order("position", { ascending: true, nullsFirst: false })
       .order("created_at", { ascending: false, nullsFirst: false })
       .order("id", { ascending: false })
       .range(from, from + PAGE_SIZE - 1);
@@ -204,19 +205,65 @@ export async function getTemplate(id: string): Promise<TemplateRow | null> {
   return template ?? null;
 }
 
-/** Inserts the template, then reads it back so open rates are attached. */
+/** Best-effort removal of a just-inserted row whose placement failed. */
+async function discardTemplate(id: string): Promise<void> {
+  await supabaseAdmin().from("templates").delete().eq("id", id);
+}
+
+/**
+ * Inserts the template directly below the default (the current first row),
+ * leaving the default unchanged, then reads it back so open rates are
+ * attached. When there are no templates the new one simply becomes the first
+ * row (and thus the default).
+ */
 export async function createTemplate(
   input: TemplateCreateInput,
 ): Promise<TemplateRow> {
+  // Read the current order first: the first row is the default and keeps its
+  // place, while the new template goes immediately beneath it.
+  const existing = await listTemplates({ withRates: false });
+  const defaultId = existing[0]?.id ?? null;
+
   const { data, error } = await supabaseAdmin()
     .from("templates")
-    .insert({ name: input.name, subject: input.subject, body: input.body })
+    // Position 1 rests the row below the default; the reorder below rewrites
+    // the whole list to 0..n-1 once the row has an id. With no templates the
+    // row starts at 0 and needs no reorder.
+    .insert({
+      name: input.name,
+      subject: input.subject,
+      body: input.body,
+      position: defaultId === null ? 0 : 1,
+    })
     .select("id")
     .single();
 
   if (error) throw repositoryError("createTemplate", error.message);
 
   const id = (data as unknown as { id: string }).id;
+
+  if (defaultId !== null) {
+    const orderedIds = [
+      defaultId,
+      id,
+      ...existing.slice(1).map((row) => row.id),
+    ];
+
+    try {
+      const placed = await reorderTemplates(orderedIds);
+      if (!placed) {
+        throw repositoryError(
+          "createTemplate",
+          "template order could not be saved",
+        );
+      }
+    } catch (error) {
+      // Never leave the new template resting at an unconfirmed position.
+      await discardTemplate(id);
+      throw error;
+    }
+  }
+
   const template = await getTemplate(id);
   if (template === null) {
     throw repositoryError(
@@ -254,6 +301,27 @@ export async function updateTemplate(
   if (data === null) return null;
 
   return getTemplate(id);
+}
+
+/**
+ * Rewrites the whole Templates-page order from a complete id array. The RPC
+ * validates the set under a lock and writes `position = 0..n-1`, so a stale
+ * client cannot reorder a partial or changed list. False means the submitted
+ * set did not match the live templates.
+ */
+export async function reorderTemplates(
+  ids: readonly string[],
+): Promise<boolean> {
+  const { error } = await supabaseAdmin().rpc("reorder_templates", {
+    p_template_ids: [...ids],
+  });
+
+  if (error) {
+    if (error.code === "22023") return false;
+    throw repositoryError("reorderTemplates", error.message);
+  }
+
+  return true;
 }
 
 /**

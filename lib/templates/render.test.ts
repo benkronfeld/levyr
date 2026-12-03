@@ -6,6 +6,7 @@ import {
   renderTemplate,
   renderTemplateText,
   resolveAttributes,
+  scanTemplateTokens,
 } from "./render";
 import type { TemplateAttribute, TemplateSampleLead } from "./types";
 
@@ -328,5 +329,27 @@ describe("renderTemplate", () => {
       "Hi Jordan Ellis,\n\nHead of Partnerships at Northwind Labs.",
     );
     expect(result.unresolved).toEqual([]);
+  });
+});
+
+describe("scanTemplateTokens", () => {
+  it("returns tokens in order with their fallbacks intact", () => {
+    expect(
+      scanTemplateTokens(
+        "Hi {{first_name|there}}, {{company}} — {{a|b|c}}",
+      ),
+    ).toEqual(["{{first_name|there}}", "{{company}}", "{{a|b|c}}"]);
+  });
+
+  it("treats an unclosed {{ as literal text and ignores a stray }}", () => {
+    expect(scanTemplateTokens("Hello {{first_name done")).toEqual([]);
+    expect(scanTemplateTokens("Hello }} then {{company}}")).toEqual([
+      "{{company}}",
+    ]);
+  });
+
+  it("returns an empty list when there are no tokens", () => {
+    expect(scanTemplateTokens("Plain text")).toEqual([]);
+    expect(scanTemplateTokens("")).toEqual([]);
   });
 });

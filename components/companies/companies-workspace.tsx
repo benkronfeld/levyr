@@ -6,7 +6,9 @@ import {
   ListChecksIcon,
   PencilIcon,
   PlusIcon,
+  SparklesIcon,
   Trash2Icon,
+  UploadIcon,
 } from "lucide-react";
 
 import { SidebarSlot } from "@/components/app-shell/sidebar-slot";
@@ -16,6 +18,7 @@ import {
   type CompanyInlineField,
 } from "@/components/companies/company-columns";
 import { CompanyDialog } from "@/components/companies/company-dialog";
+import { CsvImportDialog } from "@/components/import/csv-import-dialog";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import {
   ContactProfileDialog,
@@ -26,6 +29,7 @@ import { DataTable } from "@/components/common/data-table";
 import { EmptyState } from "@/components/common/empty-state";
 import { SearchInput } from "@/components/common/search-input";
 import { SelectionToolbar } from "@/components/common/selection-toolbar";
+import { useAutofill } from "@/components/common/use-autofill";
 import { ListBreadcrumb } from "@/components/lists/list-breadcrumb";
 import { ListMembershipDialog } from "@/components/lists/list-membership-dialog";
 import { ListPanel } from "@/components/lists/list-panel";
@@ -137,6 +141,10 @@ export function CompaniesWorkspace({
   pageSize,
 }: CompaniesWorkspaceProps) {
   const router = useRouter();
+  const autofill = useAutofill({
+    kind: "companies",
+    onRefresh: () => router.refresh(),
+  });
   const [isPending, startTransition] = useTransition();
   const [dialog, setDialog] = useState<CompanyDialogState | null>(null);
   const [profileCompany, setProfileCompany] = useState<CompanyRow | null>(null);
@@ -148,6 +156,7 @@ export function CompaniesWorkspace({
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
+  const [csvOpen, setCsvOpen] = useState(false);
   const [membershipOpen, setMembershipOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletePending, setDeletePending] = useState(false);
@@ -221,8 +230,10 @@ export function CompaniesWorkspace({
         onSaveField: saveCompanyField,
         allTags,
         onOpenCompany: openCompany,
+        autofillValues: autofill.values,
+        autofillNotices: autofill.notices,
       }),
-    [saveCompanyField, allTags, openCompany],
+    [saveCompanyField, allTags, openCompany, autofill.values, autofill.notices],
   );
 
   const handleSaved = useCallback(() => {
@@ -230,7 +241,11 @@ export function CompaniesWorkspace({
     router.refresh();
   }, [router]);
 
-  function buildUrl(overrides: { q?: string; page?: number }): string {
+  function buildUrl(overrides: {
+    q?: string;
+    page?: number;
+    pageSize?: number;
+  }): string {
     if (selectedList === null) return "/leads/companies";
 
     const params = new URLSearchParams();
@@ -242,8 +257,9 @@ export function CompaniesWorkspace({
     const nextPage = overrides.page ?? data.page;
     if (nextPage > 1) params.set("page", String(nextPage));
 
-    if (pageSize !== DEFAULT_PAGE_SIZE) {
-      params.set("page_size", String(pageSize));
+    const nextPageSize = overrides.pageSize ?? pageSize;
+    if (nextPageSize !== DEFAULT_PAGE_SIZE) {
+      params.set("page_size", String(nextPageSize));
     }
 
     return `/leads/companies?${params.toString()}`;
@@ -258,6 +274,12 @@ export function CompaniesWorkspace({
   function handlePageChange(next: number) {
     startTransition(() => {
       router.push(buildUrl({ page: next }));
+    });
+  }
+
+  function handlePageSizeChange(next: number) {
+    startTransition(() => {
+      router.replace(buildUrl({ page: 1, pageSize: next }));
     });
   }
 
@@ -413,6 +435,16 @@ export function CompaniesWorkspace({
             )}
             <Button
               type="button"
+              variant="outline"
+              onClick={() => setCsvOpen(true)}
+              disabled={selectedList === null}
+              className="shrink-0"
+            >
+              <UploadIcon aria-hidden="true" />
+              Import CSV
+            </Button>
+            <Button
+              type="button"
               variant="brand"
               onClick={() => setDialog({ mode: "create" })}
               disabled={selectedList === null}
@@ -466,7 +498,27 @@ export function CompaniesWorkspace({
               <ListChecksIcon aria-hidden="true" />
               Lists
             </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={autofill.running}
+              onClick={() => {
+                void autofill.run(
+                  selectedCompanies.map((company) => company.id),
+                );
+              }}
+            >
+              <SparklesIcon aria-hidden="true" />
+              {autofill.running ? "Autofilling..." : "Autofill"}
+            </Button>
         </SelectionToolbar>
+
+        {autofill.error !== null ? (
+          <p role="alert" className="text-sm text-destructive">
+            {autofill.error}
+          </p>
+        ) : null}
 
         {reorderError !== null ? (
           <p role="alert" className="text-sm text-destructive">
@@ -487,6 +539,7 @@ export function CompaniesWorkspace({
             pageSize={pageSize}
             total={data.total}
             onPageChange={handlePageChange}
+            onPageSizeChange={handlePageSizeChange}
             emptyMessage={
               q.length > 0
                 ? "No companies match your search."
@@ -498,6 +551,7 @@ export function CompaniesWorkspace({
               onChange: handleSelectionChange,
               getRowLabel: (company) => company.name,
             }}
+            frozenColumn="name"
             rowReorder={{
               onReorder: handleReorder,
               disabled: q.length > 0 || reorderPending,
@@ -545,6 +599,14 @@ export function CompaniesWorkspace({
           company={editingCompany}
           listId={selectedList?.id ?? null}
           onSaved={handleSaved}
+        />
+
+        <CsvImportDialog
+          open={csvOpen}
+          onOpenChange={setCsvOpen}
+          kind="companies"
+          listId={selectedList?.id ?? null}
+          onImported={() => router.refresh()}
         />
 
         <ConfirmDialog

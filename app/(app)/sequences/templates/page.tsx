@@ -11,6 +11,7 @@ export const metadata: Metadata = { title: "Templates" };
 export default async function TemplatesPage() {
   await requireOwner();
 
+  // listTemplates own the displayed order: the first row is the default.
   const templates = await listTemplates({ withRates: false });
 
   return (

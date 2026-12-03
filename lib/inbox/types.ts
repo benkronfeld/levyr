@@ -21,6 +21,8 @@ export interface InboxReplyRow {
   senderName: string | null;
   /** The lead's email, falling back to the message recipient. */
   senderEmail: string;
+  /** True until the owner opens the conversation (see `inbox_reads`). */
+  unread: boolean;
 }
 
 /** A sequence offered by the Inbox/Engagement filter. */

@@ -9,6 +9,7 @@ export const LEAD_SEARCH_COLUMNS = [
   "email",
   "company",
   "job_title",
+  "location",
 ] as const;
 
 /** Columns the companies page searches. */

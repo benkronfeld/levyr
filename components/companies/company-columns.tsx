@@ -18,11 +18,15 @@ export type CompanyFieldSave = (
   value: string,
 ) => Promise<string | null>;
 
-interface CompanyColumnActions {
+export interface CompanyColumnActions {
   onSaveField: CompanyFieldSave;
   allTags: Tag[];
   /** Single-click on the name opens the row's profile card. */
   onOpenCompany?: (company: CompanyRow) => void;
+  /** Autofill values keyed `${rowId}:${field}`, shown over the server row. */
+  autofillValues?: ReadonlyMap<string, string>;
+  /** Autofill notices keyed `${rowId}:${field}` (for example "Not found"). */
+  autofillNotices?: ReadonlyMap<string, string>;
 }
 
 function validateField(field: CompanyInlineField, value: string): string | null {
@@ -47,7 +51,7 @@ export function createCompanyColumns(
     {
       id: "name",
       accessorFn: (company) => company.name,
-      header: "Company name",
+      header: "Company Name",
       enableSorting: false,
       cell: ({ row }) => (
         <EditableCell
@@ -83,8 +87,21 @@ export function createCompanyColumns(
       header: "Website",
       enableSorting: false,
       cell: ({ row }) => {
-        const website = row.original.website;
-        if (website === null || website === "") return <EmptyCell />;
+        const transient = actions.autofillValues?.get(
+          `${row.original.id}:website`,
+        );
+        const notice =
+          actions.autofillNotices?.get(`${row.original.id}:website`) ?? null;
+        const website = transient ?? row.original.website;
+
+        if (website === null || website === "") {
+          return notice === null ? (
+            <EmptyCell />
+          ) : (
+            <span className="text-gray-500">{notice}</span>
+          );
+        }
+
         return (
           <a
             href={website}
@@ -102,41 +119,61 @@ export function createCompanyColumns(
       accessorFn: (company) => company.location,
       header: "Location",
       enableSorting: false,
-      cell: ({ row }) => (
-        <EditableCell
-          value={row.original.location ?? ""}
-          fieldLabel="location"
-          rowLabel={row.original.name}
-          onSave={(value) =>
-            actions.onSaveField(row.original.id, "location", value)
-          }
-          validate={(value) => validateField("location", value)}
-          maxLength={200}
-          placeholder="City, state"
-        />
-      ),
+      cell: ({ row }) => {
+        const transient = actions.autofillValues?.get(
+          `${row.original.id}:location`,
+        );
+        const notice =
+          actions.autofillNotices?.get(`${row.original.id}:location`) ?? null;
+
+        return (
+          <EditableCell
+            value={transient ?? row.original.location ?? ""}
+            fieldLabel="location"
+            rowLabel={row.original.name}
+            onSave={(value) =>
+              actions.onSaveField(row.original.id, "location", value)
+            }
+            validate={(value) => validateField("location", value)}
+            maxLength={200}
+            placeholder="City, state"
+            notice={notice}
+          />
+        );
+      },
     },
     {
       id: "size",
       accessorFn: (company) => company.size,
       header: "Size",
       enableSorting: false,
-      cell: ({ row }) => (
-        <EditableCell
-          value={row.original.size ?? ""}
-          fieldLabel="size"
-          rowLabel={row.original.name}
-          onSave={(value) => actions.onSaveField(row.original.id, "size", value)}
-          validate={(value) => validateField("size", value)}
-          maxLength={100}
-          placeholder="e.g. 10-50"
-        />
-      ),
+      cell: ({ row }) => {
+        const transient = actions.autofillValues?.get(
+          `${row.original.id}:size`,
+        );
+        const notice =
+          actions.autofillNotices?.get(`${row.original.id}:size`) ?? null;
+
+        return (
+          <EditableCell
+            value={transient ?? row.original.size ?? ""}
+            fieldLabel="size"
+            rowLabel={row.original.name}
+            onSave={(value) =>
+              actions.onSaveField(row.original.id, "size", value)
+            }
+            validate={(value) => validateField("size", value)}
+            maxLength={100}
+            placeholder="e.g. 10-50"
+            notice={notice}
+          />
+        );
+      },
     },
     {
       id: "tags",
       accessorFn: (company) => company.tags.map((tag) => tag.name).join(", "),
-      header: "Custom tags",
+      header: "Custom Tags",
       enableSorting: false,
       cell: ({ row }) => (
         <TagsCell

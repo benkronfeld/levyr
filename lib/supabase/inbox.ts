@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { InboxReplyRow } from "@/lib/inbox/types";
+import { isReplyUnread } from "@/lib/inbox/unread";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 /** PostgREST caps a response at 1,000 rows; page past it explicitly. */
@@ -42,6 +43,34 @@ function oneEmbedded(value: unknown): Record<string, unknown> | null {
   return asRecord(value);
 }
 
+/** The owner's last-open time per thread, keyed by Gmail thread id. */
+async function listInboxReads(): Promise<Map<string, string>> {
+  const reads = new Map<string, string>();
+
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await supabaseAdmin()
+      .from("inbox_reads")
+      .select("thread_id,read_at")
+      .order("thread_id", { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+
+    if (error) throw repositoryError("listInboxReads", error.message);
+
+    const page = (data ?? []) as unknown[];
+    for (const raw of page) {
+      const row = asRecord(raw);
+      if (row === null) continue;
+      const threadId = asString(row.thread_id);
+      const readAt = asString(row.read_at);
+      if (threadId !== null && readAt !== null) reads.set(threadId, readAt);
+    }
+
+    if (page.length < PAGE_SIZE) break;
+  }
+
+  return reads;
+}
+
 /**
  * Inbound replies, newest first, with the sequence and lead context the Inbox
  * list renders. Rows that cannot open a conversation (no thread id) or name a
@@ -51,6 +80,7 @@ export async function listInboxReplies(
   sequenceId: string | null,
 ): Promise<InboxReplyRow[]> {
   const replies: InboxReplyRow[] = [];
+  const reads = await listInboxReads();
   const select =
     "id,occurred_at,message_id," +
     "messages!inner(id,thread_id,mailbox_id,to_email,rendered_subject)," +
@@ -103,9 +133,10 @@ export async function listInboxReplies(
         "";
       if (senderEmail === "") continue;
 
+      const occurredAt = asString(row.occurred_at) ?? "";
       replies.push({
         id: asString(row.id) ?? "",
-        occurredAt: asString(row.occurred_at) ?? "",
+        occurredAt,
         threadId,
         messageId: asString(row.message_id) ?? "",
         enrollmentId,
@@ -113,6 +144,7 @@ export async function listInboxReplies(
         sequenceName: asString(sequence.name) ?? "",
         senderName: lead === null ? null : asString(lead.full_name),
         senderEmail,
+        unread: isReplyUnread(occurredAt, reads.get(threadId) ?? null),
       });
     }
 
@@ -120,6 +152,28 @@ export async function listInboxReplies(
   }
 
   return replies;
+}
+
+/**
+ * Records that the owner has now seen everything in a thread. Later replies
+ * in the same thread become unread again. Called when the Inbox opens a
+ * conversation; idempotent.
+ */
+export async function markInboxThreadRead(threadId: string): Promise<void> {
+  const { error } = await supabaseAdmin()
+    .from("inbox_reads")
+    .upsert(
+      { thread_id: threadId, read_at: new Date().toISOString() },
+      { onConflict: "thread_id" },
+    );
+
+  if (error) throw repositoryError("markInboxThreadRead", error.message);
+}
+
+/** How many Inbox replies the owner has not opened yet. */
+export async function countUnreadInboxReplies(): Promise<number> {
+  const replies = await listInboxReplies(null);
+  return replies.reduce((count, reply) => count + (reply.unread ? 1 : 0), 0);
 }
 
 /**

@@ -6,6 +6,8 @@ export interface MailboxPublic {
   address: string;
   status: MailboxStatus;
   daily_cap: number;
+  /** Authored HTML appended to every email sent from this mailbox. */
+  signature: string | null;
   history_id: string | null;
   next_send_not_before: string | null;
   token_issued_at: string;

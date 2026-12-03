@@ -37,6 +37,7 @@ Detailed docs live in `docs/reference/<topic>.md`, relative to this folder (`Cor
 | Finder cache, display rules, bio generation, and LinkedIn lead import | [`docs/reference/finder.md`](docs/reference/finder.md) | Written (M7) | `lib/finder/**`, `lib/import/**`, `lib/providers/**`, `lib/ai/deepseek.ts`, `lib/supabase/found-emails.ts`, `app/api/finder/**`, `app/api/leads/import`, `components/finder/**`, `components/import/**`; spec §1.5 Finder/Leads, §1.6 M7, §2.4, §2.6 |
 | People/Companies profile cards and cached contact bios | [`docs/reference/contact-profiles.md`](docs/reference/contact-profiles.md) | Written (M7 follow-up) | `components/common/contact-profile-dialog.tsx`, `lib/bio/**`, `app/api/{leads,companies}/[id]/bio`, `lib/supabase/{leads,companies}.ts`, migration `20261123140000_contact_bios.sql`; spec §1.5 Leads, §2.4, §2.6 |
 | AI personalization and the humanize pass | `docs/reference/ai-personalization.md` | To write (later version; not in MVP) | Spec §1.7 and §2.6 |
+| Writing check: tone-based copy-edit, preservation guard, and Apply semantics | [`docs/reference/writing-check.md`](docs/reference/writing-check.md) | Written (M8, built 2026-12-01; not yet verified) | `lib/writing/**`, `lib/sequences/writing-apply.ts`, `app/api/writing/check/route.ts`, `components/writing/writing-check.tsx`, `lib/templates/render.ts` (`scanTemplateTokens`); spec §1.6 M8 |
 | Payments and billing | — | Not applicable | Billing is an explicit MVP non-goal (spec §1.3) |
 
 ## When a doc is added

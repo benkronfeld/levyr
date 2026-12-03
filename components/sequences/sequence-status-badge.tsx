@@ -20,13 +20,13 @@ const LABELS: Record<DisplayStatus, string> = {
 
 const STATUS_CLASS: Record<DisplayStatus, string> = {
   // Yellow means not started yet.
-  draft: "border-amber-300 bg-amber-50 text-amber-900",
+  draft: "bg-amber-200 text-black",
   // Gatherer blue means underway.
-  active: "border-brand bg-brand/5 text-brand-hover",
+  active: "bg-brand-soft text-black",
   // Paused is still underway, so it keeps the blue family in a quieter tone.
-  paused: "border-brand/40 bg-white text-brand-hover",
+  paused: "bg-sky-100 text-black",
   // Green means finished.
-  completed: "border-emerald-300 bg-emerald-50 text-emerald-800",
+  completed: "bg-emerald-200 text-black",
 };
 
 /** The four user-facing states; `paused_at` splits active into active/paused. */

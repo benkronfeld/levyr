@@ -214,6 +214,15 @@ export async function saveCompanyBio(
   return data !== null;
 }
 
+export interface CreateCompanyOptions {
+  /**
+   * Resolve the website icon on create. Bulk import turns this off: one bounded
+   * fetch per row would dominate the request, and the avatar already falls back
+   * to the site's conventional `/favicon.ico` when `logo_url` is null.
+   */
+  resolveLogo?: boolean;
+}
+
 /**
  * Creates the company and its first list membership. The list must exist and
  * belong to the companies audience. If the membership insert fails, the
@@ -221,6 +230,7 @@ export async function saveCompanyBio(
  */
 export async function createCompany(
   input: CompanyCreateInput,
+  options: CreateCompanyOptions = {},
 ): Promise<CompanyRow> {
   const list = await getList(input.list_id);
   if (list === null) throw new DataError("list_not_found");
@@ -228,7 +238,10 @@ export async function createCompany(
 
   const admin = supabaseAdmin();
   // Best effort: a missing or unreachable website leaves the avatar on initials.
-  const logoUrl = await fetchCompanyLogoUrl(input.website);
+  const logoUrl =
+    options.resolveLogo === false
+      ? null
+      : await fetchCompanyLogoUrl(input.website);
   const { data, error } = await admin
     .from("companies")
     .insert({

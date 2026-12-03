@@ -1,5 +1,7 @@
 import "server-only";
 
+import { formatEmailHtml } from "@/lib/email/html";
+import { appendSignatureHtml } from "@/lib/engine/signature";
 import { classifySendError } from "@/lib/engine/retry";
 import { extractBodies } from "@/lib/gmail/body";
 import { parseAddress } from "@/lib/gmail/classify";
@@ -16,6 +18,7 @@ import type {
   GmailThreadFull,
   GmailThreadFullMessage,
 } from "@/lib/gmail/types";
+import { stripQuotedReplyHtml, stripQuotedReplyText } from "@/lib/inbox/quoted-reply";
 import {
   buildReplyPlan,
   fallbackReplyRecipient,
@@ -211,6 +214,7 @@ function displayName(fromHeader: string): string | null {
 function toThreadMessageView(
   message: GmailThreadFullMessage,
   ownAddresses: Set<string>,
+  stripQuote: boolean,
 ): ThreadMessageView {
   const fromHeader = message.headers.from ?? "";
   const fromEmail = parseAddress(fromHeader);
@@ -229,8 +233,16 @@ function toThreadMessageView(
     to: message.headers.to ?? "",
     subject: message.headers.subject ?? "",
     date: Number.isFinite(parsedDate) ? new Date(parsedDate).toISOString() : "",
-    text: bodies.text,
-    html: bodies.html,
+    // A reply carries the message it answers; the conversation already shows
+    // that message, so only the reply's own text goes to the thread.
+    text:
+      stripQuote && bodies.text !== null
+        ? stripQuotedReplyText(bodies.text)
+        : bodies.text,
+    html:
+      stripQuote && bodies.html !== null
+        ? stripQuotedReplyHtml(bodies.html)
+        : bodies.html,
     isOwn: isOwnMessage(message, fromEmail, ownAddresses),
   };
 }
@@ -278,8 +290,8 @@ export async function openThread(threadId: string): Promise<ThreadView> {
   }
 
   const ownAddresses = await getMailboxAddressSet();
-  const messages = thread.messages.map((message) =>
-    toThreadMessageView(message, ownAddresses),
+  const messages = thread.messages.map((message, index) =>
+    toThreadMessageView(message, ownAddresses, index > 0),
   );
 
   // Match the send's anchor rules so the composer label names the address the
@@ -462,13 +474,17 @@ export async function sendReply(
     throw new DataError("recipient_suppressed");
   }
 
-  const text = replyHtmlToText(body);
+  // The mailbox's signature closes the reply, before the document wrap.
+  const html = appendSignatureHtml(body, mailbox.signature);
+  const text = replyHtmlToText(html);
   const built = buildMessage({
     from: mailbox.address,
     to: plan.to,
     subject: plan.subject,
     body: text,
-    html: body,
+    // Same email document styling as a sequence send, so a reply composed in
+    // Gatherer looks like any other email once it reaches the thread.
+    html: formatEmailHtml(html),
     inReplyTo: plan.inReplyTo ?? undefined,
     references: plan.references,
   });

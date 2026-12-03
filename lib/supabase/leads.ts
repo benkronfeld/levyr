@@ -7,7 +7,7 @@ import {
   type EnrollmentRow,
   type EnrollmentStatus,
 } from "@/lib/leads/status";
-import type { LeadPage, LeadRow } from "@/lib/leads/types";
+import type { LeadPage, LeadPriority, LeadRow } from "@/lib/leads/types";
 import {
   buildOrIlikeFilter,
   LEAD_SEARCH_COLUMNS,
@@ -23,7 +23,7 @@ import {
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 const LEAD_COLUMNS =
-  "id,full_name,email,linkedin_url,company,job_title,bio,created_at";
+  "id,full_name,email,linkedin_url,company,job_title,location,priority,bio,created_at";
 
 /** The lead columns before memberships and sending status are attached. */
 interface LeadBaseRow {
@@ -33,6 +33,8 @@ interface LeadBaseRow {
   linkedin_url: string | null;
   company: string | null;
   job_title: string | null;
+  location: string | null;
+  priority: LeadPriority | null;
   bio: string | null;
   created_at: string;
 }
@@ -118,6 +120,8 @@ async function hydrateLeads(
     linkedin_url: row.linkedin_url,
     company: row.company,
     job_title: row.job_title,
+    location: row.location,
+    priority: row.priority,
     bio: row.bio,
     created_at: row.created_at,
     list_ids: [...(listIdsByLead.get(row.id) ?? [])].sort(),
@@ -239,6 +243,86 @@ async function assertLeadLists(listIds: readonly string[]): Promise<void> {
   if (found.size !== uniqueIds.length) throw new DataError("invalid_list");
 }
 
+/**
+ * A duplicate email may still belong to a lead that was removed from every
+ * list and never entered a sequence — an orphan left behind by list-membership
+ * removal or a deleted list. The list-scoped UI cannot reach such a row, but it
+ * still reserves the address. Adoption lets the add succeed anyway: the
+ * submitted fields overwrite the orphan, its creation time resets, and it joins
+ * the requested lists, so the contact starts over. A lead that is in any list,
+ * or has any enrollment (it was contacted), keeps the duplicate error.
+ */
+async function adoptOrphanLead(
+  input: LeadCreateInput,
+): Promise<LeadRow | null> {
+  if (input.email === null) return null;
+
+  const { data: existing, error } = await supabaseAdmin()
+    .from("leads")
+    .select("id")
+    .eq("email", input.email)
+    .maybeSingle();
+
+  if (error) throw repositoryError("createLead", error.message);
+  if (existing === null) return null;
+
+  const leadId = (existing as unknown as { id: string }).id;
+  const [memberships, enrollments] = await Promise.all([
+    supabaseAdmin()
+      .from("lead_list_members")
+      .select("lead_id")
+      .eq("lead_id", leadId)
+      .limit(1),
+    supabaseAdmin()
+      .from("enrollments")
+      .select("id")
+      .eq("lead_id", leadId)
+      .limit(1),
+  ]);
+
+  if (memberships.error) {
+    throw repositoryError("createLead", memberships.error.message);
+  }
+  if (enrollments.error) {
+    throw repositoryError("createLead", enrollments.error.message);
+  }
+  if ((memberships.data ?? []).length > 0) return null;
+  if ((enrollments.data ?? []).length > 0) return null;
+
+  const { error: membershipError } = await supabaseAdmin()
+    .from("lead_list_members")
+    .upsert(
+      input.list_ids.map((listId) => ({ lead_id: leadId, list_id: listId })),
+      { onConflict: "lead_id,list_id", ignoreDuplicates: true },
+    );
+
+  if (membershipError) {
+    throw repositoryError("createLead", membershipError.message);
+  }
+
+  const { error: updateError } = await supabaseAdmin()
+    .from("leads")
+    .update({
+      full_name: input.full_name,
+      email: input.email,
+      linkedin_url: input.linkedin_url,
+      company: input.company,
+      job_title: input.job_title,
+      location: input.location,
+      priority: input.priority,
+      created_at: new Date().toISOString(),
+    })
+    .eq("id", leadId);
+
+  if (updateError) throw repositoryError("createLead", updateError.message);
+
+  const lead = await getLead(leadId);
+  if (lead === null) {
+    throw new Error("createLead failed: adopted lead could not be read back");
+  }
+  return lead;
+}
+
 /** Inserts the lead, then its list memberships; a failed membership insert undoes the lead. */
 export async function createLead(input: LeadCreateInput): Promise<LeadRow> {
   await assertLeadLists(input.list_ids);
@@ -251,12 +335,18 @@ export async function createLead(input: LeadCreateInput): Promise<LeadRow> {
       linkedin_url: input.linkedin_url,
       company: input.company,
       job_title: input.job_title,
+      location: input.location,
+      priority: input.priority,
     })
     .select("id")
     .single();
 
   if (error) {
-    if (isUniqueViolation(error)) throw new DataError("duplicate_email");
+    if (isUniqueViolation(error)) {
+      const adopted = await adoptOrphanLead(input);
+      if (adopted !== null) return adopted;
+      throw new DataError("duplicate_email");
+    }
     throw repositoryError("createLead", error.message);
   }
 
@@ -313,6 +403,8 @@ export async function updateLead(
   if (input.linkedin_url !== undefined) patch.linkedin_url = input.linkedin_url;
   if (input.company !== undefined) patch.company = input.company;
   if (input.job_title !== undefined) patch.job_title = input.job_title;
+  if (input.location !== undefined) patch.location = input.location;
+  if (input.priority !== undefined) patch.priority = input.priority;
 
   if (Object.keys(patch).length > 0) {
     const { data, error } = await supabaseAdmin()
@@ -433,7 +525,7 @@ export async function setLeadLists(
 
 export interface BulkDeleteResult {
   deleted: number;
-  /** Leads still in a draft or active sequence (audience or enrollment). */
+  /** Leads already emailed in a sequence that has not completed. */
   blocked: number;
   failed: number;
 }
@@ -464,7 +556,9 @@ export async function deleteLeads(
 }
 
 /**
- * Deletes a lead unless it belongs to a draft or active sequence. A completed
+ * Deletes a lead unless it has already been emailed in a sequence that has not
+ * completed. A lead that was only picked for a draft or active audience (never
+ * contacted) is removed from those sequences and then deleted. A completed
  * sequence's enrollment, messages, and events are kept with `lead_id` cleared
  * (`guard_lead_delete` + `on delete set null`), so its metrics do not change.
  */

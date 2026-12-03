@@ -19,7 +19,7 @@ export function WizardSkeleton() {
             <div className="h-3 w-28 animate-pulse rounded bg-gray-100" />
           </div>
         </div>
-        <div className="h-5 w-14 animate-pulse rounded-full bg-gray-100" />
+        <div className="h-5 w-14 animate-pulse rounded-sm bg-gray-100" />
       </div>
 
       <div

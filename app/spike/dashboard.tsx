@@ -214,32 +214,32 @@ function shortId(id: string | null): string {
 
 function mailboxBadgeClass(status: MailboxPublic["status"]): string {
   const base =
-    "inline-flex rounded-full border px-2 py-0.5 text-xs font-medium capitalize";
-  if (status === "active") return `${base} border-emerald-300 bg-emerald-50 text-emerald-800`;
-  if (status === "paused") return `${base} border-amber-300 bg-amber-50 text-amber-900`;
-  return `${base} border-gray-300 bg-gray-100 text-gray-700`;
+    "inline-flex rounded-sm px-2 py-0.5 text-xs font-medium capitalize";
+  if (status === "active") return `${base} bg-emerald-200 text-black`;
+  if (status === "paused") return `${base} bg-amber-200 text-black`;
+  return `${base} bg-gray-200 text-black`;
 }
 
 function sendStatusBadgeClass(status: SpikeSendStatus): string {
   const base =
-    "inline-flex rounded-full border px-2 py-0.5 text-xs font-medium capitalize";
-  if (status === "sent") return `${base} border-emerald-300 bg-emerald-50 text-emerald-800`;
-  if (status === "sending") return `${base} border-amber-300 bg-amber-50 text-amber-900`;
-  return `${base} border-red-300 bg-red-50 text-red-800`;
+    "inline-flex rounded-sm px-2 py-0.5 text-xs font-medium capitalize";
+  if (status === "sent") return `${base} bg-emerald-200 text-black`;
+  if (status === "sending") return `${base} bg-amber-200 text-black`;
+  return `${base} bg-red-200 text-black`;
 }
 
 function kindBadgeClass(kind: string): string {
   const base =
-    "inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize";
+    "inline-flex rounded-sm px-2 py-0.5 text-[11px] font-medium capitalize";
   switch (kind) {
     case "reply":
-      return `${base} border-emerald-300 bg-emerald-50 text-emerald-800`;
+      return `${base} bg-emerald-200 text-black`;
     case "bounce":
-      return `${base} border-red-300 bg-red-50 text-red-800`;
+      return `${base} bg-red-200 text-black`;
     case "unsubscribe":
-      return `${base} border-amber-300 bg-amber-50 text-amber-900`;
+      return `${base} bg-amber-200 text-black`;
     default:
-      return `${base} border-gray-300 bg-white text-gray-700`;
+      return `${base} bg-gray-200 text-black`;
   }
 }
 
@@ -292,12 +292,12 @@ function EvidenceItem({
 }) {
   const badge =
     status === "verified"
-      ? { label: "Verified", className: "border-emerald-300 bg-emerald-50 text-emerald-800" }
+      ? { label: "Verified", className: "bg-emerald-200 text-black" }
       : status === "manual"
-        ? { label: "Check manually", className: "border-amber-300 bg-amber-50 text-amber-900" }
+        ? { label: "Check manually", className: "bg-amber-200 text-black" }
         : status === "failed"
-          ? { label: "Mismatch", className: "border-red-300 bg-red-50 text-red-800" }
-          : { label: "Not yet", className: "border-gray-300 bg-white text-gray-600" };
+          ? { label: "Mismatch", className: "bg-red-200 text-black" }
+          : { label: "Not yet", className: "bg-gray-200 text-black" };
 
   return (
     <li className="rounded-lg border border-gray-200 p-4">
@@ -309,7 +309,7 @@ function EvidenceItem({
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-sm font-medium">{title}</h3>
             <span
-              className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium ${badge.className}`}
+              className={`inline-flex rounded-sm px-2 py-0.5 text-[11px] font-medium ${badge.className}`}
             >
               {badge.label}
             </span>

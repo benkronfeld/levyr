@@ -9,6 +9,7 @@ import {
 } from "react";
 
 import { EmptyState } from "@/components/common/empty-state";
+import { useInboxUnread } from "@/components/app-shell/inbox-unread";
 import { SequenceFilter } from "@/components/sequences/sequence-filter";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
 import type {
@@ -53,6 +54,8 @@ interface InboxWorkspaceProps {
   activeSequenceId: string | null;
   /** Server `Date.now()` so relative times hydrate identically. */
   referenceNow: number;
+  /** The owner's timezone from Settings > Defaults. */
+  timeZone: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -134,6 +137,7 @@ export function InboxWorkspace({
   sequences,
   activeSequenceId,
   referenceNow,
+  timeZone,
 }: InboxWorkspaceProps) {
   // `pickedId` is only the reader's explicit choice. The effective selection
   // is derived below so a filtered-away row clears itself without an effect,
@@ -142,6 +146,12 @@ export function InboxWorkspace({
   const [result, setResult] = useState<ThreadResult | null>(null);
   const [retryToken, setRetryToken] = useState(0);
   const [refreshError, setRefreshError] = useState<string | null>(null);
+  // Threads opened in this session, so their rows stop showing as unread
+  // without waiting for a page reload.
+  const [readThreadIds, setReadThreadIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const { setCount: setUnreadCount } = useInboxUnread();
   // The last successfully loaded view, so a failed refetch of the thread on
   // screen keeps it (and the composer's draft/token) mounted.
   const readyViewRef = useRef<{ threadId: string; view: ThreadViewData } | null>(
@@ -168,6 +178,37 @@ export function InboxWorkspace({
       ? null
       : (replies.find((reply) => reply.id === selectedId) ?? null);
   const selectedThreadId = selectedReply?.threadId ?? null;
+
+  // Opening (or refreshing) a conversation marks it read: the response carries
+  // the new badge count, and the local set clears the row immediately.
+  const markThreadRead = useCallback(
+    (threadId: string) => {
+      setReadThreadIds((current) => {
+        if (current.has(threadId)) return current;
+        const next = new Set(current);
+        next.add(threadId);
+        return next;
+      });
+
+      void (async () => {
+        try {
+          const response = await fetch(
+            `/api/inbox/threads/${encodeURIComponent(threadId)}/read`,
+            { method: "POST", headers: { Accept: "application/json" } },
+          );
+          if (!response.ok) return;
+
+          const value: unknown = await response.json();
+          if (isRecord(value) && typeof value.count === "number") {
+            setUnreadCount(value.count);
+          }
+        } catch {
+          // The nav badge catches up on its next poll.
+        }
+      })();
+    },
+    [setUnreadCount],
+  );
 
   // Fetch the conversation whenever the selected thread changes. The cancel
   // flag plus the AbortController keep a slow earlier request from overwriting
@@ -221,6 +262,7 @@ export function InboxWorkspace({
         readyViewRef.current = { threadId: selectedThreadId, view };
         setRefreshError(null);
         setResult({ threadId: selectedThreadId, status: "ready", view });
+        markThreadRead(selectedThreadId);
       } catch {
         if (cancelled || controller.signal.aborted) return;
         fail(GENERIC_ERROR);
@@ -231,7 +273,7 @@ export function InboxWorkspace({
       cancelled = true;
       controller.abort();
     };
-  }, [selectedThreadId, retryToken]);
+  }, [selectedThreadId, retryToken, markThreadRead]);
 
   const currentResult =
     result !== null && result.threadId === selectedThreadId ? result : null;
@@ -333,6 +375,8 @@ export function InboxWorkspace({
             selectedId={selectedId}
             onSelect={setPickedId}
             referenceNow={referenceNow}
+            timeZone={timeZone}
+            readThreadIds={readThreadIds}
           />
 
           <div className="flex min-w-0 flex-col gap-3">
@@ -355,6 +399,7 @@ export function InboxWorkspace({
                   status={threadStatus}
                   view={threadView}
                   error={threadError}
+                  timeZone={timeZone}
                   onRetry={handleRetry}
                 />
                 {threadView !== null ? (

@@ -442,15 +442,43 @@ function chooseMainRole(
   return toRole(pickMainEntry(current, description));
 }
 
+/**
+ * A LinkedIn location as "City, State". A trailing country is dropped from a
+ * "City, Region, Country" line; a region or metro area with no comma is kept
+ * as written ("Greater Boston", "San Francisco Bay Area").
+ */
+export function formatLinkedInLocation(
+  value: string | null | undefined,
+): string | null {
+  if (value === null || value === undefined) return null;
+
+  const text = collapse(value)
+    .replace(/^["“'‘]+|["”'’]+$/g, "")
+    .trim();
+  if (text === "") return null;
+
+  const parts = text
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part !== "");
+  if (parts.length === 0) return null;
+
+  const cityState = parts.length >= 3 ? parts.slice(0, 2) : parts;
+  const result = cityState.join(", ");
+  return result === "" || result.length > MAX_TEXT ? null : result;
+}
+
 export interface SnippetLead {
   full_name: string | null;
   company: string | null;
   job_title: string | null;
+  location: string | null;
 }
 
 /**
- * Reads name, current company, and current title from one LinkedIn profile
- * snippet. Values the snippet does not state are null; nothing is guessed.
+ * Reads name, current company, current title, and location from one LinkedIn
+ * profile snippet. Values the snippet does not state are null; nothing is
+ * guessed.
  */
 export function extractLeadFromSnippet(result: TavilyResult): SnippetLead {
   const title = readTitle(result);
@@ -466,6 +494,9 @@ export function extractLeadFromSnippet(result: TavilyResult): SnippetLead {
     full_name: heading ?? title.name,
     company: main.company ?? fromHeadline.company,
     job_title: main.jobTitle ?? fromHeadline.jobTitle,
+    location: formatLinkedInLocation(
+      matchLine(result.content, /^Location:\s*(.+)$/im),
+    ),
   };
 }
 

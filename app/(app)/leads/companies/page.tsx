@@ -8,7 +8,8 @@ import { ListPanel } from "@/components/lists/list-panel";
 import { requireOwner } from "@/lib/auth/current-user";
 import { companyListQuerySchema } from "@/lib/companies/schema";
 import { resolveSelectedList } from "@/lib/lists/tree";
-import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
+import { resolvePageSize } from "@/lib/pagination";
+import { readPreferredPageSize } from "@/lib/pagination-preference";
 import { listCompanies } from "@/lib/supabase/companies";
 import { getListTree } from "@/lib/supabase/lists";
 import { listTags } from "@/lib/supabase/tags";
@@ -29,7 +30,10 @@ export default async function CompaniesPage({
   searchParams: SearchParams;
 }) {
   await requireOwner();
-  const params = await searchParams;
+  const [params, preferredPageSize] = await Promise.all([
+    searchParams,
+    readPreferredPageSize(),
+  ]);
 
   const tree = await getListTree("companies");
   const requestedId = first(params.list_id) ?? null;
@@ -64,15 +68,19 @@ export default async function CompaniesPage({
   // (no server redirect round trip), so the sidebar, search, and pagination
   // links stay consistent.
   const rawQ = first(params.q)?.trim().slice(0, 100) ?? undefined;
+  const requestedPageSize = resolvePageSize(
+    first(params.page_size),
+    preferredPageSize,
+  );
   const parsed = companyListQuerySchema.safeParse({
     list_id: selectedList.id,
     q: rawQ === "" ? undefined : rawQ,
     page: first(params.page),
-    page_size: first(params.page_size),
+    page_size: String(requestedPageSize),
   });
 
   const page = parsed.success ? parsed.data.page : 1;
-  const pageSize = parsed.success ? parsed.data.page_size : DEFAULT_PAGE_SIZE;
+  const pageSize = parsed.success ? parsed.data.page_size : requestedPageSize;
   const q = parsed.success ? (parsed.data.q ?? "") : (rawQ ?? "");
 
   const [data, allTags] = await Promise.all([
@@ -84,7 +92,7 @@ export default async function CompaniesPage({
     <>
       <CanonicalListUrl listId={selectedList.id} />
       <CompaniesWorkspace
-        key={`${selectedList.id}:${q}:${data.page}`}
+        key={`${selectedList.id}:${q}:${data.page}:${data.page_size}`}
         tree={tree}
         selectedList={selectedList}
         data={data}

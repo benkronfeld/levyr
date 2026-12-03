@@ -218,8 +218,8 @@ export function PreviewStage({ sequenceId, leadIds }: PreviewStageProps) {
                       onClick={() => setActiveLeadId(lead.id)}
                       className={
                         isActive
-                          ? "shrink-0 rounded-md border border-brand/40 bg-brand/10 px-3 py-1.5 text-left text-sm text-black"
-                          : "shrink-0 rounded-md border border-gray-200 bg-white px-3 py-1.5 text-left text-sm text-gray-600 hover:bg-gray-50"
+                          ? "shrink-0 rounded-sm border border-brand bg-brand-soft px-3 py-1.5 text-left text-sm text-black"
+                          : "shrink-0 rounded-sm border border-gray-200 bg-white px-3 py-1.5 text-left text-sm text-gray-600 hover:bg-gray-50"
                       }
                     >
                       <span className="block max-w-48 truncate font-medium">
@@ -279,11 +279,11 @@ function UnresolvedBadges({
         <Badge
           key={`${attribute.field}-${attribute.attribute}-${attribute.reason}`}
           variant="outline"
-          className="border-amber-300 bg-amber-50 text-amber-900"
+          className="bg-amber-200 text-black"
           title={`${attribute.field} attribute ${attribute.token}`}
         >
           <span className="font-medium">{attribute.attribute}</span>
-          <span className="text-amber-700">{attribute.token}</span>
+          <span className="text-black">{attribute.token}</span>
           <span>
             {UNRESOLVED_REASON_LABEL[attribute.reason] ?? attribute.reason}
           </span>
@@ -295,9 +295,8 @@ function UnresolvedBadges({
 }
 
 /** What the drafts should adopt once the next refetched preview arrives. */
-type PendingSync =
-  | { kind: "force" }
-  | { kind: "ifUnchanged"; subject: string; body: string };
+/** The typed pair a save sent, used to adopt its refetched render. */
+type PendingSync = { subject: string; body: string };
 
 function PreviewCard({
   sequenceId,
@@ -315,17 +314,13 @@ function PreviewCard({
   const [draftSubject, setDraftSubject] = useState(email?.subject ?? "");
   const [draftBody, setDraftBody] = useState(email?.html ?? "");
   const [pending, setPending] = useState(false);
-  const [resetting, setResetting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   /**
-   * The refetch after a save/reset replaces the rendered email, which can
-   * normalize the subject or resolve attribute values. Adopt the new render
-   * only for the card that made the change: a reset always wins, while a save
-   * yields to anything typed after it was sent.
+   * The refetch after a save replaces the rendered email, which can normalize
+   * the subject or resolve attribute values. Adopt the new render only when it
+   * matches what was saved; anything typed after the save wins.
    */
   const pendingSync = useRef<PendingSync | null>(null);
-  /** Set by any keystroke so a reset never overwrites typing made after it. */
-  const draftTouched = useRef(false);
 
   // Autosave plumbing: the debounce timer, the latest draft for an unmount
   // flush, and a single in-flight request so saves land in typed order.
@@ -349,15 +344,7 @@ function PreviewCard({
     const sync = pendingSync.current;
     if (sync === null || email === undefined) return;
 
-    if (sync.kind === "force") {
-      // The reset's refetch can land after the user has typed again. The
-      // drafts already changed, so adopting the late render would discard
-      // that input; keep the typing and drop the pending adoption.
-      if (draftTouched.current) {
-        pendingSync.current = null;
-        return;
-      }
-    } else if (draftSubject !== sync.subject || draftBody !== sync.body) {
+    if (draftSubject !== sync.subject || draftBody !== sync.body) {
       pendingSync.current = null;
       return;
     }
@@ -411,14 +398,12 @@ function PreviewCard({
   }
 
   function handleSubjectChange(value: string) {
-    draftTouched.current = true;
     setDraftSubject(value);
     if (actionError !== null) setActionError(null);
     scheduleSave(value, draftBody);
   }
 
   function handleBodyChange(value: string) {
-    draftTouched.current = true;
     setDraftBody(value);
     if (actionError !== null) setActionError(null);
     scheduleSave(draftSubject, value);
@@ -474,7 +459,7 @@ function PreviewCard({
           return;
         }
 
-        pendingSync.current = { kind: "ifUnchanged", subject, body };
+        pendingSync.current = { subject, body };
         onChanged();
       } catch {
         setActionError(GENERIC_ERROR);
@@ -500,49 +485,6 @@ function PreviewCard({
     persistRef.current = persistDraft;
   });
 
-  async function resetOverride() {
-    // Dropping the override also drops any edits made before the click; only
-    // typing during the request should survive the refetch.
-    draftTouched.current = false;
-    setResetting(true);
-    setActionError(null);
-    // Cancel a scheduled save and drop anything queued so the delete cannot be
-    // followed by an older payload recreating the override.
-    if (saveTimer.current !== null) {
-      window.clearTimeout(saveTimer.current);
-      saveTimer.current = null;
-    }
-    queuedDraft.current = null;
-    if (inFlight.current !== null) {
-      await inFlight.current;
-      queuedDraft.current = null;
-    }
-    try {
-      const params = new URLSearchParams({
-        step_position: String(step.position),
-        lead_id: lead.id,
-      });
-      const response = await fetch(
-        `/api/sequences/${sequenceId}/overrides?${params.toString()}`,
-        { method: "DELETE", headers: { Accept: "application/json" } },
-      );
-
-      if (!response.ok) {
-        setActionError(
-          await friendlyApiErrorResponse(response, GENERIC_ERROR),
-        );
-        return;
-      }
-
-      pendingSync.current = { kind: "force" };
-      onChanged();
-    } catch {
-      setActionError(GENERIC_ERROR);
-    } finally {
-      setResetting(false);
-    }
-  }
-
   return (
     <section
       aria-label={`${label} preview for ${lead.fullName}`}
@@ -556,14 +498,14 @@ function PreviewCard({
           </span>
         ) : null}
         {step.custom ? (
-          <Badge variant="secondary" className="text-xs">
+          <Badge variant="secondary" className="text-xs text-black">
             {step.template_name !== null ? "Edited" : "Custom"}
           </Badge>
         ) : null}
         {email?.overridden === true ? (
           <Badge
             variant="outline"
-            className="border-brand/40 bg-brand/10 text-xs text-black"
+            className="bg-brand-soft text-xs text-black"
           >
             {name === "" ? "Edited for recipient" : `Edited for ${name}`}
           </Badge>
@@ -594,7 +536,6 @@ function PreviewCard({
               subjectMaxLength={OVERRIDE_SUBJECT_MAX}
               onSubjectChange={handleSubjectChange}
               onBodyChange={handleBodyChange}
-              disabled={resetting}
             />
             {actionError !== null ? (
               <div
@@ -604,22 +545,9 @@ function PreviewCard({
                 {actionError}
               </div>
             ) : null}
-            {pending || email.overridden ? (
+            {pending ? (
               <div className="flex flex-wrap items-center justify-end gap-2">
-                {pending ? (
-                  <span className="text-xs text-gray-500">Saving…</span>
-                ) : null}
-                {email.overridden ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={resetting}
-                    onClick={resetOverride}
-                  >
-                    Reset to step
-                  </Button>
-                ) : null}
+                <span className="text-xs text-gray-500">Saving…</span>
               </div>
             ) : null}
           </>

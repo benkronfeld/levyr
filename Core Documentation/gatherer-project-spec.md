@@ -42,13 +42,13 @@ Multi-user or teams, billing, public signup, LinkedIn sequences, dashboard/home,
 **People tab**
 - Left panel: folders containing lists (e.g. folder "My Startup" > list "Info Interviews"; "Lehigh" > "Fraternity Alumni"). Lists may be unfiled and appear in their own group. Dragging a list row moves it between folders (or to and from Unfiled) and sets its place in the target; folders themselves stay top-level. Dragging a folder row reorders folders.
 - Search bar filters the current list.
-- "Add lead" opens a pop-up form: full name, email (optional), LinkedIn, company (plain text), job title, and which list(s).
-- **Import lead:** a separate **Import lead** button beside **Add lead** opens a small dialog with one LinkedIn profile URL field. Clicking Import runs one Tavily search for the exact profile page, summarized by DeepSeek (with a deterministic snippet fallback), then opens the Add lead form prefilled with full name, LinkedIn URL, company, and job title from the results only; a field with no grounded value stays blank. The app then calls Generect with the profile's LinkedIn URL and prefills the email only when the result is `valid` or `accept_all`, showing the status; anything else leaves the email blank, and the lead can still be added and stored without one. The lists are still chosen in the form, every filled field stays editable, and the lead is created only by the explicit Add click. Manual entry through **Add lead** is unchanged.
-- Table columns: Full name, Email, LinkedIn, Company, Job title, Sending status.
+- "Add lead" opens a pop-up form: full name, email (optional), LinkedIn, company (plain text), job title, location (city and state), and which list(s).
+- **Import lead:** a separate **Import lead** button beside **Add lead** opens a small dialog with one LinkedIn profile URL field. Clicking Import runs one Tavily search for the exact profile page, summarized by DeepSeek (with a deterministic snippet fallback), then opens the Add lead form prefilled with full name, LinkedIn URL, company, job title, and location from the results only; the location is the profile's own location (city and state), and only when the profile states none is one grounded Tavily web search used as a backup; a field with no grounded value stays blank. The app then calls Generect with the profile's LinkedIn URL and prefills the email only when the result is `valid` or `accept_all`, showing the status; anything else leaves the email blank, and the lead can still be added and stored without one. The lists are still chosen in the form, every filled field stays editable, and the lead is created only by the explicit Add click. Manual entry through **Add lead** is unchanged.
+- Table columns: Full name, Email, LinkedIn, Company, Job title, Location, Sending status. Location is the person's current work or living city and state (for example "Boston, MA"), for in-person networking.
 - Sending status is derived from the lead's latest enrollment (Not enrolled / Active / Replied / Bounced / Completed / Stopped).
 - A lead can be in many lists. Email is unique across all leads when present and is optional: a contact with no verified address (for example, one reachable only on LinkedIn) can be saved and organized like any other. A lead without an email cannot be enrolled in a sequence.
 - A person's contact avatar shows the person's initials on a stable pastel tone. The badge is decorative; the adjacent name carries the meaning.
-- Single-click a person's name to open a **profile card**: contact avatar, name, email, company, job title, LinkedIn, and a three-sentence bio. Double-clicking the name still edits that cell inline. When no bio is cached, the card offers **Generate bio**, which runs one Tavily search on the name plus company (or a non-personal email domain) and one DeepSeek summary, then caches the result on the lead so later views cost nothing. The bio is professional and relevant — current role, relevant career background, and one notable work fact — and must not mention college clubs, hobbies, volunteering, or personal life; education appears only when directly relevant. Every bio is capped at 65 words / about 400 characters, so the card never grows taller than its normal content and keeps a steady margin below the bio. A bio is stored once per contact; reopening the card shows the same bio rather than regenerating it, and a deliberate **Regenerate** action can replace it. **Edit** on the card opens the existing add/edit form.
+- Single-click a person's name to open a **profile card**: contact avatar, name, email, company, job title, location, LinkedIn, and a three-sentence bio. Double-clicking the name still edits that cell inline. When no bio is cached, the card offers **Generate bio**, which runs one Tavily search on the name plus company (or a non-personal email domain) and one DeepSeek summary, then caches the result on the lead so later views cost nothing. The bio is professional and relevant — current role, relevant career background, and one notable work fact — and must not mention college clubs, hobbies, volunteering, or personal life; education appears only when directly relevant. Every bio is capped at 65 words / about 400 characters, so the card never grows taller than its normal content and keeps a steady margin below the bio. A bio is stored once per contact; reopening the card shows the same bio rather than regenerating it, and a deliberate **Regenerate** action can replace it. **Edit** on the card opens the existing add/edit form.
 
 **Companies tab**
 - Same folder/list/search structure (e.g. "Internships" > "Health Tech").
@@ -67,7 +67,7 @@ Multi-user or teams, billing, public signup, LinkedIn sequences, dashboard/home,
 4. Only results with status `valid` or `accept_all` are shown. Anything else (the finder returns `unknown`) is hidden but stored so it is never re-purchased.
 5. Once a result is shown, the card shows a contact avatar and the person's name and email on the left, with a **three-sentence bio** in a column to the right. It is generated from a Tavily web search on the person's name and company/domain, with DeepSeek summarizing the results into exactly three sentences grounded only in what the search returned. The bio stays professional and relevant (current role, relevant background, one notable work fact; no college clubs, hobbies, or personal life), shares one cap of 65 words / about 400 characters so it fits its column without stretching the layout, and is stored once per record. The bio is cached on the lookup record, so a repeat lookup costs no Tavily or DeepSeek calls.
 6. The bio is best-effort: if Tavily is unavailable (no key configured, request fails, or no usable results) or the result is hidden, no bio is shown and the email result is unaffected. The bio is informational only; it never adds a lead.
-7. Each shown result has an **Add to list** button that opens a checkbox list picker and creates a lead from the full name, the found email, and the searched company domain (stored as the lead's company), adding it to every checked list in one click. Nothing is added automatically.
+7. Each shown result has an **Add to list** button that opens a checkbox list picker and creates a lead from the full name, the found email, and the company's name, adding it to every checked list in one click. The company name comes from the domain's own website (the name the page declares, so `getatano.com` becomes `Atano`), never the bare domain; when the site cannot be read, the company is left empty rather than filled with the domain. Nothing is added automatically.
 
 ### Templates (under Sequences)
 - An **Add template** button sits in the top right of the page and opens the template editor (name, optional subject, body).
@@ -94,7 +94,7 @@ Steps are editable only while the sequence is a draft. Once launched they are lo
 - Manual replies carry no tracking pixel and no opt-out line, and do not count toward the mailbox's daily sequence limit.
 - Replying in Gmail instead still works. Stop-on-reply behaves the same either way.
 
-**Sequence detail pages:** clicking a sequence opens its detail view with three tabs under the header — **Overview**, **Performance**, **Engagement**. Overview shows the sender mailbox, sending days, window, timezone, audience lists, current state, and opt-out line, followed by a simple step timeline (Opener and Follow-up labels, the template name when a step has one, and the wait before each step; no email content). Performance shows the detailed counts and rates; rates are colored by value (0% red, under 50% amber, 50–99% Gatherer blue, 100% green).
+**Sequence detail pages:** clicking a sequence opens its detail view with three tabs under the header — **Overview**, **Performance**, **Engagement**. Overview shows the sender mailbox, sending days, window, timezone, audience lists, current state, and opt-out line, followed by a simple step timeline (Opener and Follow-up labels, the template name when a step has one, and the wait before each step; no email content). Performance shows the detailed counts and rates; rates are colored by value (0% red, under 50% amber, 50–99% brand blue, 100% green).
 
 **Engagement (tab):** every contact enrolled in the sequence, one row each, and what they did — replied, only opened (with the open count when it is more than one), or not engaged at all — plus how long ago. Opens carry a "probable proxy" indicator. A draft has no enrollments, so its Engagement tab shows an empty state. There is no standalone Engagement page or nav item: the Inbox is where a reply is read and answered, and this tab only shows the signal.
 
@@ -107,7 +107,7 @@ Steps are editable only while the sequence is a draft. Once launched they are lo
 - Opt-out line is a per-sequence toggle (on for B2B, off for networking).
 
 ### Settings (gear icon, bottom of left nav)
-- **Mailboxes:** list of connected mailboxes with status (active / paused / disconnected). **Connect mailbox** starts Google OAuth, and each mailbox can be disconnected. Each mailbox has its own **daily send limit**, editable inline (default 50 per mailbox, no matter how many are connected). A paused mailbox (for example a revoked token) shows an alert with a Reconnect button.
+- **Mailboxes:** list of connected mailboxes with status (active / paused / disconnected). **Connect mailbox** starts Google OAuth, and each mailbox can be disconnected. Each mailbox has its own **daily send limit**, editable inline (default 50 per mailbox, no matter how many are connected). A paused mailbox (for example a revoked token) shows an alert with a Reconnect button. Clicking a mailbox's address opens a **Signature** dialog — a rich text box with bold, italic, link, and image upload — whose signature is appended to every email that mailbox sends, including Inbox replies.
 - **Suppression list:** view, add (email or domain) and remove entries, with the reason shown (unsubscribe, bounce, manual).
 - **Defaults:** the default daily limit applied to newly connected mailboxes, timezone, the default sending window for a new sequence (ISO weekdays, start and end time), and the min/max gap between sends (default 2-5 minutes). Each setting shows a one-line description beneath its name.
 
@@ -178,8 +178,18 @@ Each milestone is done only when every checkbox is true on the deployed (Vercel)
 - [ ] From the People page, **Import lead** accepts a LinkedIn profile URL and opens the Add lead form prefilled with full name, LinkedIn URL, company, and job title from one Tavily search; ungrounded fields stay blank, and the email is prefilled only when the finder (Generect, by the profile's LinkedIn URL) returns `valid` or `accept_all` (status shown). No record exists until Add is clicked.
 - [ ] Import degrades gracefully: a company URL pasted into Import lead, a non-LinkedIn URL, Tavily unavailability or no results, or a failed finder call leaves the import dialog usable with an inline message and no fabricated values; with partial grounding, the Add form still opens with only the grounded fields filled.
 
-### M8. Reliability, observability, and failure-proofing
-The app sends real email and tracks real replies for real networking, so silent failure is the worst outcome. M8 makes every background process prove it ran, surfaces failures inside the app, detects broken safety invariants, and provides recovery that can never resend.
+### M8. Writing check
+The template editor and the sequence wizard's Email content stage gain a one-click copy-edit for the subject and body: fix grammar and make the writing read as natural, professional prose without changing structure, facts, links, or template attributes.
+
+- [ ] In the template editor and on every Email-content step (Template and Custom modes), a tone picker (Formal default, Friendly, Concise) and **Check writing** produce a rewrite of the subject and HTML body with one DeepSeek call.
+- [ ] The rewrite opens in a review dialog (subject and sandboxed body preview), and nothing changes until **Apply**; **Cancel** and **Check again** leave the draft as it was.
+- [ ] Apply writes only changed fields. In the wizard a changed field becomes a step override, an unchanged field stays inherited, and a rewrite equal to the template restores inheritance; a blank follow-up subject stays blank and still replies in the thread.
+- [ ] A rewrite that changes the HTML tag sequence, a link `href`, an image `src`, or a `{{attribute|fallback}}` token; adds unsafe markup; invents or drops a subject; introduces a URL, multi-digit number, or email address not already present; or shifts the visible length outside 50–200% is rejected with a clear message and never applied.
+- [ ] With `DEEPSEEK_API_KEY`/`DEEPSEEK_MODEL` missing, the dialog shows an inline unavailable message; a provider failure shows an inline retry message; every click makes exactly one model call; the draft's subject and body never appear in logs.
+- [ ] The Preview stage and the Inbox reply composer do not show the feature.
+
+### M9. Reliability, observability, and failure-proofing
+The app sends real email and tracks real replies for real networking, so silent failure is the worst outcome. M9 makes every background process prove it ran, surfaces failures inside the app, detects broken safety invariants, and provides recovery that can never resend.
 
 - [ ] Every tick and poll run records a heartbeat (job, start, finish, outcome, counters, error). The app shows a warning banner when the tick has not succeeded for 5 minutes or the poll for 15 minutes, and a **Health** page lists the last run, last failure, duration, and counters for each job.
 - [ ] The Health page shows queue state at a glance: messages due now, overdue, stuck in `sending`, waiting on `after_send_pending`, `failed` messages, stopped enrollments, paused mailboxes, and the last invariant-check result, each linking to the affected records.
@@ -193,10 +203,10 @@ The app sends real email and tracks real replies for real networking, so silent 
 - [ ] One week on the deployed app with zero double-sends and zero missed stop-on-reply; every alert received is resolved or explained; the Health page ends the week with no unresolved invariant finding and no stale heartbeat.
 
 ### MVP complete
-All of M0–M8 done, plus: 1 real sequence sent to real recipients, a week of runtime with no double-sends, no missed stop-on-reply, and monthly spend under $49 (tracked).
+All of M0–M9 done, plus: 1 real sequence sent to real recipients, a week of runtime with no double-sends, no missed stop-on-reply, and monthly spend under $49 (tracked).
 
 ### Final step: public demo site (after MVP complete)
-The last build step is a shareable demo for friends and recruiters. It is not part of M0–M8 and never changes the production app or data.
+The last build step is a shareable demo for friends and recruiters. It is not part of M0–M9 and never changes the production app or data.
 - [ ] A separate public deployment and shareable link opens without an owner account and shows the finished UI with fictional data.
 - [ ] It cannot reach the production database, mailboxes, or any production secret; creating, breaking, or deleting the demo cannot affect production.
 - [ ] Sending, mailboxes, cron, the open pixel, and opt-out are disabled; the UI clearly says the demo does not send.
@@ -210,9 +220,10 @@ Details and the recommended architecture: [`docs/reference/demo-site.md`](docs/r
 ## 1.7 Later versions (not in MVP)
 - **V1:** Dashboard/home (greeting, new leads, emails sent/opened/replied, day/week/month stats by category and account), sequence visuals (active, sent today, replies, scheduled), LinkedIn sequences, linking company records to leads.
 - **V1 — Lead heat score:** a new People-table column showing a 1–10 "hotness" score for how close the relationship is, drawn as a fire icon that grows as the score rises. The score is dynamic and replies raise it. Open questions: the starting value, how much a reply moves it, whether it decays when contact goes cold, whether opens (a soft signal) count at all, whether Ben can override it by hand, and whether it is derived from reply events on read or persisted on the lead. Heat is a relationship signal only — it never changes sequence eligibility, suppression, or who can be emailed.
-- **V1 — Queue page:** a new page in the Sequences area that shows the queue of emails needing to send, so the sending pipeline can be inspected without reading the database: what is scheduled and waiting, which mailbox it will go from, when it is due, and why anything is held or blocked. Open questions: whether it is a top-level Sequences sub-page beside All sequences, Inbox, and Templates or a tab on the sequences page; whether it lists only upcoming `scheduled` messages or also sends in flight and reconciling; how much per-recipient detail to show versus a per-sequence summary; whether it is read-only or can pause/cancel one queued email; and how far ahead the window reaches. It is a read-only view of the existing `messages` queue and changes no scheduling behavior. Not part of M0–M8; nothing is built.
-- **V1 — Research page:** a new page for going deeper on one lead or company and keeping what Ben learns with that record. The idea is intentionally loose: open the person or company, gather background (role, the company, recent news, people around them), and keep notes in one place instead of scattered across browser tabs. Open questions: whether it is a new top-level nav item or a tab/panel on the People and Companies records; whether it holds one rich-text note per record or a timestamped notebook of entries; which structured parts earn their place (talking points, questions to ask, background, sources) versus free-form text; whether it stores only Ben's own notes or also runs Tavily/AI research and saves the results for review; whether one research entry can cover a lead and a company together, since companies are not linked to leads in MVP; whether notes are searchable across every record; and whether notes can feed the later AI personalization feature as extra context. Notes are private working material: they are never sent in an email unless Ben copies them, and they never affect sequence eligibility, suppression, or tracking. It is not part of M0–M8 and nothing is built.
+- **V1 — Queue page:** a new page in the Sequences area that shows the queue of emails needing to send, so the sending pipeline can be inspected without reading the database: what is scheduled and waiting, which mailbox it will go from, when it is due, and why anything is held or blocked. Open questions: whether it is a top-level Sequences sub-page beside All sequences, Inbox, and Templates or a tab on the sequences page; whether it lists only upcoming `scheduled` messages or also sends in flight and reconciling; how much per-recipient detail to show versus a per-sequence summary; whether it is read-only or can pause/cancel one queued email; and how far ahead the window reaches. It is a read-only view of the existing `messages` queue and changes no scheduling behavior. Not part of M0–M9; nothing is built.
+- **V1 — Research page:** a new page for going deeper on one lead or company and keeping what Ben learns with that record. The idea is intentionally loose: open the person or company, gather background (role, the company, recent news, people around them), and keep notes in one place instead of scattered across browser tabs. Open questions: whether it is a new top-level nav item or a tab/panel on the People and Companies records; whether it holds one rich-text note per record or a timestamped notebook of entries; which structured parts earn their place (talking points, questions to ask, background, sources) versus free-form text; whether it stores only Ben's own notes or also runs Tavily/AI research and saves the results for review; whether one research entry can cover a lead and a company together, since companies are not linked to leads in MVP; whether notes are searchable across every record; and whether notes can feed the later AI personalization feature as extra context. Notes are private working material: they are never sent in an email unless Ben copies them, and they never affect sequence eligibility, suppression, or tracking. It is not part of M0–M9 and nothing is built.
 - **V1 — AI personalization (DeepSeek):** moved out of MVP on 2026-11-23 because it is more advanced than the current need. The retained requirements, if it is built later: the confirmed model ID ("deepseek-flash") is stored in `DEEPSEEK_MODEL` and a test call succeeds; "Personalize" returns a draft grounded in search results for a test lead with its sources visible; drafts are humanized by a second pass that strips common AI-writing tells (filler openers, inflated or promotional language, em dash overuse, "rule of three" lists, vague claims) and keeps the email short, plain, and in Ben's voice, built from the rules in the `humanizer` skill and spot-checked on 10 sample drafts; and output is editable and saved only on Ben's confirmation, with a timeout or an empty search degrading gracefully to the plain template. The design stays in §2.6. M7's Finder bios and LinkedIn import already use the same Tavily → DeepSeek plumbing.
+- **V1 — Admin page (Settings):** a Settings page that puts everything about running the account in one place, so cost and configuration can be answered without opening five provider dashboards. Two halves. **Billing and spend:** every paid service the app depends on — DeepSeek, Tavily, the finder vendor (Generect today), Supabase, Vercel, and the Google Workspace mailbox — with its plan, what it is used for, the current month's spend or usage, and a link out to that provider's own billing page. **Keys and account:** which API keys and connections are configured (presence and last-checked state only — a secret value is never shown or returned by the API), a test button per provider that makes one minimal call and reports the result, the owner/admin account (the single `auth.users` row behind `is_owner()`), both connected Gmail mailboxes and their token age, and whether `TOKEN_ENCRYPTION_KEY` is set. Open questions: whether spend comes from each provider's usage or billing API, is entered by hand once a month, or is estimated from counters the app already records (finder lookups, Tavily searches, DeepSeek calls, emails sent); which of those sources actually expose usage without a paid tier; whether the page stores a monthly snapshot table so history and a trend exist, or reads live and shows only the current month; whether the $49/month MVP target appears as a budget bar; whether a provider can be disconnected or a key changed from here (writing secrets from the browser is tempting and probably wrong — env vars stay in Vercel and the page only reports); whether the admin account half does anything beyond what Settings already shows, since the app is single-user and "admin" is only Ben; and where it sits among Settings' sub-pages (a Settings tab beside Mailboxes, Suppression, and Defaults, or a standalone page). It is read-only reporting plus provider test calls: no plan, key, or billing change happens in the app, and it is separate from M9's Health page, which is about whether jobs ran, not what they cost. Not part of M0–M9; nothing is built.
 
 - **V2:** Agentic AI companion (bottom right), AI lead/company discovery, signals, internship tracker, more integrations with other apps and software.
 
@@ -267,7 +278,7 @@ Recipient ──► GET /u/{token} (optional opt-out link)
 ### Sending flow
 1. On launch, the server creates `enrollments` (snapshot) and the first `messages` row per enrollment with `scheduled_at` inside the send window.
 2. Every minute `pg_cron` calls `/api/cron/tick`.
-3. Tick (one DB transaction for claiming): pick due `messages` (`status='scheduled' AND scheduled_at <= now()`), honoring each mailbox's daily cap, send-day and window rules and the per-mailbox next-allowed-send time. Claim with `FOR UPDATE SKIP LOCKED` and set `sending`. In the same transaction, set the mailbox's `next_send_not_before = now() + random(2..5 min)` so a second tick cannot claim another message for that mailbox.
+3. Tick (one DB transaction for claiming): pick due `messages` (`status='scheduled' AND scheduled_at <= now() - interval '2 minutes'`), honoring each mailbox's daily cap, send-day and window rules and the per-mailbox next-allowed-send time. The two-minute hold is an automatic review window: a message is never claimed until it has been due for at least two minutes, so the owner can read the scheduled email in the sequence's Engagement tab before it leaves. Claim with `FOR UPDATE SKIP LOCKED` and set `sending`. In the same transaction, set the mailbox's `next_send_not_before = now() + random(2..5 min)` so a second tick cannot claim another message for that mailbox.
 4. Before sending, re-check live: fetch the Gmail thread (if one exists) for replies or bounces; check `suppression`; check enrollment still `active`. If any check fails, cancel remaining steps and update the status.
 5. Render template (attributes, fallbacks, optional opt-out line, tracking pixel), send through Gmail API, store `gmail_message_id` and `thread_id`, set `sent`. A **custom follow-up step with a blank subject** replies in the thread of the enrollment's most recent sent email: it reuses that email's rendered subject and passes its `threadId`, `In-Reply-To`, and `References`. A follow-up with its own subject, and every opener, starts a new thread. Only a follow-up may omit the subject — a custom follow-up, or a template with no subject — and its body is still required. The opener always needs a subject, from the template or from the step's subject field.
 6. Create the next step's `messages` row (`scheduled_at = sent_at + days_after_previous`, moved to the next valid send day/window).
@@ -302,7 +313,8 @@ create table settings (
   max_gap_seconds int not null default 300,
   default_window_days int[] not null default '{1,2,3,4,5}',  -- new sequence's send days
   default_window_start time not null default '09:00',
-  default_window_end time not null default '17:00'
+  default_window_end time not null default '17:00',
+  default_template_id uuid references templates(id) on delete set null  -- UNUSED: the first template row is the default
 );
 
 -- Sending
@@ -312,6 +324,7 @@ create table mailboxes (
   refresh_token_enc text not null,
   status mailbox_status not null default 'active',
   daily_cap int not null default 50 check (daily_cap >= 0),   -- per-mailbox limit, editable in app
+  signature text,                                             -- HTML signature appended to sends
   history_id text,
   next_send_not_before timestamptz,
   created_at timestamptz default now()
@@ -322,6 +335,7 @@ create table templates (
   name text not null,
   subject text,                       -- nullable: follow-ups may reply in thread
   body text not null,
+  position integer,                   -- Templates-page order; first row is the default; -1 = new at top
   created_at timestamptz default now()
 );
 
@@ -371,6 +385,7 @@ create table leads (
   linkedin_url text,
   company text,                        -- plain text in MVP
   job_title text,
+  location text,                       -- current city and state, for in-person networking
   created_at timestamptz default now()
 );
 
@@ -429,9 +444,9 @@ create table enrollments (
   id uuid primary key default gen_random_uuid(),
   sequence_id uuid not null references sequences(id) on delete cascade,
   -- Nullable: cleared when the lead is deleted. A BEFORE DELETE guard on leads
-  -- refuses while the lead is in a draft or active sequence's audience or has
-  -- an enrollment in a non-completed sequence, so a deleted lead only ever
-  -- leaves history behind in a completed sequence.
+  -- refuses only while a non-completed sequence has a sending/sent message for
+  -- the lead; uncontacted draft/active audience holds are removed with the lead,
+  -- so a deleted lead only ever leaves history behind in a completed sequence.
   lead_id uuid references leads(id) on delete set null,
   status enrollment_status not null default 'active',
   current_step int not null default 0,
@@ -482,6 +497,12 @@ create table manual_replies (
   sent_at timestamptz default now()
 );
 
+-- When the owner last opened an Inbox thread; later replies are unread
+create table inbox_reads (
+  thread_id text primary key,
+  read_at timestamptz not null default now()
+);
+
 create table suppression (
   id uuid primary key default gen_random_uuid(),
   email citext,
@@ -494,9 +515,10 @@ create table suppression (
 
 Notes:
 - Lead "sending status" is derived from the latest enrollment, never stored.
+- Inbox unread state (additive, `inbox_reads`): the Inbox nav badge counts replies whose `occurred_at` is later than their thread's `read_at`; a thread never opened counts as unread. Loading a conversation upserts `read_at = now()`, so opening clears its replies and a later reply turns the thread unread again. This is app-local state and never marks the Gmail thread read.
 - Per-recipient edits (M5 extension, additive): `sequence_step_overrides` stores a draft-only subject/body for one `(sequence, step position, lead)`. The claim coalesces it over the step's template/override, and a blank field falls back to the step on its own. Rows are written only from the wizard's Preview stage; when steps are removed, `remap_sequence_step_overrides()` deletes the removed step's overrides and shifts the surviving ones down with their steps, and a trailing cleanup removes positions past the new end.
 - Daily cap is per mailbox: count of that mailbox's `messages` (via sequence → mailbox) with `status='sent'` and `sent_at` on today's date in `settings.timezone`, compared against `mailboxes.daily_cap`.
-- Claiming query (inside the tick). It only returns a message whose enrollment and sequence are active, whose mailbox is active and past its gap, that falls inside the sequence's selected send days and send window, and whose mailbox is under its daily limit:
+- Claiming query (inside the tick). It only returns a message whose enrollment and sequence are active, whose mailbox is active and past its gap, that has been due for at least two minutes (the review window), that falls inside the sequence's selected send days and send window, and whose mailbox is under its daily limit:
 
 ```sql
 select m.*
@@ -505,7 +527,7 @@ join enrollments e on e.id = m.enrollment_id and e.status = 'active'
 join sequences s  on s.id = e.sequence_id and s.status = 'active'
 join mailboxes mb on mb.id = s.mailbox_id and mb.status = 'active'
 where m.status = 'scheduled'
-  and m.scheduled_at <= now()
+  and m.scheduled_at <= now() - interval '2 minutes'
   and (mb.next_send_not_before is null or mb.next_send_not_before <= now())
   and extract(isodow from now() at time zone s.timezone) = any (s.window_days)
   and (now() at time zone s.timezone)::time between s.window_start and s.window_end
@@ -524,7 +546,7 @@ limit 1
 for update of m skip locked;
 ```
 
-- **M8 (planned) reliability tables:** `cron_runs` (job, start/finish, outcome, counters, safe error), `app_errors` (scope, code, safe message, occurrences, first/last seen, resolved), and `recovery_actions` (action, target, detail, outcome, timestamp). They are additive, touch no existing table, and are designed in [`docs/reference/reliability.md`](docs/reference/reliability.md); the DDL lands with the M8 migration.
+- **M9 (planned) reliability tables:** `cron_runs` (job, start/finish, outcome, counters, safe error), `app_errors` (scope, code, safe message, occurrences, first/last seen, resolved), and `recovery_actions` (action, target, detail, outcome, timestamp). They are additive, touch no existing table, and are designed in [`docs/reference/reliability.md`](docs/reference/reliability.md); the DDL lands with the M9 migration.
 
 ## 2.4 API design
 
@@ -558,7 +580,9 @@ All `/api/*` routes require a valid Supabase session unless marked otherwise. Al
 - `POST /api/sequences/:id/launch` (snapshot audience, create enrollments and first messages; returns blocked and warned leads)
 - `POST /api/sequences/:id/pause|resume`
 - `GET /api/inbox?sequence_id=` replies
+- `GET /api/inbox/unread` unread reply count for the nav badge
 - `GET /api/inbox/threads/:threadId` full conversation, fetched live from Gmail
+- `POST /api/inbox/threads/:threadId/read` marks the conversation read and returns the new unread count
 - `POST /api/inbox/threads/:threadId/reply` `{ body }` sends a reply in-thread from the original mailbox and records it in `manual_replies`
 - `GET /api/engagement?sequence_id=` contacts who engaged
 
@@ -572,9 +596,9 @@ All `/api/*` routes require a valid Supabase session unless marked otherwise. Al
 
 **Settings**
 - `GET|PATCH /api/settings` (default daily cap for new mailboxes, gaps, timezone, and the default send-window days/times for new sequences)
-- `PATCH /api/mailboxes/:id` `{ daily_cap }` change a mailbox's daily limit
+- `PATCH /api/mailboxes/:id` `{ daily_cap?, signature? }` change a mailbox's daily limit or signature
 - `GET|POST|DELETE /api/suppression`
-- **M8 (planned):** `GET /api/health` for the Health page and banner, plus owner-gated recovery endpoints; the Health page is recommended under Settings. Alert transport is an optional owner-only webhook (`ALERT_WEBHOOK_URL`), independent of Gmail.
+- **M9 (planned):** `GET /api/health` for the Health page and banner, plus owner-gated recovery endpoints; the Health page is recommended under Settings. Alert transport is an optional owner-only webhook (`ALERT_WEBHOOK_URL`), independent of Gmail.
 
 **Machine endpoints (no session; protected otherwise)**
 - `POST /api/cron/tick` header `Authorization: Bearer $CRON_SECRET`; called by `pg_net`
@@ -591,12 +615,13 @@ All `/api/*` routes require a valid Supabase session unless marked otherwise. Al
 - Tracking tokens are random and unguessable; pixel endpoint rate-limited.
 
 ## 2.6 AI design (personalization, Finder bios, LinkedIn import)
-AI personalization is a later version, not in MVP (moved out on 2026-11-23; §1.7). The Finder bio and LinkedIn import below are in M7 and already use the same Tavily → DeepSeek plumbing.
+AI personalization is a later version, not in MVP (moved out on 2026-11-23; §1.7). The writing check is an MVP milestone (M8). The Finder bio and LinkedIn import below are in M7 and already use the same Tavily → DeepSeek plumbing.
 - Vercel AI SDK with a DeepSeek provider; model ID read from `DEEPSEEK_MODEL` (confirmed: "deepseek-flash").
 - Pipeline: build query from lead (name, company, title) → Tavily search (basic depth by default) → top results trimmed → prompt with template + results + tone instructions → **humanize pass** (second DeepSeek call using a prompt derived from the `humanizer` skill's rules; must not add or drop facts) → return draft plus source URLs.
 - Guardrails: draft is never auto-sent; do not invent facts not present in sources; if search returns nothing, fall back to the plain template and say so.
 - Finder bio: reuses the same Tavily → DeepSeek plumbing with its own prompt. Exactly three sentences about the person (role, company, notable background), grounded only in the Tavily results; no invented facts. Generated once per displayed lookup and cached on `found_emails`, so repeat lookups are free.
 - LinkedIn import: the **Import lead** dialog sends one Tavily search seeded by the pasted LinkedIn profile URL (basic depth), then DeepSeek returns strict JSON for the Add lead form's fields — full name, LinkedIn URL, company, job title. Only values present in the returned results may be filled; anything missing is `null` and stays blank. The LinkedIn page is never fetched or scraped. Email is a separate call: Generect by the profile's LinkedIn URL, prefilled only for `valid`/`accept_all`. No auto-save; nothing is created without the explicit Add click.
+- Writing check (M8): one DeepSeek JSON call with tone-specific instructions rewrites the subject and HTML body; no web search is involved. A pure server guard enforces that the HTML tag sequence, link `href`s, image `src`s, `{{attribute|fallback}}` tokens, and facts are unchanged (no new URLs, multi-digit numbers, or email addresses), rejects unsafe markup and wholesale length changes, and never invents a blank follow-up subject. The rewrite is reviewed in a dialog and applied only on Apply; one click is one call.
 
 ## 2.7 Services, environment variables and scheduler jobs
 
@@ -658,9 +683,10 @@ Before step 0: complete `gatherer-setup-checklist.md`.
 5. Sequences
 6. Inbox and Engagement
 7. Finder, plus Import lead from a LinkedIn profile URL
-8. Reliability, observability, and failure-proofing (heartbeats, Health page, error log, invariant checks, alerts, recovery, backups, runbook)
+8. Writing check (DeepSeek): tone-based grammar and wording rewrite in the template editor and the wizard's Email content stage, with the preservation guard and review/Apply dialog
+9. Reliability, observability, and failure-proofing (heartbeats, Health page, error log, invariant checks, alerts, recovery, backups, runbook)
 
-DeepSeek personalization is not in the MVP build order; it is a V1 later-version item (§1.7). After step 8 and MVP acceptance, the final separate step is the public demo site.
+DeepSeek personalization is not in the MVP build order; it is a V1 later-version item (§1.7). After step 9 and MVP acceptance, the final separate step is the public demo site.
 
 ## 2.9 Risks and mitigations
 
@@ -673,7 +699,7 @@ DeepSeek personalization is not in the MVP build order; it is a V1 later-version
 | LinkedIn scraping or Terms-of-Service exposure | Never fetch or automate LinkedIn. Import lead uses Tavily search results seeded by the pasted profile URL and leaves ungrounded fields blank; it is one exact-page search per explicit Import click |
 | Google token revocation | Mailbox goes `paused` with a UI alert; queue halts instead of failing silently |
 | Bulk sending from a personal account | Per-mailbox daily limit (default 50), selected send days (weekends optional), randomized gaps; suppression honored |
-| Cron stops firing or errors silently, so nothing sends | M8 job heartbeats, a stale-heartbeat banner, and an alert through a channel independent of the failing component |
-| Reply/bounce tracking quietly stops, so sequences keep running | M8 poll heartbeat and cursor-lag checks, invariant findings for active enrollments, and a weekly end-to-end canary |
-| A sequence stalls (no next step, stuck `sending`, stuck `after_send_pending`) | M8 queue-state checks on the Health page plus safe, audit-logged recovery actions |
-| A bad deploy or data change breaks the app irrecoverably | M8 confirms backup retention and rehearses a restore; schema changes remain migration-only |
+| Cron stops firing or errors silently, so nothing sends | M9 job heartbeats, a stale-heartbeat banner, and an alert through a channel independent of the failing component |
+| Reply/bounce tracking quietly stops, so sequences keep running | M9 poll heartbeat and cursor-lag checks, invariant findings for active enrollments, and a weekly end-to-end canary |
+| A sequence stalls (no next step, stuck `sending`, stuck `after_send_pending`) | M9 queue-state checks on the Health page plus safe, audit-logged recovery actions |
+| A bad deploy or data change breaks the app irrecoverably | M9 confirms backup retention and rehearses a restore; schema changes remain migration-only |

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { InboxWorkspace } from "@/components/inbox/inbox-workspace";
 import { requireOwner } from "@/lib/auth/current-user";
 import { listInboxReplies } from "@/lib/supabase/inbox";
+import { getSettings } from "@/lib/supabase/settings";
 import { listSequenceOptions } from "@/lib/supabase/sequences";
 
 export const dynamic = "force-dynamic";
@@ -30,19 +31,25 @@ function parseSequenceId(
  * timestamp is passed down so server and client agree on relative times.
  */
 async function loadInboxPageData(sequenceId: string | null) {
-  const [replies, sequences] = await Promise.all([
+  const [replies, sequences, settings] = await Promise.all([
     listInboxReplies(sequenceId),
     listSequenceOptions(),
+    getSettings(),
   ]);
 
-  return { replies, sequences, referenceNow: Date.now() };
+  return {
+    replies,
+    sequences,
+    referenceNow: Date.now(),
+    timeZone: settings.timezone,
+  };
 }
 
 export default async function InboxPage({ searchParams }: PageProps) {
   await requireOwner();
 
   const sequenceId = parseSequenceId((await searchParams).sequence_id);
-  const { replies, sequences, referenceNow } =
+  const { replies, sequences, referenceNow, timeZone } =
     await loadInboxPageData(sequenceId);
 
   return (
@@ -52,6 +59,7 @@ export default async function InboxPage({ searchParams }: PageProps) {
         sequences={sequences}
         activeSequenceId={sequenceId}
         referenceNow={referenceNow}
+        timeZone={timeZone}
       />
     </div>
   );

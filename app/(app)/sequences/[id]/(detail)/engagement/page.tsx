@@ -11,6 +11,7 @@ import {
   listSequenceContacts,
 } from "@/lib/supabase/engagement";
 import { getSequence } from "@/lib/supabase/sequences";
+import { getSettings } from "@/lib/supabase/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,7 @@ type PageProps = {
 interface EngagementPageData {
   rows: SequenceContactRow[];
   referenceNow: number;
+  timeZone: string;
 }
 
 /**
@@ -32,14 +34,16 @@ interface EngagementPageData {
 async function loadEngagementPageData(
   sequenceId: string,
 ): Promise<EngagementPageData> {
-  const [contacts, events] = await Promise.all([
+  const [contacts, events, settings] = await Promise.all([
     listSequenceContacts(sequenceId),
     listEngagementEvents(sequenceId),
+    getSettings(),
   ]);
 
   return {
     rows: listContactEngagement(contacts, events),
     referenceNow: Date.now(),
+    timeZone: settings.timezone,
   };
 }
 
@@ -52,12 +56,17 @@ export default async function SequenceEngagementPage({ params }: PageProps) {
   const sequence = await getSequence(id);
   if (sequence === null) notFound();
 
-  const { rows, referenceNow } = await loadEngagementPageData(id);
+  const { rows, referenceNow, timeZone } = await loadEngagementPageData(id);
 
   return (
     <section className="rounded-lg border border-gray-200 bg-white p-4">
       <h2 className="text-sm font-medium text-black">Engagement</h2>
-      <SequenceEngagement contacts={rows} referenceNow={referenceNow} />
+      <SequenceEngagement
+        sequenceId={id}
+        contacts={rows}
+        referenceNow={referenceNow}
+        timeZone={timeZone}
+      />
     </section>
   );
 }

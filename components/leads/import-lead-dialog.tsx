@@ -40,6 +40,7 @@ function readResult(value: unknown): LeadImportResult | null {
     linkedin_url: value.linkedin_url,
     company: textOrNull(value.company),
     job_title: textOrNull(value.job_title),
+    location: textOrNull(value.location),
     email: textOrNull(value.email),
     email_status: emailStatus,
     sources,

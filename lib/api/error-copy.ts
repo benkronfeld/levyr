@@ -20,6 +20,7 @@ const COPY: Record<string, string> = {
   template_in_use:
     "This template is used by a sequence step and cannot be deleted.",
   sequence_not_found: "That sequence no longer exists.",
+  enrollment_not_found: "That contact is no longer in this sequence.",
   thread_not_found: "That conversation is no longer available.",
   thread_open_failed: "The conversation could not be loaded. Try again.",
   recipient_suppressed:
@@ -58,8 +59,13 @@ const COPY: Record<string, string> = {
     "The import is unavailable right now. Try again in a minute.",
   import_no_results: "No public details were found for that URL.",
   import_failed: "The import failed. Try again.",
+  writing_unavailable:
+    "Check writing is unavailable right now. Try again in a minute.",
+  writing_failed: "The writing check failed. Try again.",
+  writing_invalid_result:
+    "The rewrite changed formatting or template attributes, so it wasn't applied. Try again.",
   lead_in_enrollments:
-    "This lead is in a draft or active sequence and cannot be deleted.",
+    "This lead has already been emailed in a sequence that is still running and cannot be deleted.",
   unauthorized: "Your session expired. Sign in again.",
   internal_error: "Something went wrong. Try again.",
 };

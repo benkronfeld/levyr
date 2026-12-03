@@ -3,34 +3,67 @@
  *
  * `now` is always passed in so a server render and a later client render
  * produce the same string (the same rule `components/settings/format.ts`
- * follows). Dates are formatted in UTC, matching the rest of the app.
+ * follows). Absolute dates are formatted in the owner's timezone from
+ * Settings > Defaults, never the server's zone or UTC.
  */
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 
-const DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-});
+interface Formatters {
+  date: Intl.DateTimeFormat;
+  dateYear: Intl.DateTimeFormat;
+  dateTime: Intl.DateTimeFormat;
+  year: Intl.DateTimeFormat;
+}
 
-const DATE_YEAR_FORMAT = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-  timeZone: "UTC",
-});
+const FORMATTERS = new Map<string, Formatters>();
 
-const DATE_TIME_FORMAT = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-  timeZone: "UTC",
-});
+function buildFormatters(timeZone: string): Formatters {
+  return {
+    date: new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+      timeZone,
+    }),
+    dateYear: new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone,
+    }),
+    dateTime: new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone,
+    }),
+    year: new Intl.DateTimeFormat("en-US", { year: "numeric", timeZone }),
+  };
+}
+
+/**
+ * Cached formatters for a zone. Settings validates the value, but a bad zone
+ * must never crash a render, so fall back to UTC.
+ */
+function formattersFor(timeZone: string): Formatters {
+  const cached = FORMATTERS.get(timeZone);
+  if (cached !== undefined) return cached;
+
+  let built: Formatters;
+  try {
+    built = buildFormatters(timeZone);
+  } catch {
+    if (timeZone === "UTC") throw new Error("Invalid UTC timezone");
+    return formattersFor("UTC");
+  }
+
+  FORMATTERS.set(timeZone, built);
+  return built;
+}
 
 function parse(value: string): number | null {
   const timestamp = Date.parse(value);
@@ -39,11 +72,13 @@ function parse(value: string): number | null {
 
 /**
  * Short elapsed-time label: `just now`, `5m ago`, `3h ago`, `2d ago`, then an
- * absolute date (`Nov 12`, or `Nov 12, 2025` across a year boundary).
+ * absolute date (`Nov 12`, or `Nov 12, 2025` across a year boundary) in
+ * `timeZone`.
  */
 export function formatRelativeTime(
   value: string,
   now: number,
+  timeZone: string,
   emptyLabel = "—",
 ): string {
   const timestamp = parse(value);
@@ -61,14 +96,22 @@ export function formatRelativeTime(
   const days = Math.floor(elapsed / DAY_MS);
   if (days < 7) return `${days}d ago`;
 
+  const formatters = formattersFor(timeZone);
   const sameYear =
-    new Date(timestamp).getUTCFullYear() === new Date(now).getUTCFullYear();
-  return (sameYear ? DATE_FORMAT : DATE_YEAR_FORMAT).format(timestamp);
+    formatters.year.format(timestamp) === formatters.year.format(now);
+  return (sameYear ? formatters.date : formatters.dateYear).format(timestamp);
 }
 
-/** Absolute date and time, for example `Nov 19, 2026, 3:04 PM` (UTC). */
-export function formatMessageDate(value: string, emptyLabel = "—"): string {
+/**
+ * Absolute date and time in `timeZone`, for example `Nov 19, 2026, 3:04 PM`
+ * for a New York setting.
+ */
+export function formatMessageDate(
+  value: string,
+  timeZone: string,
+  emptyLabel = "—",
+): string {
   const timestamp = parse(value);
   if (timestamp === null) return emptyLabel;
-  return DATE_TIME_FORMAT.format(timestamp);
+  return formattersFor(timeZone).dateTime.format(timestamp);
 }

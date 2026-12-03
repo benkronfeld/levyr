@@ -15,6 +15,10 @@ export type SendingStatus =
   | "completed"
   | "stopped";
 
+/** Manual outreach priority; null means the lead has not been ranked. */
+export const LEAD_PRIORITIES = ["low", "medium", "high"] as const;
+export type LeadPriority = (typeof LEAD_PRIORITIES)[number];
+
 export interface LeadRow {
   id: string;
   full_name: string;
@@ -23,6 +27,9 @@ export interface LeadRow {
   linkedin_url: string | null;
   company: string | null;
   job_title: string | null;
+  /** The person's current city and state, for example "Boston, MA". */
+  location: string | null;
+  priority: LeadPriority | null;
   created_at: string;
   /** Cached three-sentence bio; null until generated on the profile card. */
   bio: string | null;

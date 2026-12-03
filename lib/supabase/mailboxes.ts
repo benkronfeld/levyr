@@ -5,7 +5,7 @@ import { getSettings } from "@/lib/supabase/settings";
 import type { Mailbox, MailboxPublic, MailboxStatus } from "@/lib/gmail/types";
 
 const PUBLIC_COLUMNS =
-  "id,address,status,daily_cap,history_id,next_send_not_before,token_issued_at,created_at";
+  "id,address,status,daily_cap,signature,history_id,next_send_not_before,token_issued_at,created_at";
 const FULL_COLUMNS = `${PUBLIC_COLUMNS},refresh_token_enc`;
 
 /** All mailboxes without secrets. Safe to render. */
@@ -96,21 +96,21 @@ export async function upsertMailboxFromOAuth(input: {
 }
 
 /**
- * Sets one mailbox's per-mailbox daily cap. Returns the updated public row, or
- * null when the id does not exist.
+ * Updates a mailbox's editable settings (daily cap and/or signature). Returns
+ * the updated public row, or null when the id does not exist.
  */
-export async function updateMailboxDailyCap(
+export async function updateMailbox(
   id: string,
-  dailyCap: number,
+  patch: { daily_cap?: number; signature?: string | null },
 ): Promise<MailboxPublic | null> {
   const { data, error } = await supabaseAdmin()
     .from("mailboxes")
-    .update({ daily_cap: dailyCap })
+    .update(patch)
     .eq("id", id)
     .select(PUBLIC_COLUMNS)
     .maybeSingle();
 
-  if (error) throw new Error(`updateMailboxDailyCap failed: ${error.message}`);
+  if (error) throw new Error(`updateMailbox failed: ${error.message}`);
   return (data as unknown as MailboxPublic | null) ?? null;
 }
 

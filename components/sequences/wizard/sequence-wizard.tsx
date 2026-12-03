@@ -784,7 +784,7 @@ export function SequenceWizard({
             )}
           </div>
         </div>
-        <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900">
+        <span className="rounded-sm bg-amber-200 px-2 py-0.5 text-xs font-medium text-black">
           Draft
         </span>
       </div>

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   isValidTimezone,
   mailboxCapSchema,
+  mailboxUpdateSchema,
   normalizeSuppressionDomain,
   settingsUpdateSchema,
   suppressionCreateSchema,
@@ -110,6 +111,14 @@ describe("settingsUpdateSchema", () => {
     ).toBe(false);
   });
 
+  it("no longer accepts a default template setting", () => {
+    const id = "0b5c2a4e-4c8f-4a5b-9f0e-2d1c3b4a5e6f";
+    // Unknown keys are stripped, so this is an empty patch and is rejected.
+    expect(
+      settingsUpdateSchema.safeParse({ default_template_id: id }).success,
+    ).toBe(false);
+  });
+
   it("rejects a malformed time and an end before the start", () => {
     expect(
       settingsUpdateSchema.safeParse({ default_window_start: "25:00" }).success,
@@ -139,6 +148,40 @@ describe("mailboxCapSchema", () => {
     expect(mailboxCapSchema.safeParse({ daily_cap: -1 }).success).toBe(false);
     expect(mailboxCapSchema.safeParse({ daily_cap: 1001 }).success).toBe(false);
     expect(mailboxCapSchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe("mailboxUpdateSchema", () => {
+  it("accepts a daily cap, a signature, or both", () => {
+    expect(mailboxUpdateSchema.safeParse({ daily_cap: 25 }).success).toBe(true);
+    expect(
+      mailboxUpdateSchema.safeParse({ signature: "<p>Ben</p>" }).success,
+    ).toBe(true);
+    expect(
+      mailboxUpdateSchema.safeParse({
+        daily_cap: 25,
+        signature: "<p>Ben</p>",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejects an empty patch and an invalid cap", () => {
+    expect(mailboxUpdateSchema.safeParse({}).success).toBe(false);
+    expect(mailboxUpdateSchema.safeParse({ daily_cap: 1001 }).success).toBe(
+      false,
+    );
+  });
+
+  it("stores an empty editor as a null signature", () => {
+    const result = mailboxUpdateSchema.safeParse({ signature: "<p></p>" });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.signature).toBeNull();
+  });
+
+  it("caps the signature length", () => {
+    expect(
+      mailboxUpdateSchema.safeParse({ signature: "x".repeat(20_001) }).success,
+    ).toBe(false);
   });
 });
 

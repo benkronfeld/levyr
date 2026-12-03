@@ -16,6 +16,7 @@ import {
 import { DataError } from "@/lib/supabase/pg-errors";
 import { getLead, saveLeadBio } from "@/lib/supabase/leads";
 
+import { fitBio } from "./adjust";
 import {
   COMPANY_BIO_INSTRUCTIONS,
   PERSON_BIO_INSTRUCTIONS,
@@ -24,7 +25,6 @@ import {
   companyBioQuery,
   personBioQuery,
 } from "./prompts";
-import { extractThreeSentences } from "./text";
 
 /** Why a bio could not be generated; the card turns this into specific copy. */
 export type BioFailureReason =
@@ -109,7 +109,8 @@ export function websiteDomain(website: string | null): string | null {
 }
 
 /**
- * One Tavily search and one DeepSeek call; every failure degrades to a null
+ * One Tavily search and one DeepSeek call, plus one condense rewrite when the
+ * grounded answer is over the length limit; every failure degrades to a null
  * bio with a reason the card can show.
  */
 async function runBioPipeline(input: {
@@ -143,7 +144,7 @@ async function runBioPipeline(input: {
     return failedBio("model_failed");
   }
 
-  const bio = extractThreeSentences(text, resultsCorpus(results));
+  const bio = await fitBio(text, resultsCorpus(results));
   if (bio === null) return failedBio("ungrounded");
 
   return { bio, sources: sourcesFromResults(results), reason: null };

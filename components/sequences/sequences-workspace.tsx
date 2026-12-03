@@ -1,6 +1,11 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import {
+  useCallback,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PlusIcon } from "lucide-react";
@@ -10,7 +15,13 @@ import { DataTable } from "@/components/common/data-table";
 import { sequenceColumns } from "@/components/sequences/sequence-columns";
 import { Button } from "@/components/ui/button";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
-import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
+import { DEFAULT_PAGE_SIZE, isPageSizeOption } from "@/lib/pagination";
+import {
+  getPageSizeServerSnapshot,
+  getPageSizeSnapshot,
+  rememberPageSize,
+  subscribeToPageSize,
+} from "@/lib/pagination-preference-client";
 import { deleteSequenceDescription } from "@/lib/sequences/delete";
 import type { SequenceListRow } from "@/lib/sequences/types";
 
@@ -29,19 +40,30 @@ export function SequencesWorkspace({ sequences }: SequencesWorkspaceProps) {
   const [deletePending, setDeletePending] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  // The footer picker writes a cookie; this table subscribes so it follows a
+  // choice made on another table without a remount or an effect.
+  const rememberedPageSize = useSyncExternalStore(
+    subscribeToPageSize,
+    getPageSizeSnapshot,
+    getPageSizeServerSnapshot,
+  );
+  const pageSize = rememberedPageSize ?? DEFAULT_PAGE_SIZE;
+
   const total = sequences.length;
-  const pageCount = Math.max(1, Math.ceil(total / DEFAULT_PAGE_SIZE));
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
   // Deleting the last row of the final page leaves `page` past the end; clamp
   // the rendered page instead of trying to keep the state in lockstep.
   const safePage = Math.min(page, pageCount);
   const visibleRows = useMemo(
-    () =>
-      sequences.slice(
-        (safePage - 1) * DEFAULT_PAGE_SIZE,
-        safePage * DEFAULT_PAGE_SIZE,
-      ),
-    [sequences, safePage],
+    () => sequences.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [sequences, safePage, pageSize],
   );
+
+  function handlePageSizeChange(next: number) {
+    if (!isPageSizeOption(next)) return;
+    rememberPageSize(next);
+    setPage(1);
+  }
 
   const handleTogglePause = useCallback(
     async (sequence: SequenceListRow) => {
@@ -143,9 +165,10 @@ export function SequencesWorkspace({ sequences }: SequencesWorkspaceProps) {
         columns={columns}
         data={visibleRows}
         page={safePage}
-        pageSize={DEFAULT_PAGE_SIZE}
+        pageSize={pageSize}
         total={total}
         onPageChange={setPage}
+        onPageSizeChange={handlePageSizeChange}
         emptyMessage="No sequences yet. Create one with the button above."
         getRowId={(row) => row.id}
       />

@@ -12,7 +12,16 @@ import { EmptyState } from "@/components/common/empty-state";
 import { MailboxStatusBadge } from "@/components/settings/status-badge";
 import { tokenAgeDays } from "@/components/settings/format";
 import { oauthErrorText } from "@/components/settings/oauth-errors";
+import { TemplateComposer } from "@/components/templates/template-composer";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Table,
   TableBody,
@@ -94,6 +103,13 @@ export function MailboxesWorkspace({
   const [disconnectPending, setDisconnectPending] = useState(false);
   const [disconnectError, setDisconnectError] = useState<string | null>(null);
 
+  const [signatureTarget, setSignatureTarget] = useState<MailboxPublic | null>(
+    null,
+  );
+  const [signatureDraft, setSignatureDraft] = useState("");
+  const [signaturePending, setSignaturePending] = useState(false);
+  const [signatureError, setSignatureError] = useState<string | null>(null);
+
   const saveCap = useCallback(
     async (mailboxId: string, value: string) => {
       const parsed = mailboxCapSchema.safeParse({ daily_cap: Number(value) });
@@ -146,6 +162,48 @@ export function MailboxesWorkspace({
     }
   }
 
+  function openSignature(mailbox: MailboxPublic) {
+    setSignatureError(null);
+    setSignatureDraft(mailbox.signature ?? "");
+    setSignatureTarget(mailbox);
+  }
+
+  function closeSignature() {
+    if (signaturePending) return;
+    setSignatureTarget(null);
+    setSignatureError(null);
+  }
+
+  async function handleSaveSignature() {
+    if (signatureTarget === null) return;
+
+    setSignaturePending(true);
+    setSignatureError(null);
+
+    try {
+      const response = await fetch(`/api/mailboxes/${signatureTarget.id}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ signature: signatureDraft }),
+      });
+
+      if (!response.ok) {
+        setSignatureError(await friendlyApiErrorResponse(response));
+        return;
+      }
+
+      setSignatureTarget(null);
+      router.refresh();
+    } catch {
+      setSignatureError(GENERIC_ERROR);
+    } finally {
+      setSignaturePending(false);
+    }
+  }
+
   const connectButton = (
     <Button asChild variant="brand" className="shrink-0">
       <a href="/api/mailboxes/connect">
@@ -193,8 +251,8 @@ export function MailboxesWorkspace({
               <TableRow className="bg-gray-50 hover:bg-gray-50">
                 <TableHead scope="col">Mailbox</TableHead>
                 <TableHead scope="col">Status</TableHead>
-                <TableHead scope="col">Daily cap</TableHead>
-                <TableHead scope="col">Token age</TableHead>
+                <TableHead scope="col">Daily Cap</TableHead>
+                <TableHead scope="col">Token Age</TableHead>
                 <TableHead scope="col">
                   <span className="sr-only">Actions</span>
                 </TableHead>
@@ -207,9 +265,13 @@ export function MailboxesWorkspace({
                 return (
                   <TableRow key={mailbox.id}>
                     <TableCell>
-                      <span className="text-sm font-medium text-black">
+                      <button
+                        type="button"
+                        onClick={() => openSignature(mailbox)}
+                        className="cursor-pointer rounded-sm text-left text-sm font-medium text-black underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-inset focus-visible:outline-none"
+                      >
                         {mailbox.address}
-                      </span>
+                      </button>
                     </TableCell>
                     <TableCell>
                       <MailboxStatusBadge status={mailbox.status} />
@@ -296,6 +358,58 @@ export function MailboxesWorkspace({
         pending={disconnectPending}
         destructive
       />
+
+      <Dialog
+        open={signatureTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) closeSignature();
+        }}
+      >
+        <DialogContent className="sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Signature</DialogTitle>
+            <DialogDescription>{signatureTarget?.address}</DialogDescription>
+          </DialogHeader>
+
+          <TemplateComposer
+            body={signatureDraft}
+            onBodyChange={setSignatureDraft}
+            showSubject={false}
+            showAttributes={false}
+            toolbar="minimal"
+            bodyLabel="Signature"
+            editorMinHeightClass="min-h-[200px]"
+            disabled={signaturePending}
+          />
+
+          {signatureError !== null ? (
+            <p role="alert" className="text-sm text-destructive">
+              {signatureError}
+            </p>
+          ) : null}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={signaturePending}
+              onClick={closeSignature}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={signaturePending}
+              aria-busy={signaturePending}
+              onClick={() => {
+                void handleSaveSignature();
+              }}
+            >
+              {signaturePending ? "Saving…" : "Save"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

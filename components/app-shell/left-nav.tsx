@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type FocusEvent } from "react";
 import { NAV_ICONS } from "./icons";
+import { useInboxUnread } from "./inbox-unread";
 import { Logo } from "./logo";
 import {
   MAIN_NAV_SECTIONS,
@@ -38,6 +39,7 @@ export function LeftNav({
   className = "",
 }: LeftNavProps) {
   const pathname = usePathname();
+  const { count: unreadCount } = useInboxUnread();
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [keyboardMode, setKeyboardMode] = useState(false);
@@ -77,11 +79,18 @@ export function LeftNav({
   function renderSection(section: NavSection) {
     const Icon = NAV_ICONS[section.icon];
     const active = section.key === activeKey;
+    // Unread replies live under Sequences; the badge stays on the rail icon
+    // even when the Inbox sub-nav is not on screen.
+    const unread = section.key === "sequences" ? unreadCount : 0;
     return (
       <li key={section.key}>
         <Link
           href={section.href}
-          aria-label={section.label}
+          aria-label={
+            unread > 0
+              ? `${section.label}, ${unread} unread`
+              : section.label
+          }
           aria-current={active ? "page" : undefined}
           title={expanded ? undefined : section.label}
           onClick={onNavigate}
@@ -89,7 +98,17 @@ export function LeftNav({
             active ? ACTIVE_LINK : INACTIVE_LINK
           }`}
         >
-          <Icon className="h-5 w-5 shrink-0" />
+          <span className="relative shrink-0">
+            <Icon className="h-5 w-5" />
+            {unread > 0 ? (
+              <span
+                aria-hidden="true"
+                className="absolute -right-2 -top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-semibold leading-none text-white tabular-nums"
+              >
+                {unread > 99 ? "99+" : unread}
+              </span>
+            ) : null}
+          </span>
           <span
             className={`${LABEL} ${
               expanded ? "max-w-[9rem] opacity-100" : "max-w-0 overflow-hidden opacity-0"
@@ -119,7 +138,7 @@ export function LeftNav({
     >
       <div
         className={`flex h-16 shrink-0 items-center border-b border-gray-200 ${
-          expanded ? "gap-3 px-4" : "justify-center"
+          expanded ? "gap-3 pl-[18px] pr-4" : "justify-center"
         }`}
       >
         <Link
