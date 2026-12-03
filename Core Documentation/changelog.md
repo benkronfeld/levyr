@@ -17,6 +17,13 @@
 
 ---
 
+## 2026-12-03 — Post-M7 features and the M8 writing check merged to main
+
+- **Added:** The post-M7 features and the M8 writing check merged to `main` at `3bf830f` (`post-m7-features-2026-12-02-201631`): CSV bulk import and AI table autofill, the People Location and Priority columns, drag-ordered templates with the default pinned to the first row, Engagement message previews and the two-minute review window (shortened near the window close), per-mailbox signatures, normal email formatting, quoted-reply trimming, the Inbox unread badge, Settings-timezone timestamps, and the writing check in the Templates editor and Email-content stage.
+- **Fixed:** The review loop also hardened the writing guard (browser-faithful tag and attribute parsing), the CSV per-file email claim, reconcile rotation and error classification, the opt-out recipient snapshot and terminal-status handling, and lead-create adoption.
+- **Why:** This is the M7 follow-on work plus M8; it stayed on the branch through the review loop until a clean cycle.
+- **Where:** Merge `3bf830f`; migrations through `20261202150000_reconcile_rotation.sql` are applied to the linked project. Typecheck, lint, 1,406 tests in 104 files, and build pass. Not deployed or production-verified.
+
 ## 2026-12-02 — Review hardening: scheduling, reconciliation, and import
 
 - **Fixed:** The review pass closed every finding on the branch. The writing guard now follows the browser tokenizer (tag names, attributes, comments, ASCII whitespace, duplicate attributes, visible tokens) and rejects href/src repoints and hidden tags. The CSV import de-duplicates emails per file before the concurrent batch, retries a duplicate when the first row fails, makes membership writes idempotent, and validates its one list once instead of per row. Reconcile leaves rows pending on transient context/access/lookup errors, rotates the recovery batch through `last_reconcile_at`, and counts attempts atomically. The actual recipient is persisted at claim time for the opt-out page; the opt-out keeps replied/bounced statuses and works during the reconciliation window. A late-due message no longer slips to the next day: scheduling leaves a three-minute lead and the claim shortens the review near the window close. Autofill transients and Inbox read cutoffs were corrected, table pages clamp, and `page_size` survives navigation.
