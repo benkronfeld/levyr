@@ -177,14 +177,15 @@ export async function applyOptOut(
     return { eventInserted, stopped: false, cancelled: 0 };
   }
 
-  // Conditional stop: preserves a replied/bounced/completed status and closes
-  // the read-then-write race with the poll. Cancelling is idempotent, so it
-  // runs again even for an already-terminal enrollment.
-  const stopped = await stopEnrollmentIfActive(target.enrollmentId);
+  // Cancel first: a stop can throw from the sequence-completion write, and the
+  // scheduled rows must not be left behind. Cancelling is idempotent.
   const cancelled = await cancelRemainingMessages(
     target.enrollmentId,
     "unsubscribed",
   );
+  // Conditional stop: preserves a replied/bounced/completed status and closes
+  // the read-then-write race with the poll.
+  const stopped = await stopEnrollmentIfActive(target.enrollmentId);
 
   return { eventInserted, stopped, cancelled };
 }

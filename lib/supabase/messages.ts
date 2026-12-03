@@ -362,7 +362,8 @@ export async function setMessageRecipient(
   const { error } = await supabaseAdmin()
     .from("messages")
     .update({ to_email: email })
-    .eq("id", id);
+    .eq("id", id)
+    .eq("status", "sending");
 
   if (error) throw repositoryError("setMessageRecipient", error.message);
 }
@@ -409,7 +410,8 @@ export async function rescheduleMessage(
       claimed_at: null,
       error: input.error,
     })
-    .eq("id", id);
+    .eq("id", id)
+    .eq("status", "sending");
 
   if (error) throw repositoryError("rescheduleMessage", error.message);
 }
@@ -443,6 +445,7 @@ export async function requeueClaimedMessage(id: string): Promise<void> {
     // Compare-and-set: a preflight may already have cancelled this row (reply,
     // bounce, unsubscribe). Never resurrect it as `scheduled`.
     .eq("status", "sending");
+
 
   if (updateError) {
     throw repositoryError("requeueClaimedMessage", updateError.message);

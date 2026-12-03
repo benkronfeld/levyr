@@ -238,18 +238,18 @@ export async function resumePendingAfterSend(
       console.error("tick after-send rotation failed:", errorName(error));
     });
 
-    if (row.rfc822_message_id === null) {
-      // Nothing can rebuild the context; stop the enrollment so it is not left
-      // active with no queued message, then clear the slot flag.
-      await stopEnrollmentIfActive(row.enrollment_id);
-      await clearAfterSendPending(row.id).catch((error) => {
-        console.error("tick after-send clear failed:", errorName(error));
-      });
-      result.pending += 1;
-      continue;
-    }
-
     try {
+      if (row.rfc822_message_id === null) {
+        // Nothing can rebuild the context; stop the enrollment so it is not
+        // left active with no queued message, then clear the slot flag.
+        await stopEnrollmentIfActive(row.enrollment_id);
+        await clearAfterSendPending(row.id).catch((error) => {
+          console.error("tick after-send clear failed:", errorName(error));
+        });
+        result.pending += 1;
+        continue;
+      }
+
       const message = await getClaimedMessageByRfc822Id(row.rfc822_message_id);
       if (message === null) {
         await stopEnrollmentIfActive(row.enrollment_id);

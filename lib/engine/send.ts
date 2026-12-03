@@ -96,9 +96,11 @@ async function failAndStop(
   message: ClaimedMessage,
   reason: string,
 ): Promise<void> {
-  await failMessage(message.messageId, reason);
-  await cancelRemainingMessages(message.enrollmentId, reason);
+  // Stop the enrollment first: the claim requires an active enrollment, so
+  // this blocks later steps even if the cancel or fail write is lost.
   await setEnrollmentStatus(message.enrollmentId, "stopped");
+  await cancelRemainingMessages(message.enrollmentId, reason);
+  await failMessage(message.messageId, reason);
 }
 
 /**
@@ -199,9 +201,9 @@ async function handleSendError(
   // not proof of a bad recipient. Fail and stop without suppressing; the
   // bounce poll is the reliable path for genuinely undeliverable addresses.
   const reason = "send_rejected";
-  await failMessage(message.messageId, reason);
-  await cancelRemainingMessages(message.enrollmentId, reason);
   await setEnrollmentStatus(message.enrollmentId, "stopped");
+  await cancelRemainingMessages(message.enrollmentId, reason);
+  await failMessage(message.messageId, reason);
   return { status: "failed", error: reason };
 }
 
@@ -272,8 +274,9 @@ export async function sendClaimedMessage(
   if (!preflight.ok) {
     if (preflight.action === "requeue") {
       // The sequence was paused or left active after the claim. Release the
-      // row without consuming an attempt and send nothing.
-      await requeueClaimedMessage(message.messageId);
+      // row without consuming an attempt and send nothing. A requeue failure
+      // must not fail the tick; reconciliation owns the stuck row.
+      await requeueQuietly(message.messageId);
       return { status: "requeued", reason: preflight.reason };
     }
     return { status: "failed", error: preflight.reason };
