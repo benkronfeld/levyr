@@ -38,6 +38,7 @@ import {
   markMessageSent,
   requeueClaimedMessage,
   rescheduleMessage,
+  setMessageRecipient,
 } from "@/lib/supabase/messages";
 
 const ERROR_TEXT_MAX = 500;
@@ -215,6 +216,15 @@ async function handleSendError(
 export async function sendClaimedMessage(
   message: ClaimedMessage,
 ): Promise<SendOutcome> {
+  // The opt-out page resolves the snapshotted `to_email`, while the send uses
+  // the live lead email. Persist the actual recipient before sending so an
+  // opt-out suppresses the address that received the message.
+  try {
+    await setMessageRecipient(message.messageId, message.leadEmail);
+  } catch (error) {
+    console.error("tick recipient update failed:", errorName(error));
+  }
+
   // 1. Access token. A dead token pauses the mailbox and requeues the claim.
   // The same read carries the mailbox's signature for the render below.
   let accessToken: string;

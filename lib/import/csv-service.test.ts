@@ -50,6 +50,25 @@ describe("importCsvRows", () => {
     expect(createLead).toHaveBeenCalledTimes(1);
   });
 
+  it("retries a same-batch duplicate when the first row fails", async () => {
+    vi.mocked(createLead)
+      .mockRejectedValueOnce(new Error("transient"))
+      .mockResolvedValueOnce(
+        {} as Awaited<ReturnType<typeof createLead>>,
+      );
+
+    const summary = await importCsvRows({
+      ...INPUT,
+      rows: [
+        ["Jane Doe", "jane@example.com"],
+        ["Jane Again", "jane@example.com"],
+      ],
+    });
+
+    expect(summary).toMatchObject({ imported: 1, skipped: 0, failed: 1 });
+    expect(createLead).toHaveBeenCalledTimes(2);
+  });
+
   it("imports distinct emails", async () => {
     const summary = await importCsvRows({
       ...INPUT,
@@ -61,5 +80,8 @@ describe("importCsvRows", () => {
 
     expect(summary).toMatchObject({ imported: 2, skipped: 0, failed: 0 });
     expect(createLead).toHaveBeenCalledTimes(2);
+    expect(createLead).toHaveBeenCalledWith(expect.anything(), {
+      skipListCheck: true,
+    });
   });
 });

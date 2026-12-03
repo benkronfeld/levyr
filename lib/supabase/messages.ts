@@ -344,6 +344,23 @@ export async function markMessageSent(
   if (error) throw repositoryError("markMessageSent", error.message);
 }
 
+/**
+ * Persists the address actually used for a claimed send. The opt-out page
+ * suppresses this snapshot while the send reads the live lead email; updating
+ * it at claim time keeps the two in agreement when an address changed.
+ */
+export async function setMessageRecipient(
+  id: string,
+  email: string,
+): Promise<void> {
+  const { error } = await supabaseAdmin()
+    .from("messages")
+    .update({ to_email: email })
+    .eq("id", id);
+
+  if (error) throw repositoryError("setMessageRecipient", error.message);
+}
+
 /** Marks a sent message's after-send work as complete (idempotent). */
 export async function clearAfterSendPending(id: string): Promise<void> {
   const { error } = await supabaseAdmin()

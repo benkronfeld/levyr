@@ -89,7 +89,6 @@ export interface GmailThreadMetadata {
   messages: GmailThreadMessage[];
 }
 
-/** One `history.list` record; `id` is the mailbox sequence id. */
 /**
  * One MIME part from a `format=full` thread fetch. `bodyData` is the raw
  * base64url payload; decode it with `lib/gmail/body`.
@@ -120,6 +119,7 @@ export interface GmailThreadFull {
   messages: GmailThreadFullMessage[];
 }
 
+/** One `history.list` record; `id` is the mailbox sequence id. */
 export interface HistoryRecord {
   id: string | null;
   messages: GmailMessageRef[];

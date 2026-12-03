@@ -33,6 +33,15 @@ type RowOutcome =
   | { status: "skipped"; message: string }
   | { status: "failed"; message: string };
 
+/** The normalized email a row will claim, before schema validation. */
+function rawEmailKey(
+  row: readonly string[],
+  index: number | null | undefined,
+): string | null {
+  const value = cellAt(row, index);
+  return value === null ? null : value.toLowerCase();
+}
+
 /** Reads a mapped cell, trimmed; an empty or missing cell is null. */
 function cellAt(
   row: readonly string[],
@@ -149,7 +158,8 @@ async function importLeadRow(
   }
 
   try {
-    await createLead(parsed.data);
+    // The list was validated once for the whole import; skip the per-row read.
+    await createLead(parsed.data, { skipListCheck: true });
     return { status: "imported" };
   } catch (error) {
     if (error instanceof DataError && error.code === "duplicate_email") {
@@ -209,14 +219,39 @@ export async function importCsvRows(
   // are skipped without racing each other into createLead.
   const seenEmails = new Set<string>();
 
+  const duplicateOutcome: RowOutcome = {
+    status: "skipped",
+    message: "Duplicate email",
+  };
+
   for (let start = 0; start < input.rows.length; start += CONCURRENCY) {
     const batch = input.rows.slice(start, start + CONCURRENCY);
+    // Same-email rows in one batch are chained in order. A later duplicate
+    // waits for the earlier row and retries only if that row failed, so a
+    // transient failure does not mislabel the address as a duplicate.
+    const pendingEmails = new Map<string, Promise<RowOutcome>>();
+
     const results = await Promise.all(
-      batch.map((row) =>
-        input.kind === "leads"
-          ? importLeadRow(input, row, seenEmails)
-          : importCompanyRow(input, row),
-      ),
+      batch.map((row) => {
+        if (input.kind !== "leads") return importCompanyRow(input, row);
+
+        const key = rawEmailKey(row, input.mapping.email);
+        const previous = key === null ? undefined : pendingEmails.get(key);
+
+        if (key === null || previous === undefined) {
+          const outcome = importLeadRow(input, row, seenEmails);
+          if (key !== null) pendingEmails.set(key, outcome);
+          return outcome;
+        }
+
+        const chained = previous.then((outcome) =>
+          outcome.status === "failed"
+            ? importLeadRow(input, row, seenEmails)
+            : duplicateOutcome,
+        );
+        pendingEmails.set(key, chained);
+        return chained;
+      }),
     );
     outcomes.push(...results);
   }

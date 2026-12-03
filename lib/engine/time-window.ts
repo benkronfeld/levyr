@@ -30,6 +30,12 @@ export interface ZonedParts {
 }
 
 const MAX_DAYS = 14;
+/**
+ * Leave the 2-minute review window plus a 1-minute tick before the window
+ * closes, so a message scheduled late in the day can still be claimed today
+ * instead of slipping to the next allowed day.
+ */
+const REVIEW_LEAD_MS = 3 * 60_000;
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
 function formatterFor(timezone: string): Intl.DateTimeFormat {
@@ -230,6 +236,14 @@ export function nextValidSendTime(
 
     if (anchorMs >= end.getTime()) continue;
     if (anchorMs < start.getTime()) return start;
+
+    // A time in the window's final minutes cannot be reviewed and claimed
+    // before the close; pull it back so it still sends that day. A window
+    // shorter than the lead falls back to its start.
+    const latest = end.getTime() - REVIEW_LEAD_MS;
+    if (anchorMs > latest) {
+      return new Date(Math.max(start.getTime(), latest));
+    }
     return anchor;
   }
 

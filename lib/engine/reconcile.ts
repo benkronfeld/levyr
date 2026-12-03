@@ -2,6 +2,8 @@ import "server-only";
 
 import type { GmailMessageRef } from "@/lib/gmail/types";
 import { findMessageByRfc822Id } from "@/lib/gmail/client";
+import { GmailApiError, isInvalidGrant } from "@/lib/gmail/errors";
+import { TokenCipherError } from "@/lib/crypto/token-cipher";
 import { markSentAndAdvance, runAfterSend } from "@/lib/engine/after-send";
 import type { ClaimedMessage } from "@/lib/engine/types";
 import { getMailboxAccess } from "@/lib/spike/access";
@@ -33,6 +35,21 @@ type RowOutcome = "reconciled" | "failed" | "pending";
 
 function errorName(error: unknown): string {
   return error instanceof Error ? error.name : "unknown error";
+}
+
+/**
+ * An access or lookup error that cannot be fixed by retrying: a revoked token,
+ * a changed encryption key, or a mailbox row that no longer exists. These count
+ * toward the unconfirmed cap; transient errors leave the row for the next tick.
+ */
+function isPermanentReconcileError(error: unknown): boolean {
+  if (error instanceof TokenCipherError || isInvalidGrant(error)) return true;
+  return error instanceof Error && error.message === "mailbox_not_found";
+}
+
+function isTransientReconcileError(error: unknown): boolean {
+  if (error instanceof GmailApiError) return error.retryable;
+  return !isPermanentReconcileError(error);
 }
 
 /**
@@ -68,8 +85,10 @@ async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
     accessToken = access.accessToken;
   } catch (error) {
     console.error("tick reconcile mailbox access failed:", errorName(error));
-    // Count the attempt so an unresolvable row cannot occupy the five recovery
-    // slots forever. At the limit the send is declared unconfirmed.
+    // A revoked token or missing mailbox cannot be retried; count it so the
+    // row cannot occupy a recovery slot forever. A transient failure leaves
+    // the row untouched for the next tick.
+    if (isTransientReconcileError(error)) return "pending";
     return markUnconfirmed(row);
   }
 
@@ -78,6 +97,9 @@ async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
     ref = await findMessageByRfc822Id(accessToken, row.rfc822_message_id);
   } catch (error) {
     console.error("tick reconcile lookup failed:", errorName(error));
+    // A network/429/5xx lookup error is transient; never treat a failed
+    // lookup as proof the send did not happen.
+    if (isTransientReconcileError(error)) return "pending";
     return markUnconfirmed(row);
   }
 
@@ -94,7 +116,10 @@ async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
   try {
     message = await getClaimedMessageByRfc822Id(row.rfc822_message_id);
   } catch (error) {
+    // A read failure does not mean the context is gone; leave the row for the
+    // next tick instead of marking it sent and skipping next-step scheduling.
     console.error("tick reconcile context failed:", errorName(error));
+    return "pending";
   }
 
   if (message !== null) {

@@ -319,17 +319,9 @@ async function adoptOrphanLead(
   if ((memberships.data ?? []).length > 0) return null;
   if ((enrollments.data ?? []).length > 0) return null;
 
-  const { error: membershipError } = await supabaseAdmin()
-    .from("lead_list_members")
-    .upsert(
-      input.list_ids.map((listId) => ({ lead_id: leadId, list_id: listId })),
-      { onConflict: "lead_id,list_id", ignoreDuplicates: true },
-    );
-
-  if (membershipError) {
-    throw repositoryError("createLead", membershipError.message);
-  }
-
+  // Update the fields before joining lists: if this fails, the row is still a
+  // member-less orphan and a retry can adopt it again. Joining first would make
+  // it unadoptable while keeping the stale fields.
   const { error: updateError } = await supabaseAdmin()
     .from("leads")
     .update({
@@ -346,6 +338,17 @@ async function adoptOrphanLead(
 
   if (updateError) throw repositoryError("createLead", updateError.message);
 
+  const { error: membershipError } = await supabaseAdmin()
+    .from("lead_list_members")
+    .upsert(
+      input.list_ids.map((listId) => ({ lead_id: leadId, list_id: listId })),
+      { onConflict: "lead_id,list_id", ignoreDuplicates: true },
+    );
+
+  if (membershipError) {
+    throw repositoryError("createLead", membershipError.message);
+  }
+
   const lead = await getLead(leadId);
   if (lead === null) {
     throw new Error("createLead failed: adopted lead could not be read back");
@@ -354,8 +357,14 @@ async function adoptOrphanLead(
 }
 
 /** Inserts the lead, then its list memberships; a failed membership insert undoes the lead. */
-export async function createLead(input: LeadCreateInput): Promise<LeadRow> {
-  await assertLeadLists(input.list_ids);
+export async function createLead(
+  input: LeadCreateInput,
+  /** The CSV import validates its one list up front and skips the per-row read. */
+  options: { skipListCheck?: boolean } = {},
+): Promise<LeadRow> {
+  if (options.skipListCheck !== true) {
+    await assertLeadLists(input.list_ids);
+  }
 
   const { data, error } = await supabaseAdmin()
     .from("leads")
@@ -484,9 +493,14 @@ export async function updateLead(
     const toRemove = [...current].filter((listId) => !requested.has(listId));
 
     if (toAdd.length > 0) {
+      // Idempotent: a concurrent add of the same membership must not fail the
+      // whole lead update.
       const { error: addError } = await supabaseAdmin()
         .from("lead_list_members")
-        .insert(toAdd.map((listId) => ({ lead_id: id, list_id: listId })));
+        .upsert(
+          toAdd.map((listId) => ({ lead_id: id, list_id: listId })),
+          { onConflict: "lead_id,list_id", ignoreDuplicates: true },
+        );
 
       if (addError) throw repositoryError("updateLead", addError.message);
     }

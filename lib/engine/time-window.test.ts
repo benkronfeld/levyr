@@ -74,6 +74,13 @@ describe("nextValidSendTime", () => {
     ).toBe("2026-11-11T14:00:00.000Z");
   });
 
+  it("leaves room for the review window before the close", () => {
+    const desired = iso("2026-11-10T21:59:00Z"); // Tuesday 16:59 EST
+    expect(
+      nextValidSendTime(desired, weekdayWindow, EARLY_NOW).toISOString(),
+    ).toBe("2026-11-10T21:57:00.000Z"); // Tuesday 16:57 EST
+  });
+
   it("treats the window close as end-exclusive", () => {
     const desired = iso("2026-11-10T22:00:00Z"); // exactly Tuesday 17:00 EST
     expect(
