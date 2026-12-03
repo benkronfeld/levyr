@@ -346,6 +346,9 @@ async function adoptOrphanLead(
     );
 
   if (membershipError) {
+    if (isForeignKeyViolation(membershipError)) {
+      throw new DataError("invalid_list");
+    }
     throw repositoryError("createLead", membershipError.message);
   }
 

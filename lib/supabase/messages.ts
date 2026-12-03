@@ -386,6 +386,9 @@ export async function getAfterSendPendingMessages(
     .select(MESSAGE_COLUMNS)
     .eq("status", "sent")
     .eq("after_send_pending", true)
+    // Least-recently resumed first, so a persistently failing row cannot
+    // starve later ones.
+    .order("last_reconcile_at", { ascending: true, nullsFirst: true })
     .order("sent_at", { ascending: true })
     .limit(limit);
 
@@ -436,7 +439,10 @@ export async function requeueClaimedMessage(id: string): Promise<void> {
       next_attempt_at: null,
       error: null,
     })
-    .eq("id", id);
+    .eq("id", id)
+    // Compare-and-set: a preflight may already have cancelled this row (reply,
+    // bounce, unsubscribe). Never resurrect it as `scheduled`.
+    .eq("status", "sending");
 
   if (updateError) {
     throw repositoryError("requeueClaimedMessage", updateError.message);

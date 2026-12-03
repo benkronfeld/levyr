@@ -4,7 +4,7 @@ import { emailDomain } from "@/lib/email/domain";
 import type { EnrollmentStatus } from "@/lib/leads/status";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { cancelRemainingMessages } from "@/lib/supabase/messages";
-import { setEnrollmentStatus } from "@/lib/supabase/enrollments";
+import { stopEnrollmentIfActive } from "@/lib/supabase/enrollments";
 import { insertEvent } from "@/lib/supabase/poll";
 import { addSuppression, isSuppressed } from "@/lib/supabase/suppression";
 
@@ -128,16 +128,6 @@ async function getArchivedOptOutTarget(
   };
 }
 
-/** A terminal status an explicit opt-out must not relabel. */
-function optOutKeepsStatus(status: EnrollmentStatus): boolean {
-  return (
-    status === "stopped" ||
-    status === "completed" ||
-    status === "replied" ||
-    status === "bounced"
-  );
-}
-
 export interface ApplyOptOutResult {
   /** True when this call inserted the `unsubscribe` event for the first time. */
   eventInserted: boolean;
@@ -161,42 +151,40 @@ export async function applyOptOut(
 ): Promise<ApplyOptOutResult> {
   await addSuppression({ email: target.email, reason: "unsubscribe" });
 
-  const eventInserted = await insertEvent({
-    type: "unsubscribe",
-    messageId: target.messageId,
-    enrollmentId: target.enrollmentId,
-    // A live message keys by its id; an archived token keys by the token, so
-    // repeating the click cannot insert a second event either way.
-    sourceMessageId:
-      target.messageId === null
-        ? `optout:token:${target.token}`
-        : `optout:${target.messageId}`,
-  });
+  let eventInserted = false;
+  try {
+    eventInserted = await insertEvent({
+      type: "unsubscribe",
+      messageId: target.messageId,
+      enrollmentId: target.enrollmentId,
+      // A live message keys by its id; an archived token keys by the token, so
+      // repeating the click cannot insert a second event either way.
+      sourceMessageId:
+        target.messageId === null
+          ? `optout:token:${target.token}`
+          : `optout:${target.messageId}`,
+    });
+  } catch (error) {
+    // Suppression is the hard invariant; a missing metrics row must not skip
+    // the stop/cancel writes below.
+    console.error(
+      "opt-out event failed:",
+      error instanceof Error ? error.name : "unknown error",
+    );
+  }
 
-  if (target.enrollmentId === null || target.enrollmentStatus === null) {
+  if (target.enrollmentId === null) {
     return { eventInserted, stopped: false, cancelled: 0 };
   }
 
-  if (optOutKeepsStatus(target.enrollmentStatus)) {
-    // Already terminal. A previous attempt may have written the status and
-    // then failed before cancelling its remaining steps, so cancel again:
-    // `cancelRemainingMessages` is idempotent.
-    const cancelled = await cancelRemainingMessages(
-      target.enrollmentId,
-      "unsubscribed",
-    );
-    return { eventInserted, stopped: false, cancelled };
-  }
-
-  await setEnrollmentStatus(
-    target.enrollmentId,
-    "stopped",
-    target.sequenceId ?? undefined,
-  );
+  // Conditional stop: preserves a replied/bounced/completed status and closes
+  // the read-then-write race with the poll. Cancelling is idempotent, so it
+  // runs again even for an already-terminal enrollment.
+  const stopped = await stopEnrollmentIfActive(target.enrollmentId);
   const cancelled = await cancelRemainingMessages(
     target.enrollmentId,
     "unsubscribed",
   );
 
-  return { eventInserted, stopped: true, cancelled };
+  return { eventInserted, stopped, cancelled };
 }

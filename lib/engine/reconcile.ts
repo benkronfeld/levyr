@@ -2,7 +2,8 @@ import "server-only";
 
 import type { GmailMessageRef } from "@/lib/gmail/types";
 import { findMessageByRfc822Id } from "@/lib/gmail/client";
-import { GmailApiError, isInvalidGrant } from "@/lib/gmail/errors";
+import { isInvalidGrant } from "@/lib/gmail/errors";
+import { classifySendError } from "@/lib/engine/retry";
 import { TokenCipherError } from "@/lib/crypto/token-cipher";
 import { markSentAndAdvance, runAfterSend } from "@/lib/engine/after-send";
 import type { ClaimedMessage } from "@/lib/engine/types";
@@ -47,8 +48,11 @@ function isPermanentReconcileError(error: unknown): boolean {
 }
 
 function isTransientReconcileError(error: unknown): boolean {
-  if (error instanceof GmailApiError) return error.retryable;
-  return !isPermanentReconcileError(error);
+  if (isPermanentReconcileError(error)) return false;
+  // Reuse the send path's classification: a 403 rate limit is retryable even
+  // though GmailApiError.retryable is set only for 429/5xx/network errors.
+  const kind = classifySendError(error);
+  return kind === "retryable" || kind === "ambiguous";
 }
 
 /**
@@ -171,8 +175,11 @@ async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
       renderedBody,
       renderedBodyText,
     });
+    // Without context the next step cannot be scheduled; stop the enrollment
+    // instead of leaving it active with no queued message.
+    await stopEnrollmentIfActive(row.enrollment_id);
     await clearAfterSendPending(row.id);
-    console.error("tick reconcile context missing; after-send skipped");
+    console.error("tick reconcile context missing; enrollment stopped");
     return "reconciled";
   } catch (error) {
     console.error("tick reconcile persist failed:", errorName(error));
@@ -225,9 +232,16 @@ export async function resumePendingAfterSend(
   const result: ResumeAfterSendResult = { resumed: 0, pending: 0 };
 
   for (const row of rows) {
+    // Rotate: stamp the visit so the same failing rows cannot starve others.
+    // Best effort; a stamp failure must not skip the resume itself.
+    await recordReconcileAttempt(row.id, false).catch((error) => {
+      console.error("tick after-send rotation failed:", errorName(error));
+    });
+
     if (row.rfc822_message_id === null) {
-      // Nothing can rebuild the context; clear the flag so this row does not
-      // occupy a resume slot forever.
+      // Nothing can rebuild the context; stop the enrollment so it is not left
+      // active with no queued message, then clear the slot flag.
+      await stopEnrollmentIfActive(row.enrollment_id);
       await clearAfterSendPending(row.id).catch((error) => {
         console.error("tick after-send clear failed:", errorName(error));
       });
@@ -238,6 +252,7 @@ export async function resumePendingAfterSend(
     try {
       const message = await getClaimedMessageByRfc822Id(row.rfc822_message_id);
       if (message === null) {
+        await stopEnrollmentIfActive(row.enrollment_id);
         await clearAfterSendPending(row.id).catch((error) => {
           console.error("tick after-send clear failed:", errorName(error));
         });

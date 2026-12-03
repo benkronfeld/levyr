@@ -22,12 +22,15 @@ vi.mock("@/lib/supabase/messages", () => ({
   recordReconcileAttempt: vi.fn(),
 }));
 
+import { markSentAndAdvance } from "@/lib/engine/after-send";
 import { findMessageByRfc822Id } from "@/lib/gmail/client";
 import { GmailApiError } from "@/lib/gmail/errors";
 import { getMailboxAccess } from "@/lib/spike/access";
 import {
+  clearAfterSendPending,
   getClaimedMessageByRfc822Id,
   getStuckSendingMessages,
+  markMessageSent,
   recordReconcileAttempt,
 } from "@/lib/supabase/messages";
 
@@ -52,6 +55,10 @@ beforeEach(() => {
     mailbox: { signature: null },
   } as unknown as Awaited<ReturnType<typeof getMailboxAccess>>);
   vi.mocked(recordReconcileAttempt).mockResolvedValue(1);
+  vi.mocked(getClaimedMessageByRfc822Id).mockResolvedValue(null);
+  vi.mocked(markSentAndAdvance).mockResolvedValue(undefined);
+  vi.mocked(markMessageSent).mockResolvedValue(undefined);
+  vi.mocked(clearAfterSendPending).mockResolvedValue(undefined);
 });
 
 describe("reconcileStuckMessages", () => {
@@ -74,6 +81,68 @@ describe("reconcileStuckMessages", () => {
     await reconcileStuckMessages();
 
     expect(recordReconcileAttempt).toHaveBeenCalledWith("message-1", true);
+  });
+
+  it("treats a 403 rate limit as a transient lookup error", async () => {
+    vi.mocked(findMessageByRfc822Id).mockRejectedValue(
+      new GmailApiError("quota", {
+        status: 403,
+        reason: "rateLimitExceeded",
+      }),
+    );
+
+    const result = await reconcileStuckMessages();
+
+    expect(result).toEqual({ reconciled: 0, failed: 0, pending: 1 });
+    expect(recordReconcileAttempt).toHaveBeenCalledWith("message-1", false);
+  });
+
+  it("reconciles a found message", async () => {
+    vi.mocked(findMessageByRfc822Id).mockResolvedValue({
+      id: "gmail-1",
+      threadId: "thread-1",
+    });
+    vi.mocked(getClaimedMessageByRfc822Id).mockResolvedValue({
+      messageId: "message-1",
+    } as unknown as Awaited<
+      ReturnType<typeof getClaimedMessageByRfc822Id>
+    >);
+
+    const result = await reconcileStuckMessages();
+
+    expect(result).toEqual({ reconciled: 1, failed: 0, pending: 0 });
+    expect(markSentAndAdvance).toHaveBeenCalled();
+  });
+
+  it("records a found message with no context and clears the pending flag", async () => {
+    vi.mocked(findMessageByRfc822Id).mockResolvedValue({
+      id: "gmail-1",
+      threadId: "thread-1",
+    });
+
+    const result = await reconcileStuckMessages();
+
+    expect(result).toEqual({ reconciled: 1, failed: 0, pending: 0 });
+    expect(markMessageSent).toHaveBeenCalled();
+    expect(clearAfterSendPending).toHaveBeenCalledWith("message-1");
+  });
+
+  it("rotates without failing when a reconcile persist throws", async () => {
+    vi.mocked(findMessageByRfc822Id).mockResolvedValue({
+      id: "gmail-1",
+      threadId: "thread-1",
+    });
+    vi.mocked(getClaimedMessageByRfc822Id).mockResolvedValue({
+      messageId: "message-1",
+    } as unknown as Awaited<
+      ReturnType<typeof getClaimedMessageByRfc822Id>
+    >);
+    vi.mocked(markSentAndAdvance).mockRejectedValue(new Error("db down"));
+
+    const result = await reconcileStuckMessages();
+
+    expect(result).toEqual({ reconciled: 0, failed: 0, pending: 1 });
+    expect(recordReconcileAttempt).toHaveBeenCalledWith("message-1", false);
   });
 
   it("leaves a row pending when the context read fails", async () => {

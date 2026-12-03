@@ -315,9 +315,11 @@ export async function sendClaimedMessage(
               renderedSubject,
             };
     } catch (error) {
+      // Nothing has been sent yet; requeue instead of leaving an ambiguous
+      // row that reconciliation would eventually declare unconfirmed.
       console.error("tick thread anchor failed:", errorName(error));
-      // Unknown failure: leave the row `sending` for reconciliation.
-      return { status: "ambiguous" };
+      await requeueQuietly(message.messageId);
+      return { status: "requeued", reason: "thread_anchor_failed" };
     }
   }
 
