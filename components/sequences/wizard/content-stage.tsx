@@ -6,6 +6,7 @@ import { PlusIcon, Trash2Icon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { TemplateComposer } from "@/components/templates/template-composer";
+import { WritingCheck } from "@/components/writing/writing-check";
 import { hasTemplateBodyContent } from "@/lib/templates/body";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,6 +23,7 @@ import {
   SEQUENCE_STEP_DAYS_MAX,
 } from "@/lib/sequences/schema";
 import type { StepEditorValue } from "@/lib/sequences/steps";
+import { buildStepOverridePatch } from "@/lib/sequences/writing-apply";
 import type { TemplateRow } from "@/lib/templates/types";
 import { cn } from "@/lib/utils";
 
@@ -30,7 +32,7 @@ import { stepLabel, truncate } from "./wizard-utils";
 export type StepMode = "template" | "custom";
 
 const FOLLOW_UP_SUBJECT_PLACEHOLDER =
-  "Leave blank to reply in your most recent email's thread";
+  "Leave blank to reply in the previous email's thread; a subject starts a new one";
 
 interface ContentStageProps {
   steps: readonly StepEditorValue[];
@@ -229,6 +231,28 @@ export function ContentStage({
                         </SelectContent>
                       </Select>
                     </div>
+                    <WritingCheck
+                      subject={
+                        step.subject_override ??
+                        selectedTemplate?.subject ??
+                        ""
+                      }
+                      body={step.body_override ?? selectedTemplate?.body ?? ""}
+                      disabled={disabled}
+                      onApply={(patch) => {
+                        const next = buildStepOverridePatch(
+                          {
+                            mode: "template",
+                            templateSubject: selectedTemplate?.subject ?? null,
+                            templateBody: selectedTemplate?.body ?? null,
+                          },
+                          patch,
+                        );
+                        if (Object.keys(next).length > 0) {
+                          onStepChange(index, next);
+                        }
+                      }}
+                    />
                     <TemplateComposer
                       subject={
                         step.subject_override ??
@@ -268,24 +292,44 @@ export function ContentStage({
                 // Custom-only: clearing a template subject reverts to the
                 // template's own subject on save, so the in-thread promise
                 // holds only here.
-                <TemplateComposer
-                  subject={step.subject_override ?? ""}
-                  body={step.body_override ?? ""}
-                  subjectPlaceholder={
-                    index > 0 ? FOLLOW_UP_SUBJECT_PLACEHOLDER : undefined
-                  }
-                  disabled={disabled}
-                  onSubjectChange={(value) =>
-                    onStepChange(index, {
-                      subject_override: value === "" ? null : value,
-                    })
-                  }
-                  onBodyChange={(value) =>
-                    onStepChange(index, {
-                      body_override: value === "" ? null : value,
-                    })
-                  }
-                />
+                <div className="space-y-3">
+                  <WritingCheck
+                    subject={step.subject_override ?? ""}
+                    body={step.body_override ?? ""}
+                    disabled={disabled}
+                    onApply={(patch) => {
+                      const next = buildStepOverridePatch(
+                        {
+                          mode: "custom",
+                          templateSubject: null,
+                          templateBody: null,
+                        },
+                        patch,
+                      );
+                      if (Object.keys(next).length > 0) {
+                        onStepChange(index, next);
+                      }
+                    }}
+                  />
+                  <TemplateComposer
+                    subject={step.subject_override ?? ""}
+                    body={step.body_override ?? ""}
+                    subjectPlaceholder={
+                      index > 0 ? FOLLOW_UP_SUBJECT_PLACEHOLDER : undefined
+                    }
+                    disabled={disabled}
+                    onSubjectChange={(value) =>
+                      onStepChange(index, {
+                        subject_override: value === "" ? null : value,
+                      })
+                    }
+                    onBodyChange={(value) =>
+                      onStepChange(index, {
+                        body_override: value === "" ? null : value,
+                      })
+                    }
+                  />
+                </div>
               )}
             </div>
           </section>

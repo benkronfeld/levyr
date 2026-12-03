@@ -16,6 +16,13 @@ interface ReplyListProps {
   onSelect: (id: string) => void;
   /** Server `Date.now()` so relative times hydrate identically. */
   referenceNow: number;
+  /** The owner's timezone from Settings > Defaults. */
+  timeZone: string;
+  /**
+   * Read cutoff per thread (milliseconds): a row at or before it is seen
+   * immediately; a newer reply is still unread.
+   */
+  readThreadCutoffs: ReadonlyMap<string, number>;
 }
 
 export function ReplyList({
@@ -23,12 +30,21 @@ export function ReplyList({
   selectedId,
   onSelect,
   referenceNow,
+  timeZone,
+  readThreadCutoffs,
 }: ReplyListProps) {
   return (
     <ul className="max-h-[calc(100vh-12rem)] divide-y divide-gray-200 overflow-hidden overflow-y-auto rounded-lg border border-gray-200 bg-white">
       {replies.map((reply) => {
         const selected = reply.id === selectedId;
         const name = displayName(reply);
+        const cutoff = readThreadCutoffs.get(reply.threadId);
+        const occurredMs = Date.parse(reply.occurredAt);
+        const seenHere =
+          cutoff !== undefined &&
+          Number.isFinite(occurredMs) &&
+          occurredMs <= cutoff;
+        const unread = reply.unread && !seenHere;
 
         return (
           <li key={reply.id}>
@@ -50,15 +66,29 @@ export function ReplyList({
               />
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline gap-2">
-                  <span className="min-w-0 flex-1 truncate text-sm font-medium text-black">
-                    {name}
+                  <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                    {unread ? (
+                      <span
+                        aria-hidden="true"
+                        className="size-2 shrink-0 rounded-full bg-brand"
+                      />
+                    ) : null}
+                    <span
+                      className={cn(
+                        "truncate text-sm text-black",
+                        unread ? "font-semibold" : "font-medium",
+                      )}
+                    >
+                      {unread ? <span className="sr-only">Unread: </span> : null}
+                      {name}
+                    </span>
                   </span>
                   <time
                     dateTime={reply.occurredAt}
-                    title={formatMessageDate(reply.occurredAt)}
+                    title={formatMessageDate(reply.occurredAt, timeZone)}
                     className="shrink-0 text-xs text-gray-500"
                   >
-                    {formatRelativeTime(reply.occurredAt, referenceNow)}
+                    {formatRelativeTime(reply.occurredAt, referenceNow, timeZone)}
                   </time>
                 </span>
                 <span className="mt-0.5 block truncate text-xs text-gray-500">

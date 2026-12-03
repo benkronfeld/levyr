@@ -2,10 +2,13 @@ import "server-only";
 
 import type { GmailMessageRef } from "@/lib/gmail/types";
 import { findMessageByRfc822Id } from "@/lib/gmail/client";
+import { isInvalidGrant } from "@/lib/gmail/errors";
+import { classifySendError } from "@/lib/engine/retry";
+import { TokenCipherError } from "@/lib/crypto/token-cipher";
 import { markSentAndAdvance, runAfterSend } from "@/lib/engine/after-send";
 import type { ClaimedMessage } from "@/lib/engine/types";
 import { getMailboxAccess } from "@/lib/spike/access";
-import { setEnrollmentStatus } from "@/lib/supabase/enrollments";
+import { stopEnrollmentIfActive } from "@/lib/supabase/enrollments";
 import {
   cancelRemainingMessages,
   clearAfterSendPending,
@@ -13,15 +16,14 @@ import {
   getAfterSendPendingMessages,
   getClaimedMessageByRfc822Id,
   getStuckSendingMessages,
-  incrementReconcileAttempts,
+  MAX_RECONCILE_ATTEMPTS,
   markMessageSent,
+  recordReconcileAttempt,
   type MessageRow,
 } from "@/lib/supabase/messages";
 
 /** Rows stuck in `sending` are reconciled after this many minutes. */
 const STUCK_AFTER_MINUTES = 10;
-/** After this many failed lookups the send is declared unconfirmed. */
-const MAX_RECONCILE_ATTEMPTS = 3;
 
 export interface ReconcileResult {
   reconciled: number;
@@ -36,17 +38,53 @@ function errorName(error: unknown): string {
 }
 
 /**
+ * An access or lookup error that cannot be fixed by retrying: a revoked token,
+ * a changed encryption key, or a mailbox row that no longer exists. These count
+ * toward the unconfirmed cap; transient errors leave the row for the next tick.
+ */
+function isPermanentReconcileError(error: unknown): boolean {
+  if (error instanceof TokenCipherError || isInvalidGrant(error)) return true;
+  return error instanceof Error && error.message === "mailbox_not_found";
+}
+
+function isTransientReconcileError(error: unknown): boolean {
+  if (isPermanentReconcileError(error)) return false;
+  // Reuse the send path's classification: a 403 rate limit is retryable even
+  // though GmailApiError.retryable is set only for 429/5xx/network errors.
+  const kind = classifySendError(error);
+  return kind === "retryable" || kind === "ambiguous";
+}
+
+/**
  * A row whose RFC 822 Message-ID was not found in Gmail has not been proven
  * sent. Count the attempt; at the limit, fail it and stop the enrollment.
  * Never resend.
  */
 async function markUnconfirmed(row: MessageRow): Promise<RowOutcome> {
-  const attempts = await incrementReconcileAttempts(row.id);
+  const attempts = await recordReconcileAttempt(row.id, true);
   if (attempts !== null && attempts >= MAX_RECONCILE_ATTEMPTS) {
-    await failMessage(row.id, "send_unconfirmed");
+    // Stop the sequence before marking the row terminal: if any write fails,
+    // the row stays `sending` and the next tick retries the whole sequence
+    // instead of leaving an active enrollment with no queued message.
     await cancelRemainingMessages(row.enrollment_id, "send_unconfirmed");
-    await setEnrollmentStatus(row.enrollment_id, "stopped");
+    // Only an active enrollment is stopped; a reply/bounce/completion keeps
+    // its terminal status.
+    await stopEnrollmentIfActive(row.enrollment_id);
+    await failMessage(row.id, "send_unconfirmed");
     return "failed";
+  }
+  return "pending";
+}
+
+/**
+ * Leaves a row for the next tick without counting an attempt, but stamps it so
+ * the reconcile batch rotates instead of re-examining the same oldest rows.
+ */
+async function noteTransient(row: MessageRow): Promise<RowOutcome> {
+  try {
+    await recordReconcileAttempt(row.id, false);
+  } catch (error) {
+    console.error("tick reconcile rotation failed:", errorName(error));
   }
   return "pending";
 }
@@ -68,8 +106,10 @@ async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
     accessToken = access.accessToken;
   } catch (error) {
     console.error("tick reconcile mailbox access failed:", errorName(error));
-    // Count the attempt so an unresolvable row cannot occupy the five recovery
-    // slots forever. At the limit the send is declared unconfirmed.
+    // A revoked token or missing mailbox cannot be retried; count it so the
+    // row cannot occupy a recovery slot forever. A transient failure leaves
+    // the row untouched for the next tick.
+    if (isTransientReconcileError(error)) return noteTransient(row);
     return markUnconfirmed(row);
   }
 
@@ -78,6 +118,9 @@ async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
     ref = await findMessageByRfc822Id(accessToken, row.rfc822_message_id);
   } catch (error) {
     console.error("tick reconcile lookup failed:", errorName(error));
+    // A network/429/5xx lookup error is transient; never treat a failed
+    // lookup as proof the send did not happen.
+    if (isTransientReconcileError(error)) return noteTransient(row);
     return markUnconfirmed(row);
   }
 
@@ -85,7 +128,9 @@ async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
     return markUnconfirmed(row);
   }
 
-  const sentAt = new Date().toISOString();
+  // The claim time is much closer to the real send than reconciliation time,
+  // so next-step scheduling and the daily-cap date do not drift.
+  const sentAt = row.claimed_at ?? new Date().toISOString();
   const renderedSubject = row.rendered_subject ?? "";
   const renderedBody = row.rendered_body ?? "";
   const renderedBodyText = row.rendered_body_text ?? "";
@@ -94,7 +139,10 @@ async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
   try {
     message = await getClaimedMessageByRfc822Id(row.rfc822_message_id);
   } catch (error) {
+    // A read failure does not mean the context is gone; leave the row for the
+    // next tick instead of marking it sent and skipping next-step scheduling.
     console.error("tick reconcile context failed:", errorName(error));
+    return noteTransient(row);
   }
 
   if (message !== null) {
@@ -110,7 +158,7 @@ async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
       return "reconciled";
     } catch (error) {
       console.error("tick reconcile persist failed:", errorName(error));
-      return "pending";
+      return noteTransient(row);
     }
   }
 
@@ -127,12 +175,15 @@ async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
       renderedBody,
       renderedBodyText,
     });
+    // Without context the next step cannot be scheduled; stop the enrollment
+    // instead of leaving it active with no queued message.
+    await stopEnrollmentIfActive(row.enrollment_id);
     await clearAfterSendPending(row.id);
-    console.error("tick reconcile context missing; after-send skipped");
+    console.error("tick reconcile context missing; enrollment stopped");
     return "reconciled";
   } catch (error) {
     console.error("tick reconcile persist failed:", errorName(error));
-    return "pending";
+    return noteTransient(row);
   }
 }
 
@@ -181,14 +232,30 @@ export async function resumePendingAfterSend(
   const result: ResumeAfterSendResult = { resumed: 0, pending: 0 };
 
   for (const row of rows) {
-    if (row.rfc822_message_id === null) {
-      result.pending += 1;
-      continue;
-    }
+    // Rotate: stamp the visit so the same failing rows cannot starve others.
+    // Best effort; a stamp failure must not skip the resume itself.
+    await recordReconcileAttempt(row.id, false).catch((error) => {
+      console.error("tick after-send rotation failed:", errorName(error));
+    });
 
     try {
+      if (row.rfc822_message_id === null) {
+        // Nothing can rebuild the context; stop the enrollment so it is not
+        // left active with no queued message, then clear the slot flag.
+        await stopEnrollmentIfActive(row.enrollment_id);
+        await clearAfterSendPending(row.id).catch((error) => {
+          console.error("tick after-send clear failed:", errorName(error));
+        });
+        result.pending += 1;
+        continue;
+      }
+
       const message = await getClaimedMessageByRfc822Id(row.rfc822_message_id);
       if (message === null) {
+        await stopEnrollmentIfActive(row.enrollment_id);
+        await clearAfterSendPending(row.id).catch((error) => {
+          console.error("tick after-send clear failed:", errorName(error));
+        });
         result.pending += 1;
         continue;
       }

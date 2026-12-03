@@ -52,3 +52,29 @@ export interface SequenceContactRow {
   /** ISO of the newest open or reply; null when the contact never engaged. */
   lastActivityAt: string | null;
 }
+
+/** One outbound message an enrollment has, as the Engagement tab shows it. */
+export type EngagementMessageStatus =
+  | "scheduled"
+  | "sending"
+  | "sent"
+  | "failed"
+  | "cancelled"
+  /** A later step with no message row yet (the previous step has not sent). */
+  | "upcoming";
+
+export interface EngagementMessage {
+  id: string;
+  /** Step position: 0 is the opener, then the follow-ups. */
+  position: number;
+  /** "Opener" or "Follow-up N". */
+  label: string;
+  status: EngagementMessageStatus;
+  /** Empty when the step has no subject at all. */
+  subject: string;
+  html: string | null;
+  text: string | null;
+  /** When the tick may send it (scheduled and sending rows). */
+  scheduledAt: string | null;
+  sentAt: string | null;
+}

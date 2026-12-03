@@ -29,19 +29,19 @@ export function tagColor(
   return folderColor(tagId, storedColor);
 }
 
-/** Light tinted badge; dark enough text to read on the tint. */
+/** Solid filled badge with black text, no border. */
 const TAG_BADGE_CLASS: Record<FolderColorName, string> = {
-  red: "border-red-200 bg-red-50 text-red-800",
-  orange: "border-orange-200 bg-orange-50 text-orange-800",
-  amber: "border-amber-200 bg-amber-50 text-amber-900",
-  green: "border-green-200 bg-green-50 text-green-800",
-  teal: "border-teal-200 bg-teal-50 text-teal-800",
-  sky: "border-sky-200 bg-sky-50 text-sky-800",
-  indigo: "border-indigo-200 bg-indigo-50 text-indigo-800",
-  violet: "border-violet-200 bg-violet-50 text-violet-800",
-  fuchsia: "border-fuchsia-200 bg-fuchsia-50 text-fuchsia-800",
-  pink: "border-pink-200 bg-pink-50 text-pink-800",
-  brown: "border-[#e2c3a0] bg-[#f8f1e7] text-[#8a5a2b]",
+  red: "bg-red-200 text-black",
+  orange: "bg-orange-200 text-black",
+  amber: "bg-amber-200 text-black",
+  green: "bg-green-200 text-black",
+  teal: "bg-teal-200 text-black",
+  sky: "bg-sky-200 text-black",
+  indigo: "bg-indigo-200 text-black",
+  violet: "bg-violet-200 text-black",
+  fuchsia: "bg-fuchsia-200 text-black",
+  pink: "bg-pink-200 text-black",
+  brown: "bg-[#f0ddc0] text-black",
 };
 
 /** Static badge classes for a tag's current palette color. */

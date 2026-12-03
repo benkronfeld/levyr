@@ -12,9 +12,11 @@ vi.mock("@/lib/ai/deepseek", () => ({
   isDeepseekConfigured: vi.fn(),
 }));
 vi.mock("@/lib/finder/service", () => ({ lookupEmailCached: vi.fn() }));
+vi.mock("@/lib/leads/location-service", () => ({ findWebLocation: vi.fn() }));
 
 import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
 import { lookupEmailCached } from "@/lib/finder/service";
+import { findWebLocation } from "@/lib/leads/location-service";
 import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
 import { ProviderError } from "@/lib/providers/http";
 import type { TavilyResult } from "@/lib/providers/tavily-format";
@@ -47,6 +49,7 @@ beforeEach(() => {
   vi.mocked(isTavilyConfigured).mockReturnValue(true);
   vi.mocked(isDeepseekConfigured).mockReturnValue(false);
   vi.mocked(searchTavily).mockResolvedValue({ results: [NAMESAKE, PROFILE_PAGE] });
+  vi.mocked(findWebLocation).mockResolvedValue(null);
 });
 
 describe("importLeadFromLinkedIn", () => {
@@ -90,6 +93,47 @@ describe("importLeadFromLinkedIn", () => {
       sources: [PROFILE_PAGE.url],
       notices: [],
     });
+  });
+
+  it("reads the location from the LinkedIn profile page", async () => {
+    vi.mocked(searchTavily).mockResolvedValue({
+      results: [
+        {
+          ...PROFILE_PAGE,
+          content:
+            "Jane Doe is a Product Designer at Acme Corporation in Boston.\nLocation: New York, New York, United States",
+        },
+      ],
+    });
+    vi.mocked(lookupEmailCached).mockResolvedValue({
+      email: null,
+      status: "unknown",
+      domain: null,
+    });
+
+    const result = await importLeadFromLinkedIn(PROFILE_URL);
+
+    expect(result.location).toBe("New York, New York");
+    expect(findWebLocation).not.toHaveBeenCalled();
+  });
+
+  it("uses a grounded web search when the profile states no location", async () => {
+    vi.mocked(lookupEmailCached).mockResolvedValue({
+      email: "jane@acme.com",
+      status: "valid",
+      domain: "acme.com",
+      company: "Acme Corporation",
+    });
+    vi.mocked(findWebLocation).mockResolvedValue("Boston, MA");
+
+    const result = await importLeadFromLinkedIn(PROFILE_URL);
+
+    expect(findWebLocation).toHaveBeenCalledWith({
+      fullName: "Jane Doe",
+      company: "Acme Corporation",
+      email: "jane@acme.com",
+    });
+    expect(result.location).toBe("Boston, MA");
   });
 
   it("passes the LinkedIn handle to the finder", async () => {

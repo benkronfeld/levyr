@@ -26,7 +26,7 @@ export function audienceColumns(): ColumnDef<AudienceEntry>[] {
   return [
     {
       id: "full_name",
-      header: "Full name",
+      header: "Full Name",
       enableSorting: false,
       cell: ({ row }) => (
         <span className="flex max-w-[12rem] items-center gap-2">
@@ -72,7 +72,7 @@ export function audienceColumns(): ColumnDef<AudienceEntry>[] {
     },
     {
       id: "job_title",
-      header: "Job title",
+      header: "Job Title",
       enableSorting: false,
       cell: ({ row }) => (
         <span

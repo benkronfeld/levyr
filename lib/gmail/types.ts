@@ -6,6 +6,8 @@ export interface MailboxPublic {
   address: string;
   status: MailboxStatus;
   daily_cap: number;
+  /** Authored HTML appended to every email sent from this mailbox. */
+  signature: string | null;
   history_id: string | null;
   next_send_not_before: string | null;
   token_issued_at: string;
@@ -66,6 +68,8 @@ export interface GmailMessageMeta {
   labelIds: string[];
   snippet: string;
   headers: Record<string, string>;
+  /** Gmail's own arrival timestamp, epoch milliseconds as a string. */
+  internalDate?: string | null;
 }
 
 /** One message inside a thread fetched with `format=metadata`. */
@@ -85,7 +89,6 @@ export interface GmailThreadMetadata {
   messages: GmailThreadMessage[];
 }
 
-/** One `history.list` record; `id` is the mailbox sequence id. */
 /**
  * One MIME part from a `format=full` thread fetch. `bodyData` is the raw
  * base64url payload; decode it with `lib/gmail/body`.
@@ -116,6 +119,7 @@ export interface GmailThreadFull {
   messages: GmailThreadFullMessage[];
 }
 
+/** One `history.list` record; `id` is the mailbox sequence id. */
 export interface HistoryRecord {
   id: string | null;
   messages: GmailMessageRef[];

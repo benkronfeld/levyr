@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   templateCreateSchema,
+  templateOrderSchema,
   templatePreviewSchema,
   templateSampleLeadSchema,
   templateUpdateSchema,
@@ -202,6 +203,27 @@ describe("templateSampleLeadSchema", () => {
   it("rejects multiline sample values", () => {
     expect(
       templateSampleLeadSchema.safeParse({ company: "One\nTwo" }).success,
+    ).toBe(false);
+  });
+});
+
+describe("templateOrderSchema", () => {
+  const idA = "0b5c2a4e-4c8f-4a5b-9f0e-2d1c3b4a5e6f";
+  const idB = "1c6d3b5f-5d9a-4b6c-8a1f-3e2d4c5b6a7f";
+
+  it("accepts a complete, unique order", () => {
+    expect(templateOrderSchema.safeParse({ ids: [idB, idA] }).success).toBe(
+      true,
+    );
+  });
+
+  it("rejects an empty, repeated, or malformed order", () => {
+    expect(templateOrderSchema.safeParse({ ids: [] }).success).toBe(false);
+    expect(templateOrderSchema.safeParse({ ids: [idA, idA] }).success).toBe(
+      false,
+    );
+    expect(
+      templateOrderSchema.safeParse({ ids: [idA, "not-a-uuid"] }).success,
     ).toBe(false);
   });
 });

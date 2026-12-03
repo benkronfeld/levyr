@@ -5,6 +5,7 @@ import { findMessageByRfc822Id, sendMessage } from "@/lib/gmail/client";
 import { isInvalidGrant } from "@/lib/gmail/errors";
 import type { GmailMessageRef } from "@/lib/gmail/types";
 import { TokenCipherError } from "@/lib/crypto/token-cipher";
+import { formatEmailHtml } from "@/lib/email/html";
 import { pixelBaseUrl } from "@/lib/env";
 import { runAfterSend } from "@/lib/engine/after-send";
 import { runPreflight, type PreflightResult } from "@/lib/engine/preflight";
@@ -37,6 +38,7 @@ import {
   markMessageSent,
   requeueClaimedMessage,
   rescheduleMessage,
+  setMessageRecipient,
 } from "@/lib/supabase/messages";
 
 const ERROR_TEXT_MAX = 500;
@@ -94,9 +96,11 @@ async function failAndStop(
   message: ClaimedMessage,
   reason: string,
 ): Promise<void> {
-  await failMessage(message.messageId, reason);
-  await cancelRemainingMessages(message.enrollmentId, reason);
+  // Stop the enrollment first: the claim requires an active enrollment, so
+  // this blocks later steps even if the cancel or fail write is lost.
   await setEnrollmentStatus(message.enrollmentId, "stopped");
+  await cancelRemainingMessages(message.enrollmentId, reason);
+  await failMessage(message.messageId, reason);
 }
 
 /**
@@ -197,9 +201,9 @@ async function handleSendError(
   // not proof of a bad recipient. Fail and stop without suppressing; the
   // bounce poll is the reliable path for genuinely undeliverable addresses.
   const reason = "send_rejected";
-  await failMessage(message.messageId, reason);
-  await cancelRemainingMessages(message.enrollmentId, reason);
   await setEnrollmentStatus(message.enrollmentId, "stopped");
+  await cancelRemainingMessages(message.enrollmentId, reason);
+  await failMessage(message.messageId, reason);
   return { status: "failed", error: reason };
 }
 
@@ -214,11 +218,27 @@ async function handleSendError(
 export async function sendClaimedMessage(
   message: ClaimedMessage,
 ): Promise<SendOutcome> {
+  // The opt-out page resolves the snapshotted `to_email`, while the send uses
+  // the live lead email. Persist the actual recipient before sending so an
+  // opt-out suppresses the address that received the message.
+  try {
+    await setMessageRecipient(message.messageId, message.leadEmail);
+  } catch (error) {
+    // The opt-out target must match the address that receives the email. Hold
+    // the claim rather than send with a stale snapshot.
+    console.error("tick recipient update failed:", errorName(error));
+    await requeueQuietly(message.messageId);
+    return { status: "requeued", reason: "recipient_update_failed" };
+  }
+
   // 1. Access token. A dead token pauses the mailbox and requeues the claim.
+  // The same read carries the mailbox's signature for the render below.
   let accessToken: string;
+  let signatureHtml: string | null = null;
   try {
     const access = await getMailboxAccess(message.mailboxId);
     accessToken = access.accessToken;
+    signatureHtml = access.mailbox.signature;
   } catch (error) {
     if (isTokenFailure(error)) {
       await pauseMailbox(message.mailboxId);
@@ -229,9 +249,11 @@ export async function sendClaimedMessage(
       await failAndStop(message, "mailbox_not_found");
       return { status: "failed", error: "mailbox_not_found" };
     }
-    // Unknown failure: leave the row `sending` for reconciliation.
+    // Nothing has been sent yet, so a requeue is safe and avoids a transient
+    // DB/network blip being recorded later as an unconfirmed send.
     console.error("tick mailbox access failed:", errorName(error));
-    return { status: "ambiguous" };
+    await requeueQuietly(message.messageId);
+    return { status: "requeued", reason: "mailbox_access_failed" };
   }
 
   // 2. Live preflight. It applies its own side effects (cancel/bounce/stop).
@@ -244,14 +266,17 @@ export async function sendClaimedMessage(
       await requeueQuietly(message.messageId);
       return { status: "paused", error: "mailbox_token_invalid" };
     }
+    // The preflight only reads; nothing was sent, so requeue for the next tick.
     console.error("tick preflight failed:", errorName(error));
-    return { status: "ambiguous" };
+    await requeueQuietly(message.messageId);
+    return { status: "requeued", reason: "preflight_failed" };
   }
   if (!preflight.ok) {
     if (preflight.action === "requeue") {
       // The sequence was paused or left active after the claim. Release the
-      // row without consuming an attempt and send nothing.
-      await requeueClaimedMessage(message.messageId);
+      // row without consuming an attempt and send nothing. A requeue failure
+      // must not fail the tick; reconciliation owns the stuck row.
+      await requeueQuietly(message.messageId);
       return { status: "requeued", reason: preflight.reason };
     }
     return { status: "failed", error: preflight.reason };
@@ -293,9 +318,11 @@ export async function sendClaimedMessage(
               renderedSubject,
             };
     } catch (error) {
+      // Nothing has been sent yet; requeue instead of leaving an ambiguous
+      // row that reconciliation would eventually declare unconfirmed.
       console.error("tick thread anchor failed:", errorName(error));
-      // Unknown failure: leave the row `sending` for reconciliation.
-      return { status: "ambiguous" };
+      await requeueQuietly(message.messageId);
+      return { status: "requeued", reason: "thread_anchor_failed" };
     }
   }
 
@@ -331,6 +358,7 @@ export async function sendClaimedMessage(
       bodyOverride: message.bodyOverride,
       pixelUrl,
       optOutUrl,
+      signatureHtml,
     });
   } catch (error) {
     const reason =
@@ -339,6 +367,12 @@ export async function sendClaimedMessage(
     await failAndStop(message, reason);
     return { status: "failed", error: reason };
   }
+
+  // Wrap the authored body in the email document styling here, at the last
+  // point before encoding: every send (and every stored sent snapshot) then
+  // renders with the same font, line height, and paragraph rhythm. The
+  // renderer itself stays a bare fragment for the preview editors.
+  rendered = { ...rendered, html: formatEmailHtml(rendered.html) };
 
   // 4. Encode the MIME message. Header injection and encoding failures are
   // terminal: the message can never be sent as constructed.

@@ -23,6 +23,7 @@ export const leadExtractionSchema = z.object({
   full_name: nullableField,
   company: nullableField,
   job_title: nullableField,
+  location: nullableField,
   company_domain: nullableField,
 });
 
@@ -38,8 +39,9 @@ Rules:
 - full_name: the person's full name.
 - company: the employer of the person's main current job, as commonly written.
 - job_title: the title of that main current job.
+- location: the person's current city and state as the profile states it (for example "Boston, MA"). When the profile gives "City, Region, Country", return the city and region only. When it gives a region or metro area without a city (for example "Greater Boston" or "San Francisco Bay Area"), return that wording.
 - A profile can list several roles that are all current, and the newest is not always the main one — an advisor seat or board role added recently can sit above a long-running executive job. Choose the role the profile presents as primary: the headline and About text usually name it. Prefer the experience entry that matches the headline's company and title. If nothing distinguishes them, prefer the role held longest, and never treat an advisor, board member, consultant, investor, or mentor role as primary unless the profile presents it that way.
-- company_domain: the main employer's bare website domain (for example acme.com), only if it appears in the snippet. Never use linkedin.com or a social, news, or aggregator domain.`;
+- company_domain: the main employer's bare website domain (for example acme.com), only if it appears in the snippet. Never use linkedin.com or a social, news, or aggregator domain. When the profile mentions more than one company or website (an advisor seat, a second venture, a side project), use the domain of the employer chosen for \`company\` — never another company the profile mentions.`;
 
 export function buildLeadExtractionPrompt(
   url: string,
@@ -197,6 +199,7 @@ export interface GroundedLeadExtraction {
   full_name: string | null;
   company: string | null;
   job_title: string | null;
+  location: string | null;
   company_domain: string | null;
 }
 
@@ -210,6 +213,7 @@ export function groundLeadExtraction(
     full_name: isGroundedText(value.full_name, corpus, "exact", 200),
     company: isGroundedText(value.company, corpus, "tokens", 200),
     job_title: isGroundedText(value.job_title, corpus, "tokens", 200),
+    location: isGroundedText(value.location, corpus, "tokens", 200),
     company_domain: groundWebsite(value.company_domain, corpus),
   };
 }

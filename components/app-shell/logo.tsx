@@ -11,6 +11,16 @@ import Image from "next/image";
  * couple of pixels farther from the mark than the artwork does. The mark slice
  * shows the first 24px; the wordmark slice (`-left-6` puts the shared image back
  * at its origin) is clipped to the remaining 72px and separated by a 2px gap.
+ *
+ * The mark artwork is not optically centered in that first 24px: its pixels run
+ * from 122 to 513 of the 2172 (about 5.4px to 22.7px at this height), so its
+ * visible center sits ~2px right of the slice center. The whole mark slice is
+ * therefore pulled 2px left (`-left-0.5`), which starts the visible window 2px
+ * into the artwork and centers the mark on the nav icons; the wrapper clips the
+ * overhang, and because the slice ends before the wordmark's first pixel, no
+ * letter edge can peek out while the rail is collapsed. The expanded header
+ * adds the same 2px to its left padding.
+ *
  * The wrapper clips everything to the caveman mark (24px) when the rail is
  * collapsed and animates its width open to 98px when the rail expands, sliding
  * the wordmark into view.
@@ -30,7 +40,7 @@ export function Logo({ expanded = false, priority = false, className = "" }: Log
         expanded ? "w-[98px]" : "w-6"
       } ${className}`}
     >
-      <span className="relative h-8 w-6 shrink-0 overflow-hidden">
+      <span className="relative -left-0.5 h-8 w-6 shrink-0 overflow-hidden">
         <Image
           src={LOGO_SRC}
           alt=""

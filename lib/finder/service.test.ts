@@ -21,8 +21,12 @@ vi.mock("@/lib/ai/deepseek", () => ({
   isDeepseekConfigured: vi.fn(),
   generatePlainText: vi.fn(),
 }));
+vi.mock("@/lib/companies/site-name-service", () => ({
+  fetchCompanyName: vi.fn(),
+}));
 
 import { generatePlainText, isDeepseekConfigured } from "@/lib/ai/deepseek";
+import { fetchCompanyName } from "@/lib/companies/site-name-service";
 import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
 import type { FoundEmailRow } from "@/lib/supabase/found-emails";
 import {
@@ -37,6 +41,7 @@ import { emailFinderProvider } from "./provider";
 import {
   addFinderLookupToLead,
   generateFinderBio,
+  lookupEmailCached,
   searchFinder,
   toFinderLookup,
 } from "./service";
@@ -67,6 +72,7 @@ beforeEach(() => {
   vi.mocked(emailFinderProvider).mockReturnValue({ name: "generect", find });
   vi.mocked(isTavilyConfigured).mockReturnValue(true);
   vi.mocked(isDeepseekConfigured).mockReturnValue(true);
+  vi.mocked(fetchCompanyName).mockResolvedValue("Acme");
 });
 
 describe("toFinderLookup", () => {
@@ -160,6 +166,60 @@ describe("searchFinder", () => {
     } finally {
       errorSpy.mockRestore();
     }
+  });
+});
+
+describe("lookupEmailCached", () => {
+  it("never answers a LinkedIn-handle lookup from the name+domain cache", async () => {
+    vi.mocked(findFoundEmail).mockResolvedValue(row());
+    find.mockResolvedValue({
+      email: "adam@trysway.co",
+      status: "valid",
+      domain: "trysway.co",
+    });
+
+    const result = await lookupEmailCached({
+      fullName: "Adam Goldstein",
+      domain: "sway.com",
+      company: "Sway",
+      linkedinHandle: "goldsteinadamm",
+    });
+
+    // The cache row may belong to a namesake; the profile URL is the identity.
+    expect(findFoundEmail).not.toHaveBeenCalled();
+    expect(insertFoundEmail).not.toHaveBeenCalled();
+    expect(find).toHaveBeenCalledWith({
+      fullName: "Adam Goldstein",
+      domain: "sway.com",
+      company: "Sway",
+      linkedinHandle: "goldsteinadamm",
+    });
+    expect(result.email).toBe("adam@trysway.co");
+  });
+
+  it("still caches a lookup that has no LinkedIn handle", async () => {
+    vi.mocked(findFoundEmail).mockResolvedValue(null);
+    find.mockResolvedValue({
+      email: "jane@acme.com",
+      status: "valid",
+      domain: "acme.com",
+    });
+    vi.mocked(insertFoundEmail).mockResolvedValue(row());
+
+    const result = await lookupEmailCached({
+      fullName: "Jane Doe",
+      domain: "acme.com",
+    });
+
+    expect(findFoundEmail).toHaveBeenCalledWith("Jane Doe", "acme.com", "generect");
+    expect(insertFoundEmail).toHaveBeenCalledWith({
+      full_name: "Jane Doe",
+      domain: "acme.com",
+      email: "jane@acme.com",
+      hunter_status: "valid",
+      provider: "generect",
+    });
+    expect(result.email).toBe("jane@acme.com");
   });
 });
 
@@ -290,15 +350,32 @@ describe("addFinderLookupToLead", () => {
 
     await addFinderLookupToLead(LOOKUP_ID, [LIST_ID]);
 
+    expect(fetchCompanyName).toHaveBeenCalledWith("acme.com");
     expect(createLead).toHaveBeenCalledWith({
       full_name: "Jane Doe",
       email: "jane@acme.com",
       linkedin_url: null,
-      company: "acme.com",
+      company: "Acme",
       job_title: null,
+      location: null,
+      priority: null,
       list_ids: [LIST_ID],
     });
     expect(saveLeadBio).not.toHaveBeenCalled();
+  });
+
+  it("leaves the company empty when the site cannot be read", async () => {
+    vi.mocked(getFoundEmail).mockResolvedValue(row());
+    vi.mocked(fetchCompanyName).mockResolvedValue(null);
+    vi.mocked(createLead).mockResolvedValue({
+      id: "lead-id",
+    } as Awaited<ReturnType<typeof createLead>>);
+
+    await addFinderLookupToLead(LOOKUP_ID, [LIST_ID]);
+
+    expect(createLead).toHaveBeenCalledWith(
+      expect.objectContaining({ company: null }),
+    );
   });
 
   it("carries a cached Finder bio onto the new lead", async () => {

@@ -11,14 +11,11 @@ import {
   type GroundedLeadExtraction,
 } from "@/lib/import/extract";
 import { parseLinkedInUrl } from "@/lib/import/linkedin";
-import {
-  extractLeadFromSnippet,
-  findExactLinkedInResult,
-  linkedInPath,
-} from "@/lib/import/profile";
+import { searchLinkedInProfilePage } from "@/lib/import/linkedin-page";
+import { extractLeadFromSnippet, linkedInPath } from "@/lib/import/profile";
 import type { ImportNotice, LeadImportResult } from "@/lib/import/types";
+import { findWebLocation } from "@/lib/leads/location-service";
 import { ProviderError } from "@/lib/providers/http";
-import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
 import type { TavilyResult } from "@/lib/providers/tavily-format";
 
 /** The pasted URL itself is unusable (400). */
@@ -42,12 +39,6 @@ export class ImportEmptyError extends Error {
   }
 }
 
-/**
- * Ten results, not five: the exact page usually ranks first but can sit a few
- * places down, and only the exact page is ever used.
- */
-const SEARCH_RESULTS = 10;
-
 function resolveUrl(raw: string): string {
   const parsed = parseLinkedInUrl(raw, "profile");
   if (parsed.kind === "wrong_kind") throw new ImportUrlError("wrong_url_kind");
@@ -59,25 +50,13 @@ function resolveUrl(raw: string): string {
 }
 
 /**
- * The exact-page search for a LinkedIn profile. The query is the page slug
- * restricted to linkedin.com, and only the result whose URL is the pasted page
- * is accepted, so an import can never prefill the wrong person.
+ * The exact-page search for a LinkedIn profile. Only the result whose URL is
+ * the pasted page is accepted, so an import can never prefill the wrong person.
  */
 async function findLinkedInPage(slug: string): Promise<TavilyResult> {
-  if (!isTavilyConfigured()) {
-    throw new ProviderError("tavily", "auth", "Tavily is not configured");
-  }
-
-  const { results } = await searchTavily({
-    query: slug,
-    includeDomains: ["linkedin.com"],
-    maxResults: SEARCH_RESULTS,
-  });
-
-  const exact = findExactLinkedInResult(results, "profile", slug);
-  if (exact === null) throw new ImportEmptyError();
-
-  return exact;
+  const page = await searchLinkedInProfilePage(slug);
+  if (page === null) throw new ImportEmptyError();
+  return page;
 }
 
 function logDegraded(kind: string, error: unknown): void {
@@ -114,8 +93,9 @@ function cleanProviderText(value: string | null | undefined): string | null {
 /**
  * Import lead: one Tavily search for the exact profile page, then a grounded
  * DeepSeek extraction when the model is configured, falling back to the page's
- * own snippet. The email comes from the finder vendor by LinkedIn profile URL.
- * Saves no lead.
+ * own snippet. When the profile states no location, one general web search is
+ * used as a backup. The email comes from the finder vendor by LinkedIn profile
+ * URL. Saves no lead.
  */
 export async function importLeadFromLinkedIn(
   rawUrl: string,
@@ -139,6 +119,7 @@ export async function importLeadFromLinkedIn(
   const fullName = ai?.full_name ?? snippet.full_name;
   let company = ai?.company ?? snippet.company;
   let jobTitle = ai?.job_title ?? snippet.job_title;
+  let location = ai?.location ?? snippet.location;
   const companyDomain = ai?.company_domain ?? null;
 
   if (fullName === null && company === null && jobTitle === null) {
@@ -176,11 +157,18 @@ export async function importLeadFromLinkedIn(
     );
   }
 
+  // The profile is the primary source; the web is a backup only when the
+  // profile states no location.
+  if (location === null) {
+    location = await findWebLocation({ fullName, company, email });
+  }
+
   return {
     full_name: fullName,
     linkedin_url: url,
     company,
     job_title: jobTitle,
+    location,
     email,
     email_status: emailStatus,
     sources: [page.url],

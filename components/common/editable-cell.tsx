@@ -46,6 +46,11 @@ export interface EditableCellProps {
    * Name cells use it to open the row's edit dialog; other cells omit it.
    */
   onActivate?: () => void;
+  /**
+   * A transient notice (for example "Not found" from autofill). When it is a
+   * non-empty string it is displayed in place of the value while not editing.
+   */
+  notice?: string | null;
 }
 
 /**
@@ -67,6 +72,7 @@ export function EditableCell({
   displayClassName,
   leading,
   onActivate,
+  notice,
 }: EditableCellProps) {
   const errorId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -257,7 +263,9 @@ export function EditableCell({
                 {leading}
               </span>
             ) : null}
-            {displayValue === "" ? (
+            {notice !== undefined && notice !== null && notice !== "" ? (
+              <span className="text-gray-500">{notice}</span>
+            ) : displayValue === "" ? (
               <span className="text-gray-500">{emptyLabel}</span>
             ) : (
               <span className={displayClassName}>{displayValue}</span>

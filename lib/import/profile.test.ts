@@ -5,6 +5,7 @@ import type { TavilyResult } from "@/lib/providers/tavily-format";
 import {
   extractLeadFromSnippet,
   findExactLinkedInResult,
+  formatLinkedInLocation,
   linkedInPath,
   splitHeadline,
 } from "./profile";
@@ -105,6 +106,30 @@ describe("splitHeadline", () => {
   });
 });
 
+describe("formatLinkedInLocation", () => {
+  it("drops the country from City, Region, Country", () => {
+    expect(
+      formatLinkedInLocation("New York, New York, United States"),
+    ).toBe("New York, New York");
+    expect(formatLinkedInLocation("Boston, Massachusetts, United States")).toBe(
+      "Boston, Massachusetts",
+    );
+  });
+
+  it("keeps a city and state or a metro area as written", () => {
+    expect(formatLinkedInLocation("Boston, MA")).toBe("Boston, MA");
+    expect(formatLinkedInLocation("Greater Boston")).toBe("Greater Boston");
+    expect(formatLinkedInLocation("San Francisco Bay Area")).toBe(
+      "San Francisco Bay Area",
+    );
+  });
+
+  it("ignores a blank value", () => {
+    expect(formatLinkedInLocation(null)).toBeNull();
+    expect(formatLinkedInLocation("   ")).toBeNull();
+  });
+});
+
 describe("extractLeadFromSnippet", () => {
   it("reads a name and headline from the title alone", () => {
     expect(
@@ -120,6 +145,7 @@ describe("extractLeadFromSnippet", () => {
       full_name: "Daniel Cohen",
       company: "Lehigh University",
       job_title: "Finance and Accounting Major",
+      location: null,
     });
   });
 
@@ -144,6 +170,7 @@ describe("extractLeadFromSnippet", () => {
       full_name: "Daniel Cohen",
       company: "Octagon",
       job_title: "Executive Vice President, Global Media Rights Consulting",
+      location: "New York, New York",
     });
   });
 
@@ -152,7 +179,12 @@ describe("extractLeadFromSnippet", () => {
       extractLeadFromSnippet(
         result({ title: "Jane Doe | LinkedIn", content: "" }),
       ),
-    ).toEqual({ full_name: "Jane Doe", company: null, job_title: null });
+    ).toEqual({
+      full_name: "Jane Doe",
+      company: null,
+      job_title: null,
+      location: null,
+    });
   });
 
   it("prefers the role the headline names over a newer side role", () => {
@@ -174,6 +206,7 @@ describe("extractLeadFromSnippet", () => {
       full_name: "Jane Doe",
       company: "Alphabet",
       job_title: "Chief Executive Officer",
+      location: null,
     });
   });
 

@@ -169,6 +169,29 @@ export function renderTemplateText(
   return { text: output, unresolved };
 }
 
+/**
+ * The ordered raw `{{...}}` tokens in a field. Uses the same linear scan as the
+ * renderer, so an unclosed `{{` is literal text and a `}}` never starts one.
+ * Used to prove a rewrite kept every token; never re-implements token syntax.
+ */
+export function scanTemplateTokens(text: string): string[] {
+  const tokens: string[] = [];
+  let cursor = 0;
+
+  while (cursor < text.length) {
+    const open = text.indexOf("{{", cursor);
+    if (open === -1) break;
+
+    const close = text.indexOf("}}", open + 2);
+    if (close === -1) break;
+
+    tokens.push(text.slice(open, close + 2));
+    cursor = close + 2;
+  }
+
+  return tokens;
+}
+
 /** Renders subject and body against one lead; subject flags come first. */
 export function renderTemplate(input: {
   subject: string;

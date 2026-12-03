@@ -2,7 +2,7 @@
 
 > **Purpose:** Define the shareable demo of the finished app for friends and recruiters: what it must do, what it must never touch, and the recommended way to build it without exposing the real product.
 >
-> **Scope:** Requirements and architecture plan only. The demo is built **after** M0–M8 and MVP acceptance. Nothing here changes the production app, schema, or deployment.
+> **Scope:** Requirements and architecture plan only. The demo is built **after** M0–M9 and MVP acceptance. Nothing here changes the production app, schema, or deployment.
 >
 > **Status:** Planned; not implemented. Source of truth for the requirement is spec §1.6 (final step); milestones live in `project_status.md`.
 

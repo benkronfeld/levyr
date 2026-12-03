@@ -26,6 +26,11 @@ export type UploadMimeType = (typeof UPLOAD_MIME_TYPES)[number];
 /** Value for an `<input type="file">` accept attribute. */
 export const UPLOAD_ACCEPT = UPLOAD_MIME_TYPES.join(",");
 
+/** Images only, for places a PDF link makes no sense (e.g. a signature). */
+export const IMAGE_ACCEPT = UPLOAD_MIME_TYPES.filter((type) =>
+  type.startsWith("image/"),
+).join(",");
+
 const EXTENSIONS: Record<UploadMimeType, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",

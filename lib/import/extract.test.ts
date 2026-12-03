@@ -61,6 +61,7 @@ describe("groundLeadExtraction", () => {
           full_name: "Jane Doe",
           company: "Acme Corporation",
           job_title: "Product Designer",
+          location: "Boston, MA",
           company_domain: "acme.com",
         },
         RESULTS,
@@ -69,6 +70,7 @@ describe("groundLeadExtraction", () => {
       full_name: "Jane Doe",
       company: "Acme Corporation",
       job_title: "Product Designer",
+      location: "Boston, MA",
       company_domain: "acme.com",
     });
   });
@@ -80,6 +82,7 @@ describe("groundLeadExtraction", () => {
           full_name: "Jane Doe",
           company: "Globex",
           job_title: "Chief Astronaut",
+          location: "Seattle, WA",
           company_domain: "globex.com",
         },
         RESULTS,
@@ -88,6 +91,7 @@ describe("groundLeadExtraction", () => {
       full_name: "Jane Doe",
       company: "Globex",
       job_title: null,
+      location: null,
       company_domain: null,
     });
 
@@ -97,6 +101,7 @@ describe("groundLeadExtraction", () => {
           full_name: "John Smith",
           company: null,
           job_title: null,
+          location: null,
           company_domain: null,
         },
         RESULTS,
@@ -105,6 +110,7 @@ describe("groundLeadExtraction", () => {
       full_name: null,
       company: null,
       job_title: null,
+      location: null,
       company_domain: null,
     });
   });
@@ -116,6 +122,7 @@ describe("groundLeadExtraction", () => {
           full_name: "Jane Doe",
           company: "Acme Corporation",
           job_title: null,
+          location: null,
           company_domain: "linkedin.com",
         },
         RESULTS,

@@ -9,6 +9,7 @@ import {
 } from "react";
 
 import { EmptyState } from "@/components/common/empty-state";
+import { useInboxUnread } from "@/components/app-shell/inbox-unread";
 import { SequenceFilter } from "@/components/sequences/sequence-filter";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
 import type {
@@ -53,6 +54,8 @@ interface InboxWorkspaceProps {
   activeSequenceId: string | null;
   /** Server `Date.now()` so relative times hydrate identically. */
   referenceNow: number;
+  /** The owner's timezone from Settings > Defaults. */
+  timeZone: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -134,6 +137,7 @@ export function InboxWorkspace({
   sequences,
   activeSequenceId,
   referenceNow,
+  timeZone,
 }: InboxWorkspaceProps) {
   // `pickedId` is only the reader's explicit choice. The effective selection
   // is derived below so a filtered-away row clears itself without an effect,
@@ -142,6 +146,13 @@ export function InboxWorkspace({
   const [result, setResult] = useState<ThreadResult | null>(null);
   const [retryToken, setRetryToken] = useState(0);
   const [refreshError, setRefreshError] = useState<string | null>(null);
+  // Per-thread read cutoffs (milliseconds), so a row stops showing as unread
+  // without waiting for a page reload. A newer reply is later than the cutoff
+  // and still shows as unread.
+  const [readThreadCutoffs, setReadThreadCutoffs] = useState<
+    ReadonlyMap<string, number>
+  >(() => new Map());
+  const { setCount: setUnreadCount } = useInboxUnread();
   // The last successfully loaded view, so a failed refetch of the thread on
   // screen keeps it (and the composer's draft/token) mounted.
   const readyViewRef = useRef<{ threadId: string; view: ThreadViewData } | null>(
@@ -168,6 +179,64 @@ export function InboxWorkspace({
       ? null
       : (replies.find((reply) => reply.id === selectedId) ?? null);
   const selectedThreadId = selectedReply?.threadId ?? null;
+  // The newest event time for this thread in the list; stable across picking
+  // a different row in the same conversation, so opening rows does not
+  // refetch the thread. Uses the server clock the unread rule compares.
+  let newestReplyMs: number | null = null;
+  for (const reply of replies) {
+    if (reply.threadId !== selectedThreadId) continue;
+    const parsed = Date.parse(reply.occurredAt);
+    if (Number.isFinite(parsed) && (newestReplyMs === null || parsed > newestReplyMs)) {
+      newestReplyMs = parsed;
+    }
+  }
+
+  // Opening (or refreshing) a conversation marks it read: the response carries
+  // the new badge count, and the local cutoff clears the row immediately.
+  const markThreadRead = useCallback(
+    (threadId: string, eventTimeMs: number | null) => {
+      const bumpCutoff = (cutoff: number) => {
+        setReadThreadCutoffs((current) => {
+          const previous = current.get(threadId);
+          if (previous !== undefined && previous >= cutoff) return current;
+          const next = new Map(current);
+          next.set(threadId, cutoff);
+          return next;
+        });
+      };
+
+      // Provisional cutoff from the thread's newest event time (the server
+      // clock the unread rule uses), replaced below by the server's read_at.
+      bumpCutoff(
+        eventTimeMs !== null && Number.isFinite(eventTimeMs)
+          ? eventTimeMs
+          : Date.now(),
+      );
+
+      void (async () => {
+        try {
+          const response = await fetch(
+            `/api/inbox/threads/${encodeURIComponent(threadId)}/read`,
+            { method: "POST", headers: { Accept: "application/json" } },
+          );
+          if (!response.ok) return;
+
+          const value: unknown = await response.json();
+          if (!isRecord(value)) return;
+          if (typeof value.count === "number") {
+            setUnreadCount(value.count);
+          }
+          if (typeof value.read_at === "string") {
+            const parsed = Date.parse(value.read_at);
+            if (Number.isFinite(parsed)) bumpCutoff(parsed);
+          }
+        } catch {
+          // The nav badge catches up on its next poll.
+        }
+      })();
+    },
+    [setUnreadCount],
+  );
 
   // Fetch the conversation whenever the selected thread changes. The cancel
   // flag plus the AbortController keep a slow earlier request from overwriting
@@ -221,6 +290,7 @@ export function InboxWorkspace({
         readyViewRef.current = { threadId: selectedThreadId, view };
         setRefreshError(null);
         setResult({ threadId: selectedThreadId, status: "ready", view });
+        markThreadRead(selectedThreadId, newestReplyMs);
       } catch {
         if (cancelled || controller.signal.aborted) return;
         fail(GENERIC_ERROR);
@@ -231,7 +301,7 @@ export function InboxWorkspace({
       cancelled = true;
       controller.abort();
     };
-  }, [selectedThreadId, retryToken]);
+  }, [selectedThreadId, newestReplyMs, retryToken, markThreadRead]);
 
   const currentResult =
     result !== null && result.threadId === selectedThreadId ? result : null;
@@ -333,6 +403,8 @@ export function InboxWorkspace({
             selectedId={selectedId}
             onSelect={setPickedId}
             referenceNow={referenceNow}
+            timeZone={timeZone}
+            readThreadCutoffs={readThreadCutoffs}
           />
 
           <div className="flex min-w-0 flex-col gap-3">
@@ -355,6 +427,7 @@ export function InboxWorkspace({
                   status={threadStatus}
                   view={threadView}
                   error={threadError}
+                  timeZone={timeZone}
                   onRetry={handleRetry}
                 />
                 {threadView !== null ? (

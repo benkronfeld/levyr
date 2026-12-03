@@ -30,6 +30,12 @@ export interface ZonedParts {
 }
 
 const MAX_DAYS = 14;
+/**
+ * Leave the 2-minute review window plus a 1-minute tick before the window
+ * closes, so a message scheduled late in the day can still be claimed today
+ * instead of slipping to the next allowed day.
+ */
+const REVIEW_LEAD_MS = 3 * 60_000;
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
 function formatterFor(timezone: string): Intl.DateTimeFormat {
@@ -185,6 +191,10 @@ function addCivilDays(
  * - A desired time before the window jumps to the window start that day.
  * - A desired time at or after the end-exclusive window close rolls to the
  *   next allowed weekday, keeping the same local window start (DST-safe).
+ * - A time in the final three minutes of the window is pulled back to
+ *   `window_end - 3 minutes` (or the window start for a shorter window) so the
+ *   message can still be reviewed and claimed that day. Near the close this
+ *   result may precede `now`, but it never falls outside the window.
  *
  * Every ISO weekday (1-7) is honored, including weekends. An empty day list
  * falls back to all seven days; the schema and the database both reject an
@@ -230,6 +240,14 @@ export function nextValidSendTime(
 
     if (anchorMs >= end.getTime()) continue;
     if (anchorMs < start.getTime()) return start;
+
+    // A time in the window's final minutes cannot be reviewed and claimed
+    // before the close; pull it back so it still sends that day. A window
+    // shorter than the lead falls back to its start.
+    const latest = end.getTime() - REVIEW_LEAD_MS;
+    if (anchorMs > latest) {
+      return new Date(Math.max(start.getTime(), latest));
+    }
     return anchor;
   }
 

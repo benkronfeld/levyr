@@ -16,6 +16,7 @@ function toPublic(mailbox: MailboxPublic): MailboxPublic {
     address: mailbox.address,
     status: mailbox.status,
     daily_cap: mailbox.daily_cap,
+    signature: mailbox.signature,
     history_id: mailbox.history_id,
     next_send_not_before: mailbox.next_send_not_before,
     token_issued_at: mailbox.token_issued_at,

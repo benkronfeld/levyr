@@ -4,7 +4,7 @@ import { emailDomain } from "@/lib/email/domain";
 import type { EnrollmentStatus } from "@/lib/leads/status";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { cancelRemainingMessages } from "@/lib/supabase/messages";
-import { setEnrollmentStatus } from "@/lib/supabase/enrollments";
+import { stopEnrollmentIfActive } from "@/lib/supabase/enrollments";
 import { insertEvent } from "@/lib/supabase/poll";
 import { addSuppression, isSuppressed } from "@/lib/supabase/suppression";
 
@@ -41,6 +41,7 @@ interface OptOutMessageRecord {
   enrollment_id: string | null;
   to_email: string | null;
   sent_at: string | null;
+  status: string;
   enrollments:
     | { status: EnrollmentStatus; sequence_id: string }
     | { status: EnrollmentStatus; sequence_id: string }[]
@@ -69,7 +70,9 @@ export async function getOptOutTarget(
 ): Promise<OptOutTarget | null> {
   const { data, error } = await supabaseAdmin()
     .from("messages")
-    .select("id,enrollment_id,to_email,sent_at,enrollments(status,sequence_id)")
+    .select(
+      "id,enrollment_id,to_email,sent_at,status,enrollments(status,sequence_id)",
+    )
     .eq("tracking_token", token)
     .maybeSingle();
 
@@ -77,7 +80,10 @@ export async function getOptOutTarget(
   if (data === null) return getArchivedOptOutTarget(token);
 
   const record = data as unknown as OptOutMessageRecord;
-  if (record.sent_at === null) return null;
+  // A `sending` row may already have been accepted by Gmail (the outcome is
+  // being reconciled); its token is in that email, so let the link work during
+  // the reconciliation window. Scheduled rows have never been rendered.
+  if (record.sent_at === null && record.status !== "sending") return null;
 
   const email = (record.to_email ?? "").trim();
   if (email === "") return null;
@@ -122,11 +128,6 @@ async function getArchivedOptOutTarget(
   };
 }
 
-/** A status an explicit opt-out must never overwrite. */
-function optOutKeepsStatus(status: EnrollmentStatus): boolean {
-  return status === "stopped" || status === "completed";
-}
-
 export interface ApplyOptOutResult {
   /** True when this call inserted the `unsubscribe` event for the first time. */
   eventInserted: boolean;
@@ -150,42 +151,41 @@ export async function applyOptOut(
 ): Promise<ApplyOptOutResult> {
   await addSuppression({ email: target.email, reason: "unsubscribe" });
 
-  const eventInserted = await insertEvent({
-    type: "unsubscribe",
-    messageId: target.messageId,
-    enrollmentId: target.enrollmentId,
-    // A live message keys by its id; an archived token keys by the token, so
-    // repeating the click cannot insert a second event either way.
-    sourceMessageId:
-      target.messageId === null
-        ? `optout:token:${target.token}`
-        : `optout:${target.messageId}`,
-  });
+  let eventInserted = false;
+  try {
+    eventInserted = await insertEvent({
+      type: "unsubscribe",
+      messageId: target.messageId,
+      enrollmentId: target.enrollmentId,
+      // A live message keys by its id; an archived token keys by the token, so
+      // repeating the click cannot insert a second event either way.
+      sourceMessageId:
+        target.messageId === null
+          ? `optout:token:${target.token}`
+          : `optout:${target.messageId}`,
+    });
+  } catch (error) {
+    // Suppression is the hard invariant; a missing metrics row must not skip
+    // the stop/cancel writes below.
+    console.error(
+      "opt-out event failed:",
+      error instanceof Error ? error.name : "unknown error",
+    );
+  }
 
-  if (target.enrollmentId === null || target.enrollmentStatus === null) {
+  if (target.enrollmentId === null) {
     return { eventInserted, stopped: false, cancelled: 0 };
   }
 
-  if (optOutKeepsStatus(target.enrollmentStatus)) {
-    // Already terminal. A previous attempt may have written the status and
-    // then failed before cancelling its remaining steps, so cancel again:
-    // `cancelRemainingMessages` is idempotent.
-    const cancelled = await cancelRemainingMessages(
-      target.enrollmentId,
-      "unsubscribed",
-    );
-    return { eventInserted, stopped: false, cancelled };
-  }
-
-  await setEnrollmentStatus(
-    target.enrollmentId,
-    "stopped",
-    target.sequenceId ?? undefined,
-  );
+  // Cancel first: a stop can throw from the sequence-completion write, and the
+  // scheduled rows must not be left behind. Cancelling is idempotent.
   const cancelled = await cancelRemainingMessages(
     target.enrollmentId,
     "unsubscribed",
   );
+  // Conditional stop: preserves a replied/bounced/completed status and closes
+  // the read-then-write race with the poll.
+  const stopped = await stopEnrollmentIfActive(target.enrollmentId);
 
-  return { eventInserted, stopped: true, cancelled };
+  return { eventInserted, stopped, cancelled };
 }

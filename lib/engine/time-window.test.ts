@@ -74,6 +74,32 @@ describe("nextValidSendTime", () => {
     ).toBe("2026-11-11T14:00:00.000Z");
   });
 
+  it("leaves room for the review window before the close", () => {
+    const desired = iso("2026-11-10T21:59:00Z"); // Tuesday 16:59 EST
+    expect(
+      nextValidSendTime(desired, weekdayWindow, EARLY_NOW).toISOString(),
+    ).toBe("2026-11-10T21:57:00.000Z"); // Tuesday 16:57 EST
+  });
+
+  it("pulls a late time back so it can still be claimed that day", () => {
+    const now = iso("2026-11-10T21:58:00Z"); // Tuesday 16:58 EST
+    expect(nextValidSendTime(now, weekdayWindow, now).toISOString()).toBe(
+      "2026-11-10T21:57:00.000Z", // Tuesday 16:57 EST
+    );
+  });
+
+  it("uses the window start when the window is shorter than the lead", () => {
+    const shortWindow: SendWindow = {
+      ...weekdayWindow,
+      windowStart: "09:00",
+      windowEnd: "09:01",
+    };
+    const desired = iso("2026-11-10T14:00:30Z"); // Tuesday 09:00:30 EST
+    expect(
+      nextValidSendTime(desired, shortWindow, EARLY_NOW).toISOString(),
+    ).toBe("2026-11-10T14:00:00.000Z"); // Tuesday 09:00 EST
+  });
+
   it("treats the window close as end-exclusive", () => {
     const desired = iso("2026-11-10T22:00:00Z"); // exactly Tuesday 17:00 EST
     expect(

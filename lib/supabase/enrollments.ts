@@ -99,6 +99,49 @@ export async function setEnrollmentStatus(
   }
 }
 
+/**
+ * Stops an enrollment only while it is still `active`, so a reconcile that
+ * races a reply, bounce, or completion cannot relabel a terminal status.
+ */
+export async function stopEnrollmentIfActive(id: string): Promise<boolean> {
+  const { data, error } = await supabaseAdmin()
+    .from("enrollments")
+    .update({ status: "stopped" })
+    .eq("id", id)
+    .eq("status", "active")
+    .select("sequence_id");
+
+  if (error) throw repositoryError("stopEnrollmentIfActive", error.message);
+
+  let sequenceId: string | undefined = (
+    (data ?? []) as unknown as { sequence_id: string }[]
+  )[0]?.sequence_id;
+  const stopped = sequenceId !== undefined;
+
+  if (sequenceId === undefined) {
+    // The status was already terminal. Look up the sequence anyway so a
+    // completion that failed on an earlier visit is retried.
+    const { data: row, error: lookupError } = await supabaseAdmin()
+      .from("enrollments")
+      .select("sequence_id")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (lookupError) {
+      throw repositoryError("stopEnrollmentIfActive", lookupError.message);
+    }
+    sequenceId = (row as unknown as { sequence_id: string } | null)
+      ?.sequence_id;
+  }
+
+  if (sequenceId === undefined) return stopped;
+
+  // Propagate failure: the caller keeps the message `sending` and retries, and
+  // the next pass retries completion without needing another status change.
+  await markSequenceCompletedIfDone(sequenceId);
+  return stopped;
+}
+
 export async function setCurrentStep(
   id: string,
   step: number,

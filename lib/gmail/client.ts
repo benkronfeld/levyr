@@ -58,6 +58,7 @@ interface RawHeader {
 
 interface RawMessageResource extends RawMessage {
   snippet?: unknown;
+  internalDate?: unknown;
   payload?: { headers?: RawHeader[] };
 }
 
@@ -421,6 +422,7 @@ export async function getMessageMetadata(
     labelIds: asStringArray(body.labelIds) ?? [],
     snippet: typeof body.snippet === "string" ? body.snippet : "",
     headers: parseHeaders(body.payload?.headers),
+    internalDate: asString(body.internalDate),
   };
 }
 

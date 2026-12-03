@@ -4,6 +4,41 @@ export const MAX_PAGE = 100_000;
 export const MAX_PAGE_SIZE = 100;
 export const DEFAULT_PAGE_SIZE = 50;
 
+/** The sizes offered by the table footer's per-page picker. */
+export const PAGE_SIZE_OPTIONS = [25, 50, 100] as const;
+
+export type PageSizeOption = (typeof PAGE_SIZE_OPTIONS)[number];
+
+/** The remembered per-page preference (one year, path `/`). */
+export const PAGE_SIZE_COOKIE = "gatherer_page_size";
+
+/** True for one of the picker's sizes. */
+export function isPageSizeOption(value: unknown): value is PageSizeOption {
+  return (
+    typeof value === "number" &&
+    (PAGE_SIZE_OPTIONS as readonly number[]).includes(value)
+  );
+}
+
+/** Reads a cookie or query value into a picker size, or null when it is not one. */
+export function parsePageSizeOption(value: unknown): PageSizeOption | null {
+  if (value === null || value === undefined || value === "") return null;
+  const numeric = typeof value === "string" ? Number(value) : value;
+  return isPageSizeOption(numeric) ? numeric : null;
+}
+
+/**
+ * The picker size for a request: an explicit `?page_size=` wins, otherwise the
+ * remembered preference. A value outside 25/50/100 (an old or hand-edited URL)
+ * falls back to the preference, so the footer always has a valid selection.
+ */
+export function resolvePageSize(
+  value: unknown,
+  preferred: PageSizeOption,
+): PageSizeOption {
+  return parsePageSizeOption(value) ?? preferred;
+}
+
 /**
  * Shared page/page_size fields. Coerces query-string values so routes can pass
  * `searchParams` objects straight in. Defaults: page 1, page_size 50.

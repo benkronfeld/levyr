@@ -7,6 +7,7 @@ import { ChevronDownIcon } from "lucide-react";
 
 import { useIsomorphicLayoutEffect } from "@/lib/use-isomorphic-layout-effect";
 import { cn } from "@/lib/utils";
+import { InboxUnreadBadge, useInboxUnread } from "./inbox-unread";
 import { isNavChildActive, sectionForPathname } from "./nav-config";
 import {
   SidebarSlotTarget,
@@ -28,6 +29,7 @@ export function SubNav() {
   const pathname = usePathname();
   const section = sectionForPathname(pathname);
   const hasPanel = useSidebarSlotContent();
+  const { count: unreadCount } = useInboxUnread();
   const [listsOpen, setListsOpen] = useState(false);
 
   const inlineTabs = section?.inlineChildren ? section.children : null;
@@ -177,11 +179,14 @@ export function SubNav() {
                       aria-current={active ? "page" : undefined}
                       className={cn(
                         CHILD_LINK,
-                        "block shrink-0 px-3 py-2 whitespace-nowrap md:whitespace-normal",
+                        "flex shrink-0 items-center justify-between gap-2 px-3 py-2 whitespace-nowrap md:whitespace-normal",
                         active ? STACKED_ACTIVE : STACKED_INACTIVE,
                       )}
                     >
-                      {child.label}
+                      <span>{child.label}</span>
+                      {child.href === "/sequences/inbox" ? (
+                        <InboxUnreadBadge count={unreadCount} />
+                      ) : null}
                     </Link>
                   </li>
                 );

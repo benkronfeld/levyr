@@ -7,7 +7,9 @@
  * then CR/LF-stripped, whitespace-collapsed, trimmed, and capped.
  */
 
-import { hasTemplateBodyContent, templateBodyText } from "@/lib/templates/body";
+import { emailHtmlToText } from "@/lib/email/text";
+import { appendSignatureHtml, signatureText } from "@/lib/engine/signature";
+import { hasTemplateBodyContent } from "@/lib/templates/body";
 import { renderTemplateText, resolveAttributes } from "@/lib/templates/render";
 import type {
   TemplateAttribute,
@@ -43,6 +45,8 @@ export interface RenderEmailInput {
   pixelUrl?: string | null;
   /** Absolute opt-out URL; no unsubscribe line is appended when absent. */
   optOutUrl?: string | null;
+  /** The sending mailbox's HTML signature; nothing is appended when absent. */
+  signatureHtml?: string | null;
 }
 
 export interface RenderedEmail {
@@ -173,14 +177,28 @@ export function renderEmail(input: RenderEmailInput): RenderedEmail {
   }
 
   // Plain text comes from the rendered HTML, before the tracking pixel exists.
-  const text = templateBodyText(bodyHtml);
+  // It keeps paragraph and list breaks so a text-only client still sees the
+  // message's shape. The HTML itself stays a bare fragment here: the wizard
+  // preview edits it and the send path adds the email document styling.
+  const text = emailHtmlToText(bodyHtml);
+
+  // The mailbox signature sits after the message and before the opt-out
+  // footer; both parts carry it so a text-only client sees it too.
+  const htmlWithSignature = appendSignatureHtml(bodyHtml, input.signatureHtml);
+  const plainSignature = signatureText(input.signatureHtml);
+  const textWithSignature =
+    plainSignature === null ? text : `${text}\n\n${plainSignature}`;
 
   // The opt-out footer goes last in both parts; the pixel stays after it.
   const optOut = nonBlank(input.optOutUrl);
   const htmlWithOptOut =
-    optOut === null ? bodyHtml : `${bodyHtml}${optOutHtml(optOut)}`;
+    optOut === null
+      ? htmlWithSignature
+      : `${htmlWithSignature}${optOutHtml(optOut)}`;
   const textWithOptOut =
-    optOut === null ? text : `${text}\n\n${optOutText(optOut)}`;
+    optOut === null
+      ? textWithSignature
+      : `${textWithSignature}\n\n${optOutText(optOut)}`;
 
   const pixel = nonBlank(input.pixelUrl);
   const html =

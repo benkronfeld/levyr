@@ -59,6 +59,8 @@ function lead(overrides: Partial<LeadRow> = {}): LeadRow {
     linkedin_url: null,
     company: "Acme Robotics",
     job_title: "Founder",
+    location: null,
+    priority: null,
     created_at: "2026-11-23T12:00:00.000Z",
     bio: null,
     list_ids: [],

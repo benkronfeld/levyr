@@ -209,6 +209,28 @@ describe("sendReply suppression", () => {
   });
 });
 
+describe("sendReply signature", () => {
+  it("appends the mailbox signature to both MIME parts", async () => {
+    vi.mocked(getMailboxAccess).mockResolvedValue({
+      mailbox: {
+        address: "me@example.com",
+        status: "active",
+        signature: "<p>Ben Kronfeld</p>",
+      },
+      accessToken: "access-token",
+    } as never);
+
+    await expect(sendReply("t1", BODY, TOKEN)).resolves.toMatchObject({
+      id: "g1",
+    });
+
+    const built = vi.mocked(buildMessage).mock.calls[0]?.[0];
+    expect(built?.body).toContain("Ben Kronfeld");
+    expect(built?.html).toContain('<div style="margin-top:16px">');
+    expect(built?.html).toContain("Ben Kronfeld");
+  });
+});
+
 describe("sendReply idempotency", () => {
   it("returns the recorded result for a sent token without sending again", async () => {
     vi.mocked(findManualReplyByToken).mockResolvedValue(
@@ -517,5 +539,39 @@ describe("openThread recipient", () => {
     await expect(openThread("t1")).rejects.toMatchObject({
       code: "thread_open_failed",
     });
+  });
+});
+
+describe("openThread quoted replies", () => {
+  function htmlMessage(id: string, html: string) {
+    return fullMessage({
+      id,
+      payload: {
+        mimeType: "text/html",
+        headers: [],
+        bodyData: Buffer.from(html).toString("base64"),
+        parts: [],
+      },
+    });
+  }
+
+  it("shows a reply's own text and leaves an unquoted message intact", async () => {
+    vi.mocked(getThread).mockResolvedValue({
+      id: "t1",
+      historyId: null,
+      messages: [
+        htmlMessage("m1", "<div>Opener</div>"),
+        htmlMessage(
+          "m2",
+          '<div>Thanks!</div><div class="gmail_quote">' +
+            '<div class="gmail_attr">On Wed, Dec 2, 2026 at 6:11 AM &lt;me@example.com&gt; wrote:</div>' +
+            "<blockquote>Opener</blockquote></div>",
+        ),
+      ],
+    } as never);
+
+    const view = await openThread("t1");
+    expect(view.messages[0]?.html).toBe("<div>Opener</div>");
+    expect(view.messages[1]?.html).toBe("<div>Thanks!</div>");
   });
 });

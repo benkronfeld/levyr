@@ -122,7 +122,7 @@ export default async function SequenceOverviewPage({ params }: PageProps) {
                 {audienceLists.map((list) => (
                   <li
                     key={list.id}
-                    className="max-w-full truncate rounded-full border border-gray-200 bg-gray-50 px-2 py-0.5 text-xs text-gray-700"
+                    className="max-w-full truncate rounded-sm bg-gray-200 px-2 py-0.5 text-xs text-black"
                   >
                     {list.name ?? list.id}
                   </li>

@@ -25,24 +25,32 @@ function ThreadSkeleton() {
   );
 }
 
-function ThreadMessage({ message }: { message: ThreadMessageView }) {
-  const dateLabel = formatMessageDate(message.date);
+function ThreadMessage({
+  message,
+  timeZone,
+}: {
+  message: ThreadMessageView;
+  timeZone: string;
+}) {
+  const dateLabel = formatMessageDate(message.date, timeZone);
 
   return (
     <li
       className={cn(
-        "rounded-md border-l-2 px-4 py-3",
-        message.isOwn ? "border-brand bg-gray-50" : "border-gray-200 bg-white",
+        "rounded-lg border px-4 py-4",
+        message.isOwn
+          ? "border-brand/25 bg-brand/5"
+          : "border-gray-200 bg-white",
       )}
     >
-      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <p className="min-w-0 truncate text-sm font-medium text-black">
           {message.from}
         </p>
         <time
           dateTime={message.date}
           title={dateLabel}
-          className="shrink-0 text-xs text-gray-500"
+          className="shrink-0 text-xs tabular-nums text-gray-500"
         >
           {dateLabel}
         </time>
@@ -56,10 +64,18 @@ interface ThreadViewProps {
   status: "loading" | "ready" | "error" | "idle";
   view: ThreadViewData | null;
   error: string | null;
+  /** The owner's timezone from Settings > Defaults. */
+  timeZone: string;
   onRetry: () => void;
 }
 
-export function ThreadView({ status, view, error, onRetry }: ThreadViewProps) {
+export function ThreadView({
+  status,
+  view,
+  error,
+  timeZone,
+  onRetry,
+}: ThreadViewProps) {
   if (status === "loading") return <ThreadSkeleton />;
 
   if (status === "error") {
@@ -101,7 +117,7 @@ export function ThreadView({ status, view, error, onRetry }: ThreadViewProps) {
 
       <ol className="flex flex-col gap-3 p-3">
         {view.messages.map((message) => (
-          <ThreadMessage key={message.id} message={message} />
+          <ThreadMessage key={message.id} message={message} timeZone={timeZone} />
         ))}
       </ol>
     </section>

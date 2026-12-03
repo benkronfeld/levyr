@@ -11,10 +11,21 @@
 export const BIO_MAX_CHARS = 400;
 export const BIO_MAX_WORDS = 65;
 
+/** True when `text` is non-empty and within both bio limits. */
+export function bioFitsLimits(text: string): boolean {
+  const value = text.trim();
+  if (value === "") return false;
+  return (
+    value.length <= BIO_MAX_CHARS &&
+    value.split(/\s+/).length <= BIO_MAX_WORDS
+  );
+}
+
 /**
- * Truncates to the cap at the last full sentence when that keeps most of the
- * budget, otherwise at a word boundary, and marks the cut. Text already under
- * both caps is returned untouched.
+ * Last-resort hard cap. Truncates at the last full sentence when that keeps
+ * most of the budget, otherwise at a word boundary, and marks the cut. Text
+ * already under both caps is returned untouched. The pipelines ask the model
+ * to condense an over-limit bio first; this only runs when that cannot.
  */
 export function capBio(raw: string): string {
   const text = raw.trim();
@@ -28,7 +39,9 @@ export function capBio(raw: string): string {
     truncatedByWords = true;
   }
 
-  if (value.length <= BIO_MAX_CHARS) {
+  // The ellipsis is part of the cap: a word cut that lands exactly on the
+  // limit must fall through to the budgeted cut rather than become 401.
+  if (value.length + (truncatedByWords ? 1 : 0) <= BIO_MAX_CHARS) {
     return truncatedByWords
       ? `${value.replace(/[.,;:!?]+$/, "")}…`
       : value;
@@ -131,7 +144,8 @@ function contentTokens(value: string): string[] {
 /**
  * Returns exactly three grounded sentences, or null. A sentence that shares
  * fewer than two content tokens with the search corpus is treated as invented
- * and dropped.
+ * and dropped. Length is left to the caller: the bio pipelines pass the result
+ * to `fitBio`, which condenses an over-limit answer instead of truncating it.
  */
 export function extractThreeSentences(
   raw: string,
@@ -158,5 +172,5 @@ export function extractThreeSentences(
     if (kept.length === 3) break;
   }
 
-  return kept.length === 3 ? capBio(kept.join(" ")) : null;
+  return kept.length === 3 ? kept.join(" ") : null;
 }

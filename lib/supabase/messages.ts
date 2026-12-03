@@ -23,6 +23,9 @@ const CLAIMED_COLUMNS =
 
 const PAGE_SIZE = 1_000;
 
+/** After this many failed reconciliations the send is declared unconfirmed. */
+export const MAX_RECONCILE_ATTEMPTS = 3;
+
 export interface MessageRow {
   id: string;
   enrollment_id: string;
@@ -339,9 +342,30 @@ export async function markMessageSent(
       // A crash between here and after-send is resumed by the tick.
       after_send_pending: true,
     })
-    .eq("id", id);
+    .eq("id", id)
+    // Compare-and-set: never overwrite a row another reconcile already
+    // resolved (sent or failed).
+    .eq("status", "sending");
 
   if (error) throw repositoryError("markMessageSent", error.message);
+}
+
+/**
+ * Persists the address actually used for a claimed send. The opt-out page
+ * suppresses this snapshot while the send reads the live lead email; updating
+ * it at claim time keeps the two in agreement when an address changed.
+ */
+export async function setMessageRecipient(
+  id: string,
+  email: string,
+): Promise<void> {
+  const { error } = await supabaseAdmin()
+    .from("messages")
+    .update({ to_email: email })
+    .eq("id", id)
+    .eq("status", "sending");
+
+  if (error) throw repositoryError("setMessageRecipient", error.message);
 }
 
 /** Marks a sent message's after-send work as complete (idempotent). */
@@ -363,6 +387,9 @@ export async function getAfterSendPendingMessages(
     .select(MESSAGE_COLUMNS)
     .eq("status", "sent")
     .eq("after_send_pending", true)
+    // Least-recently resumed first, so a persistently failing row cannot
+    // starve later ones.
+    .order("last_reconcile_at", { ascending: true, nullsFirst: true })
     .order("sent_at", { ascending: true })
     .limit(limit);
 
@@ -383,7 +410,8 @@ export async function rescheduleMessage(
       claimed_at: null,
       error: input.error,
     })
-    .eq("id", id);
+    .eq("id", id)
+    .eq("status", "sending");
 
   if (error) throw repositoryError("rescheduleMessage", error.message);
 }
@@ -413,7 +441,11 @@ export async function requeueClaimedMessage(id: string): Promise<void> {
       next_attempt_at: null,
       error: null,
     })
-    .eq("id", id);
+    .eq("id", id)
+    // Compare-and-set: a preflight may already have cancelled this row (reply,
+    // bounce, unsubscribe). Never resurrect it as `scheduled`.
+    .eq("status", "sending");
+
 
   if (updateError) {
     throw repositoryError("requeueClaimedMessage", updateError.message);
@@ -430,7 +462,9 @@ export async function failMessage(id: string, error: string): Promise<void> {
       claimed_at: null,
       next_attempt_at: null,
     })
-    .eq("id", id);
+    .eq("id", id)
+    // Compare-and-set: never overwrite a row another reconcile resolved.
+    .eq("status", "sending");
 
   if (updateError) throw repositoryError("failMessage", updateError.message);
 }
@@ -456,8 +490,10 @@ export async function cancelRemainingMessages(
 }
 
 /**
- * Rows stuck in `sending` past the cutoff that have reconciliation attempts
- * left. Never used to resend; used to look the RFC 822 Message-ID up in Gmail.
+ * Rows stuck in `sending` past the cutoff. Includes rows at or over the
+ * attempt cap so a partial failure (the counter committed but the fail write
+ * did not) is seen again and failed on the next visit. Never used to resend;
+ * only to look the RFC 822 Message-ID up in Gmail.
  */
 export async function getStuckSendingMessages(
   olderThanMinutes: number,
@@ -470,7 +506,9 @@ export async function getStuckSendingMessages(
     .select(MESSAGE_COLUMNS)
     .eq("status", "sending")
     .lt("claimed_at", cutoff)
-    .lt("reconcile_attempts", 3)
+    // Least-recently examined first, so a row that keeps returning pending
+    // cannot monopolize the five recovery slots.
+    .order("last_reconcile_at", { ascending: true, nullsFirst: true })
     .order("claimed_at", { ascending: true })
     .limit(limit);
 
@@ -479,34 +517,22 @@ export async function getStuckSendingMessages(
 }
 
 /**
- * Advances one row's reconciliation counter and returns the new value, or null
- * when the row is gone. Callers fail the message when this reaches 3.
+ * Atomically records one reconciliation visit and returns the new attempt
+ * count, or null when the row is gone. `count` is false for a transient error
+ * that should leave the cap untouched but still rotate the row. Callers fail
+ * the message when the count reaches MAX_RECONCILE_ATTEMPTS.
  */
-export async function incrementReconcileAttempts(
+export async function recordReconcileAttempt(
   id: string,
+  count: boolean,
 ): Promise<number | null> {
-  const { data, error } = await supabaseAdmin()
-    .from("messages")
-    .select("reconcile_attempts")
-    .eq("id", id)
-    .maybeSingle();
+  const { data, error } = await supabaseAdmin().rpc(
+    "record_reconcile_attempt",
+    { p_message_id: id, p_count: count },
+  );
 
-  if (error) throw repositoryError("incrementReconcileAttempts", error.message);
-  if (data === null) return null;
-
-  const current =
-    (data as unknown as { reconcile_attempts: number }).reconcile_attempts ?? 0;
-  const next = current + 1;
-
-  const { error: updateError } = await supabaseAdmin()
-    .from("messages")
-    .update({ reconcile_attempts: next })
-    .eq("id", id);
-
-  if (updateError) {
-    throw repositoryError("incrementReconcileAttempts", updateError.message);
-  }
-  return next;
+  if (error) throw repositoryError("recordReconcileAttempt", error.message);
+  return typeof data === "number" ? data : null;
 }
 
 /**

@@ -7,7 +7,9 @@ import {
   ListChecksIcon,
   PencilIcon,
   PlusIcon,
+  SparklesIcon,
   Trash2Icon,
+  UploadIcon,
 } from "lucide-react";
 
 import { SidebarSlot } from "@/components/app-shell/sidebar-slot";
@@ -20,6 +22,7 @@ import {
 import { DataTable } from "@/components/common/data-table";
 import { SearchInput } from "@/components/common/search-input";
 import { SelectionToolbar } from "@/components/common/selection-toolbar";
+import { useAutofill } from "@/components/common/use-autofill";
 import {
   leadColumns,
   type LeadFieldSave,
@@ -27,6 +30,7 @@ import {
 } from "@/components/leads/lead-columns";
 import { LeadDialog } from "@/components/leads/lead-dialog";
 import { ImportLeadDialog } from "@/components/leads/import-lead-dialog";
+import { CsvImportDialog } from "@/components/import/csv-import-dialog";
 import { ListBreadcrumb } from "@/components/lists/list-breadcrumb";
 import { ListMembershipDialog } from "@/components/lists/list-membership-dialog";
 import { ListPanel } from "@/components/lists/list-panel";
@@ -38,7 +42,6 @@ import { mergeRowOrder } from "@/lib/lists/member-order-schema";
 import { moveIdAfter, moveIdBefore } from "@/lib/lists/reorder";
 import { flattenLists, folderForList } from "@/lib/lists/tree";
 import type { AudienceList, ListTree } from "@/lib/lists/types";
-import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
 
 interface LeadsWorkspaceProps {
   tree: ListTree;
@@ -85,6 +88,10 @@ function leadProfileDetails(lead: LeadRow): ProfileDetail[] {
       value: lead.job_title === null ? <ProfileEmptyValue /> : lead.job_title,
     },
     {
+      label: "Location",
+      value: lead.location === null ? <ProfileEmptyValue /> : lead.location,
+    },
+    {
       label: "LinkedIn",
       value:
         lead.linkedin_url === null ? (
@@ -111,7 +118,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function readSavedLeadField(
   payload: unknown,
   field: LeadInlineField,
-  fallback: string,
+  fallback: string | null,
 ): string | null {
   if (!isRecord(payload) || !isRecord(payload.lead)) return fallback;
   const value = payload.lead[field];
@@ -127,6 +134,10 @@ export function LeadsWorkspace({
   pageSize,
 }: LeadsWorkspaceProps) {
   const router = useRouter();
+  const autofill = useAutofill({
+    kind: "leads",
+    onRefresh: () => router.refresh(),
+  });
   const [pending, startTransition] = useTransition();
   const [dialog, setDialog] = useState<LeadDialogState | null>(null);
   const [profileLead, setProfileLead] = useState<LeadRow | null>(null);
@@ -136,6 +147,7 @@ export function LeadsWorkspace({
     ReadonlyMap<string, string>
   >(() => new Map());
   const [importOpen, setImportOpen] = useState(false);
+  const [csvOpen, setCsvOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -200,7 +212,7 @@ export function LeadsWorkspace({
       page: "1",
     });
     if (next.length > 0) params.set("q", next);
-    if (pageSize !== DEFAULT_PAGE_SIZE) params.set("page_size", String(pageSize));
+    params.set("page_size", String(pageSize));
 
     startTransition(() => router.replace(`/leads?${params.toString()}`));
   }
@@ -213,13 +225,29 @@ export function LeadsWorkspace({
       page: String(next),
     });
     if (q.length > 0) params.set("q", q);
-    if (pageSize !== DEFAULT_PAGE_SIZE) params.set("page_size", String(pageSize));
+    params.set("page_size", String(pageSize));
+
+    startTransition(() => router.replace(`/leads?${params.toString()}`));
+  }
+
+  function handlePageSizeChange(next: number) {
+    if (selectedList === null) return;
+
+    const params = new URLSearchParams({
+      list_id: selectedList.id,
+      page: "1",
+    });
+    if (q.length > 0) params.set("q", q);
+    params.set("page_size", String(next));
 
     startTransition(() => router.replace(`/leads?${params.toString()}`));
   }
 
   function handleSaved(saved: LeadRow) {
     const previous = dialog;
+    // The dialog may have cleared fields autofill filled; the refreshed row
+    // is authoritative, so drop its transient values.
+    autofill.clearRow(saved.id);
     setDialog(null);
 
     // A new lead may not be in the list being viewed; jump to its first list
@@ -233,7 +261,7 @@ export function LeadsWorkspace({
         saved.list_ids.includes(list.id),
       );
       if (first !== undefined) {
-        router.push(`/leads?list_id=${first.id}`);
+        router.push(`/leads?list_id=${first.id}&page_size=${pageSize}`);
         return;
       }
     }
@@ -270,7 +298,7 @@ export function LeadsWorkspace({
         const parts = [`${result.deleted} deleted.`];
         if (result.blocked > 0) {
           parts.push(
-            `${result.blocked} could not be deleted because they're in a draft or active sequence.`,
+            `${result.blocked} could not be deleted because they've already been emailed in a sequence that is still running.`,
           );
         }
         if (result.failed > 0) {
@@ -371,6 +399,11 @@ export function LeadsWorkspace({
     }
 
     const saved = readSavedLeadField(await response.json(), field, value);
+    // A manual clear must not resurrect the value autofill put there: the
+    // server now holds null, and the transient overlay would win again.
+    if (saved === null || saved === "") {
+      autofill.clearValue(`${leadId}:${field}`);
+    }
     router.refresh();
     return saved;
   };
@@ -383,6 +416,7 @@ export function LeadsWorkspace({
           basePath="/leads"
           tree={tree}
           selectedListId={selectedList?.id ?? null}
+          pageSize={pageSize}
         />
       </SidebarSlot>
 
@@ -402,7 +436,7 @@ export function LeadsWorkspace({
                 onCommit={handleSearchCommit}
                 pending={pending}
                 label="Search people"
-                placeholder="Search by name, email, company, or title"
+                placeholder="Search by name, email, company, title, or location"
                 hideLabel
                 inputClassName="placeholder:text-xs"
               />
@@ -416,6 +450,16 @@ export function LeadsWorkspace({
             >
               <LinkIcon aria-hidden="true" />
               Import lead
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setCsvOpen(true)}
+              disabled={selectedList === null}
+              className="shrink-0"
+            >
+              <UploadIcon aria-hidden="true" />
+              Import CSV
             </Button>
             <Button
               type="button"
@@ -472,7 +516,25 @@ export function LeadsWorkspace({
               <ListChecksIcon aria-hidden="true" />
               Lists
             </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={autofill.running}
+              onClick={() => {
+                void autofill.run(selectedLeads.map((lead) => lead.id));
+              }}
+            >
+              <SparklesIcon aria-hidden="true" />
+              {autofill.running ? "Autofilling..." : "Autofill"}
+            </Button>
         </SelectionToolbar>
+
+        {autofill.error !== null ? (
+          <p role="alert" className="text-sm text-destructive">
+            {autofill.error}
+          </p>
+        ) : null}
 
         {reorderError !== null ? (
           <p role="alert" className="text-sm text-destructive">
@@ -484,12 +546,15 @@ export function LeadsWorkspace({
           columns={leadColumns({
             onSaveField: saveLeadField,
             onOpenLead: setProfileLead,
+            autofillValues: autofill.values,
+            autofillNotices: autofill.notices,
           })}
           data={orderedLeads}
           page={data.page}
           pageSize={pageSize}
           total={data.total}
           onPageChange={handlePageChange}
+          onPageSizeChange={handlePageSizeChange}
           emptyMessage={emptyMessage}
           getRowId={(row) => row.id}
           selection={{
@@ -497,6 +562,7 @@ export function LeadsWorkspace({
             onChange: handleSelectionChange,
             getRowLabel: (lead) => lead.full_name,
           }}
+          frozenColumn="full_name"
           rowReorder={{
             onReorder: handleReorder,
             disabled: selectedList === null || q.length > 0 || reorderPending,
@@ -514,6 +580,14 @@ export function LeadsWorkspace({
               prefillKey: Date.now(),
             });
           }}
+        />
+
+        <CsvImportDialog
+          open={csvOpen}
+          onOpenChange={setCsvOpen}
+          kind="leads"
+          listId={selectedList?.id ?? null}
+          onImported={() => router.refresh()}
         />
 
         {dialog !== null ? (

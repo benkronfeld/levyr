@@ -4,6 +4,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 
 import { ContactAvatar } from "@/components/common/contact-avatar";
 import { EditableCell } from "@/components/common/editable-cell";
+import { PriorityCell } from "@/components/leads/priority-cell";
 import { Badge } from "@/components/ui/badge";
 import { leadUpdateSchema } from "@/lib/leads/schema";
 import type { LeadRow, SendingStatus } from "@/lib/leads/types";
@@ -18,19 +19,31 @@ const STATUS_LABELS: Record<SendingStatus, string> = {
   stopped: "Stopped",
 };
 
-/** Lead fields that can be edited inline (URLs, lists and status stay in the dialog). */
-export type LeadInlineField = "full_name" | "email" | "company" | "job_title";
+/** Lead fields that can be edited inline (lists and status stay in the dialog). */
+export type LeadInlineField =
+  | "full_name"
+  | "email"
+  | "linkedin_url"
+  | "company"
+  | "job_title"
+  | "location"
+  | "priority";
 
 export type LeadFieldSave = (
   leadId: string,
   field: LeadInlineField,
-  value: string,
+  /** null clears a nullable field (the priority toggle). */
+  value: string | null,
 ) => Promise<string | null>;
 
 export interface LeadColumnActions {
   onSaveField: LeadFieldSave;
   /** Single-click on the name opens the row's profile card. */
   onOpenLead?: (lead: LeadRow) => void;
+  /** Autofill values keyed `${rowId}:${field}`, shown over the server row. */
+  autofillValues?: ReadonlyMap<string, string>;
+  /** Autofill notices keyed `${rowId}:${field}` (for example "Not found"). */
+  autofillNotices?: ReadonlyMap<string, string>;
 }
 
 function validateField(field: LeadInlineField, value: string): string | null {
@@ -40,15 +53,15 @@ function validateField(field: LeadInlineField, value: string): string | null {
 }
 
 const SENDING_STATUS_CLASS: Record<SendingStatus, string> = {
-  not_enrolled: "border-gray-300 bg-white text-gray-600",
+  not_enrolled: "bg-gray-200 text-black",
   // Underway: Gatherer blue.
-  active: "border-brand bg-brand/5 text-brand-hover",
+  active: "bg-brand-soft text-black",
   // A reply ends this lead's outreach, so it reads as finished: green.
-  replied: "border-emerald-300 bg-emerald-50 text-emerald-800",
-  bounced: "border-gray-300 bg-white text-gray-600",
+  replied: "bg-emerald-200 text-black",
+  bounced: "bg-gray-200 text-black",
   // Completed: green.
-  completed: "border-emerald-300 bg-emerald-50 text-emerald-800",
-  stopped: "border-gray-300 bg-white text-gray-600",
+  completed: "bg-emerald-200 text-black",
+  stopped: "bg-gray-200 text-black",
 };
 
 function SendingStatusBadge({ status }: { status: SendingStatus }) {
@@ -65,11 +78,13 @@ function SendingStatusBadge({ status }: { status: SendingStatus }) {
 export function leadColumns({
   onSaveField,
   onOpenLead,
+  autofillValues,
+  autofillNotices,
 }: LeadColumnActions): ColumnDef<LeadRow>[] {
   return [
     {
       accessorKey: "full_name",
-      header: "Full name",
+      header: "Full Name",
       enableSorting: false,
       cell: ({ row }) => (
         <EditableCell
@@ -99,59 +114,124 @@ export function leadColumns({
       accessorKey: "email",
       header: "Email",
       enableSorting: false,
-      cell: ({ row }) => (
-        <EditableCell
-          value={row.original.email ?? ""}
-          fieldLabel="email"
-          rowLabel={row.original.full_name}
-          onSave={(value) => onSaveField(row.original.id, "email", value)}
-          validate={(value) => validateField("email", value)}
-          inputType="email"
-          maxLength={320}
-          displayClassName="text-gray-700"
-        />
-      ),
+      cell: ({ row }) => {
+        const transient = autofillValues?.get(`${row.original.id}:email`);
+        const notice =
+          autofillNotices?.get(`${row.original.id}:email`) ?? null;
+
+        return (
+          <EditableCell
+            value={row.original.email ?? transient ?? ""}
+            fieldLabel="email"
+            rowLabel={row.original.full_name}
+            onSave={(value) => onSaveField(row.original.id, "email", value)}
+            validate={(value) => validateField("email", value)}
+            inputType="email"
+            maxLength={320}
+            displayClassName="text-gray-700"
+            notice={notice}
+          />
+        );
+      },
     },
     {
       accessorKey: "company",
       header: "Company",
       enableSorting: false,
-      cell: ({ row }) => (
-        <EditableCell
-          value={row.original.company ?? ""}
-          fieldLabel="company"
-          rowLabel={row.original.full_name}
-          onSave={(value) => onSaveField(row.original.id, "company", value)}
-          validate={(value) => validateField("company", value)}
-          maxLength={200}
-          placeholder="Company"
-        />
-      ),
+      cell: ({ row }) => {
+        const transient = autofillValues?.get(`${row.original.id}:company`);
+        const notice =
+          autofillNotices?.get(`${row.original.id}:company`) ?? null;
+
+        return (
+          <EditableCell
+            value={row.original.company ?? transient ?? ""}
+            fieldLabel="company"
+            rowLabel={row.original.full_name}
+            onSave={(value) => onSaveField(row.original.id, "company", value)}
+            validate={(value) => validateField("company", value)}
+            maxLength={200}
+            placeholder="Company"
+            notice={notice}
+          />
+        );
+      },
     },
     {
       accessorKey: "job_title",
-      header: "Job title",
+      header: "Job Title",
       enableSorting: false,
-      cell: ({ row }) => (
-        <EditableCell
-          value={row.original.job_title ?? ""}
-          fieldLabel="job title"
-          rowLabel={row.original.full_name}
-          onSave={(value) => onSaveField(row.original.id, "job_title", value)}
-          validate={(value) => validateField("job_title", value)}
-          maxLength={200}
-          placeholder="Job title"
-        />
-      ),
+      cell: ({ row }) => {
+        const transient = autofillValues?.get(`${row.original.id}:job_title`);
+        const notice =
+          autofillNotices?.get(`${row.original.id}:job_title`) ?? null;
+
+        return (
+          <EditableCell
+            value={row.original.job_title ?? transient ?? ""}
+            fieldLabel="job title"
+            rowLabel={row.original.full_name}
+            onSave={(value) => onSaveField(row.original.id, "job_title", value)}
+            validate={(value) => validateField("job_title", value)}
+            maxLength={200}
+            placeholder="Job title"
+            notice={notice}
+          />
+        );
+      },
+    },
+    {
+      accessorKey: "location",
+      header: "Location",
+      enableSorting: false,
+      cell: ({ row }) => {
+        const transient = autofillValues?.get(`${row.original.id}:location`);
+        const notice =
+          autofillNotices?.get(`${row.original.id}:location`) ?? null;
+
+        return (
+          <EditableCell
+            value={row.original.location ?? transient ?? ""}
+            fieldLabel="location"
+            rowLabel={row.original.full_name}
+            onSave={(value) => onSaveField(row.original.id, "location", value)}
+            validate={(value) => validateField("location", value)}
+            maxLength={200}
+            placeholder="City, State"
+            notice={notice}
+          />
+        );
+      },
     },
     {
       accessorKey: "linkedin_url",
       header: "LinkedIn",
       enableSorting: false,
       cell: ({ row }) => {
-        const url = row.original.linkedin_url;
-        if (url === null) {
-          return <span className="text-gray-500">—</span>;
+        const transient = autofillValues?.get(
+          `${row.original.id}:linkedin_url`,
+        );
+        const notice =
+          autofillNotices?.get(`${row.original.id}:linkedin_url`) ?? null;
+        const url = row.original.linkedin_url ?? transient ?? null;
+
+        // Empty: double-click to paste a profile URL. Filled: the anchor opens
+        // the profile on click.
+        if (url === null || url === "") {
+          return (
+            <EditableCell
+              value=""
+              fieldLabel="LinkedIn URL"
+              rowLabel={row.original.full_name}
+              onSave={(value) =>
+                onSaveField(row.original.id, "linkedin_url", value)
+              }
+              validate={(value) => validateField("linkedin_url", value)}
+              maxLength={500}
+              placeholder="linkedin.com/in/name"
+              notice={notice}
+            />
+          );
         }
 
         return (
@@ -167,8 +247,22 @@ export function leadColumns({
       },
     },
     {
+      accessorKey: "priority",
+      header: "Priority",
+      enableSorting: false,
+      cell: ({ row }) => (
+        <PriorityCell
+          priority={row.original.priority}
+          leadName={row.original.full_name}
+          onSelect={(priority) =>
+            onSaveField(row.original.id, "priority", priority)
+          }
+        />
+      ),
+    },
+    {
       accessorKey: "sending_status",
-      header: "Sending status",
+      header: "Sending Status",
       enableSorting: false,
       cell: ({ row }) => (
         <SendingStatusBadge status={row.original.sending_status} />

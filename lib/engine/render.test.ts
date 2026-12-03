@@ -132,14 +132,24 @@ describe("renderEmail pixel and text", () => {
     expect(result.html).not.toContain("<img");
   });
 
-  it("derives plain text from the rendered HTML", () => {
+  it("derives plain text from the rendered HTML, keeping paragraph breaks", () => {
     const result = renderEmail({
       subject: "Hi",
-      bodyHtml: "<p>Hello <strong>{{first_name}}</strong></p>",
+      bodyHtml: "<p>Hello <strong>{{first_name}}</strong></p><p>See you soon.</p>",
       lead,
     });
 
-    expect(result.text).toBe("Hello Jane");
+    expect(result.text).toBe("Hello Jane\n\nSee you soon.");
+  });
+
+  it("leaves the HTML a bare fragment for the preview editors", () => {
+    const result = renderEmail({
+      subject: "Hi",
+      bodyHtml: "<p>Hello</p>",
+      lead,
+    });
+
+    expect(result.html).toBe("<p>Hello</p>");
   });
 });
 
@@ -211,6 +221,46 @@ describe("renderEmail opt-out line", () => {
     expect(result.html.indexOf("Unsubscribe</a>")).toBeLessThan(
       result.html.indexOf("<img"),
     );
+  });
+});
+
+describe("renderEmail signature", () => {
+  it("appends the signature before the opt-out line and pixel", () => {
+    const optOutUrl = "https://app.example.com/u/abc123";
+    const pixelUrl = "https://app.example.com/api/t/o/abc123.png";
+    const result = renderEmail({
+      subject: "Hi",
+      bodyHtml: "<p>Body</p>",
+      lead,
+      signatureHtml: "<p>Ben<br>Gatherer</p>",
+      optOutUrl,
+      pixelUrl,
+    });
+
+    expect(result.html).toContain(
+      '<p>Body</p><div style="margin-top:16px"><p>Ben<br>Gatherer</p></div>',
+    );
+    expect(result.html.indexOf("Ben")).toBeLessThan(
+      result.html.indexOf("Don't want these emails?"),
+    );
+    expect(result.html.indexOf("Unsubscribe</a>")).toBeLessThan(
+      result.html.indexOf("<img"),
+    );
+    expect(result.text).toBe(
+      `Body\n\nBen\nGatherer\n\nDon't want these emails? Unsubscribe: ${optOutUrl}`,
+    );
+  });
+
+  it("adds nothing when the signature is empty", () => {
+    const result = renderEmail({
+      subject: "Hi",
+      bodyHtml: "<p>Body</p>",
+      lead,
+      signatureHtml: "<p></p>",
+    });
+
+    expect(result.html).toBe("<p>Body</p>");
+    expect(result.text).toBe("Body");
   });
 });
 

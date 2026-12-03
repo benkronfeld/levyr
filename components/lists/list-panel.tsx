@@ -68,6 +68,8 @@ interface ListPanelProps {
   basePath: string;
   tree: ListTree;
   selectedListId: string | null;
+  /** Kept on list links so switching lists does not change the page size. */
+  pageSize?: number;
 }
 
 type FolderDialogState =
@@ -149,9 +151,19 @@ export function ListPanel({
   basePath,
   tree,
   selectedListId,
+  pageSize,
 }: ListPanelProps) {
   const router = useRouter();
   const [collapsedFolderIds, setCollapsedFolderIds] = useState<string[]>([]);
+
+  /** A list link that keeps the current page size across a list switch. */
+  function listHref(listId: string | null): string {
+    const params = new URLSearchParams();
+    if (listId !== null) params.set("list_id", listId);
+    if (pageSize !== undefined) params.set("page_size", String(pageSize));
+    const query = params.toString();
+    return query === "" ? basePath : `${basePath}?${query}`;
+  }
   const [folderDialog, setFolderDialog] = useState<FolderDialogState | null>(
     null,
   );
@@ -778,7 +790,7 @@ export function ListPanel({
           throw new Error("The list could not be created. Try again.");
         }
         setListDialog(null);
-        router.push(`${basePath}?list_id=${created.id}`);
+        router.push(listHref(created.id));
         router.refresh();
       } else {
         const result = await apiRequest<{ list: AudienceList }>(
@@ -817,7 +829,7 @@ export function ListPanel({
         deleteTarget.kind === "list" &&
         deleteTarget.list.id === selectedListId;
       setDeleteTarget(null);
-      if (removedSelectedList) router.replace(basePath);
+      if (removedSelectedList) router.replace(listHref(null));
       router.refresh();
     } catch (mutationError) {
       setError(messageFrom(mutationError));
@@ -852,7 +864,7 @@ export function ListPanel({
           onDragStart={(event) => event.preventDefault()}
         >
           <Link
-            href={`${basePath}?list_id=${list.id}`}
+            href={listHref(list.id)}
             draggable={false}
             aria-current={selected ? "page" : undefined}
             className={cn(

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Loader2Icon } from "lucide-react";
 
@@ -9,7 +9,13 @@ import { SearchInput } from "@/components/common/search-input";
 import { Button } from "@/components/ui/button";
 import { folderNameForList, flattenLists } from "@/lib/lists/tree";
 import type { ListTree } from "@/lib/lists/types";
-import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
+import { DEFAULT_PAGE_SIZE, isPageSizeOption } from "@/lib/pagination";
+import {
+  getPageSizeServerSnapshot,
+  getPageSizeSnapshot,
+  rememberPageSize,
+  subscribeToPageSize,
+} from "@/lib/pagination-preference-client";
 import type {
   AudienceClassification,
   AudienceEntry,
@@ -78,6 +84,15 @@ export function AudienceStage({
   }>({ listId: activeListId, page: 1 });
   const [pickerOpen, setPickerOpen] = useState(false);
 
+  // The footer picker writes a cookie; this table subscribes so it follows a
+  // choice made on another table without a remount or an effect.
+  const rememberedPageSize = useSyncExternalStore(
+    subscribeToPageSize,
+    getPageSizeSnapshot,
+    getPageSizeServerSnapshot,
+  );
+  const pageSize = rememberedPageSize ?? DEFAULT_PAGE_SIZE;
+
   const lists = useMemo(() => flattenLists(listTree), [listTree]);
   const activeList =
     lists.find((list) => list.id === activeListId) ?? null;
@@ -98,11 +113,11 @@ export function AudienceStage({
 
   const page =
     pageState.listId === activeListId ? pageState.page : 1;
-  const pageCount = Math.max(1, Math.ceil(filtered.length / DEFAULT_PAGE_SIZE));
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, pageCount);
   const pageRows = filtered.slice(
-    (safePage - 1) * DEFAULT_PAGE_SIZE,
-    safePage * DEFAULT_PAGE_SIZE,
+    (safePage - 1) * pageSize,
+    safePage * pageSize,
   );
 
   function handleQuery(value: string) {
@@ -112,6 +127,12 @@ export function AudienceStage({
 
   function handlePageChange(page: number) {
     setPageState({ listId: activeListId, page });
+  }
+
+  function handlePageSizeChange(next: number) {
+    if (!isPageSizeOption(next)) return;
+    rememberPageSize(next);
+    setPageState({ listId: activeListId, page: 1 });
   }
 
   const columns = useMemo(() => audienceColumns(), []);
@@ -231,9 +252,10 @@ export function AudienceStage({
                 columns={columns}
                 data={pageRows}
                 page={safePage}
-                pageSize={DEFAULT_PAGE_SIZE}
+                pageSize={pageSize}
                 total={filtered.length}
                 onPageChange={handlePageChange}
+                onPageSizeChange={handlePageSizeChange}
                 emptyMessage={
                   query.trim() === ""
                     ? "This list has no people."

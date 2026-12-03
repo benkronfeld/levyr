@@ -43,7 +43,7 @@ import {
   uploadAttachment,
   validateUploadFile,
 } from "@/lib/uploads/client";
-import { UPLOAD_ACCEPT } from "@/lib/uploads/schema";
+import { IMAGE_ACCEPT, UPLOAD_ACCEPT } from "@/lib/uploads/schema";
 import { normalizeOptionalHttpUrl } from "@/lib/validation/url";
 import { cn } from "@/lib/utils";
 
@@ -65,6 +65,13 @@ interface TemplateComposerProps {
   disabled?: boolean;
   /** Editor min-height utility, for example `min-h-[160px]` for an Inbox reply. */
   editorMinHeightClass?: string;
+  /**
+   * `minimal` keeps bold, italic, link, and image only (the mailbox signature
+   * dialog); `full` is the template and sequence editor.
+   */
+  toolbar?: "full" | "minimal";
+  /** Accessible name for the editor; defaults to "Email body". */
+  bodyLabel?: string;
 }
 
 const EDITOR_CONTENT_CLASS = [
@@ -143,7 +150,10 @@ export function TemplateComposer({
   bodyError,
   disabled = false,
   editorMinHeightClass = "min-h-[320px]",
+  toolbar = "full",
+  bodyLabel = "Email body",
 }: TemplateComposerProps) {
+  const minimalToolbar = toolbar === "minimal";
   const subjectId = useId();
   const subjectErrorId = useId();
   const bodyErrorId = useId();
@@ -189,7 +199,7 @@ export function TemplateComposer({
     editorProps: {
       attributes: {
         class: `${editorMinHeightClass} ${EDITOR_CONTENT_CLASS}`,
-        "aria-label": "Email body",
+        "aria-label": bodyLabel,
         role: "textbox",
         "aria-multiline": "true",
       },
@@ -267,6 +277,11 @@ export function TemplateComposer({
     // Allow picking the same file again after a failure.
     event.target.value = "";
     if (file === null || editor === null) return;
+
+    if (minimalToolbar && !file.type.startsWith("image/")) {
+      setUploadError("Choose an image file.");
+      return;
+    }
 
     const validationError = validateUploadFile(file);
     if (validationError !== null) {
@@ -369,31 +384,35 @@ export function TemplateComposer({
         >
           <ItalicIcon aria-hidden="true" />
         </ToolbarButton>
-        <ToolbarButton
-          label="Underline"
-          active={editor?.isActive("underline") ?? false}
-          disabled={inactive}
-          onClick={() => editor?.chain().focus().toggleUnderline().run()}
-        >
-          <UnderlineIcon aria-hidden="true" />
-        </ToolbarButton>
-        <span className="mx-1 h-4 w-px bg-gray-200" aria-hidden="true" />
-        <ToolbarButton
-          label="Bulleted list"
-          active={editor?.isActive("bulletList") ?? false}
-          disabled={inactive}
-          onClick={() => editor?.chain().focus().toggleBulletList().run()}
-        >
-          <ListIcon aria-hidden="true" />
-        </ToolbarButton>
-        <ToolbarButton
-          label="Numbered list"
-          active={editor?.isActive("orderedList") ?? false}
-          disabled={inactive}
-          onClick={() => editor?.chain().focus().toggleOrderedList().run()}
-        >
-          <ListOrderedIcon aria-hidden="true" />
-        </ToolbarButton>
+        {minimalToolbar ? null : (
+          <>
+            <ToolbarButton
+              label="Underline"
+              active={editor?.isActive("underline") ?? false}
+              disabled={inactive}
+              onClick={() => editor?.chain().focus().toggleUnderline().run()}
+            >
+              <UnderlineIcon aria-hidden="true" />
+            </ToolbarButton>
+            <span className="mx-1 h-4 w-px bg-gray-200" aria-hidden="true" />
+            <ToolbarButton
+              label="Bulleted list"
+              active={editor?.isActive("bulletList") ?? false}
+              disabled={inactive}
+              onClick={() => editor?.chain().focus().toggleBulletList().run()}
+            >
+              <ListIcon aria-hidden="true" />
+            </ToolbarButton>
+            <ToolbarButton
+              label="Numbered list"
+              active={editor?.isActive("orderedList") ?? false}
+              disabled={inactive}
+              onClick={() => editor?.chain().focus().toggleOrderedList().run()}
+            >
+              <ListOrderedIcon aria-hidden="true" />
+            </ToolbarButton>
+          </>
+        )}
         <span className="mx-1 h-4 w-px bg-gray-200" aria-hidden="true" />
         <ToolbarButton
           label="Insert link"
@@ -403,27 +422,31 @@ export function TemplateComposer({
           <LinkIcon aria-hidden="true" />
         </ToolbarButton>
         <ToolbarButton
-          label="Insert image or file"
+          label={minimalToolbar ? "Insert image" : "Insert image or file"}
           disabled={inactive}
           onClick={() => openUrlDialog("image")}
         >
           <ImageIcon aria-hidden="true" />
         </ToolbarButton>
-        <span className="mx-1 h-4 w-px bg-gray-200" aria-hidden="true" />
-        <ToolbarButton
-          label="Undo"
-          disabled={inactive || !(editor?.can().undo() ?? false)}
-          onClick={() => editor?.chain().focus().undo().run()}
-        >
-          <Undo2Icon aria-hidden="true" />
-        </ToolbarButton>
-        <ToolbarButton
-          label="Redo"
-          disabled={inactive || !(editor?.can().redo() ?? false)}
-          onClick={() => editor?.chain().focus().redo().run()}
-        >
-          <Redo2Icon aria-hidden="true" />
-        </ToolbarButton>
+        {minimalToolbar ? null : (
+          <>
+            <span className="mx-1 h-4 w-px bg-gray-200" aria-hidden="true" />
+            <ToolbarButton
+              label="Undo"
+              disabled={inactive || !(editor?.can().undo() ?? false)}
+              onClick={() => editor?.chain().focus().undo().run()}
+            >
+              <Undo2Icon aria-hidden="true" />
+            </ToolbarButton>
+            <ToolbarButton
+              label="Redo"
+              disabled={inactive || !(editor?.can().redo() ?? false)}
+              onClick={() => editor?.chain().focus().redo().run()}
+            >
+              <Redo2Icon aria-hidden="true" />
+            </ToolbarButton>
+          </>
+        )}
       </div>
 
       <EditorContent editor={editor} />
@@ -523,11 +546,17 @@ export function TemplateComposer({
         >
           <DialogHeader>
             <DialogTitle>
-              {urlKind === "image" ? "Insert image or file" : "Insert link"}
+              {urlKind === "image"
+                ? minimalToolbar
+                  ? "Insert image"
+                  : "Insert image or file"
+                : "Insert link"}
             </DialogTitle>
             <DialogDescription>
               {urlKind === "image"
-                ? "Upload a file or paste the URL of an image that is already online."
+                ? minimalToolbar
+                  ? "Upload an image or paste the URL of an image that is already online."
+                  : "Upload a file or paste the URL of an image that is already online."
                 : "Paste a web address. Select text first to turn it into a link."}
             </DialogDescription>
           </DialogHeader>
@@ -555,7 +584,7 @@ export function TemplateComposer({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept={UPLOAD_ACCEPT}
+                  accept={minimalToolbar ? IMAGE_ACCEPT : UPLOAD_ACCEPT}
                   className="hidden"
                   disabled={uploading}
                   aria-label="Upload a file"

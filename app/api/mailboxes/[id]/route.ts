@@ -3,11 +3,8 @@ import { z } from "zod";
 
 import { apiOwnerGate } from "@/lib/api/owner";
 import { apiError, fieldErrors, json, parseJson } from "@/lib/api/responses";
-import { mailboxCapSchema } from "@/lib/settings/schema";
-import {
-  disconnectMailbox,
-  updateMailboxDailyCap,
-} from "@/lib/supabase/mailboxes";
+import { mailboxUpdateSchema } from "@/lib/settings/schema";
+import { disconnectMailbox, updateMailbox } from "@/lib/supabase/mailboxes";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,7 +22,7 @@ function logFailure(operation: string, error: unknown): void {
   );
 }
 
-/** PATCH /api/mailboxes/:id  { daily_cap } */
+/** PATCH /api/mailboxes/:id  { daily_cap?, signature? } */
 export async function PATCH(
   request: Request,
   context: RouteContext,
@@ -45,7 +42,7 @@ export async function PATCH(
     });
   }
 
-  const parsed = mailboxCapSchema.safeParse(body);
+  const parsed = mailboxUpdateSchema.safeParse(body);
   if (!parsed.success) {
     return apiError("invalid_request", 400, {
       field_errors: fieldErrors(parsed.error),
@@ -53,7 +50,7 @@ export async function PATCH(
   }
 
   try {
-    const mailbox = await updateMailboxDailyCap(id, parsed.data.daily_cap);
+    const mailbox = await updateMailbox(id, parsed.data);
     if (mailbox === null) return apiError("mailbox_not_found", 404);
     return json({ mailbox });
   } catch (error) {
