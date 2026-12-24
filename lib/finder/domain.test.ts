@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  bioSearchQuery,
-  normalizeDomain,
-  normalizeFullName,
-} from "./domain";
+import { normalizeDomain, normalizeFullName } from "./domain";
 
 describe("normalizeDomain", () => {
   it("normalizes common pasted forms", () => {
@@ -26,13 +22,5 @@ describe("normalizeDomain", () => {
 describe("normalizeFullName", () => {
   it("collapses whitespace so cache keys match", () => {
     expect(normalizeFullName("  Jane   Doe ")).toBe("Jane Doe");
-  });
-});
-
-describe("bioSearchQuery", () => {
-  it("quotes the name and includes the domain", () => {
-    expect(bioSearchQuery("Jane Doe", "acme.com")).toBe(
-      '"Jane Doe" acme.com',
-    );
   });
 });

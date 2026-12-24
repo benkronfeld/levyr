@@ -749,12 +749,12 @@ export function SequenceWizard({
       <h1 className="sr-only">
         {mode === "create" ? "New sequence" : "Edit sequence"}
       </h1>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <Link
             href="/sequences"
             aria-label="Back to sequences"
-            className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 hover:text-black"
+            className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             <ArrowLeftIcon className="size-4" aria-hidden="true" />
           </Link>
@@ -772,7 +772,7 @@ export function SequenceWizard({
                   ? undefined
                   : "sequence-name-error"
               }
-              className="h-7 w-full max-w-md rounded-sm border-0 px-1 text-lg font-medium tracking-tight text-black shadow-none hover:bg-gray-50 focus-visible:bg-gray-50 focus-visible:ring-0 md:text-lg"
+              className="h-7 w-full max-w-md rounded-sm border-0 px-1 text-lg font-medium tracking-tight text-foreground shadow-none hover:bg-accent focus-visible:bg-accent focus-visible:ring-0 md:text-lg"
             />
             {audienceErrors.name === undefined ? null : (
               <p
@@ -848,7 +848,7 @@ export function SequenceWizard({
         />
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
         <div className="flex items-center gap-3">
           <Button
             type="button"

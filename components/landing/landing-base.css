@@ -1,0 +1,65 @@
+@scope (.landing-root) {
+  :scope {
+    --lp-bg: #121212;
+    --lp-surface: #1a1a1a;
+    --lp-surface-raised: #202020;
+    --lp-border: #2a2a2a;
+    --lp-border-soft: #212121;
+    --lp-border-strong: #3d3d3d;
+    --lp-text: #ffffff;
+    --lp-text-soft: #c9c9c9;
+    --lp-muted: #a3a3a3;
+    --lp-dim: #858585;
+    --lp-green: #34d399;
+    --lp-green-soft: #6ee7b7;
+    --lp-amber: #f0b64a;
+    --lp-max: 1120px;
+    --lp-gutter: clamp(20px, 5vw, 48px);
+
+    isolation: isolate;
+    overflow-x: clip;
+    background: var(--lp-bg);
+    color: var(--lp-text);
+    font-family: var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  :scope *,
+  :scope *::before,
+  :scope *::after {
+    box-sizing: border-box;
+  }
+
+  /* Tailwind's preflight strips browser defaults; restore what the sections rely on. */
+  :where(h1, h2, h3, h4, p, ul, ol, dl, dd, figure) {
+    margin: revert;
+  }
+
+  :where(ol, ul) {
+    list-style: revert;
+    padding: revert;
+  }
+
+  :where(h1, h2, h3, h4) {
+    font-size: revert;
+    font-weight: 600;
+  }
+
+  :where(a) {
+    color: inherit;
+    text-decoration: revert;
+  }
+
+  :scope section[id] {
+    scroll-margin-top: 76px;
+  }
+
+  :scope a:focus-visible,
+  :scope button:focus-visible {
+    outline: 2px solid #ffffff;
+    outline-offset: 3px;
+  }
+}

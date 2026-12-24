@@ -21,10 +21,10 @@ const LABELS: Record<DisplayStatus, string> = {
 const STATUS_CLASS: Record<DisplayStatus, string> = {
   // Yellow means not started yet.
   draft: "bg-amber-200 text-black",
-  // Gatherer blue means underway.
-  active: "bg-brand-soft text-black",
-  // Paused is still underway, so it keeps the blue family in a quieter tone.
-  paused: "bg-sky-100 text-black",
+  // The white brand accent means underway.
+  active: "bg-brand text-black",
+  // Paused is still underway, so it keeps the brand family in a quieter tone.
+  paused: "bg-brand-soft text-black",
   // Green means finished.
   completed: "bg-emerald-200 text-black",
 };
@@ -37,7 +37,7 @@ export function displayStatus(
   return status === "active" && pausedAt !== null ? "paused" : status;
 }
 
-/** Status pill: Draft yellow, Active/Paused brand blue, Finished green. */
+/** Status pill: Draft yellow, Active/Paused white brand, Finished green. */
 export function SequenceStatusBadge({
   status,
   pausedAt,

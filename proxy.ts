@@ -80,6 +80,11 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     return NextResponse.next();
   }
 
+  // The landing page at "/" is public and static; it needs no auth check.
+  if (pathname === "/") {
+    return NextResponse.next();
+  }
+
   let response = NextResponse.next({ request });
   let email: string | null = null;
 

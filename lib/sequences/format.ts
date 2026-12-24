@@ -12,16 +12,15 @@ export function formatRate(rate: number | null): string {
 
 /**
  * Text tone for a rate (a 0..1 fraction), so performance reads at a glance:
- * red at 0, amber under half, Gatherer blue under 100%, green at 100%. A
- * missing rate stays neutral gray. Counts (sends, enrollments) are never
- * colored.
+ * red at 0, amber under half, white under 100%, green at 100%. A missing rate
+ * stays neutral gray. Counts (sends, enrollments) are never colored.
  */
 export function rateToneClass(rate: number | null): string {
-  if (rate === null || !Number.isFinite(rate)) return "text-gray-700";
-  if (rate <= 0) return "text-red-600";
-  if (rate < 0.5) return "text-amber-600";
-  if (rate < 1) return "text-brand-hover";
-  return "text-emerald-600";
+  if (rate === null || !Number.isFinite(rate)) return "text-muted-foreground";
+  if (rate <= 0) return "text-red-400";
+  if (rate < 0.5) return "text-amber-400";
+  if (rate < 1) return "text-foreground";
+  return "text-emerald-400";
 }
 
 export interface FormattedPerformance {

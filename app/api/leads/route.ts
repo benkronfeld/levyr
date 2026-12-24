@@ -2,15 +2,33 @@ import type { NextRequest } from "next/server";
 
 import { apiOwnerGate } from "@/lib/api/owner";
 import { apiError, fieldErrors, json, parseJson } from "@/lib/api/responses";
-import { leadCreateSchema, leadListQuerySchema } from "@/lib/leads/schema";
-import { createLead, listLeads } from "@/lib/supabase/leads";
+import { AiProviderError } from "@/lib/ai/deepseek";
+import {
+  ImportEmptyError,
+  ImportUrlError,
+} from "@/lib/import/service";
+import {
+  classifyIdentifier,
+  leadAutoCreateSchema,
+} from "@/lib/leads/auto-create";
+import { addLeadFromIdentifier } from "@/lib/leads/add-service";
+import { leadListQuerySchema } from "@/lib/leads/schema";
+import { listLeads } from "@/lib/supabase/leads";
 import { getList } from "@/lib/supabase/lists";
 import { DataError, statusForDataError } from "@/lib/supabase/pg-errors";
+import { ProviderError } from "@/lib/providers/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const DUPLICATE_EMAIL_MESSAGE = "A lead with this email already exists.";
+const LINKEDIN_MESSAGE = "Paste a LinkedIn profile URL.";
+const DOMAIN_MESSAGE = "Enter a company domain like acme.com.";
+
+const NOT_LINKEDIN_MESSAGE = "Paste a linkedin.com URL.";
+const WRONG_KIND_MESSAGE =
+  "That looks like a company page. Use a LinkedIn profile URL.";
 
 function logFailure(operation: string, error: unknown): void {
   console.error(
@@ -71,17 +89,57 @@ export async function POST(request: Request): Promise<Response> {
     });
   }
 
-  const parsed = leadCreateSchema.safeParse(body);
+  const parsed = leadAutoCreateSchema.safeParse(body);
   if (!parsed.success) {
     return apiError("invalid_request", 400, {
       field_errors: fieldErrors(parsed.error),
     });
   }
 
+  const identifier = classifyIdentifier(parsed.data.identifier);
+  if (identifier.kind === "invalid_linkedin" || identifier.kind === "invalid_domain") {
+    return apiError("invalid_request", 400, {
+      field_errors: {
+        identifier:
+          identifier.kind === "invalid_linkedin" ? LINKEDIN_MESSAGE : DOMAIN_MESSAGE,
+      },
+    });
+  }
+
   try {
-    const lead = await createLead(parsed.data);
+    const lead = await addLeadFromIdentifier({
+      full_name: parsed.data.full_name,
+      identifier,
+      list_ids: parsed.data.list_ids,
+    });
     return json({ lead }, 201);
   } catch (error) {
+    if (error instanceof ImportUrlError) {
+      if (error.code === "wrong_url_kind") {
+        return apiError("wrong_url_kind", 400, {
+          message: WRONG_KIND_MESSAGE,
+        });
+      }
+      return apiError("not_linkedin_url", 400, {
+        message: NOT_LINKEDIN_MESSAGE,
+      });
+    }
+
+    if (error instanceof ImportEmptyError) {
+      return apiError("import_no_results", 422);
+    }
+
+    if (error instanceof ProviderError) {
+      if (error.kind === "no_result") {
+        return apiError("import_no_results", 422);
+      }
+      return apiError("import_unavailable", 502);
+    }
+
+    if (error instanceof AiProviderError) {
+      return apiError("import_unavailable", 502);
+    }
+
     if (error instanceof DataError) {
       if (error.code === "duplicate_email") {
         return apiError("duplicate_email", 409, {
@@ -93,6 +151,7 @@ export async function POST(request: Request): Promise<Response> {
       }
       return apiError(error.code, statusForDataError(error.code));
     }
+
     logFailure("POST /api/leads", error);
     return apiError("internal_error", 500);
   }

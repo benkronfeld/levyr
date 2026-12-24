@@ -13,20 +13,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  companyCreateSchema,
-  companyUpdateSchema,
-} from "@/lib/companies/schema";
+import { companyUpdateSchema } from "@/lib/companies/schema";
 import type { CompanyRow } from "@/lib/companies/types";
-
-type CompanyDialogMode = "create" | "edit";
 
 interface CompanyDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  mode: CompanyDialogMode;
-  company?: CompanyRow | null;
-  listId?: string | null;
+  company: CompanyRow;
   onSaved: () => void;
 }
 
@@ -93,29 +86,21 @@ function FieldError({ message }: { message?: string }) {
 }
 
 interface CompanyFormProps {
-  mode: CompanyDialogMode;
-  company: CompanyRow | null;
-  listId: string | null;
+  company: CompanyRow;
   onSaved: () => void;
   onCancel: () => void;
 }
 
-function CompanyForm({
-  mode,
-  company,
-  listId,
-  onSaved,
-  onCancel,
-}: CompanyFormProps) {
+function CompanyForm({ company, onSaved, onCancel }: CompanyFormProps) {
   const nameId = useId();
   const websiteId = useId();
   const locationId = useId();
   const sizeId = useId();
 
-  const [name, setName] = useState(company?.name ?? "");
-  const [website, setWebsite] = useState(company?.website ?? "");
-  const [location, setLocation] = useState(company?.location ?? "");
-  const [size, setSize] = useState(company?.size ?? "");
+  const [name, setName] = useState(company.name);
+  const [website, setWebsite] = useState(company.website ?? "");
+  const [location, setLocation] = useState(company.location ?? "");
+  const [size, setSize] = useState(company.size ?? "");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -125,51 +110,34 @@ function CompanyForm({
     setError(null);
     setFieldErrors({});
 
-    if (mode === "edit" && company === null) {
-      setError("Something went wrong. Try again.");
-      return;
-    }
-
-    if (mode === "create" && (listId === null || listId === "")) {
-      setError("Choose a list before adding a company.");
-      return;
-    }
-
-    const values = { name, website, location, size };
-    const parsed =
-      mode === "create"
-        ? companyCreateSchema.safeParse({ ...values, list_id: listId ?? "" })
-        : companyUpdateSchema.safeParse(values);
+    const parsed = companyUpdateSchema.safeParse({
+      name,
+      website,
+      location,
+      size,
+    });
 
     if (!parsed.success) {
-      const clientErrors = fieldErrorsFromZod(parsed.error);
-      setFieldErrors(clientErrors);
-      // The list is chosen by the page, not shown as a form field.
-      if (clientErrors.list_id !== undefined) setError(clientErrors.list_id);
+      setFieldErrors(fieldErrorsFromZod(parsed.error));
       return;
     }
 
     setPending(true);
     try {
-      const response = await fetch(
-        mode === "create" ? "/api/companies" : `/api/companies/${company?.id}`,
-        {
-          method: mode === "create" ? "POST" : "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json",
-          },
-          body: JSON.stringify(parsed.data),
+      const response = await fetch(`/api/companies/${company.id}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
         },
-      );
+        body: JSON.stringify(parsed.data),
+      });
 
       if (!response.ok) {
         const failure = await readFailure(response);
         setFieldErrors(failure.fieldErrors);
         if (Object.keys(failure.fieldErrors).length === 0) {
           setError(failure.message);
-        } else if (failure.fieldErrors.list_id !== undefined) {
-          setError(failure.fieldErrors.list_id);
         }
         return;
       }
@@ -184,10 +152,6 @@ function CompanyForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      {mode === "create" ? (
-        <input type="hidden" name="list_id" value={listId ?? ""} />
-      ) : null}
-
       <div className="space-y-1.5">
         <Label htmlFor={nameId}>Name</Label>
         <Input
@@ -264,43 +228,30 @@ function CompanyForm({
         >
           Cancel
         </Button>
-        <Button
-          type="submit"
-          variant={mode === "create" ? "brand" : "default"}
-          disabled={pending || name.trim().length === 0}
-        >
-          {pending
-            ? "Saving..."
-            : mode === "create"
-              ? "Add company"
-              : "Save changes"}
+        <Button type="submit" disabled={pending || name.trim().length === 0}>
+          {pending ? "Saving..." : "Save changes"}
         </Button>
       </DialogFooter>
     </form>
   );
 }
 
+/** Edits an existing company's own fields; membership is changed elsewhere. */
 export function CompanyDialog({
   open,
   onOpenChange,
-  mode,
-  company = null,
-  listId = null,
+  company,
   onSaved,
 }: CompanyDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent aria-describedby={undefined}>
         <DialogHeader>
-          <DialogTitle>
-            {mode === "create" ? "New company" : "Edit company"}
-          </DialogTitle>
+          <DialogTitle>Edit company</DialogTitle>
         </DialogHeader>
         <CompanyForm
-          key={mode === "create" ? "create" : (company?.id ?? "edit")}
-          mode={mode}
+          key={company.id}
           company={company}
-          listId={listId}
           onSaved={onSaved}
           onCancel={() => onOpenChange(false)}
         />

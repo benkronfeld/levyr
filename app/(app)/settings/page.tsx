@@ -10,9 +10,9 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Mailboxes" };
 
 const SIGN_OUT_BUTTON =
-  "inline-flex items-center justify-center rounded border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-black transition-colors hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1";
+  "inline-flex items-center justify-center rounded border border-border bg-card px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1";
 
-const SECTION_CARD = "rounded-lg border border-gray-200 bg-white p-6";
+const SECTION_CARD = "rounded-lg border border-border bg-card p-6";
 
 type SettingsPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -52,10 +52,10 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
       />
 
       <section aria-labelledby="settings-account-heading" className={SECTION_CARD}>
-        <h2 id="settings-account-heading" className="text-sm font-medium text-black">
+        <h2 id="settings-account-heading" className="text-sm font-medium text-foreground">
           Account
         </h2>
-        <p className="mt-1 text-sm text-gray-600">
+        <p className="mt-1 text-sm text-muted-foreground">
           Signing out ends the session in this browser. You can sign back in with your
           owner email and password.
         </p>

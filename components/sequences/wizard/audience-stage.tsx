@@ -153,29 +153,29 @@ export function AudienceStage({
     <div className="flex flex-col gap-4">
       <section
         aria-labelledby="audience-leads-heading"
-        className="rounded-lg border border-gray-200 bg-white p-5"
+        className="rounded-lg border border-border bg-card p-5"
         aria-busy={classificationLoading}
       >
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
           <div className="min-w-0">
             <h2
               id="audience-leads-heading"
-              className="text-sm font-medium text-black"
+              className="text-sm font-medium text-foreground"
             >
               Audience
             </h2>
             {activeList !== null ? (
-              <p className="text-xs text-gray-500">
+              <p className="text-xs text-muted-foreground">
                 {`${activeFolder === null ? "" : `${activeFolder} / `}${
                   activeList.name
-                } · ${activeList.member_count ?? 0} ${
+                }, ${activeList.member_count ?? 0} ${
                   (activeList.member_count ?? 0) === 1 ? "member" : "members"
                 }`}
               </p>
             ) : null}
           </div>
           <div className="flex shrink-0 items-center gap-3">
-            <span className="text-sm text-gray-700 tabular-nums">
+            <span className="text-sm text-foreground/90 tabular-nums">
               {selectedLeadIds.size} selected
             </span>
             <Button
@@ -191,7 +191,7 @@ export function AudienceStage({
 
         {activeListId === null ? (
           lists.length === 0 ? (
-            <p className="mt-4 text-sm text-gray-600">
+            <p className="mt-4 text-sm text-muted-foreground">
               <Link href="/leads" className="text-brand underline">
                 Create a list from People
               </Link>{" "}
@@ -201,7 +201,7 @@ export function AudienceStage({
         ) : classificationLoading && classification === null ? (
           <div
             role="status"
-            className="mt-4 flex items-center gap-2 text-sm text-gray-600"
+            className="mt-4 flex items-center gap-2 text-sm text-muted-foreground"
           >
             <Loader2Icon aria-hidden="true" className="size-4 animate-spin" />
             Loading people…
@@ -234,7 +234,7 @@ export function AudienceStage({
                 />
               </div>
               {counts !== null ? (
-                <p className="text-xs text-gray-500">
+                <p className="text-xs text-muted-foreground">
                   {(["included", "warned", "blocked", "suppressed"] as const)
                     .map(
                       (bucket) =>
@@ -242,7 +242,7 @@ export function AudienceStage({
                           bucket
                         ].toLowerCase()}`,
                     )
-                    .join(" · ")}
+                    .join(", ")}
                 </p>
               ) : null}
             </div>

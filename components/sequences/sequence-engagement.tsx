@@ -19,15 +19,15 @@ import { cn } from "@/lib/utils";
 
 const REPLIED_BADGE = "bg-emerald-200 text-black";
 const OPENED_BADGE = "bg-brand-soft text-black";
-const NONE_BADGE = "bg-gray-200 text-black";
+const NONE_BADGE = "bg-muted text-foreground";
 
 const MESSAGE_BADGE: Record<EngagementMessageStatus, string> = {
   scheduled: "bg-amber-200 text-black",
-  sending: "bg-brand-soft text-black",
+  sending: "bg-brand text-black",
   sent: "bg-emerald-200 text-black",
-  failed: "bg-gray-200 text-black",
-  cancelled: "bg-gray-200 text-black",
-  upcoming: "bg-gray-200 text-black",
+  failed: "bg-muted text-foreground",
+  cancelled: "bg-muted text-foreground",
+  upcoming: "bg-muted text-foreground",
 };
 
 const MESSAGE_LABEL: Record<EngagementMessageStatus, string> = {
@@ -96,7 +96,7 @@ function LastActivity({
   return (
     <span
       title={formatMessageDate(value, timeZone)}
-      className="hidden w-20 shrink-0 text-right text-xs text-gray-500 sm:block"
+      className="hidden w-20 shrink-0 text-right text-xs text-muted-foreground sm:block"
     >
       {formatRelativeTime(value, referenceNow, timeZone)}
     </span>
@@ -180,12 +180,12 @@ export function SequenceEngagement({
 
   if (contacts.length === 0) {
     return (
-      <p className="mt-3 text-sm text-gray-500">No contacts in this sequence.</p>
+      <p className="mt-3 text-sm text-muted-foreground">No contacts in this sequence.</p>
     );
   }
 
   return (
-    <ul className="mt-3 divide-y divide-gray-200">
+    <ul className="mt-3 divide-y divide-border">
       {contacts.map((row) => {
         const name = row.name ?? row.email;
         const showEmail = name !== row.email;
@@ -202,7 +202,7 @@ export function SequenceEngagement({
               onClick={() => toggle(row.enrollmentId)}
               aria-expanded={open}
               aria-controls={panelId}
-              className="flex w-full items-center gap-3 rounded-md px-1 py-2 text-left hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+              className="flex w-full items-center gap-3 rounded-md px-1 py-2 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
             >
               <ContactAvatar
                 name={name}
@@ -210,11 +210,11 @@ export function SequenceEngagement({
                 kind="person"
               />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium text-black">
+                <span className="block truncate text-sm font-medium text-foreground">
                   {name}
                 </span>
                 {showEmail ? (
-                  <span className="block truncate text-xs text-gray-500">
+                  <span className="block truncate text-xs text-muted-foreground">
                     {row.email}
                   </span>
                 ) : null}
@@ -239,7 +239,7 @@ export function SequenceEngagement({
               <ChevronRightIcon
                 aria-hidden="true"
                 className={cn(
-                  "size-4 shrink-0 text-gray-400 transition-transform",
+                  "size-4 shrink-0 text-muted-foreground/80 transition-transform",
                   open && "rotate-90",
                 )}
               />
@@ -248,7 +248,7 @@ export function SequenceEngagement({
             {open ? (
               <div id={panelId} className="mt-1 mb-2">
                 {loading ? (
-                  <p className="px-1 py-2 text-sm text-gray-500">
+                  <p className="px-1 py-2 text-sm text-muted-foreground">
                     Loading messages…
                   </p>
                 ) : error !== null ? (
@@ -267,7 +267,7 @@ export function SequenceEngagement({
                     </button>
                   </div>
                 ) : messages === null || messages.length === 0 ? (
-                  <p className="px-1 py-2 text-sm text-gray-500">
+                  <p className="px-1 py-2 text-sm text-muted-foreground">
                     No messages yet.
                   </p>
                 ) : (
@@ -277,11 +277,11 @@ export function SequenceEngagement({
                     {messages.map((message) => (
                       <li
                         key={message.id}
-                        className="rounded-lg border border-gray-200 bg-white px-4 py-4"
+                        className="rounded-lg border border-border bg-card px-4 py-4"
                       >
                         <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                           <span className="flex min-w-0 items-center gap-2">
-                            <span className="text-sm font-medium text-black">
+                            <span className="text-sm font-medium text-foreground">
                               {message.label}
                             </span>
                             <span
@@ -294,13 +294,13 @@ export function SequenceEngagement({
                             </span>
                           </span>
                           {messageDate(message, timeZone) !== "" ? (
-                            <span className="shrink-0 text-xs tabular-nums text-gray-500">
+                            <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
                               {messageDate(message, timeZone)}
                             </span>
                           ) : null}
                         </div>
 
-                        <p className="mb-2 text-sm font-medium text-black">
+                        <p className="mb-2 text-sm font-medium text-foreground">
                           {message.subject.trim() === ""
                             ? "(no subject)"
                             : message.subject}

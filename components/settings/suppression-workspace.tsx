@@ -104,10 +104,10 @@ export function SuppressionWorkspace({ data, q }: SuppressionWorkspaceProps) {
         header: "Entry",
         cell: ({ row }) => (
           <div className="min-w-0">
-            <p className="text-sm font-medium text-black">
+            <p className="text-sm font-medium text-foreground">
               {entryValue(row.original)}
             </p>
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-muted-foreground">
               {row.original.email !== null ? "Email" : "Domain"}
             </p>
           </div>
@@ -119,7 +119,7 @@ export function SuppressionWorkspace({ data, q }: SuppressionWorkspaceProps) {
         cell: ({ row }) => (
           <Badge
             variant="outline"
-            className="bg-gray-200 font-normal text-black capitalize"
+            className="bg-muted font-normal text-foreground capitalize"
           >
             {row.original.reason}
           </Badge>
@@ -129,7 +129,7 @@ export function SuppressionWorkspace({ data, q }: SuppressionWorkspaceProps) {
         id: "created",
         header: "Added",
         cell: ({ row }) => (
-          <span className="text-sm text-gray-600">
+          <span className="text-sm text-muted-foreground">
             {formatSettingDate(row.original.created_at)}
           </span>
         ),
@@ -201,8 +201,8 @@ export function SuppressionWorkspace({ data, q }: SuppressionWorkspaceProps) {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-gray-200 pb-3">
-        <h1 className="text-lg font-medium tracking-tight text-black">Suppression</h1>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border pb-3">
+        <h1 className="text-lg font-medium tracking-tight text-foreground">Suppression</h1>
         <div className="ml-auto flex w-full items-center gap-2 sm:w-auto">
           <div className="w-full sm:w-64 lg:w-72">
             <SearchInput

@@ -310,6 +310,10 @@ function sameCompany(left: string | null, right: string | null): boolean {
 const SIDE_ROLE =
   /\b(advisor|adviser|board member|board director|board of directors|consultant|mentor|investor|venture partner|operating partner|strategic advisor)\b/i;
 
+/** Common role words; a sparse title segment containing one is a job title. */
+const ROLE_WORD =
+  /\b(ceo|cto|cfo|coo|chief|founder|co-founder|president|engineer|manager|director|partner|analyst|consultant|designer|scientist|developer|architect|lead|head|owner|principal|officer|executive|intern|student|professor|researcher|advisor|adviser|board)\b/i;
+
 function isSideRole(title: string | null): boolean {
   return title !== null && SIDE_ROLE.test(title);
 }
@@ -468,6 +472,32 @@ export function formatLinkedInLocation(
   return result === "" || result.length > MAX_TEXT ? null : result;
 }
 
+/**
+ * A sparse LinkedIn result ("Name - Company | LinkedIn") uses the title to
+ * name the employer, not a job title. Returns that company when the snippet
+ * carries no experience or headline field to read instead, and null when the
+ * segment reads like a role ("CEO", "Software Engineer") or the title is not
+ * in the `Name - Segment` form.
+ */
+export function companyFromSparseTitle(
+  result: TavilyResult,
+): string | null {
+  if (EXPERIENCE_HEADING.test(result.content)) return null;
+  if (/^Headline:/im.test(result.content)) return null;
+
+  const title = collapse(
+    result.title.replace(/\s*[|·]\s*LinkedIn\s*$/i, ""),
+  );
+  const separator = title.indexOf(" - ");
+  if (separator === -1) return null;
+
+  const segment = cleanName(title.slice(separator + 3));
+  if (segment === null) return null;
+  if (/\bat\b/i.test(segment) || segment.includes(",")) return null;
+  if (ROLE_WORD.test(segment)) return null;
+  return segment;
+}
+
 export interface SnippetLead {
   full_name: string | null;
   company: string | null;
@@ -487,7 +517,12 @@ export function extractLeadFromSnippet(result: TavilyResult): SnippetLead {
     cleanText(matchLine(result.content, /^Headline:\s*(.+)$/im)) ??
     title.headline;
 
-  const fromHeadline = splitHeadline(headline);
+  // A sparse result's title segment is the employer, not a job title.
+  const sparseCompany = companyFromSparseTitle(result);
+  const fromHeadline =
+    sparseCompany === null
+      ? splitHeadline(headline)
+      : { jobTitle: null, company: sparseCompany };
   const main = chooseMainRole(result.content, headline, fromHeadline);
 
   return {

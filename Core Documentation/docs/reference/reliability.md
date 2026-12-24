@@ -1,6 +1,6 @@
 # Reliability, observability, and failure-proofing (planned — M9)
 
-> **Purpose:** Make Gatherer safe to run real networking through: every background job proves it ran, every silent breakage becomes visible, safety invariants are checked continuously, and recovery can never resend an email.
+> **Purpose:** Make Levyr safe to run real networking through: every background job proves it ran, every silent breakage becomes visible, safety invariants are checked continuously, and recovery can never resend an email.
 >
 > **Scope:** Requirements and the planned design for M9. It describes what will be built, not what exists. The milestone criteria are in spec §1.6 M9; status lives in `project_status.md`. This document does not change the production app, schema, or deployment until M9 starts.
 >
@@ -8,7 +8,7 @@
 
 ## What "reliable" means here
 
-Gatherer replaces a hosted outreach platform, so reliability has to be based on evidence, not on the happy path. Five properties define M9:
+Levyr replaces a hosted outreach platform, so reliability has to be based on evidence, not on the happy path. Five properties define M9:
 
 1. **No silent failure.** Every scheduled job and every send/poll outcome leaves a durable record. A job that stops firing, crashes, or does nothing is distinguishable from one that worked.
 2. **No unsafe recovery.** No path — automatic or manual — resends an email whose delivery is unknown. Reconciliation by RFC 822 Message-ID comes first.

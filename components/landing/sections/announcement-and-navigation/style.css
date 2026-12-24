@@ -1,0 +1,166 @@
+@keyframes announcement-and-navigation-dot {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.72);
+  }
+}
+
+@scope (.announcement-and-navigation-root) {
+  :scope {
+    isolation: isolate;
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: rgba(0, 0, 0, 0.72);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--lp-border-soft);
+    font-family: var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
+  }
+
+  .ann-nav-inner {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 24px;
+    width: 100%;
+    height: 64px;
+    padding: 0 var(--lp-gutter);
+  }
+
+  .ann-brand {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    height: 30px;
+    text-decoration: none;
+  }
+
+  .ann-logo {
+    display: block;
+    height: 24px;
+    width: auto;
+  }
+
+  .ann-links {
+    display: flex;
+    align-items: center;
+    justify-self: center;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .ann-link {
+    display: inline-flex;
+    align-items: center;
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 6px;
+    font-size: 14px;
+    line-height: 1;
+    color: var(--lp-muted);
+    text-decoration: none;
+    transition:
+      color 150ms ease,
+      background-color 150ms ease;
+  }
+
+  .ann-link:hover {
+    color: var(--lp-text);
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  .ann-actions {
+    display: flex;
+    align-items: center;
+    justify-self: end;
+    gap: 16px;
+  }
+
+  .ann-announcement {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    line-height: 1;
+    color: var(--lp-muted);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: color 150ms ease;
+  }
+
+  .ann-announcement:hover {
+    color: var(--lp-text);
+  }
+
+  .ann-announcement-dot {
+    display: block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--lp-green);
+    animation: announcement-and-navigation-dot 2.6s ease-in-out infinite;
+  }
+
+  .ann-signin {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 30px;
+    padding: 0 14px;
+    border-radius: 6px;
+    background: #ffffff;
+    color: #121212;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color 150ms ease;
+  }
+
+  .ann-signin:hover {
+    background: #d4d4d4;
+  }
+
+  @media (max-width: 940px) {
+    .ann-announcement {
+      display: none;
+    }
+  }
+
+  @media (max-width: 760px) {
+    .ann-nav-inner {
+      grid-template-columns: 1fr auto;
+      gap: 16px;
+      height: 58px;
+    }
+
+    .ann-links {
+      display: none;
+    }
+
+    .ann-logo {
+      height: 22px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ann-announcement-dot {
+      animation: none;
+    }
+
+    .ann-link,
+    .ann-announcement,
+    .ann-signin {
+      transition: none;
+    }
+  }
+}

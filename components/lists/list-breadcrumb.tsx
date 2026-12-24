@@ -174,7 +174,7 @@ function EditableName({ kind, value, onSave }: EditableNameProps) {
             width: `${Math.min(Math.max(draft.length + 1, 6), 40)}ch`,
           }}
           className={cn(
-            "h-8 min-w-0 rounded-sm border border-gray-300 bg-white px-1 text-lg font-medium tracking-tight text-black outline-none",
+            "h-8 min-w-0 rounded-sm border border-border bg-card px-1 text-lg font-medium tracking-tight text-foreground outline-none",
             "focus:border-brand focus:ring-2 focus:ring-brand/20",
             "disabled:opacity-60",
             error !== null && "border-destructive",
@@ -185,7 +185,7 @@ function EditableName({ kind, value, onSave }: EditableNameProps) {
           type="button"
           onClick={startEditing}
           aria-label={`Rename ${unit} ${displayValue}`}
-          className="min-w-0 max-w-full truncate rounded-sm text-left hover:bg-gray-100 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+          className="min-w-0 max-w-full truncate rounded-sm text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
         >
           {displayValue}
         </button>
@@ -264,7 +264,7 @@ export function ListBreadcrumb({
           onSave={(name) => saveName("folder", folder.id, name)}
         />
       )}
-      <span aria-hidden="true" className="shrink-0 text-gray-400">
+      <span aria-hidden="true" className="shrink-0 text-muted-foreground/80">
         /
       </span>
       <EditableName

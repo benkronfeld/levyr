@@ -32,18 +32,18 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
     : null;
 
   return (
-    <div className="rounded-lg border border-gray-200 bg-white p-6 sm:p-8">
+    <div className="rounded-lg border border-border bg-card p-6 sm:p-8">
       <Image
-        src="/Gatherer%20Caveman%20Logo%20(1).png"
-        alt="Gatherer"
-        width={2172}
-        height={724}
+        src="/levyr-logo-vector.png"
+        alt="Levyr"
+        width={4910}
+        height={1516}
         priority
         className="h-10 w-auto"
       />
 
       <h1 className="mt-6 text-xl font-medium tracking-tight">Sign in</h1>
-      <p className="mt-1 text-sm text-gray-600">Private access to Gatherer.</p>
+      <p className="mt-1 text-sm text-muted-foreground">Private access to Levyr.</p>
 
       <LoginForm next={nextPath} initialError={initialError} />
     </div>

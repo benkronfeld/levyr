@@ -17,13 +17,13 @@ import {
 const CHILD_LINK =
   "rounded-md text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1";
 
-const STACKED_ACTIVE = "bg-gray-100 font-medium text-black";
-const STACKED_INACTIVE = "text-gray-600 hover:bg-gray-50 hover:text-black";
+const STACKED_ACTIVE = "bg-secondary font-medium text-foreground";
+const STACKED_INACTIVE = "text-muted-foreground hover:bg-accent hover:text-foreground";
 
-// In the segmented control the sliding pill supplies the white background, so
-// the active tab only keeps its text treatment.
+// In the segmented control the sliding pill supplies the white accent, so the
+// active tab only keeps its text treatment.
 const TAB_ACTIVE = "font-medium text-black";
-const TAB_INACTIVE = "text-gray-600 hover:text-black";
+const TAB_INACTIVE = "text-muted-foreground hover:text-foreground";
 
 export function SubNav() {
   const pathname = usePathname();
@@ -90,7 +90,7 @@ export function SubNav() {
     };
   }, []);
 
-  // Finder has no sub-pages; sections without children render no second column.
+  // Sections without children render no second column.
   if (!section || section.children.length === 0) return null;
 
   // Leads and Sequences use a narrower column on desktop so the workspace
@@ -101,13 +101,13 @@ export function SubNav() {
   return (
     <aside
       className={cn(
-        "shrink-0 border-b border-gray-200 bg-white px-3 py-2 md:sticky md:top-0 md:h-screen md:overflow-y-auto md:border-r md:border-b-0 md:py-6",
+        "shrink-0 border-b border-border bg-card px-3 py-2 md:sticky md:top-0 md:h-screen md:overflow-y-auto md:border-r md:border-b-0 md:py-6",
         compact ? "md:w-[12.6rem] md:px-3" : "md:w-[16.8rem] md:px-4",
       )}
     >
       <nav aria-label={`${section.label} pages`}>
         {section.inlineChildren ? (
-          <div className="relative w-fit rounded-lg bg-gray-100 p-1">
+          <div className="relative w-fit rounded-lg bg-secondary p-1">
             {/*
               Prefetch the sibling table: both Leads routes ship a loading.tsx,
               so having the other table's data already fetched makes the
@@ -117,7 +117,7 @@ export function SubNav() {
             <ul className="relative flex gap-1">
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 left-0 rounded-md bg-white shadow-sm transition-all duration-200 ease-out motion-reduce:transition-none"
+                className="pointer-events-none absolute inset-y-0 left-0 rounded-md bg-foreground shadow-sm transition-all duration-200 ease-out motion-reduce:transition-none"
                 style={{
                   width: pill?.width ?? 0,
                   transform: `translateX(${pill?.left ?? 0}px)`,
@@ -166,7 +166,7 @@ export function SubNav() {
           </div>
         ) : (
           <>
-            <p className="px-2 text-xs font-medium uppercase tracking-wide text-gray-500">
+            <p className="px-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
               {section.label}
             </p>
             <ul className="mt-2 flex gap-1 overflow-x-auto md:block md:space-y-1 md:overflow-visible">
@@ -201,13 +201,13 @@ export function SubNav() {
           type="button"
           onClick={() => setListsOpen((open) => !open)}
           aria-expanded={listsOpen}
-          className="mt-3 flex w-full items-center justify-between rounded-md border border-gray-200 px-3 py-2 text-sm font-medium text-black focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:hidden"
+          className="mt-3 flex w-full items-center justify-between rounded-md border border-border px-3 py-2 text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:hidden"
         >
           Lists
           <ChevronDownIcon
             aria-hidden="true"
             className={cn(
-              "size-4 text-gray-500 transition-transform",
+              "size-4 text-muted-foreground transition-transform",
               listsOpen && "rotate-180",
             )}
           />

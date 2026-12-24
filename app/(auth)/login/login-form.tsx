@@ -6,10 +6,10 @@ import { signIn } from "@/lib/auth/actions";
 import type { LoginState } from "@/lib/auth/schema";
 
 const INPUT_CLASS =
-  "w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-[#229DC8] focus:outline-none focus:ring-1 focus:ring-[#229DC8] disabled:opacity-60";
+  "w-full rounded border border-border bg-card px-3 py-2 text-sm text-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-60";
 
 const PRIMARY_BUTTON =
-  "inline-flex items-center justify-center rounded bg-[#229DC8] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#1b87ae] disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex items-center justify-center rounded bg-brand px-4 py-2 text-sm font-medium text-black transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50";
 
 interface LoginFormProps {
   /** Already validated same-origin path; re-validated again by the action. */
@@ -28,7 +28,7 @@ export function LoginForm({ next, initialError }: LoginFormProps) {
       <input type="hidden" name="next" value={next} />
 
       <div>
-        <label htmlFor="login-email" className="block text-xs font-medium text-gray-700">
+        <label htmlFor="login-email" className="block text-xs font-medium text-foreground/90">
           Email
         </label>
         <input
@@ -46,7 +46,7 @@ export function LoginForm({ next, initialError }: LoginFormProps) {
       <div>
         <label
           htmlFor="login-password"
-          className="block text-xs font-medium text-gray-700"
+          className="block text-xs font-medium text-foreground/90"
         >
           Password
         </label>
@@ -63,7 +63,7 @@ export function LoginForm({ next, initialError }: LoginFormProps) {
       </div>
 
       {state.error ? (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-red-300">
           {state.error}
         </p>
       ) : null}

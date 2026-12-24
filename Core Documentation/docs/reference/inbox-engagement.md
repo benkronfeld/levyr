@@ -30,13 +30,13 @@ Nothing in M6 polls. `/api/cron/poll` already classifies inbound mail and writes
 
 The open pixel writes `events(type='open', message_id, enrollment_id, probable_proxy)`. M6 reads these rows and never touches `messages` or `enrollments`.
 
-`events` carries no sender and no thread id, so the Inbox list joins `messages` (for `thread_id`, `mailbox_id`, `to_email`) and `enrollments → sequences + leads`. A reply row is skipped when it cannot open a conversation (no `thread_id`) or name a sender (lead deleted and `to_email` null).
+`events` carries no sender and no thread id, so the Inbox list joins `messages` (for `thread_id`, `mailbox_id`, `to_email`) and `enrollments → sequences + leads`. The list returns one row per `thread_id`, keeping the newest reply, so a CC'd participant's reply stays in the original conversation instead of appearing as another entry. A reply row is skipped when it cannot open a conversation (no `thread_id`) or name a sender (lead deleted and `to_email` null).
 
 ## Unread state
 
-The Inbox nav badge counts replies the owner has not opened. Read state is app-local, in `inbox_reads` (`thread_id` → `read_at`); it never changes Gmail's own read labels.
+The Inbox nav badge counts conversations that have a reply the owner has not opened. Read state is app-local, in `inbox_reads` (`thread_id` → `read_at`); it never changes Gmail's own read labels.
 
-- A reply is unread when its `events.occurred_at` is later than its thread's `read_at`, or the thread has no row (`isReplyUnread`, `lib/inbox/unread.ts`). A later reply in a thread the owner already opened is therefore unread again.
+- A conversation is unread when its newest reply's `events.occurred_at` is later than its thread's `read_at`, or the thread has no row (`isReplyUnread`, `lib/inbox/unread.ts`). A later reply in a thread the owner already opened is therefore unread again.
 - `GET /api/inbox/unread` returns `{ count }`; the shell provider (`components/app-shell/inbox-unread.tsx`) polls it once a minute while the tab is visible and refetches on focus, so the badge is current from any page.
 - When a conversation finishes loading, the workspace calls `POST /api/inbox/threads/:threadId/read`, which upserts `read_at = now()` and returns the new count; the row's dot and the badge clear without a reload. The same POST runs on a refresh, which also clears replies that arrived since.
 - Unread reply rows show a blue dot and a semibold name. A failed mark-read is not retried in place; the next poll or refresh catches up.
@@ -75,7 +75,7 @@ Deliberately absent: the tracking pixel, the unsubscribe footer, `renderEmail`, 
 
 ## Staying out of the poll
 
-`classifyMessage` already marks a message `own` when it carries the `SENT` label, when its Gmail id is in `ownMessageIds`, or when its sender is one of the connected mailbox addresses. A Gatherer reply satisfies the first and third. `getPollContext` also adds `manual_replies.gmail_message_id` (last 60 days) to `ownMessageIds` as defence in depth. A reply sent from the Gmail UI behaves the same way.
+`classifyMessage` already marks a message `own` when it carries the `SENT` label, when its Gmail id is in `ownMessageIds`, or when its sender is one of the connected mailbox addresses. A Levyr reply satisfies the first and third. `getPollContext` also adds `manual_replies.gmail_message_id` (last 60 days) to `ownMessageIds` as defence in depth. A reply sent from the Gmail UI behaves the same way.
 
 ## The sequence detail tabs
 

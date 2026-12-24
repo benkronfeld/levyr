@@ -34,7 +34,7 @@ export function ReplyList({
   readThreadCutoffs,
 }: ReplyListProps) {
   return (
-    <ul className="max-h-[calc(100vh-12rem)] divide-y divide-gray-200 overflow-hidden overflow-y-auto rounded-lg border border-gray-200 bg-white">
+    <ul className="max-h-[calc(100vh-12rem)] divide-y divide-border overflow-hidden overflow-y-auto rounded-lg border border-border bg-card">
       {replies.map((reply) => {
         const selected = reply.id === selectedId;
         const name = displayName(reply);
@@ -56,7 +56,7 @@ export function ReplyList({
                 "flex w-full items-start gap-3 border-l-2 px-3 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                 selected
                   ? "border-brand bg-brand/5"
-                  : "border-transparent hover:bg-gray-50",
+                  : "border-transparent hover:bg-accent",
               )}
             >
               <ContactAvatar
@@ -75,7 +75,7 @@ export function ReplyList({
                     ) : null}
                     <span
                       className={cn(
-                        "truncate text-sm text-black",
+                        "truncate text-sm text-foreground",
                         unread ? "font-semibold" : "font-medium",
                       )}
                     >
@@ -86,12 +86,12 @@ export function ReplyList({
                   <time
                     dateTime={reply.occurredAt}
                     title={formatMessageDate(reply.occurredAt, timeZone)}
-                    className="shrink-0 text-xs text-gray-500"
+                    className="shrink-0 text-xs text-muted-foreground"
                   >
                     {formatRelativeTime(reply.occurredAt, referenceNow, timeZone)}
                   </time>
                 </span>
-                <span className="mt-0.5 block truncate text-xs text-gray-500">
+                <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                   {reply.sequenceName}
                 </span>
               </span>

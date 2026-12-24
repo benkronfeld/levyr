@@ -40,7 +40,7 @@ function websiteLabel(value: string): string {
 }
 
 function EmptyCell() {
-  return <span className="text-gray-500">—</span>;
+  return <span className="text-muted-foreground">—</span>;
 }
 
 /** Company columns; sorting is disabled everywhere (newest-first is fixed). */
@@ -61,7 +61,7 @@ export function createCompanyColumns(
           onSave={(value) => actions.onSaveField(row.original.id, "name", value)}
           validate={(value) => validateField("name", value)}
           maxLength={200}
-          displayClassName="font-medium text-black"
+          displayClassName="font-medium text-foreground"
           onActivate={
             actions.onOpenCompany === undefined
               ? undefined
@@ -98,7 +98,7 @@ export function createCompanyColumns(
           return notice === null ? (
             <EmptyCell />
           ) : (
-            <span className="text-gray-500">{notice}</span>
+            <span className="text-muted-foreground">{notice}</span>
           );
         }
 

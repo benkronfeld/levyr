@@ -183,11 +183,11 @@ export function TemplateEditor({ mode, template }: TemplateEditorProps) {
           <Link
             href={TEMPLATES_PATH}
             aria-label="Back to templates"
-            className="inline-flex size-7 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 hover:text-black"
+            className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             <ArrowLeftIcon className="size-4" aria-hidden="true" />
           </Link>
-          <h1 className="text-lg font-medium tracking-tight text-black">
+          <h1 className="text-lg font-medium tracking-tight text-foreground">
             {mode === "create" ? "New template" : "Edit template"}
           </h1>
         </div>

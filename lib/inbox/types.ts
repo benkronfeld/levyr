@@ -4,11 +4,11 @@
  * workspace.
  */
 
-/** One inbound reply, as listed in the Inbox. */
+/** One inbound conversation, as listed in the Inbox. */
 export interface InboxReplyRow {
-  /** `events.id`, the row key. */
+  /** `events.id` of the thread's latest reply, the row key. */
   id: string;
-  /** ISO timestamp of the reply event. */
+  /** ISO timestamp of the thread's latest reply. */
   occurredAt: string;
   /** Gmail thread the reply landed in; required to open the conversation. */
   threadId: string;

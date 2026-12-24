@@ -1,4 +1,4 @@
-# Gatherer: Setup Checklist
+# Levyr: Setup Checklist
 
 One-time setup to complete **before writing feature code** (before M0 in `gatherer-project-spec.md`). Complete it in order. Record every key in a password manager and in Vercel/Supabase env settings. Do not commit secrets to the repo.
 

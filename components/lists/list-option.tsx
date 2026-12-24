@@ -12,7 +12,7 @@ interface ListOptionProps {
 }
 
 /**
- * One list row in a picker. Tapping the row toggles it — a Gatherer-blue
+ * One list row in a picker. Tapping the row toggles it — a Levyr-blue
  * highlight means the list is chosen, no highlight means it is not.
  */
 export function ListOption({ name, selected, onToggle }: ListOptionProps) {
@@ -27,10 +27,10 @@ export function ListOption({ name, selected, onToggle }: ListOptionProps) {
       className={cn(
         "flex w-full items-center justify-between gap-3 rounded-md px-2 py-2 text-left text-sm transition-colors",
         active
-          ? "bg-brand/10 font-medium text-black"
+          ? "bg-brand/10 font-medium text-foreground"
           : partial
-            ? "bg-brand/5 text-black ring-1 ring-brand/30 ring-inset"
-            : "text-gray-700 hover:bg-gray-50",
+            ? "bg-brand/5 text-foreground ring-1 ring-brand/30 ring-inset"
+            : "text-foreground/90 hover:bg-accent",
       )}
     >
       <span className="min-w-0 truncate">{name}</span>

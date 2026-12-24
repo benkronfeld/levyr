@@ -31,7 +31,7 @@ export function SequenceTabs({ sequenceId }: { sequenceId: string }) {
   const base = `/sequences/${sequenceId}`;
 
   return (
-    <nav aria-label="Sequence sections" className="-mt-1 border-b border-gray-200">
+    <nav aria-label="Sequence sections" className="-mt-1 border-b border-border">
       <ul className="flex flex-wrap gap-1">
         {TABS.map((tab) => {
           const href = tab.segment === "" ? base : `${base}/${tab.segment}`;
@@ -45,8 +45,8 @@ export function SequenceTabs({ sequenceId }: { sequenceId: string }) {
                 className={cn(
                   "-mb-px inline-block whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
                   active
-                    ? "border-brand font-medium text-black"
-                    : "border-transparent text-gray-600 hover:border-gray-300 hover:text-black",
+                    ? "border-brand font-medium text-foreground"
+                    : "border-transparent text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground",
                 )}
               >
                 {tab.label}

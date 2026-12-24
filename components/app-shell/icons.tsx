@@ -49,15 +49,6 @@ export function SendIcon(props: IconProps) {
   );
 }
 
-export function SearchIcon(props: IconProps) {
-  return (
-    <IconBase {...props}>
-      <circle cx="11" cy="11" r="8" />
-      <path d="m21 21-4.3-4.3" />
-    </IconBase>
-  );
-}
-
 export function GearIcon(props: IconProps) {
   return (
     <IconBase {...props}>
@@ -107,6 +98,5 @@ export function CloseIcon(props: IconProps) {
 export const NAV_ICONS: Record<NavIconKey, ComponentType<IconProps>> = {
   users: UsersIcon,
   send: SendIcon,
-  search: SearchIcon,
   gear: GearIcon,
 };

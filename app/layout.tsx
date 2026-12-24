@@ -1,24 +1,24 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { Inter } from "next/font/google";
+import { Instrument_Sans } from "next/font/google";
 import "./globals.css";
 
-const inter = Inter({
+const instrumentSans = Instrument_Sans({
   subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
-  variable: "--font-inter",
+  weight: "variable",
+  variable: "--font-instrument-sans",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "Gatherer",
+  title: "Levyr",
   description: "Private outreach and lead-gen",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body className={inter.variable}>{children}</body>
+      <body className={instrumentSans.variable}>{children}</body>
     </html>
   );
 }

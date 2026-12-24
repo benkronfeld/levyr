@@ -40,8 +40,3 @@ export function normalizeDomain(raw: string): string | null {
 export function normalizeFullName(raw: string): string {
   return raw.trim().replace(/\s+/g, " ");
 }
-
-/** Builds a prompt-friendly query for the bio search. */
-export function bioSearchQuery(fullName: string, domain: string): string {
-  return `"${fullName}" ${domain}`;
-}

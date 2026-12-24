@@ -54,8 +54,8 @@ function InfoBanner({
 }) {
   const palette =
     tone === "success"
-      ? "border-emerald-300 bg-emerald-50 text-emerald-900"
-      : "border-red-300 bg-red-50 text-red-900";
+      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+      : "border-red-500/40 bg-red-500/15 text-red-300";
 
   return (
     <div
@@ -106,12 +106,12 @@ export default async function SpikePage({ searchParams }: SpikePageProps) {
   const showBanners = Boolean(connected || errorCode || loadError);
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8 text-black sm:px-6">
+    <main className="mx-auto w-full max-w-6xl px-4 py-8 text-foreground sm:px-6">
       <header className="mb-6">
         <h1 className="text-xl font-semibold tracking-tight">
-          Gatherer — M0 Gmail spike
+          Levyr — M0 Gmail spike
         </h1>
-        <p className="mt-1 text-sm text-gray-600">{PAGE_NOTE}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{PAGE_NOTE}</p>
       </header>
 
       {showBanners ? (

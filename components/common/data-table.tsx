@@ -63,11 +63,11 @@ const SELECT_CELL_CLASS = "w-12 min-w-12";
 /**
  * The frozen columns' shared look. A sticky cell needs its own opaque
  * background, or the cells scrolling underneath would show through. The hover
- * tint is the opaque `gray-50` (not the row's translucent `muted/50`), both to
+ * tint is the opaque `accent` (not the row's translucent `muted/50`), both to
  * stay opaque and to match the editable cells' own hover.
  */
-const FROZEN_HEAD_CLASS = "sticky z-20 bg-gray-50";
-const FROZEN_CELL_CLASS = "sticky z-10 bg-white group-hover:bg-gray-50";
+const FROZEN_HEAD_CLASS = "sticky z-20 bg-muted";
+const FROZEN_CELL_CLASS = "sticky z-10 bg-card group-hover:bg-accent";
 /** The rendered width of the checkbox column, which is pinned at `left: 0`. */
 const SELECT_COLUMN_WIDTH = "3rem";
 /**
@@ -77,7 +77,7 @@ const SELECT_COLUMN_WIDTH = "3rem";
  * cell; the cell's own inset box-shadow does, so every frozen cell carries one
  * to keep each internal divider visible at every horizontal scroll position.
  */
-const FROZEN_EDGE_CLASS = "shadow-[inset_-1px_0_0_#e5e7eb]";
+const FROZEN_EDGE_CLASS = "shadow-[inset_-1px_0_0_var(--border)]";
 
 interface DataTableProps<TData> {
   columns: ColumnDef<TData, unknown>[];
@@ -271,13 +271,13 @@ export function DataTable<TData>({
 
   return (
     <div ref={setContainerRef} className="space-y-3">
-      <div className="overflow-x-auto rounded-lg border border-gray-200">
+      <div className="overflow-x-auto rounded-lg border border-border">
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow
                 key={headerGroup.id}
-                className="border-b border-gray-200 bg-gray-50 hover:bg-gray-50"
+                className="border-b border-border bg-muted hover:bg-accent"
               >
                 {headerGroup.headers.map((header) => (
                   <TableHead
@@ -310,7 +310,7 @@ export function DataTable<TData>({
                   {...getRowProps(row.id)}
                   className={cn(
                     "group",
-                    draggingId === row.id && "bg-gray-50",
+                    draggingId === row.id && "bg-muted",
                   )}
                 >
                     {row.getVisibleCells().map((cell) => (
@@ -336,7 +336,7 @@ export function DataTable<TData>({
               <TableRow className="hover:bg-transparent">
                 <TableCell
                   colSpan={Math.max(allColumns.length, 1)}
-                  className="h-24 text-center text-sm text-gray-600"
+                  className="h-24 text-center text-sm text-muted-foreground"
                 >
                   {emptyMessage}
                 </TableCell>

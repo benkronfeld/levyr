@@ -3,15 +3,32 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const MAX_FRAME_HEIGHT = 900;
+/** The card surface an email frame blends into by default (`--card`). */
+const DEFAULT_BACKGROUND = "#1a1a1a";
+/**
+ * Our own messages sit on the `bg-brand/5` tint over the card; this is that
+ * tint flattened, so their email frames blend into the same card.
+ */
+export const OWN_MESSAGE_BACKGROUND = "#252525";
 
-const BODY_STYLES = [
-  // `flow-root` keeps the last block's margins inside the body box, so the
-  // measured height matches what is actually drawn.
-  "body{display:flow-root;margin:0;font:14px/1.6 -apple-system,BlinkMacSystemFont,'Inter',sans-serif;color:#111;word-break:break-word}",
-  "img{max-width:100%;height:auto}",
-  "table{max-width:100%}",
-  "a{color:#229DC8}",
-].join("");
+/**
+ * The frame renders every email inside the app's dark surface. Authored colors
+ * and light backgrounds are overridden so a message written for a white page
+ * stays readable; the sent email itself keeps its own light document styling
+ * (`lib/email/html.ts`), and images are left untouched.
+ */
+function bodyStyles(background: string): string {
+  return [
+    // `flow-root` keeps the last block's margins inside the body box, so the
+    // measured height matches what is actually drawn.
+    `html,body{background:${background};color:#e7e7e7;color-scheme:dark}`,
+    "body{display:flow-root;margin:0;font:14px/1.6 -apple-system,BlinkMacSystemFont,'Instrument Sans',sans-serif;word-break:break-word}",
+    "body *{color:#e7e7e7 !important;background-color:transparent !important;border-color:#3a3a3a !important}",
+    "img{max-width:100%;height:auto}",
+    "table{max-width:100%}",
+    "a,a *{color:#ffffff !important;text-decoration:underline}",
+  ].join("");
+}
 
 /**
  * Removes the obvious active content from an email body before it is written
@@ -36,22 +53,25 @@ function sanitizeEmailHtml(html: string): string {
   );
 }
 
-function buildEmailDocument(html: string): string {
+function buildEmailDocument(html: string, background: string): string {
   return [
     '<!doctype html><html><head><meta charset="utf-8">',
     '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; font-src data:">',
     '<base target="_blank">',
-    `<style>${BODY_STYLES}</style>`,
+    `<style>${bodyStyles(background)}</style>`,
     `</head><body>${sanitizeEmailHtml(html)}</body></html>`,
   ].join("");
 }
 
 /** An email body in a sandboxed frame that grows to its content. */
-function EmailFrame({ html }: { html: string }) {
+function EmailFrame({ html, background }: { html: string; background: string }) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const observerRef = useRef<ResizeObserver | null>(null);
   const [height, setHeight] = useState(0);
-  const doc = useMemo(() => buildEmailDocument(html), [html]);
+  const doc = useMemo(
+    () => buildEmailDocument(html, background),
+    [html, background],
+  );
 
   const measure = useCallback(() => {
     const document = frameRef.current?.contentDocument;
@@ -94,7 +114,7 @@ function EmailFrame({ html }: { html: string }) {
       sandbox="allow-same-origin allow-popups"
       title="Message body"
       onLoad={handleLoad}
-      style={{ height }}
+      style={{ height, background }}
       className="w-full border-0"
     />
   );
@@ -105,6 +125,8 @@ interface EmailBodyProps {
   text: string | null;
   /** Shown when the message has neither part. */
   emptyLabel?: string;
+  /** Card color behind the HTML frame; defaults to the card surface. */
+  background?: string;
 }
 
 /**
@@ -116,18 +138,19 @@ export function EmailBody({
   html,
   text,
   emptyLabel = "This message has no readable body.",
+  background = DEFAULT_BACKGROUND,
 }: EmailBodyProps) {
   if (html !== null && html.trim().length > 0) {
-    return <EmailFrame html={html} />;
+    return <EmailFrame html={html} background={background} />;
   }
 
   if (text !== null && text.trim().length > 0) {
     return (
-      <pre className="whitespace-pre-wrap font-sans text-sm leading-6 text-gray-800">
+      <pre className="whitespace-pre-wrap font-sans text-sm leading-6 text-foreground/90">
         {text}
       </pre>
     );
   }
 
-  return <p className="text-sm text-gray-500">{emptyLabel}</p>;
+  return <p className="text-sm text-muted-foreground">{emptyLabel}</p>;
 }

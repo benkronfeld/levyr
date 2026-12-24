@@ -75,17 +75,17 @@ interface TemplateComposerProps {
 }
 
 const EDITOR_CONTENT_CLASS = [
-  "px-4 py-3 text-sm leading-6 text-black outline-none",
+  "px-4 py-3 text-sm leading-6 text-foreground outline-none",
   "[&_p]:my-2 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0",
   "[&_h1]:mt-4 [&_h1]:mb-2 [&_h1]:text-xl [&_h1]:font-semibold",
   "[&_h2]:mt-4 [&_h2]:mb-2 [&_h2]:text-lg [&_h2]:font-semibold",
   "[&_h3]:mt-3 [&_h3]:mb-2 [&_h3]:text-base [&_h3]:font-semibold",
   "[&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-6",
-  "[&_blockquote]:my-2 [&_blockquote]:border-l-2 [&_blockquote]:border-gray-300 [&_blockquote]:pl-3 [&_blockquote]:text-gray-600",
+  "[&_blockquote]:my-2 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground",
   "[&_a]:text-brand [&_a]:underline",
   "[&_img]:my-2 [&_img]:max-w-full [&_img]:rounded",
-  "[&_hr]:my-4 [&_hr]:border-gray-200",
-  "[&_code]:rounded [&_code]:bg-gray-100 [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs",
+  "[&_hr]:my-4 [&_hr]:border-border",
+  "[&_code]:rounded [&_code]:bg-secondary [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs",
 ].join(" ");
 
 function escapeHtml(value: string): string {
@@ -124,8 +124,8 @@ function ToolbarButton({
       onMouseDown={(event) => event.preventDefault()}
       onClick={onClick}
       className={cn(
-        "text-gray-600 hover:text-black",
-        active && "bg-gray-200 text-black hover:bg-gray-200",
+        "text-muted-foreground hover:text-foreground",
+        active && "bg-muted text-foreground hover:bg-accent",
       )}
     >
       {children}
@@ -339,9 +339,9 @@ export function TemplateComposer({
   const inactive = editor === null || disabled;
 
   return (
-    <div className="rounded-lg border border-gray-200">
+    <div className="rounded-lg border border-border">
       {showSubject ? (
-        <div className="border-b border-gray-200 px-4 py-2.5">
+        <div className="border-b border-border px-4 py-2.5">
           <Label htmlFor={subjectId} className="sr-only">
             Subject
           </Label>
@@ -367,7 +367,7 @@ export function TemplateComposer({
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-0.5 border-b border-gray-200 bg-gray-50/60 px-2 py-1">
+      <div className="flex flex-wrap items-center gap-0.5 border-b border-border bg-muted/60 px-2 py-1">
         <ToolbarButton
           label="Bold"
           active={editor?.isActive("bold") ?? false}
@@ -394,7 +394,7 @@ export function TemplateComposer({
             >
               <UnderlineIcon aria-hidden="true" />
             </ToolbarButton>
-            <span className="mx-1 h-4 w-px bg-gray-200" aria-hidden="true" />
+            <span className="mx-1 h-4 w-px bg-muted" aria-hidden="true" />
             <ToolbarButton
               label="Bulleted list"
               active={editor?.isActive("bulletList") ?? false}
@@ -413,7 +413,7 @@ export function TemplateComposer({
             </ToolbarButton>
           </>
         )}
-        <span className="mx-1 h-4 w-px bg-gray-200" aria-hidden="true" />
+        <span className="mx-1 h-4 w-px bg-muted" aria-hidden="true" />
         <ToolbarButton
           label="Insert link"
           disabled={inactive}
@@ -430,7 +430,7 @@ export function TemplateComposer({
         </ToolbarButton>
         {minimalToolbar ? null : (
           <>
-            <span className="mx-1 h-4 w-px bg-gray-200" aria-hidden="true" />
+            <span className="mx-1 h-4 w-px bg-muted" aria-hidden="true" />
             <ToolbarButton
               label="Undo"
               disabled={inactive || !(editor?.can().undo() ?? false)}
@@ -457,7 +457,7 @@ export function TemplateComposer({
       ) : null}
 
       {showAttributes ? (
-        <div className="flex flex-wrap items-center gap-2 border-t border-gray-200 px-3 py-2">
+        <div className="flex flex-wrap items-center gap-2 border-t border-border px-3 py-2">
           <Popover
             open={disabled ? false : attributeOpen}
             onOpenChange={setAttributeOpen}
@@ -478,7 +478,7 @@ export function TemplateComposer({
               editor?.commands.focus();
             }}
           >
-            <div className="mb-2 flex items-center gap-2 px-2 text-xs text-gray-500">
+            <div className="mb-2 flex items-center gap-2 px-2 text-xs text-muted-foreground">
               <span className="w-28 shrink-0 font-medium tracking-wide uppercase">
                 Attribute
               </span>
@@ -498,7 +498,7 @@ export function TemplateComposer({
                   >
                     <PlusIcon
                       aria-hidden="true"
-                      className="size-3.5 text-gray-400"
+                      className="size-3.5 text-muted-foreground/80"
                     />
                     {attribute.label}
                   </Button>
@@ -591,7 +591,7 @@ export function TemplateComposer({
                   onChange={handleFileChange}
                 />
                 {uploading && uploadFileName !== null ? (
-                  <p className="truncate text-xs text-gray-500">
+                  <p className="truncate text-xs text-muted-foreground">
                     {uploadFileName}
                   </p>
                 ) : null}
@@ -602,12 +602,12 @@ export function TemplateComposer({
                 ) : null}
               </div>
               <div
-                className="flex items-center gap-3 text-xs text-gray-400"
+                className="flex items-center gap-3 text-xs text-muted-foreground/80"
                 aria-hidden="true"
               >
-                <span className="h-px flex-1 bg-gray-200" />
+                <span className="h-px flex-1 bg-muted" />
                 or
-                <span className="h-px flex-1 bg-gray-200" />
+                <span className="h-px flex-1 bg-muted" />
               </div>
             </>
           ) : null}

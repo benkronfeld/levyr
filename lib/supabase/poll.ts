@@ -130,7 +130,7 @@ export async function getPollContext(mailboxId: string): Promise<PollContext> {
 }
 
 /**
- * Gmail message ids of replies Ben sent from the Gatherer Inbox in the last
+ * Gmail message ids of replies Ben sent from the Levyr Inbox in the last
  * poll window, so a poll can never count one as an inbound reply.
  */
 async function getManualReplyMessageIds(

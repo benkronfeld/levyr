@@ -277,26 +277,26 @@ export function WritingCheck({
             <div className="space-y-3">
               {showSubject ? (
                 <div className="space-y-1">
-                  <p className="text-xs font-medium text-gray-600">Subject</p>
+                  <p className="text-xs font-medium text-muted-foreground">Subject</p>
                   {result.suggestion.subject.trim() === "" ? (
-                    <p className="text-sm text-gray-500">
+                    <p className="text-sm text-muted-foreground">
                       No subject — replies in the thread.
                     </p>
                   ) : (
-                    <p className="text-sm text-black">
+                    <p className="text-sm text-foreground">
                       {result.suggestion.subject}
                     </p>
                   )}
                 </div>
               ) : null}
               <div className="space-y-1">
-                <p className="text-xs font-medium text-gray-600">Body</p>
-                <div className="max-h-72 overflow-auto rounded-md border border-gray-200 px-2 py-1">
+                <p className="text-xs font-medium text-muted-foreground">Body</p>
+                <div className="max-h-72 overflow-auto rounded-md border border-border px-2 py-1">
                   <EmailBody html={result.suggestion.body} text={null} />
                 </div>
               </div>
               {noChange ? (
-                <p role="status" className="text-sm text-gray-600">
+                <p role="status" className="text-sm text-muted-foreground">
                   No changes suggested.
                 </p>
               ) : null}

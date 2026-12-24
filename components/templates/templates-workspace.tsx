@@ -105,8 +105,8 @@ export function TemplatesWorkspace({ templates }: TemplatesWorkspaceProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-gray-200 pb-3">
-        <h1 className="text-lg font-medium tracking-tight text-black">Templates</h1>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border pb-3">
+        <h1 className="text-lg font-medium tracking-tight text-foreground">Templates</h1>
         <Button asChild variant="brand" className="ml-auto shrink-0">
           <Link href="/sequences/templates/new">
             <PlusIcon aria-hidden="true" />
@@ -128,47 +128,47 @@ export function TemplatesWorkspace({ templates }: TemplatesWorkspaceProps) {
         />
       ) : (
         <div ref={setContainerRef} className="flex flex-col">
-          <div className="flex items-center gap-8 px-2 pb-2 text-xs font-medium tracking-wide text-gray-500">
+          <div className="flex items-center gap-8 px-2 pb-2 text-xs font-medium tracking-wide text-muted-foreground">
             <span className="min-w-0 flex-1">Email template</span>
             <span className="w-28 shrink-0">Created</span>
             <span aria-hidden="true" className="size-4 shrink-0" />
           </div>
-          <ul className="flex flex-col divide-y divide-gray-200">
+          <ul className="flex flex-col divide-y divide-border">
             {orderedTemplates.map((template) => (
               <li
                 key={template.id}
                 {...getRowProps(template.id)}
                 className={cn(
                   "rounded-md",
-                  draggingId === template.id && "bg-gray-50",
+                  draggingId === template.id && "bg-muted",
                 )}
               >
                 <Link
                   href={`/sequences/templates/${template.id}`}
-                  className="group flex items-center gap-8 rounded-md px-2 py-4 hover:bg-gray-50 focus-visible:bg-gray-50 focus-visible:outline-none"
+                  className="group flex items-center gap-8 rounded-md px-2 py-4 hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <p className="min-w-0 truncate text-xl font-medium tracking-tight text-black">
+                      <p className="min-w-0 truncate text-xl font-medium tracking-tight text-foreground">
                         {template.name}
                       </p>
                       {template.id === defaultTemplateId ? (
-                        <span className="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-xs font-medium text-gray-600">
+                        <span className="shrink-0 rounded bg-secondary px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
                           Default
                         </span>
                       ) : null}
                     </div>
-                    <p className="mt-1 truncate text-sm text-gray-500">
+                    <p className="mt-1 truncate text-sm text-muted-foreground">
                       {template.subject ??
                         (templateBodyText(template.body) || "—")}
                     </p>
                   </div>
-                  <span className="w-28 shrink-0 text-sm text-gray-500">
+                  <span className="w-28 shrink-0 text-sm text-muted-foreground">
                     {formatTemplateDate(template.created_at)}
                   </span>
                   <ChevronRightIcon
                     aria-hidden="true"
-                    className="size-4 shrink-0 text-gray-400 transition-transform group-hover:translate-x-0.5"
+                    className="size-4 shrink-0 text-muted-foreground/80 transition-transform group-hover:translate-x-0.5"
                   />
                 </Link>
               </li>

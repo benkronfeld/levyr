@@ -23,7 +23,7 @@ export function StageIndicator({ stage, onSelect }: StageIndicatorProps) {
   return (
     <nav
       aria-label="Sequence wizard stages"
-      className="border-b border-gray-200 pb-3"
+      className="border-b border-border pb-3"
     >
       <ol className="flex items-center gap-1 overflow-x-auto pb-1">
         {WIZARD_STAGES.map((entry, index) => {
@@ -36,7 +36,7 @@ export function StageIndicator({ stage, onSelect }: StageIndicatorProps) {
               {index > 0 ? (
                 <ChevronRightIcon
                   aria-hidden="true"
-                  className="size-4 text-gray-300"
+                  className="size-4 text-muted-foreground/60"
                 />
               ) : null}
               <button
@@ -47,19 +47,19 @@ export function StageIndicator({ stage, onSelect }: StageIndicatorProps) {
                 className={cn(
                   "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
                   isFuture
-                    ? "cursor-not-allowed text-gray-400"
-                    : "text-gray-600 hover:bg-gray-100",
-                  isCurrent && "text-black",
+                    ? "cursor-not-allowed text-muted-foreground/80"
+                    : "text-muted-foreground hover:bg-accent",
+                  isCurrent && "text-foreground",
                 )}
               >
                 <span
                   className={cn(
                     "flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-medium",
                     isCurrent
-                      ? "border-brand bg-brand text-white"
+                      ? "border-brand bg-brand text-black"
                       : isComplete
                         ? "border-brand/40 bg-brand/10 text-brand"
-                        : "border-gray-300 bg-white text-gray-500",
+                        : "border-border bg-card text-muted-foreground",
                   )}
                 >
                   {isComplete ? (

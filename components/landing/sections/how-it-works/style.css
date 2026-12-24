@@ -1,0 +1,110 @@
+@scope (.how-it-works-root) {
+  :scope {
+    isolation: isolate;
+    padding: clamp(72px, 9vw, 120px) 0;
+    border-top: 1px solid var(--lp-border-soft);
+    border-bottom: 1px solid var(--lp-border-soft);
+    background: #151515;
+    font-family: var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
+  }
+
+  .how-inner {
+    max-width: var(--lp-max);
+    margin: 0 auto;
+    padding: 0 var(--lp-gutter);
+  }
+
+  .how-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr);
+    align-items: end;
+    gap: clamp(24px, 5vw, 72px);
+    margin-bottom: clamp(40px, 5vw, 64px);
+  }
+
+  .how-title {
+    margin: 0;
+    font-size: clamp(2rem, 3.4vw, 3rem);
+    font-weight: 500;
+    line-height: 1.04;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+
+  .how-lede {
+    justify-self: end;
+    max-width: 36em;
+    margin: 0;
+    font-size: 16px;
+    line-height: 1.65;
+    color: var(--lp-muted);
+  }
+
+  .how-steps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(20px, 3vw, 36px);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .how-step {
+    padding-top: 22px;
+    border-top: 1px solid var(--lp-border-strong);
+  }
+
+  .how-number {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border: 1px solid var(--lp-border-strong);
+    border-radius: 50%;
+    background: var(--lp-bg);
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1;
+    color: var(--lp-text);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .how-step-title {
+    margin: 22px 0 0;
+    font-size: 20px;
+    font-weight: 400;
+    line-height: 1.25;
+    letter-spacing: -0.015em;
+  }
+
+  .how-step-text {
+    max-width: 34ch;
+    margin: 10px 0 0;
+    font-size: 15px;
+    line-height: 1.65;
+    color: var(--lp-text-soft);
+  }
+
+  @media (max-width: 900px) {
+    .how-head {
+      grid-template-columns: 1fr;
+      align-items: start;
+    }
+
+    .how-lede {
+      justify-self: start;
+    }
+  }
+
+  @media (max-width: 760px) {
+    .how-steps {
+      grid-template-columns: 1fr;
+      gap: 32px;
+    }
+
+    .how-step-text {
+      max-width: none;
+    }
+  }
+}

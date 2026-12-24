@@ -21,15 +21,14 @@ export function TablePagination({
   onPageSizeChange,
 }: TablePaginationProps) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-gray-600">
+    <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
       <div className="flex flex-wrap items-center gap-2">
         <PageSizeSelect
           pageSize={pageSize}
           onPageSizeChange={onPageSizeChange}
         />
         <p aria-live="polite" aria-atomic="true" className="tabular-nums">
-          Page {page} of {pageCount} <span aria-hidden="true">·</span> {total}{" "}
-          total
+          Page {page} of {pageCount}, {total} total
         </p>
       </div>
       <div className="flex items-center gap-2">

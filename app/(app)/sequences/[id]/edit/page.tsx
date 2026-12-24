@@ -23,15 +23,15 @@ type PageProps = {
 
 function SequenceHeader() {
   return (
-    <div className="flex items-center gap-3 border-b border-gray-200 pb-3">
+    <div className="flex items-center gap-3 border-b border-border pb-3">
       <Link
         href="/sequences"
         aria-label="Back to sequences"
-        className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 hover:text-black"
+        className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
       >
         <ArrowLeftIcon className="size-4" aria-hidden="true" />
       </Link>
-      <h1 className="text-lg font-medium tracking-tight text-black">
+      <h1 className="text-lg font-medium tracking-tight text-foreground">
         Edit sequence
       </h1>
     </div>
@@ -58,11 +58,11 @@ export default async function EditSequencePage({ params }: PageProps) {
     return (
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
         <SequenceHeader />
-        <section className="rounded-lg border border-gray-200 bg-white p-6">
-          <h2 className="text-base font-medium text-black">
+        <section className="rounded-lg border border-border bg-card p-6">
+          <h2 className="text-base font-medium text-foreground">
             This sequence has launched and can no longer be edited.
           </h2>
-          <p className="mt-1 max-w-2xl text-sm text-gray-600">
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
             Steps and audience are locked once a sequence launches. Pause or
             resume it from the sequence page instead.
           </p>

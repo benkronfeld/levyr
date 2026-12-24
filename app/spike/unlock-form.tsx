@@ -3,10 +3,10 @@
 import { useState, type FormEvent } from "react";
 
 const INPUT_CLASS =
-  "w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-[#229DC8] focus:outline-none focus:ring-1 focus:ring-[#229DC8] disabled:opacity-60";
+  "w-full rounded border border-border bg-card px-3 py-2 text-sm text-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-60";
 
 const PRIMARY_BUTTON =
-  "inline-flex items-center justify-center rounded bg-[#229DC8] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#1b87ae] disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex items-center justify-center rounded bg-brand px-4 py-2 text-sm font-medium text-black transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50";
 
 function readServerError(payload: unknown): string | null {
   if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
@@ -63,21 +63,21 @@ export function UnlockForm() {
   }
 
   return (
-    <div className="mx-auto max-w-md rounded-lg border border-gray-200 bg-white p-6">
+    <div className="mx-auto max-w-md rounded-lg border border-border bg-card p-6">
       <h2 className="text-base font-semibold">Unlock the spike console</h2>
-      <p className="mt-2 text-sm text-gray-600">
+      <p className="mt-2 text-sm text-muted-foreground">
         Enter the{" "}
-        <code className="rounded bg-gray-100 px-1 py-0.5 font-mono text-xs">CRON_SECRET</code>{" "}
+        <code className="rounded bg-secondary px-1 py-0.5 font-mono text-xs">CRON_SECRET</code>{" "}
         value from your environment.
       </p>
-      <p className="mt-1 text-sm text-gray-600">
+      <p className="mt-1 text-sm text-muted-foreground">
         This console is temporary. It exists only to verify the M0 Gmail spike and will be
         replaced by the single-account login in M1.
       </p>
 
       <form onSubmit={handleSubmit} className="mt-4 space-y-3">
         <div>
-          <label htmlFor="spike-key" className="block text-xs font-medium text-gray-700">
+          <label htmlFor="spike-key" className="block text-xs font-medium text-foreground/90">
             Key
           </label>
           <input
@@ -94,7 +94,7 @@ export function UnlockForm() {
         </div>
 
         {error ? (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className="text-sm text-red-300">
             {error}
           </p>
         ) : null}
@@ -104,9 +104,9 @@ export function UnlockForm() {
         </button>
       </form>
 
-      <div className="mt-6 border-t border-gray-200 pt-4">
-        <p className="text-xs font-medium text-gray-700">M0 checks</p>
-        <ol className="mt-2 list-decimal space-y-1 pl-4 text-xs text-gray-600">
+      <div className="mt-6 border-t border-border pt-4">
+        <p className="text-xs font-medium text-foreground/90">M0 checks</p>
+        <ol className="mt-2 list-decimal space-y-1 pl-4 text-xs text-muted-foreground">
           <li>Both mailboxes complete OAuth.</li>
           <li>A test email arrives in a real inbox, not spam.</li>
           <li>A reply appears via history.list with the correct thread ID.</li>

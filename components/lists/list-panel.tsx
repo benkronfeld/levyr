@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -154,7 +154,23 @@ export function ListPanel({
   pageSize,
 }: ListPanelProps) {
   const router = useRouter();
-  const [collapsedFolderIds, setCollapsedFolderIds] = useState<string[]>([]);
+  // Only one folder is open at a time: the one holding the list currently
+  // shown. An unfiled selection (or no selection) leaves every folder closed.
+  const selectedFolderId =
+    selectedListId === null
+      ? null
+      : (tree.folders.find((group) =>
+          group.lists.some((list) => list.id === selectedListId),
+        )?.folder.id ?? null);
+  const [openFolderId, setOpenFolderId] = useState<string | null>(
+    selectedFolderId,
+  );
+  const previousSelectedListId = useRef(selectedListId);
+  useEffect(() => {
+    if (previousSelectedListId.current === selectedListId) return;
+    previousSelectedListId.current = selectedListId;
+    setOpenFolderId(selectedFolderId);
+  }, [selectedListId, selectedFolderId]);
 
   /** A list link that keeps the current page size across a list switch. */
   function listHref(listId: string | null): string {
@@ -271,11 +287,7 @@ export function ListPanel({
   const unfiledIds = treeView.unfiled.map((list) => list.id);
 
   function toggleFolder(folderId: string) {
-    setCollapsedFolderIds((current) =>
-      current.includes(folderId)
-        ? current.filter((id) => id !== folderId)
-        : [...current, folderId],
-    );
+    setOpenFolderId((current) => (current === folderId ? null : folderId));
   }
 
   /** Records the visual tops the next order change should animate from. */
@@ -855,8 +867,8 @@ export function ListPanel({
           data-drag-container={container}
           className={cn(
             "flex items-center gap-0.5 rounded-md",
-            selected ? "bg-gray-100" : "hover:bg-gray-50",
-            dragging?.id === list.id && "ring-1 ring-gray-300 ring-inset",
+            selected ? "bg-secondary" : "hover:bg-accent",
+            dragging?.id === list.id && "ring-1 ring-border ring-inset",
           )}
           onPointerDown={(event) =>
             handlePointerDown(event, "list", container, list.id, siblingIds)
@@ -871,8 +883,8 @@ export function ListPanel({
               "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm",
               LINK_FOCUS,
               selected
-                ? "bg-gray-100 font-medium text-black"
-                : "text-gray-600 hover:text-black",
+                ? "bg-secondary font-medium text-foreground"
+                : "text-muted-foreground hover:text-foreground",
             )}
           >
             <ListIcon
@@ -880,7 +892,7 @@ export function ListPanel({
               className={cn("size-4 shrink-0", color?.nestedIcon)}
             />
             <span className="truncate">{list.name}</span>
-            <span className="ml-auto shrink-0 pl-1 text-xs tabular-nums text-gray-500">
+            <span className="ml-auto shrink-0 pl-1 text-xs tabular-nums text-muted-foreground">
               {list.member_count ?? 0}
             </span>
           </Link>
@@ -891,7 +903,7 @@ export function ListPanel({
                 variant="ghost"
                 size="icon-xs"
                 aria-label={`Actions for list ${list.name}`}
-                className="shrink-0 text-gray-500 hover:text-black"
+                className="shrink-0 text-muted-foreground hover:text-foreground"
               >
                 <MoreHorizontalIcon aria-hidden="true" />
               </Button>
@@ -924,10 +936,10 @@ export function ListPanel({
     <nav
       ref={navRef}
       aria-label="Lists"
-      className="space-y-3 md:border-t md:border-gray-200 md:pt-4"
+      className="space-y-3 md:border-t md:border-border md:pt-4"
     >
       <div className="flex items-center justify-between gap-1">
-        <h2 className="text-xs font-medium uppercase tracking-wide text-gray-500">
+        <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           Lists
         </h2>
         <div className="flex items-center gap-0.5">
@@ -963,9 +975,9 @@ export function ListPanel({
       ) : null}
 
       {!hasAnyList ? (
-        <div className="rounded-md border border-dashed border-gray-200 px-3 py-4 text-center">
-          <p className="text-sm font-medium text-black">No lists yet</p>
-          <p className="mt-1 text-xs text-gray-500">
+        <div className="rounded-md border border-dashed border-border px-3 py-4 text-center">
+          <p className="text-sm font-medium text-foreground">No lists yet</p>
+          <p className="mt-1 text-xs text-muted-foreground">
             Create a folder or a list with the buttons above.
           </p>
         </div>
@@ -973,7 +985,7 @@ export function ListPanel({
 
       <div className="space-y-1">
         {treeView.folders.map((group) => {
-          const collapsed = collapsedFolderIds.includes(group.folder.id);
+          const collapsed = openFolderId !== group.folder.id;
           const color = folderColor(group.folder.id, group.folder.color);
           const siblingIds = group.lists.map((entry) => entry.id);
           return (
@@ -989,9 +1001,9 @@ export function ListPanel({
                   data-drag-id={group.folder.id}
                   data-drop-list-append=""
                   className={cn(
-                    "flex items-center gap-0.5 rounded-md hover:bg-gray-50",
+                    "flex items-center gap-0.5 rounded-md hover:bg-accent",
                     dragging?.id === group.folder.id &&
-                      "ring-1 ring-gray-300 ring-inset",
+                      "ring-1 ring-border ring-inset",
                   )}
                   onPointerDown={(event) =>
                     handlePointerDown(
@@ -1011,19 +1023,19 @@ export function ListPanel({
                   className={cn(
                     // Compact left inset: the section column is narrow, so the
                     // tree sits closer to the edge and names keep more room.
-                    "flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-1.5 text-left text-sm font-medium text-gray-700 hover:text-black",
+                    "flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-1.5 text-left text-sm font-medium text-foreground/90 hover:text-foreground",
                     LINK_FOCUS,
                   )}
                 >
                   {collapsed ? (
                     <ChevronRightIcon
                       aria-hidden="true"
-                      className="size-4 shrink-0 text-gray-400"
+                      className="size-4 shrink-0 text-muted-foreground/80"
                     />
                   ) : (
                     <ChevronDownIcon
                       aria-hidden="true"
-                      className="size-4 shrink-0 text-gray-400"
+                      className="size-4 shrink-0 text-muted-foreground/80"
                     />
                   )}
                   <FolderIcon
@@ -1043,7 +1055,7 @@ export function ListPanel({
                       variant="ghost"
                       size="icon-xs"
                       aria-label={`Actions for folder ${group.folder.name}`}
-                      className="shrink-0 text-gray-500 hover:text-black"
+                      className="shrink-0 text-muted-foreground hover:text-foreground"
                     >
                       <MoreHorizontalIcon aria-hidden="true" />
                     </Button>
@@ -1073,7 +1085,7 @@ export function ListPanel({
                           >
                             <CircleDashedIcon
                               aria-hidden="true"
-                              className="text-gray-400"
+                              className="text-muted-foreground/80"
                             />
                             <span>Automatic</span>
                           </DropdownMenuRadioItem>
@@ -1123,7 +1135,7 @@ export function ListPanel({
                       renderListRow(list, group.folder.id, siblingIds, color),
                     )
                   ) : (
-                    <li className="px-2 py-1 text-sm text-gray-500">
+                    <li className="px-2 py-1 text-sm text-muted-foreground">
                       No lists
                     </li>
                   )}
@@ -1140,7 +1152,7 @@ export function ListPanel({
           >
             <p
               data-drop-list-append=""
-              className="px-2 text-xs font-medium uppercase tracking-wide text-gray-500"
+              className="px-2 text-xs font-medium uppercase tracking-wide text-muted-foreground"
             >
               Unfiled
             </p>
@@ -1153,7 +1165,7 @@ export function ListPanel({
         ) : dragging?.kind === "list" ? (
           <div
             data-drop-list-container={UNFILED_KEY}
-            className="rounded-md border border-dashed border-gray-300 px-2 py-2 text-xs font-medium uppercase tracking-wide text-gray-500"
+            className="rounded-md border border-dashed border-border px-2 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground"
           >
             Unfiled
           </div>

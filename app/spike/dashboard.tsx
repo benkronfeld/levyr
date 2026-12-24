@@ -5,17 +5,17 @@ import { useRouter } from "next/navigation";
 import type { MailboxPublic, SpikeSend, SpikeSendStatus } from "@/lib/gmail/types";
 
 const PRIMARY_BUTTON =
-  "inline-flex items-center justify-center rounded bg-[#229DC8] px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[#1b87ae] disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex items-center justify-center rounded bg-brand px-3 py-1.5 text-sm font-medium text-black transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50";
 
 const SECONDARY_BUTTON =
-  "inline-flex items-center justify-center rounded border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-black transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex items-center justify-center rounded border border-border bg-card px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50";
 
 const INPUT_CLASS =
-  "w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm text-black focus:border-[#229DC8] focus:outline-none focus:ring-1 focus:ring-[#229DC8] disabled:opacity-60";
+  "w-full rounded border border-border bg-card px-3 py-2 text-sm text-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-60";
 
 const DEFAULT_BODY = `Hi,
 
-This is a test message from the Gatherer M0 Gmail spike. If this arrived in your inbox, the Gmail API send path works.
+This is a test message from the Levyr M0 Gmail spike. If this arrived in your inbox, the Gmail API send path works.
 
 — Ben`;
 
@@ -217,7 +217,7 @@ function mailboxBadgeClass(status: MailboxPublic["status"]): string {
     "inline-flex rounded-sm px-2 py-0.5 text-xs font-medium capitalize";
   if (status === "active") return `${base} bg-emerald-200 text-black`;
   if (status === "paused") return `${base} bg-amber-200 text-black`;
-  return `${base} bg-gray-200 text-black`;
+  return `${base} bg-muted text-foreground`;
 }
 
 function sendStatusBadgeClass(status: SpikeSendStatus): string {
@@ -239,14 +239,14 @@ function kindBadgeClass(kind: string): string {
     case "unsubscribe":
       return `${base} bg-amber-200 text-black`;
     default:
-      return `${base} bg-gray-200 text-black`;
+      return `${base} bg-muted text-foreground`;
   }
 }
 
 function Stat({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded border border-gray-200 p-3">
-      <dt className="text-xs text-gray-500">{label}</dt>
+    <div className="rounded border border-border p-3">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="mt-1 text-2xl font-semibold tabular-nums">{value}</dd>
     </div>
   );
@@ -267,7 +267,7 @@ function IdList({ outcome }: { outcome: SendOutcome }) {
     <dl className="mt-2 space-y-1 font-mono text-xs">
       {present.map(([label, value]) => (
         <div key={label} className="flex flex-wrap gap-1">
-          <dt className="text-gray-600">{label}:</dt>
+          <dt className="text-muted-foreground">{label}:</dt>
           <dd className="break-all">{value}</dd>
         </div>
       ))}
@@ -297,12 +297,12 @@ function EvidenceItem({
         ? { label: "Check manually", className: "bg-amber-200 text-black" }
         : status === "failed"
           ? { label: "Mismatch", className: "bg-red-200 text-black" }
-          : { label: "Not yet", className: "bg-gray-200 text-black" };
+          : { label: "Not yet", className: "bg-muted text-foreground" };
 
   return (
-    <li className="rounded-lg border border-gray-200 p-4">
+    <li className="rounded-lg border border-border p-4">
       <div className="flex items-start gap-3">
-        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#229DC8] text-xs font-semibold text-white">
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-semibold text-black">
           {index}
         </span>
         <div className="min-w-0 flex-1">
@@ -315,7 +315,7 @@ function EvidenceItem({
             </span>
           </div>
           <p className="mt-2 text-sm">{evidence}</p>
-          <p className="mt-1 text-xs text-gray-600">{instruction}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{instruction}</p>
         </div>
       </div>
     </li>
@@ -358,7 +358,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
 
   const [formMailboxId, setFormMailboxId] = useState("");
   const [to, setTo] = useState("");
-  const [subject, setSubject] = useState("Gatherer M0 test email");
+  const [subject, setSubject] = useState("Levyr M0 test email");
   const [body, setBody] = useState(DEFAULT_BODY);
   const [sending, setSending] = useState(false);
   const [sendResult, setSendResult] = useState<SendResult | null>(null);
@@ -582,7 +582,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
 
   return (
     <div className="space-y-4">
-      <section className="rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
+      <section className="rounded-lg border border-border bg-card p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 flex-1">
             <h2 className="text-base font-semibold">Spike status</h2>
@@ -592,14 +592,14 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
               <Stat label="Replies detected" value={replyCount} />
               <Stat label="Bounces detected" value={bounceCount} />
             </dl>
-            <p className="mt-3 text-xs text-gray-600">
+            <p className="mt-3 text-xs text-muted-foreground">
               Oldest refresh token age:{" "}
-              <span className="font-medium text-black">
+              <span className="font-medium text-foreground">
                 {oldestAge === null ? "no token yet" : `${oldestAge.toFixed(1)} days`}
               </span>
               .
             </p>
-            <p className="mt-2 rounded border border-[#229DC8]/30 bg-[#229DC8]/5 px-2 py-1 text-xs text-gray-700">
+            <p className="mt-2 rounded border border-brand/30 bg-brand/5 px-2 py-1 text-xs text-foreground/90">
               Replies and bounces are polled automatically every 5 minutes by
               Supabase (<span className="font-mono">/api/cron/poll</span>). This page
               refreshes itself every minute, so there is nothing to click;{" "}
@@ -617,11 +617,11 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
         </div>
       </section>
 
-      <section className="rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
+      <section className="rounded-lg border border-border bg-card p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold">Mailboxes</h2>
-            <p className="mt-1 text-sm text-gray-600">
+            <p className="mt-1 text-sm text-muted-foreground">
               OAuth connects Gmail. Reconnect a paused mailbox to refresh its token.
             </p>
           </div>
@@ -632,7 +632,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
         </div>
 
         {mailboxes.length === 0 ? (
-          <p className="mt-4 text-sm text-gray-600">No mailboxes connected yet.</p>
+          <p className="mt-4 text-sm text-muted-foreground">No mailboxes connected yet.</p>
         ) : (
           <div className="mt-4 grid gap-4 md:grid-cols-2">
             {mailboxes.map((mailbox) => {
@@ -645,7 +645,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
               return (
                 <article
                   key={mailbox.id}
-                  className="rounded-lg border border-gray-200 p-4"
+                  className="rounded-lg border border-border p-4"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <p className="break-all text-sm font-medium">{mailbox.address}</p>
@@ -654,7 +654,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
                     </span>
                   </div>
 
-                  <dl className="mt-2 space-y-1 text-xs text-gray-600">
+                  <dl className="mt-2 space-y-1 text-xs text-muted-foreground">
                     <div className="flex flex-wrap gap-1">
                       <dt>History id:</dt>
                       <dd
@@ -701,19 +701,19 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
                   </div>
 
                   {checkErrors[mailbox.id] ? (
-                    <p role="alert" className="mt-2 text-xs text-red-700">
+                    <p role="alert" className="mt-2 text-xs text-red-300">
                       {checkErrors[mailbox.id]}
                     </p>
                   ) : null}
 
                   {checkNotes[mailbox.id] ? (
-                    <p className="mt-2 rounded border border-amber-200 bg-amber-50 px-2 py-1 text-xs text-amber-900">
+                    <p className="mt-2 rounded border border-amber-500/30 bg-amber-500/15 px-2 py-1 text-xs text-amber-300">
                       {checkNotes[mailbox.id]}
                     </p>
                   ) : null}
 
                   {tokenErrors[mailbox.id] ? (
-                    <p role="alert" className="mt-2 text-xs text-red-700">
+                    <p role="alert" className="mt-2 text-xs text-red-300">
                       {tokenErrors[mailbox.id]}
                     </p>
                   ) : null}
@@ -722,28 +722,28 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
                     <p
                       className={
                         tokenRow.refreshOk
-                          ? "mt-2 rounded border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs text-emerald-900"
-                          : "mt-2 rounded border border-red-200 bg-red-50 px-2 py-1 text-xs text-red-900"
+                          ? "mt-2 rounded border border-emerald-500/30 bg-emerald-500/15 px-2 py-1 text-xs text-emerald-300"
+                          : "mt-2 rounded border border-red-500/30 bg-red-500/15 px-2 py-1 text-xs text-red-300"
                       }
                     >
                       {tokenRow.refreshOk ? "Refresh OK" : "Refresh failed"}
                       {tokenRow.ageDays !== null
-                        ? ` · token ${tokenRow.ageDays.toFixed(1)} days old`
+                        ? `, token ${tokenRow.ageDays.toFixed(1)} days old`
                         : ""}
                       {tokenRow.expiresAt
-                        ? ` · access token expires ${formatDate(tokenRow.expiresAt)}`
+                        ? `, access token expires ${formatDate(tokenRow.expiresAt)}`
                         : ""}
                       {!tokenRow.refreshOk && tokenRow.error
-                        ? ` · ${tokenRow.error}`
+                        ? `, ${tokenRow.error}`
                         : ""}
                     </p>
                   ) : null}
 
                   {rows !== undefined ? (
                     <div className="mt-3">
-                      <p className="text-xs font-medium text-gray-700">Latest check</p>
+                      <p className="text-xs font-medium text-foreground/90">Latest check</p>
                       {rows.length === 0 ? (
-                        <p className="mt-1 text-xs text-gray-600">
+                        <p className="mt-1 text-xs text-muted-foreground">
                           No new messages since the last check.
                         </p>
                       ) : (
@@ -751,7 +751,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
                           {rows.map((row, index) => (
                             <li
                               key={row.id ?? `${mailbox.id}-${index}`}
-                              className="rounded border border-gray-100 bg-gray-50 p-2 text-xs"
+                              className="rounded border border-border bg-muted p-2 text-xs"
                             >
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className={kindBadgeClass(row.kind)}>
@@ -765,9 +765,9 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
                                 <p className="mt-1 font-medium">{row.subject}</p>
                               ) : null}
                               {row.snippet ? (
-                                <p className="mt-1 text-gray-600">{row.snippet}</p>
+                                <p className="mt-1 text-muted-foreground">{row.snippet}</p>
                               ) : null}
-                              <p className="mt-1 text-gray-500">
+                              <p className="mt-1 text-muted-foreground">
                                 thread{" "}
                                 {row.threadId ? (
                                   <span className="font-mono" title={row.threadId}>
@@ -776,7 +776,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
                                 ) : (
                                   "—"
                                 )}
-                                {" · matched "}
+                                {", matched "}
                                 {row.matchedSpikeId ? (
                                   <span
                                     className="font-mono"
@@ -802,15 +802,15 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
         )}
       </section>
 
-      <section className="rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
+      <section className="rounded-lg border border-border bg-card p-4 sm:p-6">
         <h2 className="text-base font-semibold">Send test email</h2>
-        <p className="mt-1 text-sm text-gray-600">
+        <p className="mt-1 text-sm text-muted-foreground">
           Sends through the Gmail API from the selected mailbox and records the send in
           the spike table first.
         </p>
 
         {activeMailboxes.length === 0 ? (
-          <p className="mt-4 text-sm text-gray-600">
+          <p className="mt-4 text-sm text-muted-foreground">
             Connect an active mailbox before sending a test.
           </p>
         ) : (
@@ -818,7 +818,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
             <div>
               <label
                 htmlFor="send-mailbox"
-                className="block text-xs font-medium text-gray-700"
+                className="block text-xs font-medium text-foreground/90"
               >
                 From
               </label>
@@ -840,7 +840,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
             <div>
               <label
                 htmlFor="send-to"
-                className="block text-xs font-medium text-gray-700"
+                className="block text-xs font-medium text-foreground/90"
               >
                 To
               </label>
@@ -860,7 +860,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
             <div>
               <label
                 htmlFor="send-subject"
-                className="block text-xs font-medium text-gray-700"
+                className="block text-xs font-medium text-foreground/90"
               >
                 Subject
               </label>
@@ -879,7 +879,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
             <div>
               <label
                 htmlFor="send-body"
-                className="block text-xs font-medium text-gray-700"
+                className="block text-xs font-medium text-foreground/90"
               >
                 Body
               </label>
@@ -896,7 +896,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
             </div>
 
             {sendResult?.kind === "ambiguous" ? (
-              <label className="flex items-start gap-2 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+              <label className="flex items-start gap-2 rounded border border-amber-500/40 bg-amber-500/15 p-3 text-sm text-amber-300">
                 <input
                   type="checkbox"
                   checked={resendAcknowledged}
@@ -926,12 +926,12 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
         {sendResult ? (
           <div className="mt-4">
             {sendResult.kind === "success" ? (
-              <div className="rounded border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900">
+              <div className="rounded border border-emerald-500/40 bg-emerald-500/15 p-3 text-sm text-emerald-300">
                 <p className="font-medium">Test email sent.</p>
                 <IdList outcome={sendResult.outcome} />
               </div>
             ) : sendResult.kind === "sent-not-persisted" ? (
-              <div className="rounded border-2 border-red-400 bg-red-50 p-3 text-sm text-red-900">
+              <div className="rounded border-2 border-red-500/60 bg-red-500/15 p-3 text-sm text-red-300">
                 <p className="font-semibold">
                   The email WAS sent, but the spike record was not saved.
                 </p>
@@ -942,7 +942,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
                 <IdList outcome={sendResult.outcome} />
               </div>
             ) : sendResult.kind === "ambiguous" ? (
-              <div className="rounded border-2 border-amber-400 bg-amber-50 p-3 text-sm text-amber-900">
+              <div className="rounded border-2 border-amber-500/60 bg-amber-500/15 p-3 text-sm text-amber-300">
                 <p className="font-semibold">Send status unknown.</p>
                 <p className="mt-1">{sendResult.message}</p>
                 {sendResult.rfc822MessageId ? (
@@ -958,7 +958,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
             ) : (
               <p
                 role="alert"
-                className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-900"
+                className="rounded border border-red-500/40 bg-red-500/15 p-3 text-sm text-red-300"
               >
                 {sendResult.message}
               </p>
@@ -967,20 +967,20 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
         ) : null}
       </section>
 
-      <section className="rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
+      <section className="rounded-lg border border-border bg-card p-4 sm:p-6">
         <h2 className="text-base font-semibold">Recent sends</h2>
-        <p className="mt-1 text-sm text-gray-600">
+        <p className="mt-1 text-sm text-muted-foreground">
           Newest 25 spike emails. Automatic polling updates replies and bounces
           every 5 minutes; reload to see the latest.
         </p>
 
         {sends.length === 0 ? (
-          <p className="mt-4 text-sm text-gray-600">No sends recorded yet.</p>
+          <p className="mt-4 text-sm text-muted-foreground">No sends recorded yet.</p>
         ) : (
           <div className="mt-4 overflow-x-auto">
             <table className="min-w-full text-sm">
               <thead>
-                <tr className="border-b border-gray-200 text-left text-xs text-gray-500">
+                <tr className="border-b border-border text-left text-xs text-muted-foreground">
                   <th className="whitespace-nowrap px-2 py-2 font-medium">Created</th>
                   <th className="whitespace-nowrap px-2 py-2 font-medium">From</th>
                   <th className="whitespace-nowrap px-2 py-2 font-medium">To</th>
@@ -993,8 +993,8 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
               </thead>
               <tbody>
                 {sends.map((send) => (
-                  <tr key={send.id} className="border-b border-gray-100 align-top">
-                    <td className="whitespace-nowrap px-2 py-2 text-xs text-gray-600">
+                  <tr key={send.id} className="border-b border-border align-top">
+                    <td className="whitespace-nowrap px-2 py-2 text-xs text-muted-foreground">
                       {formatDate(send.created_at)}
                     </td>
                     <td className="whitespace-nowrap px-2 py-2">
@@ -1027,9 +1027,9 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
         )}
       </section>
 
-      <section className="rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
+      <section className="rounded-lg border border-border bg-card p-4 sm:p-6">
         <h2 className="text-base font-semibold">M0 evidence</h2>
-        <p className="mt-1 text-sm text-gray-600">
+        <p className="mt-1 text-sm text-muted-foreground">
           Five checks from the spec. Evidence comes from the rows currently loaded;
           reload after each action.
         </p>
