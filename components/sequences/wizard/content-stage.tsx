@@ -65,7 +65,7 @@ function ModeButton({
       aria-pressed={active}
       disabled={disabled}
       onClick={onClick}
-      className={cn("rounded-sm", active && "bg-gray-200 text-black")}
+      className={cn("rounded-sm", active && "bg-muted text-foreground")}
     >
       {children}
     </Button>
@@ -105,12 +105,12 @@ export function ContentStage({
           <section
             key={index}
             aria-labelledby={`step-heading-${index}`}
-            className="rounded-lg border border-gray-200 bg-white"
+            className="rounded-lg border border-border bg-card"
           >
-            <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-gray-200 px-4 py-2.5">
+            <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-2.5">
               <h2
                 id={`step-heading-${index}`}
-                className="text-sm font-medium text-black"
+                className="text-sm font-medium text-foreground"
               >
                 {label}
               </h2>
@@ -118,7 +118,7 @@ export function ContentStage({
                 <div className="ml-auto flex items-center gap-2">
                   <Label
                     htmlFor={`step-days-${index}`}
-                    className="text-xs font-normal text-gray-600"
+                    className="text-xs font-normal text-muted-foreground"
                   >
                     Days after previous
                   </Label>
@@ -159,7 +159,7 @@ export function ContentStage({
               <div
                 role="group"
                 aria-label={modeGroupLabel}
-                className="inline-flex rounded-md border border-gray-200 bg-gray-50 p-0.5"
+                className="inline-flex rounded-md border border-border bg-muted p-0.5"
               >
                 <ModeButton
                   active={mode === "template"}
@@ -277,7 +277,7 @@ export function ContentStage({
                     />
                   </div>
                 ) : (
-                  <p className="text-sm text-gray-600">
+                  <p className="text-sm text-muted-foreground">
                     No templates yet.{" "}
                     <Link
                       href="/sequences/templates/new"

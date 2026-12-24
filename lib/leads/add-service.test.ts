@@ -1,0 +1,420 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
+vi.mock("@/lib/ai/deepseek", () => ({
+  generateJson: vi.fn(),
+  isDeepseekConfigured: vi.fn(),
+}));
+vi.mock("@/lib/companies/site-name-service", () => ({
+  fetchCompanyName: vi.fn(),
+}));
+vi.mock("@/lib/finder/service", () => ({
+  lookupEmailCached: vi.fn(),
+  hasDisplayableEmail: (lookup: {
+    email: string | null;
+    status: string;
+  }): boolean =>
+    (lookup.status === "valid" || lookup.status === "accept_all") &&
+    lookup.email !== null,
+}));
+vi.mock("@/lib/import/service", () => {
+  class MockImportEmptyError extends Error {
+    constructor(message = "No public details were found for that LinkedIn page.") {
+      super(message);
+      this.name = "ImportEmptyError";
+    }
+  }
+  return {
+    importLeadFromLinkedIn: vi.fn(),
+    ImportEmptyError: MockImportEmptyError,
+  };
+});
+vi.mock("@/lib/providers/tavily", () => ({
+  isTavilyConfigured: vi.fn(),
+  searchTavily: vi.fn(),
+}));
+vi.mock("@/lib/supabase/leads", () => ({
+  createLead: vi.fn(),
+}));
+
+import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
+import { fetchCompanyName } from "@/lib/companies/site-name-service";
+import { lookupEmailCached } from "@/lib/finder/service";
+import { importLeadFromLinkedIn, ImportEmptyError } from "@/lib/import/service";
+import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
+import type { TavilyResult } from "@/lib/providers/tavily-format";
+import type { LeadRow } from "@/lib/leads/types";
+import { createLead } from "@/lib/supabase/leads";
+
+import { addLeadFromIdentifier } from "./add-service";
+
+const LIST_ID = "22222222-2222-4222-8222-222222222222";
+const LINKEDIN_URL = "https://www.linkedin.com/in/janedoe";
+
+const LEAD: LeadRow = {
+  id: "33333333-3333-4333-8333-333333333333",
+  full_name: "Jane Doe",
+  email: "jane@acme.com",
+  linkedin_url: LINKEDIN_URL,
+  company: "Acme",
+  job_title: "Software Engineer",
+  location: "Boston, MA",
+  priority: null,
+  created_at: "2026-12-12T12:00:00.000Z",
+  bio: null,
+  list_ids: [LIST_ID],
+  sending_status: "not_enrolled",
+};
+
+const PROFILE_RESULT: TavilyResult = {
+  title: "Jane Doe - Software Engineer at Acme",
+  url: LINKEDIN_URL,
+  content:
+    "Jane Doe is a Software Engineer at Acme in Boston, MA. Acme builds tools.",
+  score: 0.9,
+};
+
+function extraction(overrides: Record<string, string | null> = {}) {
+  return {
+    job_title: "Software Engineer",
+    company: "Acme",
+    location: "Boston, MA",
+    linkedin_url: LINKEDIN_URL,
+    company_domain: "acme.com",
+    ...overrides,
+  };
+}
+
+function importResult(overrides: Record<string, unknown> = {}) {
+  return {
+    full_name: "Jane Doe",
+    linkedin_url: LINKEDIN_URL,
+    company: "Acme",
+    job_title: "Software Engineer",
+    location: "Boston, MA",
+    email: "jane@acme.com",
+    email_status: "valid",
+    sources: [LINKEDIN_URL],
+    notices: [],
+    ...overrides,
+  } as Awaited<ReturnType<typeof importLeadFromLinkedIn>>;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(isTavilyConfigured).mockReturnValue(true);
+  vi.mocked(isDeepseekConfigured).mockReturnValue(true);
+  vi.mocked(fetchCompanyName).mockResolvedValue("Acme");
+  vi.mocked(createLead).mockResolvedValue(LEAD);
+  vi.mocked(lookupEmailCached).mockResolvedValue({
+    email: null,
+    status: "unknown",
+    domain: "acme.com",
+    position: null,
+    company: null,
+  });
+});
+
+describe("addLeadFromIdentifier", () => {
+  it("fills a domain add from the web, refines it from the found profile, and uses the finder email", async () => {
+    vi.mocked(searchTavily).mockResolvedValue({ results: [PROFILE_RESULT] });
+    vi.mocked(generateJson).mockResolvedValue(extraction() as never);
+    vi.mocked(importLeadFromLinkedIn).mockResolvedValue(
+      importResult({ job_title: "Staff Software Engineer" }),
+    );
+
+    await addLeadFromIdentifier({
+      full_name: "Jane Doe",
+      identifier: { kind: "domain", domain: "acme.com" },
+      list_ids: [LIST_ID],
+    });
+
+    expect(fetchCompanyName).toHaveBeenCalledWith("acme.com");
+    expect(searchTavily).toHaveBeenCalledWith({
+      query: '"Jane Doe" acme.com',
+      maxResults: 6,
+    });
+    expect(importLeadFromLinkedIn).toHaveBeenCalledWith(
+      LINKEDIN_URL,
+      "Jane Doe",
+    );
+    expect(lookupEmailCached).not.toHaveBeenCalled();
+    expect(createLead).toHaveBeenCalledWith({
+      full_name: "Jane Doe",
+      email: "jane@acme.com",
+      linkedin_url: LINKEDIN_URL,
+      company: "Acme",
+      job_title: "Staff Software Engineer",
+      location: "Boston, MA",
+      priority: null,
+      list_ids: [LIST_ID],
+    });
+  });
+
+  it("uses the finder by name and domain when no profile is found", async () => {
+    vi.mocked(searchTavily).mockResolvedValue({
+      results: [
+        {
+          ...PROFILE_RESULT,
+          url: "https://acme.com/team",
+          content: "Jane Doe is a Software Engineer at Acme in Boston.",
+        },
+      ],
+    });
+    vi.mocked(generateJson).mockResolvedValue(
+      extraction({ linkedin_url: null }) as never,
+    );
+    vi.mocked(lookupEmailCached).mockResolvedValue({
+      email: "jane@acme.com",
+      status: "valid",
+      domain: "acme.com",
+      position: null,
+      company: null,
+    });
+
+    await addLeadFromIdentifier({
+      full_name: "Jane Doe",
+      identifier: { kind: "domain", domain: "acme.com" },
+      list_ids: [LIST_ID],
+    });
+
+    expect(importLeadFromLinkedIn).not.toHaveBeenCalled();
+    expect(lookupEmailCached).toHaveBeenCalledWith({
+      fullName: "Jane Doe",
+      domain: "acme.com",
+      company: "Acme",
+      linkedinHandle: null,
+    });
+    expect(createLead).toHaveBeenCalledWith(
+      expect.objectContaining({
+        full_name: "Jane Doe",
+        email: "jane@acme.com",
+        linkedin_url: null,
+        company: "Acme",
+        job_title: "Software Engineer",
+        location: "Boston, MA",
+      }),
+    );
+  });
+
+  it("drops values the search results do not support", async () => {
+    vi.mocked(searchTavily).mockResolvedValue({
+      results: [
+        {
+          title: "Jane Doe",
+          url: "https://acme.com/team",
+          content: "Jane Doe works at Acme in Boston.",
+          score: 0.8,
+        },
+      ],
+    });
+    vi.mocked(generateJson).mockResolvedValue(
+      extraction({
+        job_title: "Chief Wizard",
+        company: "OtherCorp",
+        location: "Mars, MA",
+        linkedin_url: null,
+      }) as never,
+    );
+
+    await addLeadFromIdentifier({
+      full_name: "Jane Doe",
+      identifier: { kind: "domain", domain: "acme.com" },
+      list_ids: [LIST_ID],
+    });
+
+    expect(createLead).toHaveBeenCalledWith(
+      expect.objectContaining({
+        company: "Acme",
+        job_title: null,
+        location: null,
+      }),
+    );
+  });
+
+  it("still creates the lead when every enrichment provider fails", async () => {
+    vi.mocked(isTavilyConfigured).mockReturnValue(false);
+    vi.mocked(isDeepseekConfigured).mockReturnValue(false);
+    vi.mocked(fetchCompanyName).mockResolvedValue(null);
+    vi.mocked(lookupEmailCached).mockRejectedValue(new Error("rate limited"));
+
+    await addLeadFromIdentifier({
+      full_name: "Jane Doe",
+      identifier: { kind: "domain", domain: "acme.com" },
+      list_ids: [LIST_ID],
+    });
+
+    expect(searchTavily).not.toHaveBeenCalled();
+    expect(createLead).toHaveBeenCalledWith({
+      full_name: "Jane Doe",
+      email: null,
+      linkedin_url: null,
+      company: null,
+      job_title: null,
+      location: null,
+      priority: null,
+      list_ids: [LIST_ID],
+    });
+  });
+
+  it("drops a finder address the create schema rejects", async () => {
+    vi.mocked(isTavilyConfigured).mockReturnValue(false);
+    vi.mocked(lookupEmailCached).mockResolvedValue({
+      email: "not-an-email",
+      status: "valid",
+      domain: "acme.com",
+      position: null,
+      company: null,
+    });
+
+    await addLeadFromIdentifier({
+      full_name: "Jane Doe",
+      identifier: { kind: "domain", domain: "acme.com" },
+      list_ids: [LIST_ID],
+    });
+
+    expect(createLead).toHaveBeenCalledWith(
+      expect.objectContaining({ email: null }),
+    );
+  });
+
+  it("imports a LinkedIn identifier directly without a web search", async () => {
+    vi.mocked(importLeadFromLinkedIn).mockResolvedValue(importResult());
+
+    await addLeadFromIdentifier({
+      full_name: "Jane Doe",
+      identifier: { kind: "linkedin", url: LINKEDIN_URL },
+      list_ids: [LIST_ID],
+    });
+
+    expect(importLeadFromLinkedIn).toHaveBeenCalledWith(
+      LINKEDIN_URL,
+      "Jane Doe",
+    );
+    expect(searchTavily).not.toHaveBeenCalled();
+    expect(fetchCompanyName).not.toHaveBeenCalled();
+    expect(lookupEmailCached).not.toHaveBeenCalled();
+    expect(createLead).toHaveBeenCalledWith({
+      full_name: "Jane Doe",
+      email: "jane@acme.com",
+      linkedin_url: LINKEDIN_URL,
+      company: "Acme",
+      job_title: "Software Engineer",
+      location: "Boston, MA",
+      priority: null,
+      list_ids: [LIST_ID],
+    });
+  });
+
+  it("recovers a LinkedIn add when the exact page is not indexed by slug", async () => {
+    vi.mocked(importLeadFromLinkedIn).mockRejectedValue(new ImportEmptyError());
+    vi.mocked(searchTavily).mockResolvedValue({ results: [PROFILE_RESULT] });
+    vi.mocked(generateJson).mockResolvedValue(extraction() as never);
+    vi.mocked(lookupEmailCached).mockResolvedValue({
+      email: "jane@acme.com",
+      status: "valid",
+      domain: "acme.com",
+      position: null,
+      company: null,
+    });
+
+    await addLeadFromIdentifier({
+      full_name: "Jane Doe",
+      identifier: { kind: "linkedin", url: LINKEDIN_URL },
+      list_ids: [LIST_ID],
+    });
+
+    expect(searchTavily).toHaveBeenCalledWith({
+      query: '"Jane Doe" linkedin profile',
+      maxResults: 10,
+    });
+    expect(createLead).toHaveBeenCalledWith({
+      full_name: "Jane Doe",
+      email: "jane@acme.com",
+      linkedin_url: LINKEDIN_URL,
+      company: "Acme",
+      job_title: "Software Engineer",
+      location: "Boston, MA",
+      priority: null,
+      list_ids: [LIST_ID],
+    });
+  });
+
+  it("fills a sparse recovered profile's title and city from a general search", async () => {
+    const sparseProfile: TavilyResult = {
+      title: "Jane Doe - Acme | LinkedIn",
+      url: LINKEDIN_URL,
+      content:
+        "# Sign in to view Jane's full profile\nJane can introduce you to people at Acme.",
+      score: 0.9,
+    };
+    const general: TavilyResult = {
+      title: "Jane Doe - Co-Founder at Acme",
+      url: "https://acme.com/team",
+      content: "Jane Doe is the Co-Founder at Acme in Boston, MA.",
+      score: 0.8,
+    };
+
+    vi.mocked(importLeadFromLinkedIn).mockRejectedValue(new ImportEmptyError());
+    vi.mocked(searchTavily)
+      .mockResolvedValueOnce({ results: [sparseProfile] })
+      .mockResolvedValueOnce({ results: [general] });
+    vi.mocked(generateJson)
+      .mockResolvedValueOnce(
+        extraction({
+          job_title: null,
+          location: null,
+          linkedin_url: null,
+          company_domain: "acme.com",
+        }) as never,
+      )
+      .mockResolvedValueOnce(
+        extraction({
+          job_title: "Co-Founder",
+          location: "Boston, MA",
+          linkedin_url: null,
+          company_domain: null,
+        }) as never,
+      );
+    vi.mocked(lookupEmailCached).mockResolvedValue({
+      email: "jane@acme.com",
+      status: "valid",
+      domain: "acme.com",
+      position: null,
+      company: null,
+    });
+
+    await addLeadFromIdentifier({
+      full_name: "Jane Doe",
+      identifier: { kind: "linkedin", url: LINKEDIN_URL },
+      list_ids: [LIST_ID],
+    });
+
+    expect(createLead).toHaveBeenCalledWith(
+      expect.objectContaining({
+        full_name: "Jane Doe",
+        email: "jane@acme.com",
+        linkedin_url: LINKEDIN_URL,
+        company: "Acme",
+        job_title: "Co-Founder",
+        location: "Boston, MA",
+      }),
+    );
+  });
+
+  it("keeps the import error when the page is not indexed and no email is found", async () => {
+    vi.mocked(importLeadFromLinkedIn).mockRejectedValue(new ImportEmptyError());
+    vi.mocked(searchTavily).mockResolvedValue({ results: [] });
+
+    await expect(
+      addLeadFromIdentifier({
+        full_name: "Jane Doe",
+        identifier: { kind: "linkedin", url: LINKEDIN_URL },
+        list_ids: [LIST_ID],
+      }),
+    ).rejects.toBeInstanceOf(ImportEmptyError);
+
+    expect(createLead).not.toHaveBeenCalled();
+  });
+});

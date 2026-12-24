@@ -228,7 +228,7 @@ export function EditableCell({
               void commit();
             }}
             className={cn(
-              "block h-6 -my-0.5 w-full min-w-0 rounded-sm border border-gray-300 bg-white px-1.5 text-sm text-black outline-none",
+              "block h-6 -my-0.5 w-full min-w-0 rounded-sm border border-border bg-card px-1.5 text-sm text-foreground outline-none",
               "focus:border-brand focus:ring-2 focus:ring-brand/20",
               "disabled:opacity-60",
               error !== null && "border-destructive",
@@ -251,7 +251,7 @@ export function EditableCell({
           onDoubleClick={handleDoubleClick}
           aria-label={`Edit ${fieldLabel} for ${rowLabel}`}
           className={cn(
-            "block w-full px-3 py-2.5 text-left hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-inset focus-visible:outline-none",
+            "block w-full px-3 py-2.5 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-inset focus-visible:outline-none",
             onActivate === undefined ? "cursor-default" : "cursor-pointer",
           )}
         >
@@ -264,9 +264,9 @@ export function EditableCell({
               </span>
             ) : null}
             {notice !== undefined && notice !== null && notice !== "" ? (
-              <span className="text-gray-500">{notice}</span>
+              <span className="text-muted-foreground">{notice}</span>
             ) : displayValue === "" ? (
-              <span className="text-gray-500">{emptyLabel}</span>
+              <span className="text-muted-foreground">{emptyLabel}</span>
             ) : (
               <span className={displayClassName}>{displayValue}</span>
             )}

@@ -50,19 +50,19 @@ export default async function OptOutPage({ params, searchParams }: PageProps) {
   }
 
   return (
-    <main className="flex min-h-svh items-center justify-center bg-white px-4 py-12">
+    <main className="flex min-h-svh items-center justify-center bg-background px-4 py-12">
       <div className="w-full max-w-md">
-        <h1 className="text-lg font-medium tracking-tight text-black">
+        <h1 className="text-lg font-medium tracking-tight text-foreground">
           Unsubscribe
         </h1>
 
         {lookupFailed ? (
-          <p role="alert" className="mt-2 text-sm text-gray-600">
+          <p role="alert" className="mt-2 text-sm text-muted-foreground">
             We could not check this unsubscribe link right now. Refresh the page
             to try again.
           </p>
         ) : target === null ? (
-          <p className="mt-2 text-sm text-gray-600">
+          <p className="mt-2 text-sm text-muted-foreground">
             This unsubscribe link is not valid. It may belong to an email that
             was never sent.
           </p>
@@ -78,15 +78,15 @@ export default async function OptOutPage({ params, searchParams }: PageProps) {
             </form>
           </>
         ) : target.alreadySuppressed ? (
-          <p className="mt-2 text-sm text-gray-600">
+          <p className="mt-2 text-sm text-muted-foreground">
             You are unsubscribed. No more emails will be sent to{" "}
-            <span className="font-medium text-black">{target.email}</span>.
+            <span className="font-medium text-foreground">{target.email}</span>.
           </p>
         ) : (
           <>
-            <p className="mt-2 text-sm text-gray-600">
+            <p className="mt-2 text-sm text-muted-foreground">
               Stop emails from this sequence to{" "}
-              <span className="font-medium text-black">{target.email}</span>?
+              <span className="font-medium text-foreground">{target.email}</span>?
             </p>
             <form action={unsubscribeAction.bind(null, token)} className="mt-4">
               <Button type="submit" variant="brand">

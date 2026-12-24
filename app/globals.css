@@ -3,31 +3,32 @@
 
 :root {
   --radius: 0.5rem;
+  color-scheme: dark;
 
-  --background: #ffffff;
-  --foreground: #000000;
-  --card: #ffffff;
-  --card-foreground: #000000;
-  --popover: #ffffff;
-  --popover-foreground: #000000;
-  --primary: #171717;
-  --primary-foreground: #fafafa;
-  --secondary: #f5f5f5;
-  --secondary-foreground: #171717;
-  --muted: #f5f5f5;
-  --muted-foreground: #737373;
-  --accent: #f5f5f5;
-  --accent-foreground: #171717;
-  --destructive: #dc2626;
-  --border: #e5e5e5;
-  --input: #e5e5e5;
-  --ring: #229dc8;
+  --background: #121212;
+  --foreground: #ffffff;
+  --card: #1a1a1a;
+  --card-foreground: #ffffff;
+  --popover: #1a1a1a;
+  --popover-foreground: #ffffff;
+  --primary: #ffffff;
+  --primary-foreground: #121212;
+  --secondary: #262626;
+  --secondary-foreground: #ffffff;
+  --muted: #1f1f1f;
+  --muted-foreground: #a1a1a1;
+  --accent: #262626;
+  --accent-foreground: #ffffff;
+  --destructive: #ef4444;
+  --border: #2a2a2a;
+  --input: #2e2e2e;
+  --ring: #ffffff;
 
-  /* Brand blue stays separate from shadcn's muted `accent` token. */
-  --brand: #229dc8;
-  --brand-hover: #1b87ae;
+  /* The brand accent is white on the dark theme. */
+  --brand: #ffffff;
+  --brand-hover: #d4d4d4;
   /* Solid brand tint for filled badges that use black text. */
-  --brand-soft: #b9e4f2;
+  --brand-soft: #e5e5e5;
 }
 
 @theme inline {
@@ -58,11 +59,24 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 
-  --font-sans: var(--font-inter);
+  --font-sans: var(--font-instrument-sans);
+}
+
+/* Weight utilities shifted back one step: normal 300, medium 400, semibold 500, bold 600. */
+@theme {
+  --font-weight-normal: 300;
+  --font-weight-medium: 400;
+  --font-weight-semibold: 500;
+  --font-weight-bold: 600;
+}
+
+html {
+  background: var(--background);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 300;
 }

@@ -52,7 +52,7 @@ The proxy creates a per-request Supabase server client bound to the request/resp
 | `/api/mailboxes/callback` | Public — authenticated by the OAuth state cookie |
 | Future `/api/t/o/*`, `/u/*` | Public — recipient-facing pixel and opt-out |
 | Static assets (`_next/static`, `_next/image`, `favicon.ico`, `robots.txt`, `sitemap.xml`, images/fonts) | Public |
-| Other pages (`/leads`, `/sequences`, `/finder`, `/settings`, `/spike`) | Protected → redirect to `/login?next=<path>` |
+| Other pages (`/leads`, `/sequences`, `/settings`, `/spike`) | Protected → redirect to `/login?next=<path>` |
 | Other APIs (`/api/mailboxes`, `/api/spike/*`, including `/api/spike/unlock`) | Protected → `401 { "error": "unauthorized" }` with `cache-control: no-store` |
 
 Two rules are load-bearing:
@@ -104,7 +104,7 @@ The M0 `/spike` console is temporary and remains until the day-8 refresh-token s
 
 Local:
 
-1. Unauthenticated `/leads`, `/sequences`, `/finder`, `/settings`, and `/spike` redirect to `/login?next=...`; static assets and the logo still load.
+1. Unauthenticated `/leads`, `/sequences`, `/settings`, and `/spike` redirect to `/login?next=...`; static assets and the logo still load.
 2. Wrong password shows the generic error. A valid non-owner account is rejected and signed out. The owner lands on `/leads`, or on a validated `next` path.
 3. `/api/mailboxes` and `/api/spike/*` (including `/api/spike/unlock`) return JSON 401 without a session — never a 302. `/api/cron/poll` still validates `CRON_SECRET`; `/api/mailboxes/callback` still completes OAuth.
 4. Login and logout responses carry the no-store cache headers; session cookies are httpOnly and `Secure` in production.

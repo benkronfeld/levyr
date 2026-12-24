@@ -1,7 +1,11 @@
 import { z } from "zod";
 
 import { paginationSchema } from "@/lib/pagination";
-import { optionalHttpUrlSchema } from "@/lib/validation/url";
+import {
+  MAX_URL_LENGTH,
+  normalizeOptionalHttpUrl,
+  optionalHttpUrlSchema,
+} from "@/lib/validation/url";
 
 const singleLine = (value: string) => !/[\r\n]/.test(value);
 
@@ -28,6 +32,18 @@ const nullableText = (max: number) =>
 
 const optionalWebsite = optionalHttpUrlSchema.nullable().optional();
 
+/** A required website for the domain-first Add company flow. */
+const requiredWebsite = z
+  .string()
+  .trim()
+  .min(1, "Enter a company website.")
+  .max(MAX_URL_LENGTH, `Website must be ${MAX_URL_LENGTH} characters or fewer.`)
+  .refine(
+    (value) => normalizeOptionalHttpUrl(value) !== null,
+    "Enter a website like acme.com.",
+  )
+  .transform((value) => normalizeOptionalHttpUrl(value) ?? "");
+
 const listIdSchema = z.uuid("Choose a valid list.");
 
 export const companyCreateSchema = z.object({
@@ -35,6 +51,16 @@ export const companyCreateSchema = z.object({
   website: optionalWebsite.transform((value) => value ?? null),
   location: nullableText(200).transform((value) => value ?? null),
   size: nullableText(100).transform((value) => value ?? null),
+  list_id: listIdSchema,
+});
+
+/**
+ * The domain-first Add company body: a name, the company's website, and the
+ * list to add it to. Location and size are enriched server-side.
+ */
+export const companyAutoCreateSchema = z.object({
+  name: nameSchema,
+  website: requiredWebsite,
   list_id: listIdSchema,
 });
 
@@ -64,5 +90,6 @@ export type {
 } from "@/lib/tags/schema";
 
 export type CompanyCreateInput = z.infer<typeof companyCreateSchema>;
+export type CompanyAutoCreateInput = z.infer<typeof companyAutoCreateSchema>;
 export type CompanyUpdateInput = z.infer<typeof companyUpdateSchema>;
 export type CompanyListQueryInput = z.infer<typeof companyListQuerySchema>;

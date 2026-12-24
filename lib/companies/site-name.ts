@@ -61,7 +61,7 @@ const GENERIC_NAMES = new Set(
 );
 
 /** Splits a title into its brand-like segments: "Home | Atano" → [Home, Atano]. */
-const TITLE_SEPARATOR = /\s*[|·•»]\s*|\s+[–—-]\s+|\s*:\s*/;
+const TITLE_SEPARATOR = /\s*[|·•»\\]\s*|\s+[–—-]\s+|\s*:\s*/;
 
 interface Candidate {
   value: string;

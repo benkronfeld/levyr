@@ -56,7 +56,7 @@ export function ContactAvatar({
           key={imageUrl}
           src={imageUrl}
           alt=""
-          className="absolute inset-0 size-full rounded-full bg-white object-contain"
+          className="absolute inset-0 size-full rounded-full bg-card object-contain"
           onError={(event) => {
             // Reveal the initials underneath instead of a broken-image glyph.
             event.currentTarget.hidden = true;

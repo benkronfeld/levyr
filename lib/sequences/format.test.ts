@@ -19,26 +19,26 @@ describe("formatRate", () => {
 
 describe("rateToneClass", () => {
   it("stays neutral when there is no rate", () => {
-    expect(rateToneClass(null)).toBe("text-gray-700");
-    expect(rateToneClass(Number.NaN)).toBe("text-gray-700");
+    expect(rateToneClass(null)).toBe("text-muted-foreground");
+    expect(rateToneClass(Number.NaN)).toBe("text-muted-foreground");
   });
 
   it("is red at zero", () => {
-    expect(rateToneClass(0)).toBe("text-red-600");
+    expect(rateToneClass(0)).toBe("text-red-400");
   });
 
   it("is amber between zero and half", () => {
-    expect(rateToneClass(0.0001)).toBe("text-amber-600");
-    expect(rateToneClass(0.49999)).toBe("text-amber-600");
+    expect(rateToneClass(0.0001)).toBe("text-amber-400");
+    expect(rateToneClass(0.49999)).toBe("text-amber-400");
   });
 
-  it("is brand blue from half up to, but not including, all", () => {
-    expect(rateToneClass(0.5)).toBe("text-brand-hover");
-    expect(rateToneClass(0.999999)).toBe("text-brand-hover");
+  it("is white from half up to, but not including, all", () => {
+    expect(rateToneClass(0.5)).toBe("text-foreground");
+    expect(rateToneClass(0.999999)).toBe("text-foreground");
   });
 
   it("is green at 100%", () => {
-    expect(rateToneClass(1)).toBe("text-emerald-600");
+    expect(rateToneClass(1)).toBe("text-emerald-400");
   });
 });
 

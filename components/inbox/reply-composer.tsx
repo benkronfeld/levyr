@@ -187,9 +187,9 @@ export function ReplyComposer({
   return (
     <form
       onSubmit={handleSubmit}
-      className="flex flex-col gap-2 rounded-lg border border-gray-200 bg-white p-3"
+      className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3"
     >
-      <p className="text-xs text-gray-500">
+      <p className="text-xs text-muted-foreground">
         {recipientLabel === null ? "Reply" : `Reply to ${recipientLabel}`}
       </p>
 
@@ -206,7 +206,7 @@ export function ReplyComposer({
       {error !== null ? (
         <p
           role="alert"
-          className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+          className="rounded-md border border-red-500/30 bg-red-500/15 px-3 py-2 text-sm text-red-300"
         >
           {error}
         </p>

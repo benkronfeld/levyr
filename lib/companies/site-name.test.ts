@@ -57,6 +57,9 @@ describe("extractSiteName", () => {
     expect(
       extractSiteName(html("<title>Atano: AI agents for sales</title>"), "getatano.com"),
     ).toBe("Atano");
+    expect(
+      extractSiteName(html("<title>Home \\ Anthropic</title>"), "anthropic.com"),
+    ).toBe("Anthropic");
   });
 
   it("does not treat the domain as a company name", () => {

@@ -95,10 +95,12 @@ function cleanProviderText(value: string | null | undefined): string | null {
  * DeepSeek extraction when the model is configured, falling back to the page's
  * own snippet. When the profile states no location, one general web search is
  * used as a backup. The email comes from the finder vendor by LinkedIn profile
- * URL. Saves no lead.
+ * URL. `fallbackName` fills the name only when the page states none. Saves no
+ * lead.
  */
 export async function importLeadFromLinkedIn(
   rawUrl: string,
+  fallbackName: string | null = null,
 ): Promise<LeadImportResult> {
   const url = resolveUrl(rawUrl);
   const slug = linkedInPath(url).slug;
@@ -116,7 +118,10 @@ export async function importLeadFromLinkedIn(
     return groundLeadExtraction(extracted, [page]);
   });
 
-  const fullName = ai?.full_name ?? snippet.full_name;
+  const fullName =
+    ai?.full_name ??
+    snippet.full_name ??
+    cleanProviderText(fallbackName ?? undefined);
   let company = ai?.company ?? snippet.company;
   let jobTitle = ai?.job_title ?? snippet.job_title;
   let location = ai?.location ?? snippet.location;

@@ -99,7 +99,7 @@ export function SettingsStage({
       {locked ? (
         <div
           role="alert"
-          className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          className="rounded-md border border-amber-500/40 bg-amber-500/15 px-4 py-3 text-sm text-amber-300"
         >
           <p className="font-medium">
             This sequence has already launched and can no longer be edited.
@@ -127,11 +127,11 @@ export function SettingsStage({
 
       <section
         aria-labelledby="settings-sender-heading"
-        className="rounded-lg border border-gray-200 bg-white p-5"
+        className="rounded-lg border border-border bg-card p-5"
       >
         <h2
           id="settings-sender-heading"
-          className="text-sm font-medium text-black"
+          className="text-sm font-medium text-foreground"
         >
           Sender
         </h2>
@@ -164,7 +164,7 @@ export function SettingsStage({
           </Select>
           <FieldError message={errors.mailbox} />
           {activeMailboxes.length === 0 ? (
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-muted-foreground">
               No active mailboxes. Connect one in{" "}
               <Link href="/settings" className="text-brand underline">
                 Settings
@@ -177,17 +177,17 @@ export function SettingsStage({
 
       <section
         aria-labelledby="settings-window-heading"
-        className="rounded-lg border border-gray-200 bg-white p-5"
+        className="rounded-lg border border-border bg-card p-5"
       >
         <h2
           id="settings-window-heading"
-          className="text-sm font-medium text-black"
+          className="text-sm font-medium text-foreground"
         >
           Sending window
         </h2>
 
         <fieldset className="mt-3">
-          <legend className="text-sm font-medium text-gray-700">Days</legend>
+          <legend className="text-sm font-medium text-foreground/90">Days</legend>
           <div className="mt-1.5 flex flex-wrap gap-3">
             {WEEKDAYS.map((day) => {
               const checkboxId = `sequence-day-${day.iso}`;
@@ -197,8 +197,8 @@ export function SettingsStage({
                   htmlFor={checkboxId}
                   className={
                     locked
-                      ? "flex cursor-not-allowed items-center gap-2 text-sm text-gray-400"
-                      : "flex cursor-pointer items-center gap-2 text-sm text-gray-700"
+                      ? "flex cursor-not-allowed items-center gap-2 text-sm text-muted-foreground/80"
+                      : "flex cursor-pointer items-center gap-2 text-sm text-foreground/90"
                   }
                 >
                   <Checkbox
@@ -247,11 +247,11 @@ export function SettingsStage({
 
       <section
         aria-labelledby="settings-timezone-heading"
-        className="rounded-lg border border-gray-200 bg-white p-5"
+        className="rounded-lg border border-border bg-card p-5"
       >
         <h2
           id="settings-timezone-heading"
-          className="text-sm font-medium text-black"
+          className="text-sm font-medium text-foreground"
         >
           Timezone
         </h2>
@@ -290,7 +290,7 @@ export function SettingsStage({
             <div className="mt-2 space-y-1.5">
               <Label
                 htmlFor="sequence-timezone-custom"
-                className="text-xs text-gray-600"
+                className="text-xs text-muted-foreground"
               >
                 IANA timezone
               </Label>
@@ -315,11 +315,11 @@ export function SettingsStage({
 
       <section
         aria-labelledby="settings-optout-heading"
-        className="rounded-lg border border-gray-200 bg-white p-5"
+        className="rounded-lg border border-border bg-card p-5"
       >
         <h2
           id="settings-optout-heading"
-          className="text-sm font-medium text-black"
+          className="text-sm font-medium text-foreground"
         >
           Opt-out line
         </h2>
@@ -327,8 +327,8 @@ export function SettingsStage({
           htmlFor="sequence-optout"
           className={
             locked
-              ? "mt-3 flex cursor-not-allowed items-start gap-2.5 text-sm text-gray-400"
-              : "mt-3 flex cursor-pointer items-start gap-2.5 text-sm text-gray-700"
+              ? "mt-3 flex cursor-not-allowed items-start gap-2.5 text-sm text-muted-foreground/80"
+              : "mt-3 flex cursor-pointer items-start gap-2.5 text-sm text-foreground/90"
           }
         >
           <Checkbox
@@ -344,28 +344,28 @@ export function SettingsStage({
 
       <section
         aria-labelledby="settings-summary-heading"
-        className="rounded-lg border border-gray-200 bg-gray-50 p-5"
+        className="rounded-lg border border-border bg-muted p-5"
       >
         <h2
           id="settings-summary-heading"
-          className="text-sm font-medium text-black"
+          className="text-sm font-medium text-foreground"
         >
           Summary
         </h2>
         <dl className="mt-2 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
           <div className="flex justify-between gap-3 sm:block">
-            <dt className="text-gray-500">Audience</dt>
-            <dd className="text-black tabular-nums">
+            <dt className="text-muted-foreground">Audience</dt>
+            <dd className="text-foreground tabular-nums">
               {audienceCount} {audienceCount === 1 ? "lead" : "leads"}
             </dd>
           </div>
           <div className="flex justify-between gap-3 sm:block">
-            <dt className="text-gray-500">Steps</dt>
-            <dd className="text-black tabular-nums">{stepCount}</dd>
+            <dt className="text-muted-foreground">Steps</dt>
+            <dd className="text-foreground tabular-nums">{stepCount}</dd>
           </div>
           <div className="flex justify-between gap-3 sm:col-span-2 sm:block">
-            <dt className="text-gray-500">Window</dt>
-            <dd className="text-black">
+            <dt className="text-muted-foreground">Window</dt>
+            <dd className="text-foreground">
               {formatWindowDays(windowDays)}, {windowStart || "—"}–
               {windowEnd || "—"} ({timezone || "no timezone"})
             </dd>
@@ -373,7 +373,7 @@ export function SettingsStage({
         </dl>
       </section>
 
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-gray-200 pt-4">
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
         <Button
           type="button"
           variant="brand"

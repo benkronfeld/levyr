@@ -31,7 +31,7 @@ describe("tagBadgeClass", () => {
 
     expect(new Set(classes).size).toBe(TAG_COLORS.length);
     for (const value of classes) {
-      expect(value).toMatch(/^bg-\S+ text-\S+$/);
+      expect(value).toMatch(/^border border-\S+ text-\S+$/);
     }
   });
 

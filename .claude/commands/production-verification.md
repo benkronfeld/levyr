@@ -180,9 +180,9 @@ Use the criteria table as the source of truth; these are the routes, fixtures, a
 
 **M7 — Finder and LinkedIn lead import.**
 M7 is merged (`4dc973e`, in `origin/main`). Its criteria are the eight bullets under **“M7. Finder and LinkedIn lead import”** in spec §1.6; `project_status.md` carries a milestone row, not a criteria table.
-- Safe: `/finder` renders the Full name + Company domain form. Empty submit shows “Enter a name.” / “Enter a company domain.”; `acme` shows “Enter a company domain like acme.com.” — all client-side, no request issued.
+- Safe: People → **Add lead → Find email** renders the Full name and Company domain or LinkedIn URL form. Empty submit shows “Enter a name.” / “Enter a company domain.”; `acme` shows “Enter a company domain like acme.com.” — all client-side, no request issued.
 - Safe: People → **Import lead** rejects a non-LinkedIn URL with “Paste a linkedin.com URL.” and a company URL with “That looks like a company page. Use a LinkedIn profile URL.”, inline, with the dialog still usable. Nothing is written (recheck the list count) and no provider is called.
-- Paid (deferred by default; `--allow-provider-calls` + Ben names the lookup): the Search result and cache hit, valid/`accept_all`-only display, Add to list, the three-sentence bio and its cache, Tavily-failure degradation, the Generect status spot-check, and the LinkedIn import happy path. A lookup writes an undeletable `found_emails` row.
+- Paid (deferred by default; `--allow-provider-calls` + Ben names the lookup): the Search result and cache hit, valid/`accept_all`-only display, **Add to <list>**, the three-sentence bio and its cache, Tavily-failure degradation, the Generect status spot-check, and the LinkedIn import happy path. A lookup writes an undeletable `found_emails` row.
 - Local-only: the provider interface (`lib/finder/provider.ts`) is a code fact, not production-observable.
 - Cleanup for an approved lookup: delete the lead it adds; report the `found_emails` row by id because the app cannot delete it.
 

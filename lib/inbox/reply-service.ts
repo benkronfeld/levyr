@@ -483,7 +483,7 @@ export async function sendReply(
     subject: plan.subject,
     body: text,
     // Same email document styling as a sequence send, so a reply composed in
-    // Gatherer looks like any other email once it reaches the thread.
+    // Levyr looks like any other email once it reaches the thread.
     html: formatEmailHtml(html),
     inReplyTo: plan.inReplyTo ?? undefined,
     references: plan.references,

@@ -59,8 +59,8 @@ export default async function SequenceEngagementPage({ params }: PageProps) {
   const { rows, referenceNow, timeZone } = await loadEngagementPageData(id);
 
   return (
-    <section className="rounded-lg border border-gray-200 bg-white p-4">
-      <h2 className="text-sm font-medium text-black">Engagement</h2>
+    <section className="rounded-lg border border-border bg-card p-4">
+      <h2 className="text-sm font-medium text-foreground">Engagement</h2>
       <SequenceEngagement
         sequenceId={id}
         contacts={rows}

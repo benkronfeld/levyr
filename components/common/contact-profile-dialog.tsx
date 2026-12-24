@@ -58,7 +58,7 @@ const BIO_FAILURE_COPY: Record<string, string> = {
 
 /** The muted dash used when a profile fact is empty. */
 export function ProfileEmptyValue() {
-  return <span className="text-gray-500">—</span>;
+  return <span className="text-muted-foreground">—</span>;
 }
 
 /**
@@ -146,7 +146,7 @@ export function ContactProfileDialog({
               imageUrl={imageUrl}
               className="size-11 text-sm"
             />
-            <DialogTitle className="mt-0.5 text-xl font-medium tracking-tight break-words text-black">
+            <DialogTitle className="mt-0.5 text-xl font-medium tracking-tight break-words text-foreground">
               {name}
             </DialogTitle>
           </div>
@@ -159,17 +159,17 @@ export function ContactProfileDialog({
                 key={detail.label}
                 className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-2"
               >
-                <dt className="text-gray-500">{detail.label}</dt>
-                <dd className="min-w-0 break-words text-gray-800">
+                <dt className="text-muted-foreground">{detail.label}</dt>
+                <dd className="min-w-0 break-words text-foreground/90">
                   {detail.value}
                 </dd>
               </div>
             ))}
           </dl>
 
-          <div className="min-w-0 sm:border-l sm:border-gray-100 sm:pl-8">
+          <div className="min-w-0 sm:border-l sm:border-border sm:pl-8">
             <div className="flex items-center justify-between gap-3">
-              <p className="text-xs font-medium tracking-wide text-gray-500 uppercase">
+              <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
                 Bio
               </p>
               {shownBio !== null && !pending ? (
@@ -177,7 +177,7 @@ export function ContactProfileDialog({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="-my-2 h-7 px-2 text-xs font-normal text-gray-500"
+                  className="-my-2 h-7 px-2 text-xs font-normal text-muted-foreground"
                   onClick={() => generateBio(true)}
                 >
                   <SparklesIcon aria-hidden="true" className="size-3.5" />
@@ -190,11 +190,11 @@ export function ContactProfileDialog({
                 <span role="status" aria-label="Writing bio">
                   <Loader2Icon
                     aria-hidden="true"
-                    className="size-4 animate-spin text-gray-400"
+                    className="size-4 animate-spin text-muted-foreground/80"
                   />
                 </span>
               ) : shownBio !== null ? (
-                <p className="text-sm leading-relaxed break-words text-gray-700">
+                <p className="text-sm leading-relaxed break-words text-foreground/90">
                   {shownBio}
                 </p>
               ) : (

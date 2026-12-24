@@ -72,7 +72,7 @@ export function AudienceListPicker({
             <div className="relative">
               <SearchIcon
                 aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-gray-400"
+                className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground/80"
               />
               <Input
                 value={query}
@@ -86,11 +86,11 @@ export function AudienceListPicker({
 
             <div className="max-h-72 space-y-3 overflow-y-auto">
               {groups.length === 0 ? (
-                <p className="text-sm text-gray-600">No lists match.</p>
+                <p className="text-sm text-muted-foreground">No lists match.</p>
               ) : (
                 groups.map((group) => (
                   <div key={group.key}>
-                    <p className="text-xs font-medium tracking-wide text-gray-500 uppercase">
+                    <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
                       {group.label}
                     </p>
                     <ul className="mt-1 space-y-0.5">
@@ -108,15 +108,15 @@ export function AudienceListPicker({
                               className={cn(
                                 "flex w-full items-center justify-between gap-3 rounded-md px-2 py-2 text-left text-sm transition-colors",
                                 active
-                                  ? "bg-brand/10 text-black"
-                                  : "text-gray-700 hover:bg-gray-50",
+                                  ? "bg-brand/10 text-foreground"
+                                  : "text-foreground/90 hover:bg-accent",
                               )}
                             >
                               <span className="min-w-0">
                                 <span className="block truncate font-medium">
                                   {list.name}
                                 </span>
-                                <span className="block text-xs text-gray-500">
+                                <span className="block text-xs text-muted-foreground">
                                   {list.member_count ?? 0}{" "}
                                   {(list.member_count ?? 0) === 1
                                     ? "member"
@@ -140,7 +140,7 @@ export function AudienceListPicker({
             </div>
           </>
         ) : (
-          <p className="text-sm text-gray-600">
+          <p className="text-sm text-muted-foreground">
             No lead lists yet.{" "}
             <Link href="/leads" className="text-brand underline">
               Create a list from People

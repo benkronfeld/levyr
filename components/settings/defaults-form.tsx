@@ -249,11 +249,11 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
       className="flex flex-col gap-5"
       noValidate
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-gray-200 pb-3">
-        <h1 className="text-lg font-medium tracking-tight text-black">Defaults</h1>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border pb-3">
+        <h1 className="text-lg font-medium tracking-tight text-foreground">Defaults</h1>
         <div className="ml-auto flex items-center gap-3">
           {saved ? (
-            <span role="status" className="text-sm text-emerald-700">
+            <span role="status" className="text-sm text-emerald-300">
               Saved.
             </span>
           ) : null}
@@ -277,7 +277,7 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
         </div>
       ) : null}
 
-      <section className="rounded-lg border border-gray-200 bg-white p-5">
+      <section className="rounded-lg border border-border bg-card p-5">
         <div className="space-y-1.5">
           <Label htmlFor={timezoneId}>Timezone</Label>
           <Select
@@ -302,7 +302,7 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
           </Select>
           {timezoneChoice === CUSTOM_ZONE ? (
             <div className="mt-1.5 space-y-1">
-              <Label htmlFor={customTimezoneId} className="text-xs text-gray-600">
+              <Label htmlFor={customTimezoneId} className="text-xs text-muted-foreground">
                 IANA timezone
               </Label>
               <Input
@@ -324,7 +324,7 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
         </div>
       </section>
 
-      <section className="rounded-lg border border-gray-200 bg-white p-5">
+      <section className="rounded-lg border border-border bg-card p-5">
         <div className="space-y-4">
           <div className="space-y-1.5">
             <Label>Days</Label>
@@ -333,7 +333,7 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
                 <label
                   key={day.iso}
                   htmlFor={`default-day-${day.iso}`}
-                  className="flex cursor-pointer items-center gap-2 text-sm text-gray-700"
+                  className="flex cursor-pointer items-center gap-2 text-sm text-foreground/90"
                 >
                   <Checkbox
                     id={`default-day-${day.iso}`}
@@ -386,7 +386,7 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
         </div>
       </section>
 
-      <section className="rounded-lg border border-gray-200 bg-white p-5">
+      <section className="rounded-lg border border-border bg-card p-5">
         <div className="space-y-1.5">
           <Label htmlFor={capId}>Default daily cap</Label>
           <Input
@@ -408,7 +408,7 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
         </div>
       </section>
 
-      <section className="rounded-lg border border-gray-200 bg-white p-5">
+      <section className="rounded-lg border border-border bg-card p-5">
         <div className="grid gap-5 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor={minGapId}>Minimum gap (seconds)</Label>

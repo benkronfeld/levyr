@@ -13,7 +13,7 @@ export function SequenceProgressionBar({
 }) {
   if (progression.steps.length === 0) {
     return (
-      <span className="text-sm text-gray-400" title="No steps yet">
+      <span className="text-sm text-muted-foreground/80" title="No steps yet">
         —
       </span>
     );
@@ -26,7 +26,7 @@ export function SequenceProgressionBar({
     total === 0
       ? "No emails sent yet"
       : `${sent} of ${total} ${total === 1 ? "email" : "emails"} sent`;
-  // Gatherer blue while underway; green once every created message has gone out.
+  // Levyr blue while underway; green once every created message has gone out.
   const fillClass = progression.complete ? "bg-emerald-500" : "bg-brand";
 
   // A zero-message bar has no valid aria-valuemax, so it keeps only the label.
@@ -53,7 +53,7 @@ export function SequenceProgressionBar({
         return (
           <span
             key={step.position}
-            className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-200"
+            className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"
           >
             <span
               className={`block h-full rounded-full ${fillClass}`}

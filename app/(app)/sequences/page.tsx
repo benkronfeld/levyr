@@ -6,7 +6,7 @@ import { listSequencesWithMetrics } from "@/lib/supabase/sequences";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: "Sequences" };
+export const metadata: Metadata = { title: "Outreach" };
 
 export default async function AllSequencesPage() {
   await requireOwner();

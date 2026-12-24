@@ -51,7 +51,7 @@ export default async function CompaniesPage({
           />
         </SidebarSlot>
         <div className="flex flex-col gap-5">
-          <h1 className="border-b border-gray-200 pb-3 text-2xl font-medium tracking-tight text-black">
+          <h1 className="border-b border-border pb-3 text-2xl font-medium tracking-tight text-foreground">
             Companies
           </h1>
           <EmptyState

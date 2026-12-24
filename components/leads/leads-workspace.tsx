@@ -3,7 +3,6 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
-  LinkIcon,
   ListChecksIcon,
   PencilIcon,
   PlusIcon,
@@ -28,19 +27,18 @@ import {
   type LeadFieldSave,
   type LeadInlineField,
 } from "@/components/leads/lead-columns";
+import { AddLeadDialog } from "@/components/leads/add-lead-dialog";
 import { LeadDialog } from "@/components/leads/lead-dialog";
-import { ImportLeadDialog } from "@/components/leads/import-lead-dialog";
 import { CsvImportDialog } from "@/components/import/csv-import-dialog";
 import { ListBreadcrumb } from "@/components/lists/list-breadcrumb";
 import { ListMembershipDialog } from "@/components/lists/list-membership-dialog";
 import { ListPanel } from "@/components/lists/list-panel";
 import { Button } from "@/components/ui/button";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
-import type { LeadImportResult } from "@/lib/import/types";
 import type { LeadPage, LeadRow } from "@/lib/leads/types";
 import { mergeRowOrder } from "@/lib/lists/member-order-schema";
 import { moveIdAfter, moveIdBefore } from "@/lib/lists/reorder";
-import { flattenLists, folderForList } from "@/lib/lists/tree";
+import { folderForList } from "@/lib/lists/tree";
 import type { AudienceList, ListTree } from "@/lib/lists/types";
 
 interface LeadsWorkspaceProps {
@@ -50,10 +48,6 @@ interface LeadsWorkspaceProps {
   q: string;
   pageSize: number;
 }
-
-type LeadDialogState =
-  | { mode: "create"; prefill: LeadImportResult | null; prefillKey: number }
-  | { mode: "edit"; lead: LeadRow };
 
 interface BulkDeleteResponse {
   deleted: number;
@@ -139,14 +133,14 @@ export function LeadsWorkspace({
     onRefresh: () => router.refresh(),
   });
   const [pending, startTransition] = useTransition();
-  const [dialog, setDialog] = useState<LeadDialogState | null>(null);
+  const [editLead, setEditLead] = useState<LeadRow | null>(null);
   const [profileLead, setProfileLead] = useState<LeadRow | null>(null);
   // Bios generated this session, keyed by lead id, so reopening a card shows
   // them immediately even before the refreshed server row arrives.
   const [generatedBios, setGeneratedBios] = useState<
     ReadonlyMap<string, string>
   >(() => new Map());
-  const [importOpen, setImportOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const [csvOpen, setCsvOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -199,11 +193,6 @@ export function LeadsWorkspace({
     setSelectedIds(new Set());
   }
 
-  function openCreate() {
-    if (selectedList === null) return;
-    setDialog({ mode: "create", prefill: null, prefillKey: Date.now() });
-  }
-
   function handleSearchCommit(next: string) {
     if (selectedList === null) return;
 
@@ -244,28 +233,10 @@ export function LeadsWorkspace({
   }
 
   function handleSaved(saved: LeadRow) {
-    const previous = dialog;
-    // The dialog may have cleared fields autofill filled; the refreshed row
-    // is authoritative, so drop its transient values.
+    // The dialog may have cleared fields autofill filled; the refreshed row is
+    // authoritative, so drop its transient values.
     autofill.clearRow(saved.id);
-    setDialog(null);
-
-    // A new lead may not be in the list being viewed; jump to its first list
-    // so the user can see it instead of refreshing an unrelated table.
-    if (
-      previous?.mode === "create" &&
-      selectedList !== null &&
-      !saved.list_ids.includes(selectedList.id)
-    ) {
-      const first = flattenLists(tree).find((list) =>
-        saved.list_ids.includes(list.id),
-      );
-      if (first !== undefined) {
-        router.push(`/leads?list_id=${first.id}&page_size=${pageSize}`);
-        return;
-      }
-    }
-
+    setEditLead(null);
     router.refresh();
   }
 
@@ -421,8 +392,8 @@ export function LeadsWorkspace({
       </SidebarSlot>
 
       <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-gray-200 pb-3">
-          <h1 className="flex min-w-0 items-baseline gap-2 text-lg font-medium tracking-tight text-black">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border pb-3">
+          <h1 className="flex min-w-0 items-baseline gap-2 text-lg font-medium tracking-tight text-foreground">
             <ListBreadcrumb
               defaultLabel="People"
               list={selectedList}
@@ -444,16 +415,6 @@ export function LeadsWorkspace({
             <Button
               type="button"
               variant="outline"
-              onClick={() => setImportOpen(true)}
-              disabled={selectedList === null}
-              className="shrink-0"
-            >
-              <LinkIcon aria-hidden="true" />
-              Import lead
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
               onClick={() => setCsvOpen(true)}
               disabled={selectedList === null}
               className="shrink-0"
@@ -464,7 +425,7 @@ export function LeadsWorkspace({
             <Button
               type="button"
               variant="brand"
-              onClick={openCreate}
+              onClick={() => setAddOpen(true)}
               disabled={selectedList === null}
               className="shrink-0"
             >
@@ -486,7 +447,7 @@ export function LeadsWorkspace({
               disabled={singleSelected === null}
               onClick={() => {
                 if (singleSelected !== null) {
-                  setDialog({ mode: "edit", lead: singleSelected });
+                  setEditLead(singleSelected);
                 }
               }}
             >
@@ -506,7 +467,7 @@ export function LeadsWorkspace({
               <Trash2Icon aria-hidden="true" />
               Delete
             </Button>
-            <span aria-hidden="true" className="mx-1 h-4 w-px bg-gray-200" />
+            <span aria-hidden="true" className="mx-1 h-4 w-px bg-muted" />
             <Button
               type="button"
               variant="ghost"
@@ -569,16 +530,13 @@ export function LeadsWorkspace({
           }}
         />
 
-        <ImportLeadDialog
-          open={importOpen}
-          onOpenChange={setImportOpen}
-          onImported={(result) => {
-            setImportOpen(false);
-            setDialog({
-              mode: "create",
-              prefill: result,
-              prefillKey: Date.now(),
-            });
+        <AddLeadDialog
+          open={addOpen}
+          onOpenChange={setAddOpen}
+          listId={selectedList?.id ?? ""}
+          onAdded={() => {
+            setAddOpen(false);
+            router.refresh();
           }}
         />
 
@@ -590,20 +548,15 @@ export function LeadsWorkspace({
           onImported={() => router.refresh()}
         />
 
-        {dialog !== null ? (
+        {editLead !== null ? (
           <LeadDialog
-            key={
-              dialog.mode === "create" ? dialog.prefillKey : dialog.lead.id
-            }
+            key={editLead.id}
             open
             onOpenChange={(open) => {
-              if (!open) setDialog(null);
+              if (!open) setEditLead(null);
             }}
-            mode={dialog.mode}
-            lead={dialog.mode === "edit" ? dialog.lead : null}
-            initial={dialog.mode === "create" ? dialog.prefill : null}
+            lead={editLead}
             tree={tree}
-            currentListId={selectedList?.id ?? null}
             onSaved={handleSaved}
           />
         ) : null}
@@ -630,7 +583,7 @@ export function LeadsWorkspace({
             onEdit={() => {
               const lead = profileLead;
               setProfileLead(null);
-              setDialog({ mode: "edit", lead });
+              setEditLead(lead);
             }}
           />
         ) : null}

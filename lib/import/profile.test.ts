@@ -149,6 +149,39 @@ describe("extractLeadFromSnippet", () => {
     });
   });
 
+  it("treats a sparse title's segment as the employer, not a job title", () => {
+    expect(
+      extractLeadFromSnippet(
+        result({
+          title: "Dario Amodei - Anthropic | LinkedIn",
+          content:
+            "# Sign in to view Dario's full profile\nDario can introduce you to 7 people at Anthropic\nNew to LinkedIn? Join now",
+        }),
+      ),
+    ).toEqual({
+      full_name: "Dario Amodei",
+      company: "Anthropic",
+      job_title: null,
+      location: null,
+    });
+  });
+
+  it("keeps a sparse title's role word as the job title", () => {
+    expect(
+      extractLeadFromSnippet(
+        result({
+          title: "Jane Doe - CEO | LinkedIn",
+          content: "Jane Doe is a founder and leader.",
+        }),
+      ),
+    ).toEqual({
+      full_name: "Jane Doe",
+      company: null,
+      job_title: "CEO",
+      location: null,
+    });
+  });
+
   it("reads the heading, headline, and current experience entry", () => {
     expect(
       extractLeadFromSnippet(

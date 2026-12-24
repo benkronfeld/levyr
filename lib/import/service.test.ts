@@ -169,6 +169,29 @@ describe("importLeadFromLinkedIn", () => {
     });
   });
 
+  it("uses the typed name when the page states none", async () => {
+    vi.mocked(searchTavily).mockResolvedValue({
+      results: [
+        { title: "LinkedIn", url: PROFILE_URL, content: "", score: 0.5 },
+      ],
+    });
+    vi.mocked(lookupEmailCached).mockResolvedValue({
+      email: null,
+      status: "unknown",
+      domain: null,
+    });
+
+    const result = await importLeadFromLinkedIn(PROFILE_URL, "Jane Doe");
+
+    expect(result.full_name).toBe("Jane Doe");
+    expect(lookupEmailCached).toHaveBeenCalledWith({
+      fullName: "Jane Doe",
+      linkedinHandle: "jane-doe",
+      domain: null,
+      company: null,
+    });
+  });
+
   it("prefers the grounded model extraction when it is available", async () => {
     vi.mocked(isDeepseekConfigured).mockReturnValue(true);
     vi.mocked(generateJson).mockResolvedValue({

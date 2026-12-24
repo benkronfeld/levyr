@@ -17,6 +17,139 @@
 
 ---
 
+## 2026-12-19 — Landing page hero refresh, school logo conveyor, and open-source date removed
+
+- **Added:** A trusted-by section (`components/landing/sections/trusted-by/`) directly beneath the hero, labeled “Trusted by students at” at the left gutter, with a full-bleed infinite marquee of six white-on-transparent school logo images — Lehigh, Rutgers, Binghamton, Fordham, Ohio State, and Marist — stored in `public/landing/schools/` (trimmed, rendered at a shared 32px height, with a static centered fallback under `prefers-reduced-motion`).
+- **Changed:** The hero headline is now “Make the most out of your network.”; the eyebrow text above it, the right-side sequence graphic, and the facts row below the buttons are gone, and the hero fills the viewport below the 65px nav. The sticky nav is full-width so the Levyr logo anchors to the far-left gutter and Sign in to the far-right.
+- **Removed:** Every mention of the January 2027 open-source date/timing — the nav announcement pill, the hero’s Source fact, the stack section’s “goes public” note, the ready-to-launch heading/lede timing, and the page metadata description.
+- **Why:** Ben’s landing-page refresh requests.
+- **Where:** `components/landing/sections/{hero,trusted-by,announcement-and-navigation,stack,ready-to-launch}/`, `components/landing/LandingPage.tsx`, `public/landing/schools/*.png`, `app/page.tsx`. No schema, API, or dependency change. Typecheck and lint pass; not browser-verified.
+
+## 2026-12-19 — Network sidebar opens only the current list's folder
+
+- **Changed:** In the Network (People/Companies) list sidebar, only the folder containing the currently selected list is expanded; every other folder starts closed. Selecting a list in another folder (or an unfiled list) updates this, and folders now toggle as an accordion so at most one folder is open at a time.
+- **Why:** Ben wants the sidebar to show only the active list's folder open, with the rest closed.
+- **Where:** `components/lists/list-panel.tsx` (`openFolderId` state replaces `collapsedFolderIds`). No schema or API change. Typecheck and lint pass.
+
+## 2026-12-19 — Iridescent button border removed
+
+- **Removed:** the animated iridescent ring that appeared on hover around white buttons (`default`/`brand` variants), along with `components/ui/iridescent-border.tsx` and the `group/iridescent` classes on the button variants. Buttons render their children directly again.
+- **Why:** Ben asked to remove the iridescent border from any button that has it.
+- **Where:** `components/ui/button.tsx`, `components/ui/iridescent-border.tsx` (deleted), `CLAUDE.md` design guide. `components/ui/hover-border-gradient.tsx` is left in place (unused). No schema, API, or dependency change.
+
+## 2026-12-19 — Levyr logo and favicons
+
+- **Added:** `public/levyr-icon.png` (the white lever mark, 816×569, tight-cropped from Ben's `Levyr_Transparent.png`), `public/levyr-logo-vector.png` (mark + “Levyr” wordmark, 4910×1516, tight-cropped from Ben's `Levyr_Vector.png`), and `public/levyr-logo-vector-dark.png` (the lockup on `#121212` for the README). `app/icon.png` (512×512) and `app/apple-icon.png` (180×180) are the white lever mark on a transparent canvas.
+- **Changed:** `components/app-shell/logo.tsx` renders the lockup when expanded and the standalone mark otherwise, with a `size` prop for the rendered height (defaults 20px for the mark, matching the nav icons, and 32px for the lockup). The 64px desktop left nav stays icon-only with the standalone lever mark; the mobile header, expanded mobile drawer, login card, and landing nav/footer/ready-to-launch sections use the lockup. The lockup assets were renamed to `public/levyr-logo-vector.png` / `public/levyr-logo-vector-dark.png` so the updated artwork is fetched fresh, the old caveman/Gatherer PNGs were removed, and the README shows the dark lockup.
+- **Why:** Ben supplied the Levyr logo artwork (icon-only and baseline lockup) to replace the Gatherer caveman placeholders.
+- **Where:** `public/levyr-*.png`, `app/{icon,apple-icon}.png`, `components/app-shell/logo.tsx`, `app/(auth)/login/page.tsx`, `components/landing/sections/{announcement-and-navigation,footer,ready-to-launch}/App.tsx`, `README.md`, `CLAUDE.md`. Typecheck, lint, 1,411 tests in 107 files, and build pass; the desktop and mobile shell and login page were checked in a local browser.
+
+## 2026-12-19 — Platform renamed from Gatherer to Levyr
+
+- **Changed:** All user-facing branding now reads Levyr: root metadata (`title`), the landing page metadata and copy (hero, features, how it works, principles, stack, ready-to-launch, footer, nav/footer aria labels and alt text), login copy and alt text, the `/spike` console heading and test-email copy, and app-shell aria labels. `package.json`/`package-lock.json` name is `levyr`, `supabase/config.toml` `project_id` is `Levyr`, and the README, `Core Documentation/CLAUDE.md`, spec, setup checklist, and reference docs use the Levyr name.
+- **Changed:** `components/landing/repo.ts` now reads `NEXT_PUBLIC_LEVYR_REPO_URL`, falling back to the old `NEXT_PUBLIC_GATHERER_REPO_URL` name when the new one is unset.
+- **Unchanged (intentionally):** Internal identifiers that existing data or sessions depend on — the `gatherer:refresh-token:v1` token-cipher AAD, `gatherer_oauth_state` and `gatherer_spike` cookies, `gatherer_spike` HMAC domain, `gatherer_page_size` cookie and `gatherer:page-size-change` event, `gatherer.local` / `gatherer-<uuid>` MIME identifiers, and the Supabase `gatherer-tick`/`gatherer-poll` cron job names — plus applied migration files. Renaming these needs coordination with stored tokens, live sessions, and the database.
+- **Where:** `app/{layout,page}.tsx`, `app/(auth)/login/page.tsx`, `app/spike/*`, `components/app-shell/*`, `components/landing/**`, `components/landing/repo.ts`, `package.json`, `package-lock.json`, `supabase/config.toml`, `README.md`, `Core Documentation/**`.
+
+## 2026-12-19 — Animated glyph background on the landing hero
+
+- **Added:** `components/ui/backgrounds-glyph.tsx` (the `GlyphBackground` WebGL component, with `cn` pointed at `@/lib/utils`) renders behind the landing hero at a pure black background with white glyphs (`glowColor`/`shapeColor` `#ffffff`). The hero content sits above it, hero copy lets pointer events fall through to the glyph field except for the action buttons, and the sticky header background is black-tinted to blend with the hero.
+- **Changed:** Installed `motion` ^15.0.3 and `@animate-ui/react` ^2.5.1.
+- **Why:** Ben wants the glyph animated background on the first landing section with inverted colors: black background, white glyphs.
+- **Where:** `components/ui/backgrounds-glyph.tsx`, `components/landing/sections/hero/{App.tsx,style.css}`, `components/landing/sections/announcement-and-navigation/style.css`, `package.json`. No schema or API change. Typecheck, lint, build, and 1,411 tests in 107 files pass; Playwright at 1440px and 390px confirms the canvas renders, click waves appear, and there is no overflow or console errors. Locally verified only; not deployed.
+
+## 2026-12-19 — Public landing page at `/`
+
+- **Added:** `app/page.tsx` now renders a static, public landing page for the open-source release instead of redirecting to `/leads`, and `proxy.ts` lets `/` through without an auth check. The page is built from server-rendered sections under `components/landing/sections/<folder>/` (`App.tsx` + `style.css`, composed by `components/landing/LandingPage.tsx`): announcement and navigation, a hero, features, how it works, sending principles, stack, the open-source call to action, and the footer (a trusted-by logo conveyor was added later the same day). Every section stylesheet is wrapped in `@scope (.<folder>-root)` with `isolation: isolate`, prefixed keyframes, and Tailwind-preflight restorations in `landing-base.css`. `components/landing/repo.ts` optionally switches the hero, call-to-action, and nav to source links when `NEXT_PUBLIC_GATHERER_REPO_URL` is set. The page uses the caveman logo, `#121212`, the white accent, and the app's Akt typeface.
+- **Why:** Ben plans to open-source Gatherer next month and wants a simple public landing page.
+- **Where:** `app/page.tsx`, `proxy.ts`, `components/landing/**`. No schema, API, or dependency change. Typecheck, lint, build, and 1,411 tests in 107 files pass; Playwright checks at 1440px and 390px show no horizontal overflow, working anchor offsets, no console errors, and a complete reduced-motion state. Locally verified only; not deployed.
+
+## 2026-12-19 — Application font changed to Instrument Sans
+
+- **Changed:** The app typeface is now Instrument Sans (Google Font) instead of Inter. `app/layout.tsx` loads Instrument Sans as a variable-weight font (weight axis 400–700) through `next/font/google` with the `--font-instrument-sans` CSS variable, and `app/globals.css` points `--font-sans` and the `body` stack at it. All landing-page stylesheets use `var(--font-instrument-sans)`, and the sandboxed email iframe's fallback stack names `'Instrument Sans'`. Existing weight utility roles map onto Instrument Sans's variable axis; its 400–700 range covers normal, medium, semibold, and bold.
+- **Changed:** All type weights moved back one step (400→300, 500→400, 600→500, 700→600). `app/globals.css` overrides the Tailwind weight tokens (`font-normal` = 300, `font-medium` = 400, `font-semibold` = 500, `font-bold` = 600) and sets `body` to 300; the landing stylesheets' explicit 500/600 weights were shifted to 400/500 and heading defaults to 600. Instrument Sans ships a 400–700 variable axis, so the 300 values render at the font's 400 floor.
+- **Why:** Requested design change; Instrument Sans replaces Inter as the only typeface, and the whole type scale is lighter by one step.
+- **Where:** `app/layout.tsx`, `app/globals.css`, `components/landing/**/style.css`, `components/landing/landing-base.css`, `components/common/email-body.tsx`, `CLAUDE.md` design guide.
+
+## 2026-12-12 — Non-status tags are outlined
+
+- **Changed:** Company custom tags and the People table's Priority tag are now colored outlines — a colored border and colored text on an unfilled badge — instead of solid pastel chips with black text. Sending status and sequence completion/status badges keep their filled treatment, so tags and statuses read differently.
+- **Why:** Ben wants non-status tags outlined; status pills stay filled for emphasis.
+- **Where:** `lib/tags/color.ts` (`TAG_BADGE_CLASS` outline classes), `components/leads/priority-cell.tsx` (`BADGE_CLASS`), `lib/tags/color.test.ts`, `CLAUDE.md` design guide. No schema, API, or dependency change. Lint, typecheck, and 1,411 tests in 107 files pass; not browser-verified.
+
+## 2026-12-12 — White buttons get an iridescent border
+
+- **Added:** The shared white button variants (`default` and `brand`, which is every create/add/Save/primary action) show a 2px animated iridescent ring around all four edges **on hover only**; it is hidden at rest and fades in over 200 ms. `components/ui/iridescent-border.tsx` draws a rotating conic gradient (pink → amber → green → cyan → violet) masked to the button's border; it inherits each button's radius and size and renders inside `asChild` link buttons too. It is decorative (`aria-hidden`, `pointer-events-none`) and holds a still gradient under `prefers-reduced-motion`.
+- **Added:** `components/ui/hover-border-gradient.tsx`, a standalone rounded container with an iridescent edge sweep, and `framer-motion` ^15.0.2 for both effects.
+- **Why:** Ben asked for the supplied hover-border-gradient design on all white buttons with iridescent coloring.
+- **Where:** `components/ui/button.tsx` (adds the ring to the two white variants and handles the `asChild` slot by cloning the child), `components/ui/iridescent-border.tsx` (new), `components/ui/hover-border-gradient.tsx` (new), `package.json`/`package-lock.json` (`framer-motion`). Typecheck, lint, 1,411 tests in 107 files, build, and a browser check of a regular brand button and an `asChild` brand link pass; production dependencies audit clean.
+
+## 2026-12-12 — Add lead is now name plus domain or LinkedIn, fully enriched
+
+- **Changed:** Manual lead creation is gone. **Add lead** on the People page is one dialog with a full name and one identifier — a company domain or a LinkedIn profile URL — and the server fills the remaining person columns before the single create write: email from Generect, and company, job title, location, and LinkedIn profile from LinkedIn and/or a grounded Tavily search with DeepSeek extraction (the same stack the profile bios use). Every value must be grounded in the search results that produced it; unsupported values stay blank and the email is never invented. A direct LinkedIn URL uses the exact-page import; when LinkedIn does not index the page by slug, one general search for the exact URL recovers the public snippet, and only when neither a page nor a verified email exists does the add return a 422. When the recovered page is sign-in-gated, one general search fills a missing title or city once the employer is known. A domain add uses the site's declared company name plus one grounded search, discovers the person's LinkedIn profile when it did not surface, refines from the exact profile page, and runs one location-focused search only when the city is still missing. **Add company** is now name plus website; location and size are filled by the same grounded Tavily/DeepSeek pipeline. Existing leads and companies keep their full edit forms.
+- **Removed:** the manual Add lead form (create mode), the Add lead menu (**Add manually** / **Find email**), the Find email dialog, the separate Import lead dialog, `POST /api/leads/import`, the Finder search/bio/add routes, and the Finder's lookup-bio service. `LeadDialog` is edit-only; `CompanyDialog` is edit-only.
+- **Fixed:** a sparse LinkedIn title ("Name - Company | LinkedIn") is read as the employer instead of becoming a job title, and a site title using a backslash separator ("Home \ Anthropic") now yields "Anthropic".
+- **Where:** `lib/leads/{auto-create,add-service}.ts`, `lib/companies/add-service.ts`, `lib/import/{profile-search,linkedin-page,profile,service}.ts`, `lib/finder/{service,types,domain}.ts`, `POST /api/leads`, `POST /api/companies`, `components/leads/add-lead-dialog.tsx`, `components/companies/add-company-dialog.tsx`, `components/leads/leads-workspace.tsx`, `components/companies/companies-workspace.tsx`, `lib/companies/site-name.ts`; spec §1.5, §1.6 M2/M7, §2.4, §2.6 updated. Typecheck, lint, 1,411 tests in 107 files, and a live authenticated browser run pass (domain add, direct LinkedIn add, and company add all created the expected records; test rows were deleted afterward).
+- **Why:** Ben wants adding a lead to be a single name-plus-identifier action with the rest of the record filled automatically and accurately, using the same LinkedIn/Tavily machinery as the bios.
+
+## 2026-12-12 — Inbox dark reading pane and one row per conversation
+
+- **Changed:** Email bodies in the Inbox and the sequence Overview step previews now render on the dark card color. The sandboxed frame uses a `#1a1a1a` page with light text, overrides authored text colors and light background blocks so messages written for a white page stay readable, and leaves images untouched. Our own messages pass the flattened `bg-brand/5` tint (`#252525`) so their frames blend into the brand-tinted card too. Sent emails themselves keep their light document styling.
+- **Fixed:** The Inbox list now returns one row per Gmail thread, keeping the thread's newest reply. Replies in one conversation — including from a CC'd third party such as Daniel's assistant Anna — no longer appear as several separate entries; selecting the row opens the whole thread. The unread dot and nav badge use the same latest-reply rule, and the header now counts conversations.
+- **Why:** Ben reported white email cards against the new dark theme and duplicate Inbox entries for replies within one thread.
+- **Where:** `components/common/email-body.tsx` (`bodyStyles`/`OWN_MESSAGE_BACKGROUND`), `components/inbox/thread-view.tsx` (own-message frame background), `lib/supabase/inbox.ts` (`listInboxReplies` dedupes by `thread_id`; `countUnreadInboxReplies` counts conversations through it), `lib/inbox/types.ts`, `components/inbox/inbox-workspace.tsx` (conversation count label). `CLAUDE.md`, `architecture.md`, and `docs/reference/inbox-engagement.md` updated. No API shape, schema, or migration change.
+
+## 2026-12-12 — Agentic AI moved to a dashboard text box (V2 notes)
+
+- **Changed:** The V2 agentic capability is no longer specified as a small chatbot-style agent on each page. It is now a plain-language text box on the V1 dashboard: Ben types a request and the agent plans and acts across the app, with the dashboard as its only surface. The spec records the open action boundaries (read-only analysis, proposed drafts, record edits, launching sequences), the requirement for explicit confirmation before any action and every MVP invariant (suppression, no double-sends, nothing emailed without approval, nothing entering Leads without a click), tool access through the existing owner-gated APIs, conversation/history retention, cost controls, and failure/undo reporting. The dashboard itself is a V1 idea and is not built, so no agent surface exists.
+- **Why:** Ben wants the agent on the dashboard rather than a floating per-page chat widget. Documentation only.
+- **Where:** spec §1.3 and §1.7 (the V2 bullet is expanded; the V1 dashboard bullet cross-references it), `CLAUDE.md`'s non-goals sentence, `project_status.md`'s Later versions section, and `README.md`'s roadmap row. No code, schema, API, or dependency change.
+
+## 2026-12-12 — V1 API usage and Intelligence pages documented
+
+- **Added:** Two future V1 features were specified (documentation only, nothing built). **API usage page:** a read-only page showing DeepSeek tokens/cost, Tavily searches and credits, and Generect lookups/spend, with trailing history, the $49/month budget line, and a per-feature breakdown (Finder bio, LinkedIn import, profile bios, Autofill, writing check); it is counted around the adapters or provider usage APIs, never logs prompts or secrets, and is separate from M9's Health page and the Admin page's key/account half. **Intelligence page:** a top-level ranked roster over every lead for deciding who to warm next — combining heat, replies and opens (opens soft), last contact, sequence state, priority, bio, and research notes into segments, a per-lead panel with next-action suggestions, and a warm-up plan; advisory only, never changing eligibility, suppression, or sending, and the natural home for the lead heat score and research notes.
+- **Why:** Ben wants API consumption visible and a strategic view for warming leads; both were captured as V1 ideas rather than implemented.
+- **Where:** spec §1.7 (new bullets, with the Admin page cross-referenced), `CLAUDE.md`'s V1 list, `project_status.md`'s Later versions section, `README.md`'s roadmap row, and `architecture.md` (a planned V1 row, plus the nav description corrected to the fixed icon rail). No code, schema, API, or dependency change.
+
+## 2026-12-12 — Left nav stays condensed
+
+- **Changed:** The desktop left-nav rail is now permanently icon-only at its 64px width. Hovering or focusing it no longer widens it or reveals labels; each icon keeps its native tooltip, and the mobile drawer still shows icon + name with the full logo lockup.
+- **Why:** Ben wants the nav condensed at all times instead of expanding over the page on hover/focus.
+- **Where:** `components/app-shell/left-nav.tsx` (removed the hover/focus/keyboard-modality state, listeners, and width transition; the rail is always `w-16` and only the drawer variant expands), `components/app-shell/logo.tsx` (comment only), spec §1.5/§1.6, `CLAUDE.md`, and `project_status.md`. No other component, schema, or API change. Typecheck, lint, and build pass; not browser-verified.
+
+## 2026-12-12 — Favicon recolored white
+
+- **Changed:** The browser favicon (`app/icon.png`, 512×512) is now a white caveman glyph on transparency instead of Gatherer blue. The Apple touch icon (`app/apple-icon.png`, 180×180) is the white glyph on a `#121212` tile; its opaque white background would have hidden a white glyph.
+- **Why:** Ben asked for the favicon to match the dark theme's white brand accent.
+- **Where:** `app/icon.png`, `app/apple-icon.png`. No code, schema, or dependency change.
+
+## 2026-12-12 — Import lead button removed
+
+- **Removed:** The **Import lead** button is gone from the People page header. A pasted LinkedIn profile URL is still handled by **Add lead → Find email** through the same `POST /api/leads/import` pipeline, so no capability is lost. Deleted the now-unused `components/leads/import-lead-dialog.tsx` and `components/import/import-url-dialog.tsx`.
+- **Why:** Ben deemed the separate button unnecessary now that LinkedIn lookup lives in the Add lead menu.
+- **Where:** `components/leads/leads-workspace.tsx` (button, `importOpen` state, dialog render, imports). `POST /api/leads/import`, `lib/import/**`, and the prefilled Add lead handoff are unchanged. `CLAUDE.md` and `docs/reference/finder.md` updated. Lint, typecheck, and 1,407 tests in 104 files pass.
+- **Superseded:** Later on 2026-12-12 the separate Import lead and Find email flows were replaced by one enriched Add lead action; see the newest entry.
+
+## 2026-12-12 — Dark theme with a white brand accent
+
+- **Changed:** The UI is now dark: a `#121212` page background, white text, and the Gatherer blue accent replaced with white. `app/globals.css` defines the dark tokens (`--background`, `--card`, `--muted`, `--secondary`, `--border`, `--input`, `--ring`), `color-scheme: dark` for native controls, and `--brand: #ffffff` with `--brand-hover: #d4d4d4` and `--brand-soft: #e5e5e5`. Every component's hard-coded light neutral (`bg-white`, `text-black`, `bg-gray-*`, `text-gray-*`, `border-gray-*`, `divide-gray-*`) moved to semantic tokens (`bg-background`/`bg-card`/`bg-muted`/`bg-secondary`, `text-foreground`/`text-muted-foreground`, `border-border`); error and warning banners use translucent red/amber/emerald tints with dark-mode text steps, while filled pastel status and tag chips keep black text. Brand-filled controls (primary buttons, unread badges, stage circles, Active pills) carry black text on the white fill, and paused/soft states use `brand-soft`.
+- **Added:** `public/Gatherer-Caveman-Logo-White.png` — the supplied blue-on-transparent lockup recolored to a white silhouette with its alpha preserved — used by the nav logo.
+- **Why:** Ben's requested visual identity: dark background, white text, and no blue or turquoise accent.
+- **Where:** `app/globals.css`; most files under `components/` and `app/`; `lib/sequences/format.ts` and `lib/sequences/format.test.ts` (performance tone classes). Sent emails keep their own light document styling (`lib/email/html.ts`); the Inbox reading frame was subsequently darkened. Typecheck, lint, 1,406 tests in 104 files, and a full authenticated browser walkthrough (People, Companies, add dialog, sequences, template list/editor, sequence detail/performance/engagement, Settings, Inbox, wizard) pass; not deployed.
+
+## 2026-12-12 — Finder moved into Add lead
+
+- **Changed:** The standalone Finder page and its left-nav tab are gone. **Add lead** on the People page now opens a menu with **Add manually** (the existing lead form) and **Find email** (`components/leads/find-lead-dialog.tsx`). The finder dialog takes a full name plus one field for either a company domain or a LinkedIn profile URL. A domain lookup shows the cached or fresh email with its status and three-sentence bio and adds it to the list currently open with one **Add to &lt;list&gt;** click; a LinkedIn URL runs the existing import and hands the result to the prefilled Add lead form, with the typed name used only when the profile page states none.
+- **Why:** Ben wants one lead-entry action on the People page instead of a separate finder screen, and wants LinkedIn lookup available beside the domain lookup.
+- **Where:** Removed `app/(app)/finder/**` and `components/finder/**`; added `components/leads/find-lead-dialog.tsx` and `lib/import/result.ts` (the shared import-response parser). `components/leads/leads-workspace.tsx` (Add lead menu), `components/app-shell/{nav-config,icons,sub-nav}.tsx` (Finder nav entry removed), `lib/import/{schema,service}.ts` and `POST /api/leads/import` (optional `full_name` fallback), `lib/import/service.test.ts`. The `/api/finder/**` routes and `lib/finder/**` are unchanged. Spec §1.5, `CLAUDE.md`, `architecture.md`, and `docs/reference/finder.md` updated. No schema, migration, or dependency change. Typecheck, lint, 1,407 tests in 104 files, and build pass; the UI is not browser-verified.
+- **Superseded:** Later on 2026-12-12 the Find email dialog and manual Add lead form were replaced by the single enriched Add lead action; see the newest entry.
+
+## 2026-12-12 — Nav pages renamed to Network and Outreach
+
+- **Changed:** The left-nav **Leads** section is now **Network** (its People and Companies sub-pages are unchanged), and the **Sequences** section is now **Outreach** (All sequences, Inbox, and Templates remain its sub-pages). The all-sequences route's browser title now reads “Outreach”.
+- **Why:** Ben's naming preference for the two top-level navigation areas; the underlying routes, data model, and sequence terminology are unchanged.
+- **Where:** `components/app-shell/nav-config.ts` (section labels), `app/(app)/sequences/page.tsx` (`metadata.title`), `CLAUDE.md` design guide. Routes stay `/leads` and `/sequences`; no API, schema, or migration change.
+
 ## 2026-12-03 — Post-M7 features and the M8 writing check merged to main
 
 - **Added:** The post-M7 features and the M8 writing check merged to `main` at `3bf830f` (`post-m7-features-2026-12-02-201631`): CSV bulk import and AI table autofill, the People Location and Priority columns, drag-ordered templates with the default pinned to the first row, Engagement message previews and the two-minute review window (shortened near the window close), per-mailbox signatures, normal email formatting, quoted-reply trimming, the Inbox unread badge, Settings-timezone timestamps, and the writing check in the Templates editor and Email-content stage.

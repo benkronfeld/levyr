@@ -1,15 +1,17 @@
 import { apiOwnerGate } from "@/lib/api/owner";
 import { apiError, fieldErrors, json, parseJson } from "@/lib/api/responses";
+import { addCompanyFromWebsite } from "@/lib/companies/add-service";
 import {
-  companyCreateSchema,
+  companyAutoCreateSchema,
   companyListQuerySchema,
 } from "@/lib/companies/schema";
-import { createCompany, listCompanies } from "@/lib/supabase/companies";
+import { listCompanies } from "@/lib/supabase/companies";
 import { getList } from "@/lib/supabase/lists";
 import { DataError, statusForDataError } from "@/lib/supabase/pg-errors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 function logFailure(scope: string, error: unknown): void {
   console.error(
@@ -76,7 +78,7 @@ export async function POST(request: Request): Promise<Response> {
     });
   }
 
-  const parsed = companyCreateSchema.safeParse(body);
+  const parsed = companyAutoCreateSchema.safeParse(body);
   if (!parsed.success) {
     return apiError("invalid_request", 400, {
       field_errors: fieldErrors(parsed.error),
@@ -84,7 +86,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const company = await createCompany(parsed.data);
+    const company = await addCompanyFromWebsite(parsed.data);
     return json({ company }, 201);
   } catch (error) {
     if (error instanceof DataError) return dataErrorResponse(error);

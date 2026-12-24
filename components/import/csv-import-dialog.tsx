@@ -308,15 +308,15 @@ export function CsvImportDialog({
             <div className="space-y-1 text-sm">
               <p className="font-medium">Imported {summary.imported}.</p>
               {summary.skipped > 0 ? (
-                <p className="text-gray-600">{summary.skipped} skipped.</p>
+                <p className="text-muted-foreground">{summary.skipped} skipped.</p>
               ) : null}
               {summary.failed > 0 ? (
-                <p className="text-gray-600">{summary.failed} failed.</p>
+                <p className="text-muted-foreground">{summary.failed} failed.</p>
               ) : null}
             </div>
 
             {summary.errors.length > 0 ? (
-              <ul className="space-y-1 text-xs text-gray-600">
+              <ul className="space-y-1 text-xs text-muted-foreground">
                 {summary.errors.slice(0, RESULT_ERRORS).map((error, index) => (
                   <li key={index}>
                     Row {error.row} — {error.message}
@@ -357,7 +357,7 @@ export function CsvImportDialog({
               <>
                 <div className="flex items-center justify-between gap-3 text-sm">
                   <span className="truncate">{file.name}</span>
-                  <span className="shrink-0 text-gray-500">
+                  <span className="shrink-0 text-muted-foreground">
                     {rows.length} {rows.length === 1 ? "row" : "rows"}
                   </span>
                 </div>
@@ -373,7 +373,7 @@ export function CsvImportDialog({
                         <Label htmlFor={selectId} className="text-sm">
                           {field.label}
                           {field.required ? (
-                            <span className="ml-1 text-xs font-normal text-gray-500">
+                            <span className="ml-1 text-xs font-normal text-muted-foreground">
                               Required
                             </span>
                           ) : null}
@@ -402,9 +402,9 @@ export function CsvImportDialog({
                 </div>
 
                 {previewRows.length > 0 ? (
-                  <div className="overflow-x-auto rounded-md border border-gray-200">
+                  <div className="overflow-x-auto rounded-md border border-border">
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-gray-50 text-gray-600">
+                      <thead className="bg-muted text-muted-foreground">
                         <tr>
                           <th className="px-2 py-1.5 font-medium">#</th>
                           {fields.map((field) => (
@@ -421,9 +421,9 @@ export function CsvImportDialog({
                         {previewRows.map((row, rowIndex) => (
                           <tr
                             key={rowIndex}
-                            className="border-t border-gray-100"
+                            className="border-t border-border"
                           >
-                            <td className="px-2 py-1.5 text-gray-500">
+                            <td className="px-2 py-1.5 text-muted-foreground">
                               {rowIndex + 2}
                             </td>
                             {fields.map((field) => (

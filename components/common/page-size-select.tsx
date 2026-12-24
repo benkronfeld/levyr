@@ -40,7 +40,7 @@ export function PageSizeSelect({
       <SelectTrigger
         size="sm"
         aria-label="Rows per page"
-        className="w-[8.75rem] bg-white"
+        className="w-[8.75rem] bg-card"
       >
         <SelectValue />
       </SelectTrigger>

@@ -92,9 +92,9 @@ function optionLabel(option: FolderPickerOption): string {
 
 function optionIcon(option: FolderPickerOption) {
   if (option.kind === "create") {
-    return <FolderPlusIcon aria-hidden="true" className="size-4 shrink-0 text-gray-500" />;
+    return <FolderPlusIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />;
   }
-  return <FolderIcon aria-hidden="true" className="size-4 shrink-0 text-gray-500" />;
+  return <FolderIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />;
 }
 
 /**
@@ -220,7 +220,7 @@ function FolderPicker({
           <span className="flex min-w-0 items-center gap-2">
             <FolderIcon
               aria-hidden="true"
-              className="size-4 shrink-0 text-gray-500"
+              className="size-4 shrink-0 text-muted-foreground"
             />
             <span
               className={cn(
@@ -246,7 +246,7 @@ function FolderPicker({
           content?.querySelector<HTMLInputElement>("input")?.focus();
         }}
       >
-        <div className="border-b border-gray-200 p-2">
+        <div className="border-b border-border p-2">
           <Input
             value={query}
             onChange={(event) => {
@@ -294,7 +294,7 @@ function FolderPicker({
                   "flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm",
                   isActive
                     ? "bg-accent text-accent-foreground"
-                    : "text-black",
+                    : "text-foreground",
                 )}
               >
                 {optionIcon(option)}
@@ -309,13 +309,13 @@ function FolderPicker({
             );
           })}
           {creating ? (
-            <li className="px-2 py-1.5 text-sm text-gray-500">
+            <li className="px-2 py-1.5 text-sm text-muted-foreground">
               Creating folder...
             </li>
           ) : null}
         </ul>
         {query.trim() === "" ? (
-          <p className="border-t border-gray-200 px-3 py-2 text-xs text-gray-500">
+          <p className="border-t border-border px-3 py-2 text-xs text-muted-foreground">
             {allFolders.length === 0
               ? "No folders yet. Type a name to create one."
               : "Type a name to create a new folder."}
@@ -324,7 +324,7 @@ function FolderPicker({
         {createError ? (
           <p
             role="alert"
-            className="border-t border-gray-200 px-3 py-2 text-xs text-destructive"
+            className="border-t border-border px-3 py-2 text-xs text-destructive"
           >
             {createError}
           </p>

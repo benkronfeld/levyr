@@ -53,10 +53,10 @@ function OverviewField({
 }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs font-medium uppercase tracking-wide text-gray-500">
+      <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
         {label}
       </dt>
-      <dd className="mt-1 text-sm text-gray-700">{children}</dd>
+      <dd className="mt-1 text-sm text-foreground/90">{children}</dd>
     </div>
   );
 }
@@ -94,7 +94,7 @@ export default async function SequenceOverviewPage({ params }: PageProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <section className="rounded-lg border border-gray-200 bg-white p-4">
+      <section className="rounded-lg border border-border bg-card p-4">
         <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
           <OverviewField label="Sender mailbox">
             {mailbox === null ? (
@@ -122,7 +122,7 @@ export default async function SequenceOverviewPage({ params }: PageProps) {
                 {audienceLists.map((list) => (
                   <li
                     key={list.id}
-                    className="max-w-full truncate rounded-sm bg-gray-200 px-2 py-0.5 text-xs text-black"
+                    className="max-w-full truncate rounded-sm bg-muted px-2 py-0.5 text-xs text-foreground"
                   >
                     {list.name ?? list.id}
                   </li>
@@ -139,8 +139,8 @@ export default async function SequenceOverviewPage({ params }: PageProps) {
         </dl>
       </section>
 
-      <section className="rounded-lg border border-gray-200 bg-white p-4">
-        <h2 className="text-sm font-medium text-black">Steps</h2>
+      <section className="rounded-lg border border-border bg-card p-4">
+        <h2 className="text-sm font-medium text-foreground">Steps</h2>
         <SequenceSteps steps={detail.steps} />
       </section>
     </div>

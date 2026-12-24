@@ -89,14 +89,14 @@ export function SearchInput({
     <div className="w-full" aria-busy={pending}>
       <Label
         htmlFor={inputId}
-        className={hideLabel ? "sr-only" : "mb-1.5 text-xs text-gray-600"}
+        className={hideLabel ? "sr-only" : "mb-1.5 text-xs text-muted-foreground"}
       >
         {label}
       </Label>
       <div className="relative">
         <SearchIcon
           aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-gray-500"
+          className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
         />
         <Input
           ref={inputRef}
@@ -127,7 +127,7 @@ export function SearchInput({
             <span className="flex size-6 items-center justify-center">
               <Loader2Icon
                 aria-hidden="true"
-                className="size-4 animate-spin text-gray-500"
+                className="size-4 animate-spin text-muted-foreground"
               />
               <span className="sr-only">Searching</span>
             </span>
@@ -139,7 +139,7 @@ export function SearchInput({
               size="icon-xs"
               aria-label="Clear search"
               onClick={handleClear}
-              className="text-gray-500 hover:text-black"
+              className="text-muted-foreground hover:text-foreground"
             >
               <XIcon aria-hidden="true" />
             </Button>

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { latestReplyPerThread } from "@/lib/inbox/threads";
 import type { InboxReplyRow } from "@/lib/inbox/types";
 import { isReplyUnread } from "@/lib/inbox/unread";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -73,8 +74,11 @@ async function listInboxReads(): Promise<Map<string, string>> {
 
 /**
  * Inbound replies, newest first, with the sequence and lead context the Inbox
- * list renders. Rows that cannot open a conversation (no thread id) or name a
- * sender are skipped rather than surfaced as broken rows.
+ * list renders. One row is returned per Gmail thread: every reply in the same
+ * conversation (including one from a CC'd third party such as an assistant)
+ * collapses onto its latest reply, so the Inbox shows one entry per thread.
+ * Rows that cannot open a conversation (no thread id) or name a sender are
+ * skipped rather than surfaced as broken rows.
  */
 export async function listInboxReplies(
   sequenceId: string | null,
@@ -151,7 +155,7 @@ export async function listInboxReplies(
     if (page.length < PAGE_SIZE) break;
   }
 
-  return replies;
+  return latestReplyPerThread(replies);
 }
 
 /**
@@ -171,7 +175,7 @@ export async function markInboxThreadRead(threadId: string): Promise<string> {
   return readAt;
 }
 
-/** How many Inbox replies the owner has not opened yet. */
+/** How many Inbox conversations have a reply the owner has not opened yet. */
 export async function countUnreadInboxReplies(): Promise<number> {
   const replies = await listInboxReplies(null);
   return replies.reduce((count, reply) => count + (reply.unread ? 1 : 0), 0);

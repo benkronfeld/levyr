@@ -144,12 +144,12 @@ export function PreviewStage({ sequenceId, leadIds }: PreviewStageProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <h2 className="text-sm font-medium text-black">Preview</h2>
+      <h2 className="text-sm font-medium text-foreground">Preview</h2>
 
       {state.status === "loading" ? (
         <div
           role="status"
-          className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-6 text-sm text-gray-600"
+          className="flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-6 text-sm text-muted-foreground"
         >
           <Loader2Icon aria-hidden="true" className="size-4 animate-spin" />
           Rendering previews…
@@ -181,7 +181,7 @@ export function PreviewStage({ sequenceId, leadIds }: PreviewStageProps) {
           {preview.truncated ? (
             <div
               role="status"
-              className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+              className="rounded-md border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-sm text-amber-300"
             >
               Preview truncated to keep the page fast.{" "}
               {preview.truncation.leads
@@ -197,7 +197,7 @@ export function PreviewStage({ sequenceId, leadIds }: PreviewStageProps) {
           ) : null}
 
           {leads.length === 0 ? (
-            <p className="rounded-lg border border-gray-200 bg-white px-4 py-6 text-sm text-gray-600">
+            <p className="rounded-lg border border-border bg-card px-4 py-6 text-sm text-muted-foreground">
               No previews were rendered. Check that the sequence has steps and
               the audience has selected leads.
             </p>
@@ -219,13 +219,13 @@ export function PreviewStage({ sequenceId, leadIds }: PreviewStageProps) {
                       className={
                         isActive
                           ? "shrink-0 rounded-sm border border-brand bg-brand-soft px-3 py-1.5 text-left text-sm text-black"
-                          : "shrink-0 rounded-sm border border-gray-200 bg-white px-3 py-1.5 text-left text-sm text-gray-600 hover:bg-gray-50"
+                          : "shrink-0 rounded-sm border border-border bg-card px-3 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent"
                       }
                     >
                       <span className="block max-w-48 truncate font-medium">
                         {lead.fullName}
                       </span>
-                      <span className="block max-w-48 truncate text-xs text-gray-500">
+                      <span className="block max-w-48 truncate text-xs text-muted-foreground">
                         {lead.email}
                       </span>
                     </button>
@@ -236,7 +236,7 @@ export function PreviewStage({ sequenceId, leadIds }: PreviewStageProps) {
               {activeLead !== null ? (
                 <div className="flex flex-col gap-4">
                   {steps.length === 0 ? (
-                    <p className="rounded-lg border border-gray-200 bg-white px-4 py-6 text-sm text-gray-600">
+                    <p className="rounded-lg border border-border bg-card px-4 py-6 text-sm text-muted-foreground">
                       No steps saved yet.
                     </p>
                   ) : (
@@ -488,17 +488,17 @@ function PreviewCard({
   return (
     <section
       aria-label={`${label} preview for ${lead.fullName}`}
-      className="overflow-hidden rounded-lg border border-gray-200 bg-white"
+      className="overflow-hidden rounded-lg border border-border bg-card"
     >
-      <header className="flex flex-wrap items-center gap-2 border-b border-gray-200 px-4 py-2.5">
-        <h3 className="text-sm font-medium text-black">{label}</h3>
+      <header className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2.5">
+        <h3 className="text-sm font-medium text-foreground">{label}</h3>
         {step.template_name !== null ? (
-          <span className="text-xs text-gray-500">
+          <span className="text-xs text-muted-foreground">
             Template: {step.template_name}
           </span>
         ) : null}
         {step.custom ? (
-          <Badge variant="secondary" className="text-xs text-black">
+          <Badge variant="secondary" className="text-xs text-foreground">
             {step.template_name !== null ? "Edited" : "Custom"}
           </Badge>
         ) : null}
@@ -511,13 +511,13 @@ function PreviewCard({
           </Badge>
         ) : null}
         {daysText !== null ? (
-          <span className="ml-auto text-xs text-gray-500">{daysText}</span>
+          <span className="ml-auto text-xs text-muted-foreground">{daysText}</span>
         ) : null}
       </header>
 
       <div className="space-y-2 p-4">
         {email === undefined ? (
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-muted-foreground">
             Not rendered (preview cap reached).
           </p>
         ) : email.error !== null ? (
@@ -547,7 +547,7 @@ function PreviewCard({
             ) : null}
             {pending ? (
               <div className="flex flex-wrap items-center justify-end gap-2">
-                <span className="text-xs text-gray-500">Saving…</span>
+                <span className="text-xs text-muted-foreground">Saving…</span>
               </div>
             ) : null}
           </>

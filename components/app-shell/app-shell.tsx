@@ -13,7 +13,7 @@ interface AppShellProps {
 }
 
 const MOBILE_ICON_BUTTON =
-  "inline-flex h-9 w-9 items-center justify-center rounded-md text-gray-600 transition-colors hover:bg-gray-100 hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1";
+  "inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1";
 
 export function AppShell({ children }: AppShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -63,17 +63,17 @@ export function AppShell({ children }: AppShellProps) {
 
   return (
     <InboxUnreadProvider>
-      <div className="min-h-screen bg-white text-black">
+      <div className="min-h-screen bg-background text-foreground">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-black focus:shadow"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-card focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow"
       >
         Skip to content
       </a>
 
       <LeftNav variant="rail" />
 
-      <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-gray-200 bg-white px-3 md:hidden">
+      <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-border bg-card px-3 md:hidden">
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
@@ -86,7 +86,7 @@ export function AppShell({ children }: AppShellProps) {
         </button>
         <Link
           href="/leads"
-          aria-label="Gatherer — People"
+          aria-label="Levyr — People"
           className="flex items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
         >
           <Logo expanded priority />
@@ -120,7 +120,7 @@ export function AppShell({ children }: AppShellProps) {
             role="dialog"
             aria-modal="true"
             aria-label="Navigation"
-            className="absolute inset-y-0 left-0 flex w-44 flex-col bg-white shadow-xl"
+            className="absolute inset-y-0 left-0 flex w-44 flex-col bg-card shadow-xl"
           >
             <button
               ref={closeButtonRef}

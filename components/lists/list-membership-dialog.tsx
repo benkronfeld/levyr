@@ -137,13 +137,13 @@ export function ListMembershipDialog({
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-          <div className="max-h-64 space-y-3 overflow-y-auto rounded-md border border-gray-200 p-3">
+          <div className="max-h-64 space-y-3 overflow-y-auto rounded-md border border-border p-3">
             {groups.length === 0 ? (
-              <p className="text-sm text-gray-600">No lists yet.</p>
+              <p className="text-sm text-muted-foreground">No lists yet.</p>
             ) : (
               groups.map((group) => (
                 <div key={group.key} className="space-y-1.5">
-                  <p className="text-xs font-medium tracking-wide text-gray-500 uppercase">
+                  <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
                     {group.label}
                   </p>
                   <ul className="space-y-1">

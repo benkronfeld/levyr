@@ -1,0 +1,114 @@
+@scope (.features-root) {
+  :scope {
+    isolation: isolate;
+    padding: clamp(72px, 9vw, 128px) 0;
+    border-top: 1px solid var(--lp-border-soft);
+    font-family: var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
+  }
+
+  .features-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr);
+    align-items: start;
+    gap: clamp(40px, 6vw, 96px);
+    max-width: var(--lp-max);
+    margin: 0 auto;
+    padding: 0 var(--lp-gutter);
+  }
+
+  .features-intro {
+    position: sticky;
+    top: 104px;
+  }
+
+  .features-title {
+    margin: 0;
+    font-size: clamp(2rem, 3.4vw, 3rem);
+    font-weight: 500;
+    line-height: 1.03;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+
+  .features-lede {
+    max-width: 26em;
+    margin: 18px 0 0;
+    font-size: 16px;
+    line-height: 1.65;
+    color: var(--lp-muted);
+  }
+
+  .features-list {
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid var(--lp-border);
+    list-style: none;
+  }
+
+  .feature {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 22px;
+    padding: 28px 0 30px;
+    border-bottom: 1px solid var(--lp-border);
+  }
+
+  .feature-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--lp-border);
+    border-radius: 10px;
+    background: var(--lp-surface);
+    color: var(--lp-text);
+  }
+
+  .feature-title {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 400;
+    line-height: 1.25;
+    letter-spacing: -0.015em;
+  }
+
+  .feature-text {
+    max-width: 58ch;
+    margin: 10px 0 0;
+    font-size: 15px;
+    line-height: 1.65;
+    color: var(--lp-text-soft);
+  }
+
+  .feature-detail {
+    margin: 12px 0 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--lp-dim);
+  }
+
+  @media (max-width: 900px) {
+    .features-inner {
+      grid-template-columns: 1fr;
+      gap: 36px;
+    }
+
+    .features-intro {
+      position: static;
+    }
+  }
+
+  @media (max-width: 520px) {
+    .feature {
+      grid-template-columns: 1fr;
+      gap: 14px;
+      padding: 24px 0;
+    }
+
+    .feature-icon {
+      width: 36px;
+      height: 36px;
+    }
+  }
+}

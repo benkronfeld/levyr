@@ -53,15 +53,15 @@ function validateField(field: LeadInlineField, value: string): string | null {
 }
 
 const SENDING_STATUS_CLASS: Record<SendingStatus, string> = {
-  not_enrolled: "bg-gray-200 text-black",
-  // Underway: Gatherer blue.
-  active: "bg-brand-soft text-black",
+  not_enrolled: "bg-muted text-foreground",
+  // Underway: the white brand accent.
+  active: "bg-brand text-black",
   // A reply ends this lead's outreach, so it reads as finished: green.
   replied: "bg-emerald-200 text-black",
-  bounced: "bg-gray-200 text-black",
+  bounced: "bg-muted text-foreground",
   // Completed: green.
   completed: "bg-emerald-200 text-black",
-  stopped: "bg-gray-200 text-black",
+  stopped: "bg-muted text-foreground",
 };
 
 function SendingStatusBadge({ status }: { status: SendingStatus }) {
@@ -94,7 +94,7 @@ export function leadColumns({
           onSave={(value) => onSaveField(row.original.id, "full_name", value)}
           validate={(value) => validateField("full_name", value)}
           maxLength={200}
-          displayClassName="font-medium text-black"
+          displayClassName="font-medium text-foreground"
           onActivate={
             onOpenLead === undefined
               ? undefined
@@ -128,7 +128,7 @@ export function leadColumns({
             validate={(value) => validateField("email", value)}
             inputType="email"
             maxLength={320}
-            displayClassName="text-gray-700"
+            displayClassName="text-foreground/90"
             notice={notice}
           />
         );

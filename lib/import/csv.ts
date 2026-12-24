@@ -202,7 +202,7 @@ function headerKey(value: string): string {
 }
 
 /**
- * Picks the best column for each Gatherer field. The first unmapped field whose
+ * Picks the best column for each Levyr field. The first unmapped field whose
  * alias matches a header wins, and each header index maps to at most one field.
  * Unmatched fields are null.
  */

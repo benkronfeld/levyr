@@ -1,8 +1,8 @@
-# Gatherer
+# Levyr
 
 A private, single-user outreach platform for finding emails, organizing leads, sending sequenced follow-ups, and tracking what works — built to replace a ~$49/month Hunter.io subscription.
 
-![Gatherer caveman logo](<public/Gatherer Caveman Logo (1).png>)
+![Levyr logo](public/levyr-logo-vector-dark.png)
 
 ## Status: M1–M3 complete and production-verified — M4 verified on production for the non-send surface; M5 implemented and verified locally; M0 checks pending
 
@@ -29,7 +29,7 @@ What exists today:
 
 ## What it does
 
-1. **Find an email** — Hunter Email Finder behind a swappable provider interface, cached in `found_emails`.
+1. **Find an email while adding a lead** — a full name plus a company domain or LinkedIn profile URL; Generect sits behind a swappable provider interface, and the lookup is cached in `found_emails`. The remaining person fields are filled from LinkedIn and/or a grounded Tavily search.
 2. **Organize leads** — folders, lists, companies, and tags.
 3. **Send sequences** — follow-ups from Ben's own Gmail mailboxes that stop automatically on reply, bounce, or unsubscribe.
 4. **Show what worked** — replies, soft open signals, and per-template/per-sequence performance.
@@ -55,12 +55,12 @@ Scheduling lives in Supabase because Vercel's free cron runs only once a day: `/
 .
 ├── .claude/                     Project commands (/change-docs, /git-branch, /git-main, /review-branch, /production-verification)
 ├── .env.example                 Environment variable names and purposes
-├── app/                         Next.js App Router: (auth)/login, (app) Leads/Companies/Templates pages, /spike, API routes
-├── components/                  App shell, common table/search primitives, list/lead/company workspaces, template editor/preview, shadcn/ui
+├── app/                         Next.js App Router: public landing at /, (auth)/login, (app) Leads/Companies/Templates pages, /spike, API routes
+├── components/                  Public landing sections, app shell, common table/search primitives, list/lead/company workspaces, template editor/preview, shadcn/ui
 ├── components.json              shadcn/ui configuration
 ├── lib/                         Env, auth, crypto, Gmail adapter, spike helpers, audience repositories, template renderer, API helpers, Supabase access
 ├── proxy.ts                     Next 16 Proxy: optimistic auth gate
-├── public/                      Supplied caveman logo
+├── public/                      Levyr logo assets
 ├── supabase/
 │   ├── config.toml              Supabase CLI config
 │   └── migrations/              Schema, RLS, is_owner(), M0 spike tables, M1 auth hardening, M2 indexes, folder colors, M4 sending engine
@@ -107,11 +107,11 @@ Scheduling lives in Supabase because Vercel's free cron runs only once a day: `/
 | M4 | Scheduler and sending engine + Settings — **merged; non-send surface verified on production 2026-11-15; live Gmail verification deferred to M5** |
 | M5 | Sequences UI — **implemented and verified locally 2026-11-16; not deployed; live 3-step send pending** |
 | M6 | Inbox and engagement — **committed on its milestone branch 2026-11-19; not deployed; browser and production verification pending** |
-| M7 | Finder and LinkedIn lead import |
+| M7 | Lead enrichment and LinkedIn lead import |
 | M8 | Writing check: tone-based grammar and wording rewrite in templates and sequence Email-content steps — **built locally; not deployed** |
 | M9 | Reliability and failure-proofing: job heartbeats, Health page, error log, invariant checks, independent alerts, safe recovery, backup/restore rehearsal, fault-injection tests, runbook — **planned** |
 | Demo | Public share-and-tell site: separate deployment, fictional data, no production database or secrets, no sending, no stored visitor input — the final step after MVP acceptance |
-| Later versions | AI personalization (DeepSeek), lead heat score, Research page — spec §1.7 |
+| Later versions | AI personalization (DeepSeek), API usage page, Intelligence page, lead heat score, Queue page, Research page (V1); agentic AI text box on the dashboard (V2) — spec §1.7 |
 
 A milestone is "done" only when verified on the deployed Vercel app. MVP success also requires one real sequence, a week of clean runtime, and spend under $49/month.
 

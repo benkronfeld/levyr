@@ -31,22 +31,22 @@ export function SequencePerformanceSummary({
       <span title={SCHEDULED_HINT} className="inline-flex items-center gap-1">
         <CalendarClockIcon
           aria-hidden="true"
-          className="size-3.5 text-gray-400"
+          className="size-3.5 text-muted-foreground/80"
         />
         <span className="sr-only">Scheduled: </span>
-        <span className="tabular-nums text-sm text-gray-700">
+        <span className="tabular-nums text-sm text-foreground/90">
           {metrics.scheduled}
         </span>
       </span>
       <span title={SENT_HINT} className="inline-flex items-center gap-1">
-        <SendIcon aria-hidden="true" className="size-3.5 text-gray-400" />
+        <SendIcon aria-hidden="true" className="size-3.5 text-muted-foreground/80" />
         <span className="sr-only">Sent: </span>
-        <span className="tabular-nums text-sm text-gray-700">
+        <span className="tabular-nums text-sm text-foreground/90">
           {metrics.sent}
         </span>
       </span>
       <span title={OPEN_HINT} className="inline-flex items-center gap-1">
-        <MailOpenIcon aria-hidden="true" className="size-3.5 text-gray-400" />
+        <MailOpenIcon aria-hidden="true" className="size-3.5 text-muted-foreground/80" />
         <span className="sr-only">Open rate: </span>
         <span
           className={`tabular-nums text-sm ${rateToneClass(metrics.open_rate)}`}
@@ -55,7 +55,7 @@ export function SequencePerformanceSummary({
         </span>
       </span>
       <span title={REPLY_HINT} className="inline-flex items-center gap-1">
-        <ReplyIcon aria-hidden="true" className="size-3.5 text-gray-400" />
+        <ReplyIcon aria-hidden="true" className="size-3.5 text-muted-foreground/80" />
         <span className="sr-only">Reply rate: </span>
         <span
           className={`tabular-nums text-sm ${rateToneClass(metrics.reply_rate)}`}
@@ -84,12 +84,12 @@ interface StatProps {
 function Stat({ label, value, hint, tone }: StatProps) {
   return (
     <div title={hint}>
-      <dt className="text-xs font-medium uppercase tracking-wide text-gray-500">
+      <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
         {label}
       </dt>
       <dd
         className={`mt-1 text-xl font-medium tracking-tight tabular-nums ${
-          tone ?? "text-black"
+          tone ?? "text-foreground"
         }`}
       >
         {value}
@@ -105,7 +105,7 @@ export function SequencePerformance({
   totalEnrollments,
 }: SequencePerformanceProps) {
   return (
-    <section className="rounded-lg border border-gray-200 bg-white p-4">
+    <section className="rounded-lg border border-border bg-card p-4">
       <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
         <Stat label="Scheduled" value={String(metrics.scheduled)} hint={SCHEDULED_HINT} />
         <Stat label="Sent" value={String(metrics.sent)} hint={SENT_HINT} />

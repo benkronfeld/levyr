@@ -9,7 +9,7 @@ interface OptOutErrorProps {
 
 export default function OptOutError({ error, reset }: OptOutErrorProps) {
   return (
-    <main className="flex min-h-svh items-center justify-center bg-white px-4 py-12">
+    <main className="flex min-h-svh items-center justify-center bg-background px-4 py-12">
       <RouteError error={error} reset={reset} />
     </main>
   );

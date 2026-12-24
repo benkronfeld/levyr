@@ -128,8 +128,8 @@ function stripReplyPrefix(subject: string): string {
   return subject.replace(/^\s*((re|fwd)\s*:\s*)+/i, "").trim();
 }
 
-function replyCountLabel(count: number): string {
-  return count === 1 ? "1 reply" : `${count} replies`;
+function conversationCountLabel(count: number): string {
+  return count === 1 ? "1 conversation" : `${count} conversations`;
 }
 
 export function InboxWorkspace({
@@ -377,10 +377,10 @@ export function InboxWorkspace({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-gray-200 pb-3">
-        <h1 className="text-lg font-medium tracking-tight text-black">Inbox</h1>
-        <span className="text-sm text-gray-500">
-          {replyCountLabel(replies.length)}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border pb-3">
+        <h1 className="text-lg font-medium tracking-tight text-foreground">Inbox</h1>
+        <span className="text-sm text-muted-foreground">
+          {conversationCountLabel(replies.length)}
         </span>
         <div className="ml-auto">
           <SequenceFilter
@@ -418,7 +418,7 @@ export function InboxWorkspace({
                 {refreshError !== null ? (
                   <div
                     role="alert"
-                    className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+                    className="rounded-md border border-red-500/30 bg-red-500/15 px-3 py-2 text-sm text-red-300"
                   >
                     {refreshError} Your draft is still here.
                   </div>

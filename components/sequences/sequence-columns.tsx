@@ -40,7 +40,7 @@ export function sequenceColumns({
       cell: ({ row }) => (
         <Link
           href={`/sequences/${row.original.id}`}
-          className="block font-medium text-black hover:underline"
+          className="block font-medium text-foreground hover:underline"
         >
           {row.original.name}
         </Link>
@@ -69,7 +69,7 @@ export function sequenceColumns({
       header: "Created",
       enableSorting: false,
       cell: ({ row }) => (
-        <span className="whitespace-nowrap text-gray-600">
+        <span className="whitespace-nowrap text-muted-foreground">
           {formatTemplateDate(row.original.created_at)}
         </span>
       ),

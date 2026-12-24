@@ -1,0 +1,471 @@
+import "server-only";
+
+import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
+import { fetchCompanyName } from "@/lib/companies/site-name-service";
+import { hasDisplayableEmail, lookupEmailCached } from "@/lib/finder/service";
+import {
+  buildLeadExtractionPrompt,
+  groundLeadExtraction,
+  leadExtractionSchema,
+  LEAD_EXTRACTION_INSTRUCTIONS,
+  normalizeForMatch,
+} from "@/lib/import/extract";
+import { findLinkedInProfileUrl } from "@/lib/import/linkedin-page";
+import {
+  extractLeadFromSnippet,
+  findExactLinkedInResult,
+  linkedInPath,
+} from "@/lib/import/profile";
+import {
+  ImportEmptyError,
+  importLeadFromLinkedIn,
+} from "@/lib/import/service";
+import {
+  buildLeadAutofillPrompt,
+  cleanAutoText,
+  groundLinkedInUrl,
+  groundLocation,
+  LEAD_AUTOFILL_INSTRUCTIONS,
+} from "@/lib/autofill/prompts";
+import { leadAutofillExtractionSchema } from "@/lib/autofill/schema";
+import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
+import {
+  resultsCorpus,
+  trimResults,
+  type TavilyResult,
+} from "@/lib/providers/tavily-format";
+import { createLead } from "@/lib/supabase/leads";
+import type { LeadRow } from "@/lib/leads/types";
+import { leadCreateSchema } from "@/lib/leads/schema";
+import type { ResolvedIdentifier } from "./auto-create";
+
+/** One search per add; enough breadth for the prompt without a large payload. */
+const SEARCH_RESULTS = 6;
+
+interface LeadFields {
+  full_name: string;
+  email: string | null;
+  linkedin_url: string | null;
+  company: string | null;
+  job_title: string | null;
+  location: string | null;
+}
+
+/** A provider error's short kind (e.g. "rate_limited") for the server log. */
+function providerFailureLabel(error: unknown): string {
+  if (error instanceof Error) {
+    const kind = (error as { kind?: unknown }).kind;
+    if (typeof kind === "string" && kind !== "") return kind;
+    return error.name;
+  }
+  return "unknown_error";
+}
+
+/**
+ * Logs only an operation and a provider kind. Names, email addresses, URLs, and
+ * search text never reach the logs.
+ */
+function logFailure(operation: string, error: unknown): void {
+  console.error(`add lead ${operation} failed: ${providerFailureLabel(error)}`);
+}
+
+function clean(value: string | null | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  const text = value.trim();
+  return text === "" ? null : text;
+}
+
+/** The company name a domain's own site declares, or null. Never throws. */
+async function siteCompanyName(domain: string): Promise<string | null> {
+  try {
+    return clean(await fetchCompanyName(domain));
+  } catch (error) {
+    logFailure("site name", error);
+    return null;
+  }
+}
+
+/** One Tavily search; an unconfigured or failing provider yields no results. */
+async function search(
+  query: string,
+  maxResults = SEARCH_RESULTS,
+): Promise<TavilyResult[]> {
+  if (!isTavilyConfigured()) return [];
+
+  try {
+    const response = await searchTavily({ query, maxResults });
+    return trimResults(response.results, { limit: maxResults });
+  } catch (error) {
+    logFailure("search", error);
+    return [];
+  }
+}
+
+/**
+ * The finder's verified email for this person, or null. A hidden status, a
+ * missing address, and every provider failure are simply no email; an address
+ * is never inferred.
+ */
+async function finderEmail(input: {
+  fullName: string;
+  domain: string | null;
+  company: string | null;
+  linkedinHandle?: string | null;
+}): Promise<string | null> {
+  try {
+    const lookup = await lookupEmailCached({
+      fullName: input.fullName,
+      domain: input.domain,
+      company: input.company,
+      linkedinHandle: input.linkedinHandle ?? null,
+    });
+
+    return hasDisplayableEmail(lookup) ? clean(lookup.email) : null;
+  } catch (error) {
+    logFailure("email lookup", error);
+    return null;
+  }
+}
+
+/**
+ * Recovery for a pasted profile the exact-page search cannot locate. LinkedIn
+ * does not index every profile page by its slug, so one general search looks
+ * for the exact URL that was pasted; when it is found, its public snippet and a
+ * grounded model read fill the same fields. The finder may still resolve the
+ * address from the handle even when the page is not indexed. Returns null when
+ * neither the page nor an address exists, so the caller can keep the original
+ * "no public details" error instead of saving a record with only a name.
+ */
+async function fieldsFromLinkedInSearch(
+  url: string,
+  fallbackName: string,
+): Promise<LeadFields | null> {
+  const path = linkedInPath(url);
+  if (path.kind !== "profile" || path.slug === null) return null;
+
+  const results = await search(`"${fallbackName}" linkedin profile`, 10);
+  const page = findExactLinkedInResult(results, "profile", path.slug);
+
+  let fullName = fallbackName;
+  let company: string | null = null;
+  let jobTitle: string | null = null;
+  let location: string | null = null;
+  let companyDomain: string | null = null;
+
+  if (page !== null) {
+    const snippet = extractLeadFromSnippet(page);
+
+    let ai: ReturnType<typeof groundLeadExtraction> | null = null;
+    if (isDeepseekConfigured()) {
+      try {
+        const extracted = await generateJson({
+          schema: leadExtractionSchema,
+          instructions: LEAD_EXTRACTION_INSTRUCTIONS,
+          prompt: buildLeadExtractionPrompt(url, [page]),
+        });
+        ai = groundLeadExtraction(extracted, [page]);
+      } catch (error) {
+        logFailure("LinkedIn recovery extraction", error);
+      }
+    }
+
+    fullName = clean(ai?.full_name) ?? clean(snippet.full_name) ?? fallbackName;
+    company = clean(ai?.company) ?? clean(snippet.company);
+    jobTitle = clean(ai?.job_title) ?? clean(snippet.job_title);
+    location = clean(ai?.location) ?? clean(snippet.location);
+    companyDomain = clean(ai?.company_domain);
+
+    // A sparse title can make the employer look like a role title.
+    if (
+      company !== null &&
+      jobTitle !== null &&
+      normalizeForMatch(company) === normalizeForMatch(jobTitle)
+    ) {
+      jobTitle = null;
+    }
+  }
+
+  const email = await finderEmail({
+    fullName,
+    domain: companyDomain,
+    company,
+    linkedinHandle: path.slug,
+  });
+
+  if (page === null && email === null) return null;
+
+  // A sign-in-gated profile snippet can name the employer but no role. Once the
+  // employer is known, one general search fills a missing title or city with
+  // the same grounding rules; the pasted URL is still the identity.
+  if (company !== null && (jobTitle === null || location === null)) {
+    const general = await search(`"${fullName}" ${company}`);
+    if (general.length > 0 && isDeepseekConfigured()) {
+      try {
+        const extraction = await generateJson({
+          schema: leadAutofillExtractionSchema,
+          instructions: LEAD_AUTOFILL_INSTRUCTIONS,
+          prompt: buildLeadAutofillPrompt({
+            fullName,
+            company,
+            results: general,
+          }),
+        });
+        const grounded = groundLeadExtraction(
+          {
+            full_name: null,
+            company: cleanAutoText(extraction.company, 200),
+            job_title: cleanAutoText(extraction.job_title, 200),
+            location: cleanAutoText(extraction.location, 200),
+            company_domain: null,
+          },
+          general,
+        );
+        jobTitle = jobTitle ?? grounded.job_title;
+        location = location ?? grounded.location;
+      } catch (error) {
+        logFailure("LinkedIn recovery fill", error);
+      }
+    }
+  }
+
+  if (location === null) {
+    location = await locationFromSearch({
+      fullName,
+      company,
+      domain: companyDomain ?? "",
+    });
+  }
+
+  return {
+    full_name: fullName,
+    email,
+    linkedin_url: url,
+    company,
+    job_title: jobTitle,
+    location,
+  };
+}
+
+/**
+ * A LinkedIn profile URL is the most precise identity, so it is imported
+ * directly: the exact profile page supplies name, employer, title, and
+ * location, and the finder resolves the address by handle. When LinkedIn does
+ * not index the page by slug, a general search for the pasted URL and the
+ * finder's handle lookup recover what they can.
+ */
+async function fieldsFromLinkedIn(
+  url: string,
+  fallbackName: string,
+): Promise<LeadFields> {
+  try {
+    const imported = await importLeadFromLinkedIn(url, fallbackName);
+
+    return {
+      full_name: clean(imported.full_name) ?? fallbackName,
+      email: clean(imported.email),
+      linkedin_url: imported.linkedin_url,
+      company: clean(imported.company),
+      job_title: clean(imported.job_title),
+      location: clean(imported.location),
+    };
+  } catch (error) {
+    if (!(error instanceof ImportEmptyError)) throw error;
+
+    const recovered = await fieldsFromLinkedInSearch(url, fallbackName);
+    if (recovered !== null) return recovered;
+    throw error;
+  }
+}
+
+/**
+ * One location-focused search, used only when the profile and the first search
+ * stated no location. Results that profile people often name their city only
+ * on a "location" or "based in" page, so the broader query recovers it while
+ * the same grounding rule still requires the words to appear.
+ */
+async function locationFromSearch(input: {
+  fullName: string;
+  company: string | null;
+  domain: string;
+}): Promise<string | null> {
+  if (!isTavilyConfigured() || !isDeepseekConfigured()) return null;
+
+  const context = input.company?.trim() || input.domain.trim() || "linkedin";
+  const results = await search(`"${input.fullName}" ${context} location`);
+  if (results.length === 0) return null;
+
+  try {
+    const extraction = await generateJson({
+      schema: leadAutofillExtractionSchema,
+      instructions: LEAD_AUTOFILL_INSTRUCTIONS,
+      prompt: buildLeadAutofillPrompt({
+        fullName: input.fullName,
+        company: input.company,
+        results,
+      }),
+    });
+
+    return groundLocation(
+      cleanAutoText(extraction.location, 200),
+      resultsCorpus(results),
+    );
+  } catch (error) {
+    logFailure("location fallback", error);
+    return null;
+  }
+}
+
+/**
+ * A company domain is the identity here. The person's employer, title, location,
+ * and LinkedIn profile come from one grounded Tavily search plus a DeepSeek
+ * extraction — the same pipeline the bio and table-autofill features use — with
+ * the domain's own site supplying the company name. When the search does not
+ * surface the person's LinkedIn profile, one LinkedIn-focused search finds it;
+ * its exact page then refines the same fields. A location-focused search is the
+ * last resort for a missing city. The email comes only from the finder.
+ *
+ * Every enrichment step is best-effort: a missing key, a provider failure, or an
+ * ungrounded answer leaves that field empty rather than guessing, and never
+ * fails the add.
+ */
+async function fieldsFromDomain(
+  fullName: string,
+  domain: string,
+): Promise<LeadFields> {
+  const [siteCompany, results] = await Promise.all([
+    siteCompanyName(domain),
+    search(`"${fullName}" ${domain}`),
+  ]);
+
+  let company = siteCompany;
+  let jobTitle: string | null = null;
+  let location: string | null = null;
+  let linkedinUrl: string | null = null;
+  let resolvedName = fullName;
+
+  if (results.length > 0 && isDeepseekConfigured()) {
+    try {
+      const extraction = await generateJson({
+        schema: leadAutofillExtractionSchema,
+        instructions: LEAD_AUTOFILL_INSTRUCTIONS,
+        prompt: buildLeadAutofillPrompt({
+          fullName,
+          company: siteCompany,
+          results,
+        }),
+      });
+
+      const grounded = groundLeadExtraction(
+        {
+          full_name: null,
+          company: cleanAutoText(extraction.company, 200),
+          job_title: cleanAutoText(extraction.job_title, 200),
+          location: cleanAutoText(extraction.location, 200),
+          company_domain: null,
+        },
+        results,
+      );
+
+      // The domain's site is the stronger employer name when it answered.
+      company = company ?? grounded.company;
+      jobTitle = grounded.job_title;
+      location = grounded.location;
+
+      // A profile URL is accepted only when the same result ties it to this
+      // person and to one of the known employer names, so a namesake's page is
+      // never pulled in.
+      linkedinUrl = groundLinkedInUrl(
+        cleanAutoText(extraction.linkedin_url, 500),
+        results,
+        { fullName, companies: [company, grounded.company] },
+      );
+    } catch (error) {
+      logFailure("extraction", error);
+    }
+  }
+
+  let email: string | null = null;
+
+  // The first search often surfaces the profile, but not always. One
+  // LinkedIn-only search fills that gap; an unknown employer cannot
+  // disambiguate a namesake, so it is only attempted when the company is known.
+  if (linkedinUrl === null && company !== null) {
+    linkedinUrl = await findLinkedInProfileUrl({ fullName, company, domain });
+  }
+
+  // The profile's own page is the best source for title and location when we
+  // found one. Its import also resolves the email by handle; a failed or empty
+  // refinement keeps the grounded general-search fields.
+  if (linkedinUrl !== null) {
+    try {
+      const refined = await importLeadFromLinkedIn(linkedinUrl, fullName);
+      resolvedName = clean(refined.full_name) ?? resolvedName;
+      company = clean(refined.company) ?? company;
+      jobTitle = clean(refined.job_title) ?? jobTitle;
+      location = clean(refined.location) ?? location;
+      email = clean(refined.email);
+    } catch (error) {
+      logFailure("LinkedIn refinement", error);
+    }
+  }
+
+  // The supplied domain is the exact employer domain, so it is the finder
+  // fallback when the profile did not supply an address.
+  if (location === null) {
+    location = await locationFromSearch({
+      fullName: resolvedName,
+      company,
+      domain,
+    });
+  }
+
+  if (email === null) {
+    email = await finderEmail({ fullName: resolvedName, domain, company });
+  }
+
+  return {
+    full_name: resolvedName,
+    email,
+    linkedin_url: linkedinUrl,
+    company,
+    job_title: jobTitle,
+    location,
+  };
+}
+
+/**
+ * Adds one lead from a name and a classified identifier. All remaining person
+ * fields are enriched before the single create write, so a provider failure can
+ * never leave a half-created lead behind. Throws the import and database errors
+ * the route already maps to HTTP codes.
+ */
+export async function addLeadFromIdentifier(input: {
+  full_name: string;
+  identifier: ResolvedIdentifier;
+  list_ids: string[];
+}): Promise<LeadRow> {
+  const fields =
+    input.identifier.kind === "linkedin"
+      ? await fieldsFromLinkedIn(input.identifier.url, input.full_name)
+      : await fieldsFromDomain(input.full_name, input.identifier.domain);
+
+  // The enriched values run through the same create schema a manual write used,
+  // so an odd vendor address or an over-length value becomes null instead of a
+  // database surprise. A rejected email is dropped; anything else this schema
+  // rejects would be a programming error, not a user error.
+  const payload = {
+    ...fields,
+    priority: null,
+    list_ids: input.list_ids,
+  };
+
+  let parsed = leadCreateSchema.safeParse(payload);
+  if (!parsed.success && payload.email !== null) {
+    parsed = leadCreateSchema.safeParse({ ...payload, email: null });
+  }
+  if (!parsed.success) {
+    throw new Error("addLeadFromIdentifier produced invalid lead fields");
+  }
+
+  return createLead(parsed.data);
+}

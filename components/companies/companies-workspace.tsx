@@ -18,6 +18,7 @@ import {
   type CompanyInlineField,
 } from "@/components/companies/company-columns";
 import { CompanyDialog } from "@/components/companies/company-dialog";
+import { AddCompanyDialog } from "@/components/companies/add-company-dialog";
 import { CsvImportDialog } from "@/components/import/csv-import-dialog";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import {
@@ -53,10 +54,6 @@ interface CompaniesWorkspaceProps {
   q: string;
   pageSize: number;
 }
-
-type CompanyDialogState =
-  | { mode: "create" }
-  | { mode: "edit"; company: CompanyRow };
 
 interface BulkDeleteResponse {
   deleted: number;
@@ -147,7 +144,8 @@ export function CompaniesWorkspace({
   const clearAutofillValue = autofill.clearValue;
   const clearAutofillRow = autofill.clearRow;
   const [isPending, startTransition] = useTransition();
-  const [dialog, setDialog] = useState<CompanyDialogState | null>(null);
+  const [editCompany, setEditCompany] = useState<CompanyRow | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
   const [profileCompany, setProfileCompany] = useState<CompanyRow | null>(null);
   // Bios generated this session, keyed by company id, so reopening a card
   // shows them immediately even before the refreshed server row arrives.
@@ -242,14 +240,12 @@ export function CompaniesWorkspace({
   );
 
   const handleSaved = useCallback(() => {
-    // The dialog may have cleared fields autofill filled; the refreshed row
-    // is authoritative, so drop its transient values.
-    if (dialog !== null && dialog.mode === "edit") {
-      clearAutofillRow(dialog.company.id);
-    }
-    setDialog(null);
+    // The dialog may have cleared fields autofill filled; the refreshed row is
+    // authoritative, so drop its transient values.
+    if (editCompany !== null) clearAutofillRow(editCompany.id);
+    setEditCompany(null);
     router.refresh();
-  }, [dialog, clearAutofillRow, router]);
+  }, [editCompany, clearAutofillRow, router]);
 
   function buildUrl(overrides: {
     q?: string;
@@ -402,9 +398,6 @@ export function CompaniesWorkspace({
     }
   }
 
-  const dialogMode = dialog === null ? "create" : dialog.mode;
-  const editingCompany =
-    dialog !== null && dialog.mode === "edit" ? dialog.company : null;
   const folder =
     selectedList === null ? null : folderForList(tree, selectedList);
 
@@ -421,8 +414,8 @@ export function CompaniesWorkspace({
       </SidebarSlot>
 
       <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-gray-200 pb-3">
-          <h1 className="flex min-w-0 items-baseline gap-2 text-lg font-medium tracking-tight text-black">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border pb-3">
+          <h1 className="flex min-w-0 items-baseline gap-2 text-lg font-medium tracking-tight text-foreground">
             <ListBreadcrumb
               defaultLabel="Companies"
               list={selectedList}
@@ -455,7 +448,7 @@ export function CompaniesWorkspace({
             <Button
               type="button"
               variant="brand"
-              onClick={() => setDialog({ mode: "create" })}
+              onClick={() => setAddOpen(true)}
               disabled={selectedList === null}
               className="shrink-0"
             >
@@ -477,7 +470,7 @@ export function CompaniesWorkspace({
               disabled={singleSelected === null}
               onClick={() => {
                 if (singleSelected !== null) {
-                  setDialog({ mode: "edit", company: singleSelected });
+                  setEditCompany(singleSelected);
                 }
               }}
             >
@@ -497,7 +490,7 @@ export function CompaniesWorkspace({
               <Trash2Icon aria-hidden="true" />
               Delete
             </Button>
-            <span aria-hidden="true" className="mx-1 h-4 w-px bg-gray-200" />
+            <span aria-hidden="true" className="mx-1 h-4 w-px bg-muted" />
             <Button
               type="button"
               variant="ghost"
@@ -594,21 +587,32 @@ export function CompaniesWorkspace({
             onEdit={() => {
               const company = profileCompany;
               setProfileCompany(null);
-              setDialog({ mode: "edit", company });
+              setEditCompany(company);
             }}
           />
         ) : null}
 
-        <CompanyDialog
-          open={dialog !== null}
-          onOpenChange={(open) => {
-            if (!open) setDialog(null);
+        <AddCompanyDialog
+          open={addOpen}
+          onOpenChange={setAddOpen}
+          listId={selectedList?.id ?? ""}
+          onAdded={() => {
+            setAddOpen(false);
+            router.refresh();
           }}
-          mode={dialogMode}
-          company={editingCompany}
-          listId={selectedList?.id ?? null}
-          onSaved={handleSaved}
         />
+
+        {editCompany !== null ? (
+          <CompanyDialog
+            key={editCompany.id}
+            open
+            onOpenChange={(open) => {
+              if (!open) setEditCompany(null);
+            }}
+            company={editCompany}
+            onSaved={handleSaved}
+          />
+        ) : null}
 
         <CsvImportDialog
           open={csvOpen}

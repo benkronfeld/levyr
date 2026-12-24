@@ -284,10 +284,10 @@ export function TagsCell({
         <button
           type="button"
           aria-label={`Edit tags for ${entityLabel}`}
-          className="flex min-h-7 w-full max-w-[16rem] flex-wrap items-center gap-1 rounded px-1 py-0.5 text-left hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:outline-none"
+          className="flex min-h-7 w-full max-w-[16rem] flex-wrap items-center gap-1 rounded px-1 py-0.5 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:outline-none"
         >
           {applied.length === 0 ? (
-            <span className="text-gray-500">—</span>
+            <span className="text-muted-foreground">—</span>
           ) : (
             applied.map((tag) => {
               const shown = displayed(tag);
@@ -334,7 +334,7 @@ export function TagsCell({
                       onClick={() => {
                         void handleRemove(tag);
                       }}
-                      className="rounded-full p-0.5 opacity-60 hover:bg-black/10 hover:opacity-100 disabled:opacity-50"
+                      className="rounded-full p-0.5 opacity-60 hover:bg-card/10 hover:opacity-100 disabled:opacity-50"
                     >
                       <XIcon aria-hidden="true" className="size-3" />
                     </button>
@@ -347,7 +347,7 @@ export function TagsCell({
                         size="icon-xs"
                         aria-label={`Color for tag ${shown.name}`}
                         disabled={pending}
-                        className="text-gray-500 hover:text-black"
+                        className="text-muted-foreground hover:text-foreground"
                       >
                         <MoreHorizontalIcon aria-hidden="true" />
                       </Button>
@@ -362,7 +362,7 @@ export function TagsCell({
                         <DropdownMenuRadioItem value="auto" disabled={pending}>
                           <CircleDashedIcon
                             aria-hidden="true"
-                            className="text-gray-400"
+                            className="text-muted-foreground/80"
                           />
                           <span>Automatic</span>
                         </DropdownMenuRadioItem>
@@ -420,7 +420,7 @@ export function TagsCell({
                     onClick={() => {
                       void handleApply(tag);
                     }}
-                    className="flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-sm text-black hover:bg-gray-100 disabled:opacity-50"
+                    className="flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-accent disabled:opacity-50"
                   >
                     <span className="flex min-w-0 items-center gap-2">
                       <span
@@ -434,7 +434,7 @@ export function TagsCell({
                     </span>
                     <PlusIcon
                       aria-hidden="true"
-                      className="size-3.5 shrink-0 text-gray-400"
+                      className="size-3.5 shrink-0 text-muted-foreground/80"
                     />
                   </button>
                 </li>
@@ -447,11 +447,11 @@ export function TagsCell({
                     onClick={() => {
                       void handleCreate();
                     }}
-                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-black hover:bg-gray-100 disabled:opacity-50"
+                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-accent disabled:opacity-50"
                   >
                     <PlusIcon
                       aria-hidden="true"
-                      className="size-3.5 shrink-0 text-gray-400"
+                      className="size-3.5 shrink-0 text-muted-foreground/80"
                     />
                     <span className="truncate">
                       Create &ldquo;{query.trim()}&rdquo;
@@ -461,11 +461,11 @@ export function TagsCell({
               ) : null}
             </ul>
           ) : (
-            <p className="px-1 text-sm text-gray-500">No tags match.</p>
+            <p className="px-1 text-sm text-muted-foreground">No tags match.</p>
           )}
 
           {pending ? (
-            <p className="text-xs text-gray-500">Saving…</p>
+            <p className="text-xs text-muted-foreground">Saving…</p>
           ) : null}
           {error !== null ? (
             <p role="alert" className="text-xs text-destructive">

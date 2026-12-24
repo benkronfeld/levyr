@@ -97,10 +97,10 @@ export function SequenceHeader({ sequence }: SequenceHeaderProps) {
   }
 
   return (
-    <div className="flex flex-col gap-3 border-b border-gray-200 pb-3">
+    <div className="flex flex-col gap-3 border-b border-border pb-3">
       <Link
         href="/sequences"
-        className="inline-flex w-fit items-center gap-1 text-sm text-gray-600 transition-colors hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+        className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
       >
         <ArrowLeftIcon aria-hidden="true" className="size-4" />
         All sequences
@@ -108,17 +108,14 @@ export function SequenceHeader({ sequence }: SequenceHeaderProps) {
 
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-lg font-medium tracking-tight text-black">
+          <h1 className="truncate text-lg font-medium tracking-tight text-foreground">
             {sequence.name}
           </h1>
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-gray-600">
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
             <SequenceStatusBadge
               status={sequence.status}
               pausedAt={sequence.paused_at}
             />
-            <span aria-hidden="true" className="text-gray-400">
-              ·
-            </span>
             <span className="whitespace-nowrap">
               Created {formatTemplateDate(sequence.created_at)}
             </span>
@@ -173,14 +170,14 @@ export function SequenceHeader({ sequence }: SequenceHeaderProps) {
       {actionError !== null ? (
         <p
           role="alert"
-          className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+          className="rounded-md border border-red-500/30 bg-red-500/15 px-3 py-2 text-sm text-red-300"
         >
           {actionError}
         </p>
       ) : null}
 
       {paused ? (
-        <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <div className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-4 py-3 text-sm text-amber-300">
           {PAUSED_NOTICE}
         </div>
       ) : null}

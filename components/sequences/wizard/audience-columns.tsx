@@ -15,10 +15,10 @@ function audienceLabel(entry: AudienceEntry): string {
 }
 
 const AUDIENCE_STYLE: Record<AudienceEntry["bucket"], string> = {
-  included: "text-gray-600",
-  warned: "text-amber-700",
-  blocked: "text-gray-500",
-  suppressed: "text-gray-500",
+  included: "text-muted-foreground",
+  warned: "text-amber-300",
+  blocked: "text-muted-foreground",
+  suppressed: "text-muted-foreground",
 };
 
 /** Read-only People-style columns for choosing the sequence audience. */
@@ -36,7 +36,7 @@ export function audienceColumns(): ColumnDef<AudienceEntry>[] {
             kind="person"
           />
           <span
-            className="min-w-0 truncate font-medium text-black"
+            className="min-w-0 truncate font-medium text-foreground"
             title={row.original.lead.full_name}
           >
             {row.original.lead.full_name}
@@ -50,7 +50,7 @@ export function audienceColumns(): ColumnDef<AudienceEntry>[] {
       enableSorting: false,
       cell: ({ row }) => (
         <span
-          className="block max-w-[13rem] truncate text-gray-700"
+          className="block max-w-[13rem] truncate text-foreground/90"
           title={row.original.lead.email ?? undefined}
         >
           {row.original.lead.email ?? "—"}
@@ -63,7 +63,7 @@ export function audienceColumns(): ColumnDef<AudienceEntry>[] {
       enableSorting: false,
       cell: ({ row }) => (
         <span
-          className="block max-w-[9rem] truncate text-gray-700"
+          className="block max-w-[9rem] truncate text-foreground/90"
           title={row.original.lead.company ?? undefined}
         >
           {row.original.lead.company ?? "—"}
@@ -76,7 +76,7 @@ export function audienceColumns(): ColumnDef<AudienceEntry>[] {
       enableSorting: false,
       cell: ({ row }) => (
         <span
-          className="block max-w-[9rem] truncate text-gray-700"
+          className="block max-w-[9rem] truncate text-foreground/90"
           title={row.original.lead.job_title ?? undefined}
         >
           {row.original.lead.job_title ?? "—"}

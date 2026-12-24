@@ -140,8 +140,8 @@ export function SequencesWorkspace({ sequences }: SequencesWorkspaceProps) {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-gray-200 pb-3">
-        <h1 className="text-lg font-medium tracking-tight text-black">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border pb-3">
+        <h1 className="text-lg font-medium tracking-tight text-foreground">
           All sequences
         </h1>
         <Button asChild variant="brand" className="ml-auto shrink-0">
@@ -155,7 +155,7 @@ export function SequencesWorkspace({ sequences }: SequencesWorkspaceProps) {
       {actionError !== null ? (
         <p
           role="alert"
-          className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+          className="rounded-md border border-red-500/30 bg-red-500/15 px-3 py-2 text-sm text-red-300"
         >
           {actionError}
         </p>

@@ -21,9 +21,9 @@ const PRIORITY_LABELS: Record<LeadPriority, string> = {
 };
 
 const BADGE_CLASS: Record<LeadPriority, string> = {
-  low: "bg-blue-200 text-black",
-  medium: "bg-amber-200 text-black",
-  high: "bg-red-200 text-black",
+  low: "border border-blue-400/60 text-blue-300",
+  medium: "border border-amber-400/60 text-amber-300",
+  high: "border border-red-400/60 text-red-300",
 };
 
 const DOT_CLASS: Record<LeadPriority, string> = {
@@ -97,10 +97,10 @@ export function PriorityCell({ priority, leadName, onSelect }: PriorityCellProps
         <button
           type="button"
           aria-label={`Priority for ${leadName}`}
-          className="flex min-h-7 items-center rounded px-1 py-0.5 text-left hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:outline-none"
+          className="flex min-h-7 items-center rounded px-1 py-0.5 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:outline-none"
         >
           {current === null ? (
-            <span className="text-gray-500">—</span>
+            <span className="text-muted-foreground">—</span>
           ) : (
             <Badge
               variant="outline"
@@ -128,7 +128,7 @@ export function PriorityCell({ priority, leadName, onSelect }: PriorityCellProps
               onClick={() => {
                 void choose(value);
               }}
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-black hover:bg-gray-100 disabled:opacity-50"
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-accent disabled:opacity-50"
             >
               <span
                 aria-hidden="true"
@@ -138,7 +138,7 @@ export function PriorityCell({ priority, leadName, onSelect }: PriorityCellProps
               {current === value ? (
                 <CheckIcon
                   aria-hidden="true"
-                  className="size-3.5 shrink-0 text-gray-500"
+                  className="size-3.5 shrink-0 text-muted-foreground"
                 />
               ) : null}
             </button>

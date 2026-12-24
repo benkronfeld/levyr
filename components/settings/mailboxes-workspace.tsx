@@ -76,8 +76,8 @@ function InfoBanner({
 }) {
   const palette =
     tone === "success"
-      ? "border-emerald-300 bg-emerald-50 text-emerald-900"
-      : "border-red-300 bg-red-50 text-red-900";
+      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+      : "border-red-500/40 bg-red-500/15 text-red-300";
 
   return (
     <div
@@ -215,8 +215,8 @@ export function MailboxesWorkspace({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-gray-200 pb-3">
-        <h1 className="text-lg font-medium tracking-tight text-black">Mailboxes</h1>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border pb-3">
+        <h1 className="text-lg font-medium tracking-tight text-foreground">Mailboxes</h1>
         <div className="ml-auto flex items-center gap-2">{connectButton}</div>
       </div>
 
@@ -245,10 +245,10 @@ export function MailboxesWorkspace({
           }
         />
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-gray-200">
+        <div className="overflow-x-auto rounded-lg border border-border">
           <Table>
             <TableHeader>
-              <TableRow className="bg-gray-50 hover:bg-gray-50">
+              <TableRow className="bg-muted hover:bg-accent">
                 <TableHead scope="col">Mailbox</TableHead>
                 <TableHead scope="col">Status</TableHead>
                 <TableHead scope="col">Daily Cap</TableHead>
@@ -268,7 +268,7 @@ export function MailboxesWorkspace({
                       <button
                         type="button"
                         onClick={() => openSignature(mailbox)}
-                        className="cursor-pointer rounded-sm text-left text-sm font-medium text-black underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-inset focus-visible:outline-none"
+                        className="cursor-pointer rounded-sm text-left text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-inset focus-visible:outline-none"
                       >
                         {mailbox.address}
                       </button>
@@ -287,12 +287,12 @@ export function MailboxesWorkspace({
                         displayClassName="tabular-nums"
                       />
                     </TableCell>
-                    <TableCell className="text-sm text-gray-600">
+                    <TableCell className="text-sm text-muted-foreground">
                       {age === null
                         ? "—"
                         : `${age} ${age === 1 ? "day" : "days"}`}
                       {age !== null && age >= DAY_8_THRESHOLD_DAYS ? (
-                        <p className="mt-0.5 text-xs text-amber-700">
+                        <p className="mt-0.5 text-xs text-amber-300">
                           day-8 check due
                         </p>
                       ) : null}

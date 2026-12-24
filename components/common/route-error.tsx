@@ -17,14 +17,14 @@ export function RouteError({ error, reset }: RouteErrorProps) {
   return (
     <div
       role="alert"
-      className="mx-auto w-full max-w-lg rounded-lg border border-gray-200 bg-white p-6"
+      className="mx-auto w-full max-w-lg rounded-lg border border-border bg-card p-6"
     >
-      <h2 className="text-base font-medium text-black">Something went wrong</h2>
-      <p className="mt-1 text-sm text-gray-600">
+      <h2 className="text-base font-medium text-foreground">Something went wrong</h2>
+      <p className="mt-1 text-sm text-muted-foreground">
         {error.message || "An unexpected error occurred."}
       </p>
       {error.digest ? (
-        <p className="mt-2 text-xs text-gray-500">Reference: {error.digest}</p>
+        <p className="mt-2 text-xs text-muted-foreground">Reference: {error.digest}</p>
       ) : null}
       <Button type="button" className="mt-4" onClick={reset}>
         Try again

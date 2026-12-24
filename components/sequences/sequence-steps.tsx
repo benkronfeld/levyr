@@ -23,27 +23,27 @@ export function SequenceSteps({
   steps: readonly SequenceStepSummary[];
 }) {
   if (steps.length === 0) {
-    return <p className="text-sm text-gray-500">No steps yet.</p>;
+    return <p className="text-sm text-muted-foreground">No steps yet.</p>;
   }
 
   return (
-    <ol className="mt-3 space-y-3 border-l border-gray-200 pl-4">
+    <ol className="mt-3 space-y-3 border-l border-border pl-4">
       {steps.map((step) => (
         <li key={step.id} className="relative">
           <span
             aria-hidden="true"
-            className="absolute top-1.5 -left-[1.3125rem] size-2 rounded-full bg-gray-300"
+            className="absolute top-1.5 -left-[1.3125rem] size-2 rounded-full bg-muted-foreground/40"
           />
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm">
-            <span className="font-medium text-black">
+            <span className="font-medium text-foreground">
               {stepLabel(step.position)}
             </span>
             {step.template_name !== null ? (
-              <span className="min-w-0 truncate text-gray-600">
+              <span className="min-w-0 truncate text-muted-foreground">
                 {step.template_name}
               </span>
             ) : null}
-            <span className="ml-auto shrink-0 text-xs text-gray-500">
+            <span className="ml-auto shrink-0 text-xs text-muted-foreground">
               {waitLabel(step)}
             </span>
           </div>
