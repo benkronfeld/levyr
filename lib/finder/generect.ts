@@ -13,7 +13,7 @@ import type {
 } from "./types";
 
 const GENERECT_FIND_URL = "https://api.generect.com/api/v1/email/find/";
-const GENERECT_TIMEOUT_MS = 15_000;
+const GENERECT_TIMEOUT_MS = 45_000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -51,7 +51,8 @@ export function parseGenerectFinderResponse(body: unknown): EmailFinderResult {
       : null;
   const rawResult =
     typeof data.result === "string" ? data.result.trim().toLowerCase() : null;
-  const catchAll = data.catch_all === true;
+  // The live API sends the flag as a string.
+  const catchAll = data.catch_all === true || data.catch_all === "true";
 
   if (email === null) {
     return {
@@ -82,6 +83,11 @@ export function generectMetaError(body: unknown): string | null {
     : "generect_error";
 }
 
+/** The finder refuses accented names: "Lütke" is sent as "Lutke". */
+function plainLetters(value: string): string {
+  return value.normalize("NFKD").replace(/\p{M}/gu, "");
+}
+
 /**
  * Splits a full name into the first and last names Generect requires. A name
  * with one token cannot be looked up by name, so it returns null.
@@ -89,7 +95,7 @@ export function generectMetaError(body: unknown): string | null {
 export function splitFullName(
   fullName: string,
 ): { first: string; last: string } | null {
-  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  const parts = plainLetters(fullName).trim().split(/\s+/).filter(Boolean);
   if (parts.length < 2) return null;
   return {
     first: parts.slice(0, -1).join(" "),
@@ -119,29 +125,20 @@ export const generectEmailFinder: EmailFinderProvider = {
   async find(input: EmailFinderInput): Promise<EmailFinderResult> {
     const body: Record<string, string> = {};
 
-    if (input.linkedinHandle != null && input.linkedinHandle !== "") {
-      body.linkedin_url = linkedinProfileUrl(input.linkedinHandle);
-    } else if (
-      input.fullName != null &&
-      input.fullName !== "" &&
-      input.domain != null
-    ) {
-      const name = splitFullName(input.fullName);
-      if (name === null) {
-        throw new ProviderError(
-          "generect",
-          "invalid_request",
-          "A first and last name are required",
-        );
-      }
+    // Name and domain go first: a plan without people data refuses a profile
+    // URL outright.
+    const name = input.fullName ? splitFullName(input.fullName) : null;
+    if (name !== null && input.domain) {
       body.first_name = name.first;
       body.last_name = name.last;
       body.domain = input.domain.trim().toLowerCase();
+    } else if (input.linkedinHandle != null && input.linkedinHandle !== "") {
+      body.linkedin_url = linkedinProfileUrl(input.linkedinHandle);
     } else {
       throw new ProviderError(
         "generect",
         "invalid_request",
-        "A name and company domain, or a LinkedIn profile, is required",
+        "A first and last name with a company domain is required",
       );
     }
 

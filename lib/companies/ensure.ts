@@ -172,9 +172,7 @@ export function knownWebsite(
 
 const SEARCH_UNAVAILABLE = "search not configured";
 
-/** The one reason that means the people there were checked against the site. */
-export const CONFIRMED_BY_SEARCH =
-  "search, confirmed against the people there";
+
 
 const VERIFY_SCHEMA = z.object({ same_company: z.boolean() });
 
@@ -259,9 +257,13 @@ export async function searchWebsite(
     }),
   });
 
-  return same_company
-    ? { website, reason: CONFIRMED_BY_SEARCH }
-    : { website: null, reason: `unsure: ${website} not confirmed` };
+  if (same_company) {
+    return { website, reason: "search, confirmed against the people there" };
+  }
+  const proposed = await proposedWebsite(company);
+  return proposed === null
+    ? { website: null, reason: `unsure: ${website} not confirmed` }
+    : { website: proposed, reason: "well-known domain, checked" };
 }
 
 async function insertRow(

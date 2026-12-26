@@ -43,6 +43,7 @@ import { withUsageFeature } from "@/lib/usage/context";
 import type { LeadRow } from "@/lib/leads/types";
 import { leadCreateSchema } from "@/lib/leads/schema";
 import type { ResolvedIdentifier } from "./auto-create";
+import { workEmail } from "./work-email";
 
 /** One search per add; enough breadth for the prompt without a large payload. */
 const SEARCH_RESULTS = 6;
@@ -196,6 +197,39 @@ async function fieldsFromLinkedInSearch(
     }
   }
 
+  // No profile page in search: the rest of the web often says who this is.
+  if (page === null && isDeepseekConfigured()) {
+    const about = await search(`"${fallbackName}" ${path.slug}`, 8);
+    if (about.length > 0) {
+      try {
+        const extraction = await generateJson({
+          schema: leadAutofillExtractionSchema,
+          instructions: LEAD_AUTOFILL_INSTRUCTIONS,
+          prompt: buildLeadAutofillPrompt({
+            fullName: fallbackName,
+            company: null,
+            results: about,
+          }),
+        });
+        const grounded = groundLeadExtraction(
+          {
+            full_name: null,
+            company: cleanAutoText(extraction.company, 200),
+            job_title: cleanAutoText(extraction.job_title, 200),
+            location: cleanAutoText(extraction.location, 200),
+            company_domain: null,
+          },
+          about,
+        );
+        company = grounded.company;
+        jobTitle = grounded.job_title;
+        location = grounded.location;
+      } catch (error) {
+        logFailure("profile-less extraction", error);
+      }
+    }
+  }
+
   const email =
     options.email === false
       ? null
@@ -206,7 +240,14 @@ async function fieldsFromLinkedInSearch(
           linkedinHandle: path.slug,
         });
 
-  if (page === null && email === null) return null;
+  if (
+    page === null &&
+    email === null &&
+    company === null &&
+    jobTitle === null
+  ) {
+    return null;
+  }
 
   // A sign-in-gated profile snippet can name the employer but no role. Once the
   // employer is known, one general search fills a missing title or city with
@@ -513,7 +554,23 @@ async function enrichAndCreateLead(
   if (company) {
     const domain =
       input.identifier.kind === "domain" ? input.identifier.domain : null;
-    await prepareCompany(company, { email, job_title, location, domain });
+    const person = { email, job_title, location, domain };
+    await prepareCompany(company, person);
+    // Neither the identifier nor the profile gave one: look at the company.
+    if (!email) {
+      const address =
+        (await workEmail(input.full_name, company, person)) ??
+        (parsed.data.full_name === input.full_name
+          ? null
+          : await workEmail(parsed.data.full_name, company, person));
+      const withAddress = leadCreateSchema.safeParse({
+        ...parsed.data,
+        email: address,
+      });
+      if (address !== null && withAddress.success) {
+        parsed = withAddress;
+      }
+    }
   }
 
   return withBio(await createLead(parsed.data));

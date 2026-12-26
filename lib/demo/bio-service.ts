@@ -4,6 +4,7 @@ import { writeCompanyBio, writePersonBio } from "@/lib/bio/service";
 import { searchTavily } from "@/lib/providers/tavily";
 
 import { DemoFindError, metered } from "./find-service";
+import { demoFinderEmail } from "./finder";
 import { pickPublicEmail } from "./public-email";
 import { searchMeter } from "./search-meter";
 
@@ -70,7 +71,8 @@ export async function findDemoBio(input: DemoBioInput): Promise<DemoBio> {
     }
     const email =
       input.findEmail && input.domain !== null
-        ? await publicEmail(input.name, input.domain)
+        ? ((await demoFinderEmail(input.name, input.domain)) ??
+          (await publicEmail(input.name, input.domain)))
         : null;
     return { bio, email };
   });
