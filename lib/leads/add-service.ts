@@ -105,6 +105,11 @@ async function search(
   }
 }
 
+/** `email: false` skips the paid finder, for an address already known. */
+export interface ResearchOptions {
+  email?: boolean;
+}
+
 /**
  * The finder's verified email for this person, or null. A hidden status, a
  * missing address, and every provider failure are simply no email; an address
@@ -143,6 +148,7 @@ async function finderEmail(input: {
 async function fieldsFromLinkedInSearch(
   url: string,
   fallbackName: string,
+  options: ResearchOptions,
 ): Promise<LeadFields | null> {
   const path = linkedInPath(url);
   if (path.kind !== "profile" || path.slug === null) return null;
@@ -189,12 +195,15 @@ async function fieldsFromLinkedInSearch(
     }
   }
 
-  const email = await finderEmail({
-    fullName,
-    domain: companyDomain,
-    company,
-    linkedinHandle: path.slug,
-  });
+  const email =
+    options.email === false
+      ? null
+      : await finderEmail({
+          fullName,
+          domain: companyDomain,
+          company,
+          linkedinHandle: path.slug,
+        });
 
   if (page === null && email === null) return null;
 
@@ -257,12 +266,13 @@ async function fieldsFromLinkedInSearch(
  * not index the page by slug, a general search for the pasted URL and the
  * finder's handle lookup recover what they can.
  */
-async function fieldsFromLinkedIn(
+export async function fieldsFromLinkedIn(
   url: string,
   fallbackName: string,
+  options: ResearchOptions = {},
 ): Promise<LeadFields> {
   try {
-    const imported = await importLeadFromLinkedIn(url, fallbackName);
+    const imported = await importLeadFromLinkedIn(url, fallbackName, options);
 
     return {
       full_name: clean(imported.full_name) ?? fallbackName,
@@ -275,7 +285,11 @@ async function fieldsFromLinkedIn(
   } catch (error) {
     if (!(error instanceof ImportEmptyError)) throw error;
 
-    const recovered = await fieldsFromLinkedInSearch(url, fallbackName);
+    const recovered = await fieldsFromLinkedInSearch(
+      url,
+      fallbackName,
+      options,
+    );
     if (recovered !== null) return recovered;
     throw error;
   }
@@ -335,6 +349,7 @@ async function locationFromSearch(input: {
 export async function fieldsFromDomain(
   fullName: string,
   domain: string,
+  options: ResearchOptions = {},
 ): Promise<LeadFields> {
   const [siteCompany, results] = await Promise.all([
     siteCompanyName(domain),
@@ -402,7 +417,11 @@ export async function fieldsFromDomain(
   // refinement keeps the grounded general-search fields.
   if (linkedinUrl !== null) {
     try {
-      const refined = await importLeadFromLinkedIn(linkedinUrl, fullName);
+      const refined = await importLeadFromLinkedIn(
+        linkedinUrl,
+        fullName,
+        options,
+      );
       resolvedName = clean(refined.full_name) ?? resolvedName;
       company = clean(refined.company) ?? company;
       jobTitle = clean(refined.job_title) ?? jobTitle;
@@ -423,7 +442,7 @@ export async function fieldsFromDomain(
     });
   }
 
-  if (email === null) {
+  if (email === null && options.email !== false) {
     email = await finderEmail({ fullName: resolvedName, domain, company });
   }
 

@@ -5,38 +5,83 @@ import { websiteDomain } from "@/lib/bio/service";
 import { prepareCompany } from "@/lib/companies/ensure";
 import { findCompanyByName } from "@/lib/companies/for-lead";
 import { companyFromEmail } from "@/lib/companies/from-email";
+import { pickOfficialSite } from "@/lib/companies/official-site";
+import { emailDomain } from "@/lib/email/domain";
+import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
 import { listCompaniesByName } from "@/lib/supabase/companies";
 import { createLead } from "@/lib/supabase/leads";
 import { DataError } from "@/lib/supabase/pg-errors";
 import { withUsageFeature } from "@/lib/usage/context";
 import type { LeadRow } from "@/lib/leads/types";
 
-import { fieldsFromDomain, withBio } from "./add-service";
+import {
+  fieldsFromDomain,
+  fieldsFromLinkedIn,
+  withBio,
+} from "./add-service";
+import { classifyIdentifier } from "./auto-create";
 import { leadCreateSchema, type LeadCreateInput } from "./schema";
 
-/** The named company's website domain, once it has been built. */
-async function companyDomain(company: string): Promise<string | null> {
+/**
+ * The company's domain, only when it is safe to look someone's email up there.
+ * A company's stored website may be a suggestion that merely spells its name,
+ * which could belong to a namesake; an address found there would be mailed.
+ * So it takes the person's own work address, a company the owner listed, or a
+ * search that points at the same domain by itself.
+ */
+async function trustedDomain(
+  company: string,
+  email: string | null,
+): Promise<string | null> {
   const rows = await listCompaniesByName([company]);
-  return websiteDomain(findCompanyByName(rows, company)?.website ?? null);
+  const row = findCompanyByName(rows, company);
+  const domain = websiteDomain(row?.website ?? null);
+  if (row === null || domain === null) return null;
+  if (emailDomain(email) === domain || row.list_ids.length > 0) return domain;
+  if (!isTavilyConfigured()) return null;
+  const { results } = await searchTavily({
+    query: `${company} official website`,
+    maxResults: 8,
+  });
+  return websiteDomain(pickOfficialSite(company, results)) === domain
+    ? domain
+    : null;
+}
+
+/** What research adds about this person, or null when nothing can be trusted. */
+async function research(input: LeadCreateInput, company: string) {
+  const options = { email: !input.email };
+  // A typed profile is who they are; no other profile is searched for.
+  const typed = classifyIdentifier(input.linkedin_url ?? "");
+  if (typed.kind === "linkedin") {
+    return fieldsFromLinkedIn(typed.url, input.full_name, options);
+  }
+  const domain = await trustedDomain(company, input.email);
+  if (domain === null) return null;
+  const found = await fieldsFromDomain(input.full_name, domain, options);
+  // A profile found by name must not bring an address from somewhere else.
+  return emailDomain(found.email) === domain
+    ? found
+    : { ...found, email: null };
 }
 
 /**
- * The blanks of a typed contact, researched from their company's domain. What
- * was typed always wins, and a failed lookup changes nothing.
+ * The blanks of a typed contact, researched. What was typed always wins, and a
+ * failed lookup changes nothing.
  */
 async function filled(input: LeadCreateInput): Promise<LeadCreateInput> {
   const company = input.company || (await companyFromEmail(input.email));
   if (!company) return input;
-  const { email, job_title, location } = input;
+  const { email, job_title, location, linkedin_url } = input;
   await prepareCompany(company, { email, job_title, location });
   const typed = { ...input, company };
+  if (email && job_title && location && linkedin_url) return typed;
 
   try {
-    const domain = await companyDomain(company);
-    if (domain === null) return typed;
     const found = await withUsageFeature("add_lead", () =>
-      fieldsFromDomain(input.full_name, domain),
+      research(input, company),
     );
+    if (found === null) return typed;
     const merged = leadCreateSchema.safeParse({
       ...typed,
       email: typed.email ?? found.email,

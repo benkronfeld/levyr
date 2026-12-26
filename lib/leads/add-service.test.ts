@@ -148,6 +148,7 @@ describe("addLeadFromIdentifier", () => {
     expect(importLeadFromLinkedIn).toHaveBeenCalledWith(
       LINKEDIN_URL,
       "Jane Doe",
+      {},
     );
     expect(lookupEmailCached).not.toHaveBeenCalled();
     expect(createLead).toHaveBeenCalledWith({
@@ -321,6 +322,7 @@ describe("addLeadFromIdentifier", () => {
     expect(importLeadFromLinkedIn).toHaveBeenCalledWith(
       LINKEDIN_URL,
       "Jane Doe",
+      {},
     );
     expect(searchTavily).not.toHaveBeenCalled();
     expect(fetchCompanyName).not.toHaveBeenCalled();

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { emailWebsite } from "@/lib/companies/email-website";
+import { emailWebsite, workDomains } from "@/lib/companies/email-website";
 import { findCompanyFacts } from "@/lib/companies/enrich";
 import { isCompanyName, searchWebsite } from "@/lib/companies/ensure";
 import { companyFromEmail } from "@/lib/companies/from-email";
@@ -12,6 +12,7 @@ import { searchTavily } from "@/lib/providers/tavily";
 
 import { blankCompany, type DemoCompany } from "./company";
 import { metered } from "./find-service";
+import { takeDemoSearch } from "./search-meter";
 
 /**
  * The demo's version of the app's company build: the same searches and logo
@@ -41,10 +42,21 @@ async function logoFor(website: string | null): Promise<CompanyLogo> {
 export async function findDemoCompany(
   input: DemoCompanyInput,
 ): Promise<DemoCompany> {
-  const name = input.name ?? (await companyFromEmail(input.email));
-  if (name === null || !isCompanyName(name)) return blankCompany(name);
+  // Every site the visitor's input makes the server fetch is counted first.
+  const fromEmail = input.name === null && workDomains([input.email]).length > 0;
+  const given = input.name;
+  if (given === null ? !fromEmail : !isCompanyName(given)) {
+    return blankCompany(given);
+  }
 
   return metered(input.inviteId, async (_ask, charge) => {
+    let name = given;
+    if (name === null) {
+      await takeDemoSearch();
+      name = await companyFromEmail(input.email);
+    }
+    if (name === null || !isCompanyName(name)) return blankCompany(name);
+
     if (input.logoOnly) {
       let website = input.website;
       if (website === null) {
@@ -54,6 +66,7 @@ export async function findDemoCompany(
         });
         website = pickOfficialSite(name, results);
       }
+      await takeDemoSearch();
       return { ...blankCompany(name), logo: await logoFor(website) };
     }
 
@@ -74,6 +87,7 @@ export async function findDemoCompany(
     // Unsure of the site means unsure of everything about it.
     if (website === null) return blankCompany(name);
 
+    await takeDemoSearch();
     charge();
     const [facts, logo] = await Promise.all([
       findCompanyFacts({ name, website, existingTags: input.existingTags }),
