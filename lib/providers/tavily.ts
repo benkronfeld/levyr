@@ -1,5 +1,7 @@
 import "server-only";
 
+import { isDemo } from "@/lib/demo/mode";
+import { takeDemoSearch } from "@/lib/demo/search-meter";
 import { env } from "@/lib/env";
 import { recordUsage } from "@/lib/usage/record";
 
@@ -74,6 +76,8 @@ export async function searchTavily(input: {
     Math.max(input.maxResults ?? DEFAULT_MAX_RESULTS, 1),
     10,
   );
+
+  if (isDemo()) await takeDemoSearch();
 
   const request = requestJson<TavilySearchResponse>({
     provider: "tavily",

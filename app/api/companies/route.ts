@@ -1,17 +1,12 @@
 import { apiOwnerGate } from "@/lib/api/owner";
-import { apiError, fieldErrors, json, parseJson } from "@/lib/api/responses";
-import { addCompanyFromWebsite } from "@/lib/companies/add-service";
-import {
-  companyAutoCreateSchema,
-  companyListQuerySchema,
-} from "@/lib/companies/schema";
+import { apiError, fieldErrors, json } from "@/lib/api/responses";
+import { companyListQuerySchema } from "@/lib/companies/schema";
 import { listCompanies } from "@/lib/supabase/companies";
 import { getList } from "@/lib/supabase/lists";
 import { DataError, statusForDataError } from "@/lib/supabase/pg-errors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
 
 function logFailure(scope: string, error: unknown): void {
   console.error(
@@ -63,34 +58,6 @@ export async function GET(request: Request): Promise<Response> {
   } catch (error) {
     if (error instanceof DataError) return dataErrorResponse(error);
     logFailure("GET /api/companies failed", error);
-    return apiError("internal_error", 500);
-  }
-}
-
-export async function POST(request: Request): Promise<Response> {
-  const denied = await apiOwnerGate();
-  if (denied !== null) return denied;
-
-  const body = await parseJson(request);
-  if (body === null) {
-    return apiError("invalid_request", 400, {
-      field_errors: { body: "Enter a valid JSON object." },
-    });
-  }
-
-  const parsed = companyAutoCreateSchema.safeParse(body);
-  if (!parsed.success) {
-    return apiError("invalid_request", 400, {
-      field_errors: fieldErrors(parsed.error),
-    });
-  }
-
-  try {
-    const company = await addCompanyFromWebsite(parsed.data);
-    return json({ company }, 201);
-  } catch (error) {
-    if (error instanceof DataError) return dataErrorResponse(error);
-    logFailure("POST /api/companies failed", error);
     return apiError("internal_error", 500);
   }
 }

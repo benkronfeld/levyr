@@ -20,8 +20,8 @@
 | Pages | Each page under `app/(app)/` returns a demo component (`components/demo/`) before the owner check, rendering the same workspace components as production. |
 | Data | `lib/demo/fixtures/` seeds an in-memory store (`lib/demo/store.ts`), with dates relative to today. **Reloading the page resets the demo** (Ben, 2026-12-25): never persist demo data in browser storage. Saved Dashboard chats are hand-written in `fixtures/chats.ts` and must agree with the other fixtures; new questions are kept in the same store until a reload. |
 | `/api/*` | A `window.fetch` shim (`lib/demo/router.ts`, `lib/demo/handlers/`) answers from the store. An unknown path returns `demo_unavailable`. Only chat and credit reach the server. |
-| Sending and lookups | Launch, pause, resume, and Inbox replies are simulated. Add lead, Add company, bios, and Autofill return sample results. Mailbox connect and uploads are disabled. |
-| Proxy | Deny by default: the listed app pages, `GET /api/demo/credit`, and `POST /api/demo/chat`. Server Actions and every other route are refused. `/`, `/login`, and `/demo` redirect to `/dashboard`. |
+| Sending and lookups | Launch, pause, resume, and Inbox replies are simulated. Find contact searches the web for real (see below); bios and Autofill return sample results. Mailbox connect and uploads are disabled. |
+| Proxy | Deny by default: the listed app pages, `GET /api/demo/credit`, `POST /api/demo/chat`, and `POST /api/demo/find`. Server Actions and every other route are refused. `/`, `/login`, and `/demo` redirect to `/dashboard`. |
 | Fail closed | `assertDemoEnv()` (`lib/demo/mode.ts`) runs at build and startup and throws if a production variable is set. |
 | Indexing | Every response is `noindex`. |
 
@@ -37,6 +37,13 @@ A new page or API route is unreachable in the demo until it is added to the list
 - If the store is unreachable, no model call is made.
 - Demo chat requires `DEEPSEEK_MODEL=deepseek-flash`, has the read tools only, and allows 4 steps of 1,200 output tokens. The question and a snapshot of the visitor's data go to DeepSeek and are not stored.
 
+## Find contact
+
+- `POST /api/demo/find` runs real Tavily searches and a grounded DeepSeek read (`lib/demo/find-service.ts`). No email is looked up or made up, and a searched person's company gets no invented facts.
+- Anyone with the link can search a real person; results stay in their tab.
+- Each search takes one credit before it runs: `DEMO_TAVILY_VISITOR_CREDITS` (default 50) per visitor and `DEMO_TAVILY_GLOBAL_CREDITS` (default 500) for everyone, per calendar month. Each find also holds $0.01 of the visitor's $1.
+- Needs `DEMO_TAVILY_API_KEY` (never `TAVILY_API_KEY`, which stops the demo from starting) and `supabase-demo/search-credits.sql` run once in the demo's store. Without either, a find fails and nothing is searched.
+
 ## Running locally
 
 `npm run dev` serves the landing page, sign-in, and the real app on port 3000. `npm run dev:demo`, in a second terminal, serves the demo on port 3001 with production variables blanked and its own `.next-demo` build folder. In development the landing page's Demo links go there. Demo chat answers only if the demo store variables are set.
@@ -44,7 +51,7 @@ A new page or API route is unreachable in the demo until it is added to the list
 ## Deploying
 
 1. Create a Supabase project for the demo only and run `supabase-demo/schema.sql` in its SQL editor.
-2. Create the Vercel project with **only** `DEMO_MODE=1`, `DEMO_SUPABASE_URL`, `DEMO_SUPABASE_SERVICE_ROLE_KEY`, `DEMO_COOKIE_SECRET` (32+ characters; it keys the IP hash, and changing it resets everyone's credit), `DEMO_GLOBAL_CAP_USD=20`, `DEEPSEEK_API_KEY`, and `DEEPSEEK_MODEL`.
+2. Create the Vercel project with **only** `DEMO_MODE=1`, `DEMO_SUPABASE_URL`, `DEMO_SUPABASE_SERVICE_ROLE_KEY`, `DEMO_COOKIE_SECRET` (32+ characters; it keys the IP hash, and changing it resets everyone's credit), `DEMO_GLOBAL_CAP_USD=20`, `DEEPSEEK_API_KEY`, `DEEPSEEK_MODEL`, and `DEMO_TAVILY_API_KEY`.
 3. Share `https://<demo-host>/demo`.
 4. Set `NEXT_PUBLIC_DEMO_URL` on **production** to the demo host and redeploy it. The landing page then links to the demo, and `/demo` on production redirects there. It must not be the production host, which would redirect to itself.
 

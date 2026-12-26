@@ -6,6 +6,14 @@
 >
 > **Maintenance:** Append a new dated entry (newest first) for every notable change. Update existing entries only to correct facts. Routine refactors that change no behavior can be omitted.
 
+## 2026-12-26 — Real Find contact on the demo (not deployed)
+- **Fixed:** the demo's Find contact filled in sample details. It now searches the web, limited to 50 credits per visitor and 500 in total per month.
+- **Needs:** `DEMO_TAVILY_API_KEY` and `supabase-demo/search-credits.sql`. **Where:** `lib/demo/`, `app/api/demo/find`, `lib/providers/tavily.ts`, `proxy.ts`.
+
+## 2026-12-26 — Find company removed
+- **Removed:** the **Find company** button, its dialog, and `POST /api/companies`; **Add company** is the only way to add one (app and demo). **Find contact** is unchanged.
+- **Where:** `components/companies/`, `app/api/companies/`, `lib/companies/`, `lib/demo/`.
+
 ## 2026-12-26 — Version 1 work merged to `main`
 - **Changed:** `post-m7-features-2026-12-23-190150` is merged (`bbc2e2d`); production verification is still open.
 - **Fixed:** a phone number with a non-US country code is rejected instead of being reshaped into a different US number.

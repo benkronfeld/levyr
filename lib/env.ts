@@ -57,7 +57,11 @@ export const env = {
   cronSecret: () => requireEnv("CRON_SECRET"),
   generectApiKey: () => requireEnv("GENERECT_API_KEY"),
   hunterApiKey: () => requireEnv("HUNTER_API_KEY"),
-  tavilyApiKey: () => optionalEnv("TAVILY_API_KEY"),
+  // The demo has its own key and never the production one (lib/demo/mode.ts).
+  tavilyApiKey: () =>
+    optionalEnv(
+      process.env.DEMO_MODE === "1" ? "DEMO_TAVILY_API_KEY" : "TAVILY_API_KEY",
+    ),
   deepseekApiKey: () => requireEnv("DEEPSEEK_API_KEY"),
   deepseekModel: () => requireEnv("DEEPSEEK_MODEL"),
   pixelBaseUrl,

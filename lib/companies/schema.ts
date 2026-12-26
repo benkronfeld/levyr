@@ -3,8 +3,6 @@ import { z } from "zod";
 import { parseLinkedInUrl } from "@/lib/import/linkedin";
 import { paginationSchema } from "@/lib/pagination";
 import {
-  MAX_URL_LENGTH,
-  normalizeOptionalHttpUrl,
   optionalHttpUrlSchema,
 } from "@/lib/validation/url";
 
@@ -59,18 +57,6 @@ const optionalWebsite = optionalHttpUrlSchema
   .nullable()
   .optional();
 
-/** A required website for the domain-first Add company flow. */
-const requiredWebsite = z
-  .string()
-  .trim()
-  .min(1, "Enter a company website.")
-  .max(MAX_URL_LENGTH, `Website must be ${MAX_URL_LENGTH} characters or fewer.`)
-  .refine(
-    (value) => normalizeOptionalHttpUrl(value) !== null,
-    "Enter a website like acme.com.",
-  )
-  .transform((value) => normalizeOptionalHttpUrl(value) ?? "");
-
 const listIdSchema = z.uuid("Choose a valid list.");
 
 export const companyCreateSchema = z.object({
@@ -86,16 +72,6 @@ export const companyCreateSchema = z.object({
 /** The hand-filled Add company body; tags are one comma-separated string. */
 export const companyManualSchema = companyCreateSchema.extend({
   tags: z.string().trim().max(500, "Too many tags.").optional(),
-});
-
-/**
- * The domain-first Add company body: a name, the company's website, and the
- * list to add it to. Location, industry, size and LinkedIn page are enriched server-side.
- */
-export const companyAutoCreateSchema = z.object({
-  name: nameSchema,
-  website: requiredWebsite,
-  list_id: listIdSchema,
 });
 
 /** Company fields only; list membership is changed through the list endpoints. */
@@ -126,6 +102,5 @@ export type {
 } from "@/lib/tags/schema";
 
 export type CompanyCreateInput = z.infer<typeof companyCreateSchema>;
-export type CompanyAutoCreateInput = z.infer<typeof companyAutoCreateSchema>;
 export type CompanyUpdateInput = z.infer<typeof companyUpdateSchema>;
 export type CompanyListQueryInput = z.infer<typeof companyListQuerySchema>;

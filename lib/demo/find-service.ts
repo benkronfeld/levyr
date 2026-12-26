@@ -1,0 +1,236 @@
+import "server-only";
+
+import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
+import {
+  buildLeadAutofillPrompt,
+  cleanAutoText,
+  groundLinkedInUrl,
+  LEAD_AUTOFILL_INSTRUCTIONS,
+} from "@/lib/autofill/prompts";
+import { leadAutofillExtractionSchema } from "@/lib/autofill/schema";
+import {
+  buildLeadExtractionPrompt,
+  groundLeadExtraction,
+  leadExtractionSchema,
+  LEAD_EXTRACTION_INSTRUCTIONS,
+} from "@/lib/import/extract";
+import {
+  extractLeadFromSnippet,
+  findExactLinkedInResult,
+  linkedInPath,
+} from "@/lib/import/profile";
+import { classifyIdentifier } from "@/lib/leads/auto-create";
+import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
+import { trimResults, type TavilyResult } from "@/lib/providers/tavily-format";
+
+import { reserveBudget, takeSearch } from "./budget";
+import { searchMeter, type SearchMeter } from "./search-meter";
+
+/**
+ * Find contact on the public demo: real web searches and a
+ * grounded read of them, within a per-visitor and a shared monthly limit. No
+ * email is looked up, since the demo has no finder, and nothing is stored or
+ * logged but counts.
+ */
+
+const DEFAULT_VISITOR_CREDITS = 50;
+const DEFAULT_GLOBAL_CREDITS = 500;
+/** Held from the visitor's AI credit per find; above what its model calls cost. */
+export const FIND_HOLD_USD = 0.01;
+
+export class DemoFindError extends Error {
+  constructor(
+    readonly code:
+      | "demo_search_unavailable"
+      | "demo_search_exhausted"
+      | "demo_credit_exhausted"
+      | "demo_access_blocked"
+      | "demo_nothing_found",
+  ) {
+    super(code);
+    this.name = "DemoFindError";
+  }
+}
+
+export interface FoundLead {
+  company: string | null;
+  job_title: string | null;
+  location: string | null;
+  linkedin_url: string | null;
+}
+
+/** A whole number of credits; a bad value allows none. */
+export function creditLimit(raw: string | undefined, fallback: number): number {
+  const text = raw?.trim();
+  if (text === undefined || text === "") return fallback;
+  const value = Number(text);
+  return Number.isInteger(value) && value > 0 ? value : 0;
+}
+
+async function metered<T>(inviteId: string, find: () => Promise<T>): Promise<T> {
+  if (!isTavilyConfigured() || !isDeepseekConfigured()) {
+    throw new DemoFindError("demo_search_unavailable");
+  }
+
+  const hold = await reserveBudget(inviteId, FIND_HOLD_USD);
+  if (hold.status === "invalid") {
+    throw new DemoFindError("demo_access_blocked");
+  }
+  if (hold.status === "exhausted") {
+    throw new DemoFindError("demo_credit_exhausted");
+  }
+
+  const meter: SearchMeter = {
+    take: () =>
+      takeSearch(
+        inviteId,
+        creditLimit(
+          process.env.DEMO_TAVILY_VISITOR_CREDITS,
+          DEFAULT_VISITOR_CREDITS,
+        ),
+        creditLimit(
+          process.env.DEMO_TAVILY_GLOBAL_CREDITS,
+          DEFAULT_GLOBAL_CREDITS,
+        ),
+      ),
+    exhausted: false,
+    failed: false,
+  };
+
+  /** A search that was refused or uncountable is an error, not an empty find. */
+  const check = () => {
+    if (meter.exhausted) throw new DemoFindError("demo_search_exhausted");
+    if (meter.failed) throw new DemoFindError("demo_search_unavailable");
+  };
+
+  return searchMeter.run(meter, async () => {
+    try {
+      const found = await find();
+      check();
+      return found;
+    } catch (error) {
+      check();
+      throw error;
+    }
+  });
+}
+
+async function search(
+  query: string,
+  includeDomains?: string[],
+): Promise<TavilyResult[]> {
+  const { results } = await searchTavily({
+    query,
+    maxResults: 6,
+    includeDomains,
+  });
+  return trimResults(results, { limit: 6 });
+}
+
+async function readPerson(fullName: string, results: TavilyResult[]) {
+  const extraction = await generateJson({
+    schema: leadAutofillExtractionSchema,
+    instructions: LEAD_AUTOFILL_INSTRUCTIONS,
+    prompt: buildLeadAutofillPrompt({ fullName, company: null, results }),
+  });
+  const grounded = groundLeadExtraction(
+    {
+      full_name: null,
+      company: cleanAutoText(extraction.company, 200),
+      job_title: cleanAutoText(extraction.job_title, 200),
+      location: cleanAutoText(extraction.location, 200),
+      company_domain: null,
+    },
+    results,
+  );
+  return { extraction, grounded };
+}
+
+async function fromProfile(fullName: string, url: string): Promise<FoundLead> {
+  const path = linkedInPath(url);
+  if (path.kind !== "profile" || path.slug === null) {
+    throw new DemoFindError("demo_nothing_found");
+  }
+
+  let page = findExactLinkedInResult(
+    await search(`"${fullName}" ${path.slug}`, ["linkedin.com"]),
+    "profile",
+    path.slug,
+  );
+  page ??= findExactLinkedInResult(
+    await search(`"${fullName}" linkedin profile`),
+    "profile",
+    path.slug,
+  );
+  if (page === null) throw new DemoFindError("demo_nothing_found");
+
+  const snippet = extractLeadFromSnippet(page);
+  const read = groundLeadExtraction(
+    await generateJson({
+      schema: leadExtractionSchema,
+      instructions: LEAD_EXTRACTION_INSTRUCTIONS,
+      prompt: buildLeadExtractionPrompt(url, [page]),
+    }),
+    [page],
+  );
+
+  return {
+    company: read.company ?? snippet.company ?? null,
+    job_title: read.job_title ?? snippet.job_title ?? null,
+    location: read.location ?? snippet.location ?? null,
+    linkedin_url: url,
+  };
+}
+
+async function fromDomain(
+  fullName: string,
+  domain: string,
+): Promise<FoundLead> {
+  const results = await search(`"${fullName}" ${domain}`);
+  if (results.length === 0) throw new DemoFindError("demo_nothing_found");
+
+  const { extraction, grounded } = await readPerson(fullName, results);
+  const companies = [grounded.company, domain.split(".")[0]];
+  const ground = (url: string | null, from: TavilyResult[]) =>
+    groundLinkedInUrl(url, from, { fullName, companies });
+
+  let linkedin = ground(
+    cleanAutoText(extraction.linkedin_url, 500),
+    results,
+  );
+  if (linkedin === null) {
+    const profiles = await search(
+      `"${fullName}" ${grounded.company ?? domain}`,
+      ["linkedin.com"],
+    );
+    for (const result of profiles) {
+      linkedin ??= ground(result.url, profiles);
+    }
+  }
+
+  return {
+    company: grounded.company,
+    job_title: grounded.job_title,
+    location: grounded.location,
+    linkedin_url: linkedin,
+  };
+}
+
+export async function findDemoLead(input: {
+  inviteId: string;
+  fullName: string;
+  identifier: string;
+}): Promise<FoundLead> {
+  const identifier = classifyIdentifier(input.identifier);
+  if (identifier.kind === "linkedin") {
+    return metered(input.inviteId, () =>
+      fromProfile(input.fullName, identifier.url),
+    );
+  }
+  if (identifier.kind === "domain") {
+    return metered(input.inviteId, () =>
+      fromDomain(input.fullName, identifier.domain),
+    );
+  }
+  throw new DemoFindError("demo_nothing_found");
+}

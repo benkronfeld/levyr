@@ -38,6 +38,7 @@ const ALLOWED: Record<string, string[]> = {
   "/settings/usage": READ,
   "/api/demo/credit": ["GET"],
   "/api/demo/chat": ["POST"],
+  "/api/demo/find": ["POST"],
 };
 
 /** Route patterns of every `page` and `route` file under `app/`. */

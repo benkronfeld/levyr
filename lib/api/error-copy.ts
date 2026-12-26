@@ -75,6 +75,9 @@ const COPY: Record<string, string> = {
   demo_unavailable: "That isn't available in the demo right now.",
   demo_credit_exhausted: "The demo's AI credit is used up.",
   demo_access_blocked: "AI chat isn't available to you in this demo.",
+  demo_search_unavailable: "Search isn't available in the demo right now.",
+  demo_search_exhausted: "The demo's search credits are used up.",
+  demo_nothing_found: "No public details were found. Check the name and link.",
   unauthorized: "Your session expired. Sign in again.",
   internal_error: "Something went wrong. Try again.",
 };
