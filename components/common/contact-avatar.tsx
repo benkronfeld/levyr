@@ -18,13 +18,15 @@ export interface ContactAvatarProps {
    * falls back to them instead of a broken image.
    */
   imageUrl?: string | null;
+  /** What a transparent logo sits on; the card colour when not given. */
+  imageBackground?: "black" | "white" | null;
   /** Extra classes, e.g. `size-10 text-xs` for a larger detail-card avatar. */
   className?: string;
 }
 
 /**
- * A small circular badge shown next to a person or company name: a company
- * logo when one is known, otherwise initials on a stable pastel tone.
+ * A small badge shown next to a person or company name: a round one with a
+ * person's initials, or a rounded square with a company's logo or initials.
  * Presentational only: the adjacent name is already read by screen readers, so
  * the badge is hidden from the accessibility tree.
  */
@@ -33,6 +35,7 @@ export function ContactAvatar({
   seed,
   kind,
   imageUrl,
+  imageBackground,
   className,
 }: ContactAvatarProps) {
   const tone = avatarTone(seed);
@@ -46,6 +49,8 @@ export function ContactAvatar({
         "relative inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full text-[10px] font-semibold leading-none",
         tone.bg,
         tone.text,
+        // Companies are rounded squares; a logo fills one edge to edge.
+        kind === "company" && "rounded-[22%]",
         className,
       )}
     >
@@ -56,7 +61,14 @@ export function ContactAvatar({
           key={imageUrl}
           src={imageUrl}
           alt=""
-          className="absolute inset-0 size-full rounded-full bg-card object-contain"
+          className={cn(
+            "absolute inset-0 size-full rounded-[inherit] object-contain",
+            imageBackground === "black"
+              ? "bg-black"
+              : imageBackground === "white"
+                ? "bg-white"
+                : "bg-card",
+          )}
           onError={(event) => {
             // Reveal the initials underneath instead of a broken-image glyph.
             event.currentTarget.hidden = true;

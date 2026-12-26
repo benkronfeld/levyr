@@ -42,7 +42,6 @@ describe("sequenceSettingsSchema", () => {
       window_start: "09:00",
       window_end: "17:00",
       timezone: "America/New_York",
-      include_optout: false,
     });
   });
 
@@ -54,7 +53,6 @@ describe("sequenceSettingsSchema", () => {
         window_start: "08:30",
         window_end: "16:45:00",
         timezone: "Europe/London",
-        include_optout: true,
         audience_list_ids: [LIST_ID],
         audience_lead_ids: [LEAD_ID],
       }),

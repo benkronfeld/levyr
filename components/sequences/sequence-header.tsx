@@ -97,16 +97,15 @@ export function SequenceHeader({ sequence }: SequenceHeaderProps) {
   }
 
   return (
-    <div className="flex flex-col gap-3 border-b border-border pb-3">
-      <Link
-        href="/sequences"
-        className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
-      >
-        <ArrowLeftIcon aria-hidden="true" className="size-4" />
-        All sequences
-      </Link>
-
+    <div className="flex flex-col gap-3 border-b border-border pt-1 pb-3">
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+        <Link
+          href="/sequences"
+          aria-label="Back to signals"
+          className="-ml-1.5 inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ArrowLeftIcon aria-hidden="true" className="size-4" />
+        </Link>
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-lg font-medium tracking-tight text-foreground">
             {sequence.name}
@@ -122,7 +121,7 @@ export function SequenceHeader({ sequence }: SequenceHeaderProps) {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="equal-row items-center gap-2">
           {sequence.status === "active" ? (
             <Button
               type="button"

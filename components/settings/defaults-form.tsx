@@ -246,10 +246,10 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
     <form
       id="settings-defaults-form"
       onSubmit={handleSubmit}
-      className="flex flex-col gap-5"
+      className="flex flex-col gap-7"
       noValidate
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border pb-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 min-h-[3.0625rem] border-b border-border pb-3">
         <h1 className="text-lg font-medium tracking-tight text-foreground">Defaults</h1>
         <div className="ml-auto flex items-center gap-3">
           {saved ? (
@@ -277,8 +277,8 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
         </div>
       ) : null}
 
-      <section className="rounded-lg border border-border bg-card p-5">
-        <div className="space-y-1.5">
+      <section>
+        <div className="space-y-3">
           <Label htmlFor={timezoneId}>Timezone</Label>
           <Select
             value={timezoneChoice}
@@ -324,11 +324,11 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
         </div>
       </section>
 
-      <section className="rounded-lg border border-border bg-card p-5">
-        <div className="space-y-4">
-          <div className="space-y-1.5">
+      <section>
+        <div className="-mt-4 space-y-6">
+          <div className="space-y-3">
             <Label>Days</Label>
-            <div className="flex flex-wrap gap-3">
+            <div className="grid grid-cols-4 gap-3 sm:flex sm:justify-between">
               {WEEKDAYS.map((day) => (
                 <label
                   key={day.iso}
@@ -348,8 +348,8 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
             <FieldError message={fieldErrors.default_window_days} />
           </div>
 
-          <div className="grid gap-5 sm:grid-cols-2">
-            <div className="space-y-1.5">
+          <div className="grid gap-7 sm:grid-cols-2">
+            <div className="space-y-3">
               <Label htmlFor={windowStartId}>Start time</Label>
               <Input
                 id={windowStartId}
@@ -359,14 +359,14 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
                   setWindowStart(event.target.value);
                   clearErrors("default_window_start");
                 }}
-                className="w-36"
+                className="w-full"
                 disabled={pending}
                 aria-invalid={fieldErrors.default_window_start !== undefined}
               />
               <FieldError message={fieldErrors.default_window_start} />
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-3">
               <Label htmlFor={windowEndId}>End time</Label>
               <Input
                 id={windowEndId}
@@ -376,7 +376,7 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
                   setWindowEnd(event.target.value);
                   clearErrors("default_window_end");
                 }}
-                className="w-36"
+                className="w-full"
                 disabled={pending}
                 aria-invalid={fieldErrors.default_window_end !== undefined}
               />
@@ -386,8 +386,8 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
         </div>
       </section>
 
-      <section className="rounded-lg border border-border bg-card p-5">
-        <div className="space-y-1.5">
+      <section>
+        <div className="space-y-3">
           <Label htmlFor={capId}>Default daily cap</Label>
           <Input
             id={capId}
@@ -400,7 +400,7 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
               setCap(event.target.value);
               clearErrors("default_daily_cap");
             }}
-            className="max-w-40 tabular-nums"
+            className="tabular-nums"
             disabled={pending}
             aria-invalid={fieldErrors.default_daily_cap !== undefined}
           />
@@ -408,9 +408,9 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
         </div>
       </section>
 
-      <section className="rounded-lg border border-border bg-card p-5">
-        <div className="grid gap-5 sm:grid-cols-2">
-          <div className="space-y-1.5">
+      <section>
+        <div className="grid gap-7 sm:grid-cols-2">
+          <div className="space-y-3">
             <Label htmlFor={minGapId}>Minimum gap (seconds)</Label>
             <Input
               id={minGapId}
@@ -430,7 +430,7 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
             <FieldError message={fieldErrors.min_gap_seconds} />
           </div>
 
-          <div className="space-y-1.5">
+          <div className="space-y-3">
             <Label htmlFor={maxGapId}>Maximum gap (seconds)</Label>
             <Input
               id={maxGapId}

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { isSafeLogoSiteUrl } from "./logo";
+import { readTextCapped, safeFetch } from "./safe-fetch";
 
 const DEFAULT_TIMEOUT_MS = 4_000;
 const MAX_HTML_BYTES = 256 * 1024;
@@ -14,54 +14,21 @@ export interface SitePage {
   url: string;
 }
 
-/** Reads at most `limit` bytes of a response body as text. */
-async function readTextCapped(
-  response: Response,
-  limit: number,
-): Promise<string> {
-  if (response.body === null) return "";
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let text = "";
-  let bytes = 0;
-
-  try {
-    while (bytes < limit) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      if (value === undefined) continue;
-      bytes += value.byteLength;
-      text += decoder.decode(value, { stream: true });
-    }
-    text += decoder.decode();
-    return text;
-  } finally {
-    await reader.cancel().catch(() => {
-      // The body is already being discarded; a cancel failure changes nothing.
-    });
-  }
-}
-
 /**
  * Fetches one company website and returns its HTML, or null when the page
  * cannot be read. Never throws: callers treat the page as optional enrichment,
  * and a slow or unavailable site must not fail the work that asked for it.
  *
- * The URL is owner-entered, not user-facing input from strangers, so this is a
- * best-effort fetch rather than a hardened crawler. `isSafeLogoSiteUrl` rejects
- * loopback and internal-looking hosts before the request starts.
+ * The address can come from search results or a third-party page, so it goes
+ * through `safeFetch`, which refuses internal hosts on every redirect.
  */
 export async function fetchSitePage(
   url: string,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
 ): Promise<SitePage | null> {
-  if (!isSafeLogoSiteUrl(url)) return null;
-
   try {
-    const response = await fetch(url, {
+    const result = await safeFetch(url, {
       cache: "no-store",
-      redirect: "follow",
       signal: AbortSignal.timeout(timeoutMs),
       headers: {
         accept: "text/html,application/xhtml+xml",
@@ -69,15 +36,17 @@ export async function fetchSitePage(
       },
     });
 
-    if (!response.ok) return null;
-    if (!isSafeLogoSiteUrl(response.url || url)) return null;
-
+    if (result === null) return null;
+    const { response } = result;
     const contentType = response.headers.get("content-type") ?? "";
-    if (!contentType.toLowerCase().includes("html")) return null;
+    if (!response.ok || !contentType.toLowerCase().includes("html")) {
+      await response.body?.cancel();
+      return null;
+    }
 
     return {
       html: await readTextCapped(response, MAX_HTML_BYTES),
-      url: response.url || url,
+      url: result.url,
     };
   } catch {
     return null;

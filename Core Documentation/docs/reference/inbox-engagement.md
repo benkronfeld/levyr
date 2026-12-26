@@ -13,7 +13,8 @@ The sending engine and the poll are described in [`sending-engine.md`](sending-e
 | Quoted-reply strip | `lib/inbox/quoted-reply.ts` | Pure: cuts the quoted earlier message a client appends to a reply, in HTML and plain text. |
 | Inbox repository | `lib/supabase/inbox.ts` | Reply list with sequence/lead context (sender, sequence, relative time; no snippet), thread context lookup, `manual_replies` insert. |
 | Reply planner | `lib/inbox/reply.ts` | Pure: recipient, `Re:` subject, `In-Reply-To`, `References` from the thread. |
-| Reply service | `lib/inbox/reply-service.ts` | Opens a thread (context → token → Gmail → view) and sends a reply, checking suppression and reconciling ambiguous sends. |
+| Recipient options | `lib/inbox/recipients.ts` | Pure and client-safe: address-list parsing, Reply / Reply all / one-participant options, and resolving a choice. |
+| Reply service | `lib/inbox/reply-service.ts` | Opens a thread (context → token → Gmail → view) and sends a reply to the chosen recipients, reconciling ambiguous sends. |
 | Reply text | `lib/inbox/reply-text.ts` | Plain-text alternative that keeps paragraph/list breaks, link URLs, and image URLs. |
 | Engagement repository | `lib/supabase/engagement.ts` | The sequence's enrollments with lead context (`listSequenceContacts`) and its open + reply events (`listEngagementEvents`). |
 | Engagement aggregator | `lib/engagement/aggregate.ts` | Pure: `aggregateEngagement` (per enrollment) and `listContactEngagement` (every contact, replied/opened/none). |
@@ -50,22 +51,34 @@ The Inbox nav badge counts conversations that have a reply the owner has not ope
 3. `getThread(accessToken, threadId)` — full bodies. Gmail 404/410 → `404 thread_not_found`; a revoked token pauses the mailbox and returns `mailbox_not_active`; anything else → `502 thread_open_failed`, so the UI shows friendly copy instead of a raw API error.
 4. Each message becomes `ThreadMessageView`: raw `From`/`To`/`Subject`, `Date` parsed to ISO (empty when unparseable), bodies from `extractBodies`, and `isOwn` from the `SENT` label or the mailbox address set. Every message after the first also has its quoted original cut by `stripQuotedReplyHtml`/`stripQuotedReplyText` (`lib/inbox/quoted-reply.ts`): the thread already shows the message being answered, so a reply renders only what its sender wrote. The strip recognizes the Gmail, Yahoo, Outlook, and Apple Mail quote wrappers, the `>`-quoted text block, and the generic "On <date> … wrote:" line; a body that is only a quote is left unchanged rather than emptied.
 
-The recipient is the **last human inbound message** — skipping mailer-daemon/postmaster notices and auto-submitted messages, and preferring `Reply-To` over `From` — never one of our own. A reply is always sent by the mailbox that sent the original step, because the thread context is anchored on the stored `messages` row.
+The reply is anchored on the **last human inbound message** — skipping mailer-daemon/postmaster notices and auto-submitted messages — never one of our own. A reply is always sent by the mailbox that sent the original step, because the thread context is anchored on the stored `messages` row.
+
+### Who receives a reply
+
+`buildReplyOptions` (`lib/inbox/recipients.ts`) follows Gmail:
+
+- **Reply** — the anchor's sender (`Reply-To`, else `From`; the stored `to_email` when neither is usable).
+- **Reply all** — that sender in To, and the anchor's other To and Cc addresses in Cc.
+- **Only <person>** — any one participant, taken from From, Reply-To, To and Cc across the thread's human messages.
+
+Connected mailbox addresses (and any From address of our own sent messages, so send-as aliases) are excluded, duplicates are removed, and machine addresses are dropped. The choice buttons appear only when there is more than one other participant; the composer always lists the exact To and Cc addresses before sending, and each message in the thread shows its own. Reply all is relative to the anchor, so someone left off the latest message is not included by it (pick them individually). Bcc is never read or sent. Outgoing address headers are bare addresses without display names.
 
 ## Sending a reply
 
-`POST /api/inbox/threads/:threadId/reply` `{ body, client_token }` — rich HTML, up to 50 000 characters, must contain visible text or an image, plus a browser-generated UUID idempotency token. The composer is the shared TipTap email editor used by templates and sequences, with the subject row and attribute inserter hidden (`TemplateComposer showSubject={false} showAttributes={false}`), so it offers bold, italic, underline, lists, links, image/PDF uploads, and undo/redo.
+`POST /api/inbox/threads/:threadId/reply` `{ body, client_token, recipients? }` — rich HTML, up to 50 000 characters, must contain visible text or an image, plus a browser-generated UUID idempotency token. The composer is the shared TipTap email editor used by templates and sequences, with the subject row and attribute inserter hidden (`TemplateComposer showSubject={false} showAttributes={false}`), so it offers bold, italic, underline, lists, links, image/PDF uploads, and undo/redo.
+
+`recipients` is `{ mode: "reply" | "reply_all" | "only", email?, shown? }`; absent means Reply. The browser never supplies an address to send to: the server rebuilds the options from the live thread, `email` must be a participant (`400 invalid_reply_recipient`), and `shown` (the To/Cc the composer displayed) must equal what was resolved (`409 reply_recipients_changed`, for example when a new message arrived). Both checks run before the token is reserved, so nothing is sent; the composer refreshes the conversation and keeps the draft. Token reconciliation is by Message-ID and happens first, so a retry under a different choice never resends an unconfirmed or sent token.
 
 1. Look up `manual_replies.client_token` first. A `sent` row returns its `gmail_message_id`/`thread_id`/`sent_at` (flagged `replayed: true`); a `failed` row is a definite pre-accept failure, so it is released and the same token retries; a `pending`/`unknown` row is reconciled from the thread and the RFC 822 search and returns the sent message if found, otherwise `409 reply_unknown` (never a blind resend). The composer keeps one token and the draft on `reply_unknown`: pressing **Send** again re-reconciles safely, **Refresh conversation** refetches the thread without unmounting the composer, and **Start over** rotates the token and clears the body only when the user has confirmed nothing was sent. A replay is refetched rather than rendered, because the edited draft may differ from the message that was actually sent. Editing does not rotate the token (a lost-response retry stays idempotent); only a confirmed 200 or Start over rotates it and remounts the editor.
 2. Resolve the context and the mailbox; a paused or disconnected mailbox → `400 mailbox_not_active`. A revoked token or an undecryptable token pauses the mailbox and returns the same copy; a transient failure resolving the mailbox or thread → `502 reply_send_failed` (`thread_open_failed` is only the conversation view).
 3. `getThreadMetadata` (metadata only, cheaper than full) and build a `ReplyThreadMessage[]`. Gmail 404/410 → `404 thread_not_found`; other failures → `502 reply_send_failed`.
-4. `buildReplyPlan` picks the anchor — the last message with `isOwn === false`, skipping mailer-daemon/postmaster and no-reply senders and auto-submitted messages — and returns:
-   - `to` = the anchor's `Reply-To` address, else its From address (or the stored `to_email` when there is no usable inbound message);
+4. `buildReplyPlan` picks the anchor — the last message with `isOwn === false`, skipping mailer-daemon/postmaster and no-reply senders and auto-submitted messages — for the subject and threading headers, and `resolveReplyRecipients` picks To/Cc (above):
+   - To/Cc come from the chosen option; `In-Reply-To`/`References` stay on the anchor whoever is chosen;
    - `subject` = a single `Re: ` over the live thread subject with any repeated `Re:`/`Fwd:`/`Fw:` prefixes stripped (250-character cap);
    - `inReplyTo` = the anchor's `Message-ID`;
    - `references` = the anchor's chain plus its own `Message-ID`, de-duplicated, newest 20 kept.
-5. Suppression is checked on `to` (email or domain) immediately before the message is built; a hit returns `409 recipient_suppressed`.
-6. The sending mailbox's signature (`mailboxes.signature`) is appended to the authored HTML by `lib/engine/signature.ts`. `buildMessage` emits a **multipart/alternative** message with those threading headers: the authored HTML plus a plain-text alternative from `replyHtmlToText`, which keeps paragraph/list breaks, link URLs, and image URLs.
+5. There is no suppression check (suppressions were removed on 2026-12-26).
+6. The sending mailbox's signature (`mailboxes.signature`) is appended to the authored HTML by `lib/engine/signature.ts`. `buildMessage` emits a **multipart/alternative** message with those threading headers: the authored HTML in Gmail's markup with the answered message quoted under it ([`gmail-format.md`](gmail-format.md)), plus a plain-text alternative, which keeps paragraph/list breaks, link URLs, and image URLs.
 7. Reserve the token with a `status='pending'` `manual_replies` row (and the RFC 822 Message-ID) before the one non-idempotent operation. The unique `client_token` index makes a concurrent submission lose the insert; the loser returns the winner's sent result or `409 reply_unknown`.
 8. `sendMessage(..., { threadId })` lands it in the same Gmail conversation. Success updates the reserved row to `status='sent'` with the Gmail ids and `sent_at`; a definite failure (auth, 429, sender-side 4xx) sets `status='failed'` and is released for a same-token retry; an ambiguous failure that cannot be confirmed sets `status='unknown'` and returns `409 reply_unknown`. `body` stores the plain-text alternative.
 

@@ -104,19 +104,27 @@ export async function setEnrollmentStatus(
  * races a reply, bounce, or completion cannot relabel a terminal status.
  */
 export async function stopEnrollmentIfActive(id: string): Promise<boolean> {
+  return endEnrollmentIfActive(id, "stopped");
+}
+
+/** Gives an enrollment a terminal status only while it is still `active`. */
+export async function endEnrollmentIfActive(
+  id: string,
+  status: Exclude<EnrollmentStatus, "active">,
+): Promise<boolean> {
   const { data, error } = await supabaseAdmin()
     .from("enrollments")
-    .update({ status: "stopped" })
+    .update({ status })
     .eq("id", id)
     .eq("status", "active")
     .select("sequence_id");
 
-  if (error) throw repositoryError("stopEnrollmentIfActive", error.message);
+  if (error) throw repositoryError("endEnrollmentIfActive", error.message);
 
   let sequenceId: string | undefined = (
     (data ?? []) as unknown as { sequence_id: string }[]
   )[0]?.sequence_id;
-  const stopped = sequenceId !== undefined;
+  const ended = sequenceId !== undefined;
 
   if (sequenceId === undefined) {
     // The status was already terminal. Look up the sequence anyway so a
@@ -128,18 +136,18 @@ export async function stopEnrollmentIfActive(id: string): Promise<boolean> {
       .maybeSingle();
 
     if (lookupError) {
-      throw repositoryError("stopEnrollmentIfActive", lookupError.message);
+      throw repositoryError("endEnrollmentIfActive", lookupError.message);
     }
     sequenceId = (row as unknown as { sequence_id: string } | null)
       ?.sequence_id;
   }
 
-  if (sequenceId === undefined) return stopped;
+  if (sequenceId === undefined) return ended;
 
   // Propagate failure: the caller keeps the message `sending` and retries, and
   // the next pass retries completion without needing another status change.
   await markSequenceCompletedIfDone(sequenceId);
-  return stopped;
+  return ended;
 }
 
 export async function setCurrentStep(

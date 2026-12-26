@@ -3,6 +3,7 @@
  * Client-safe: no server-only imports.
  */
 
+import type { PopupData } from "@/lib/profile/popup";
 import type { Tag } from "@/lib/tags/types";
 
 export type { Tag };
@@ -12,7 +13,9 @@ export interface CompanyRow {
   name: string;
   website: string | null;
   location: string | null;
+  industry: string | null;
   size: string | null;
+  linkedin_url: string | null;
   created_at: string;
   /** Icon/logo URL discovered from the website; null means initials. */
   logo_url: string | null;
@@ -22,8 +25,20 @@ export interface CompanyRow {
   list_ids: string[];
 }
 
+/** A stored logo. A null `src` means none was found: show the initials. */
+export interface CompanyLogo {
+  src: string | null;
+  background: "black" | "white" | null;
+}
+
+/** By `logoKey`. A missing name has never been looked up. */
+export type CompanyLogos = Record<string, CompanyLogo>;
+
 export interface CompanyPage {
   companies: CompanyRow[];
+  logos?: CompanyLogos;
+  /** What the profile popups show, loaded with the page. */
+  popups?: PopupData;
   page: number;
   page_size: number;
   total: number;

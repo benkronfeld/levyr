@@ -31,12 +31,12 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const ok = await moveList({
+    const result = await moveList({
       listId: parsed.data.list_id,
       folderId: parsed.data.folder_id,
       ids: parsed.data.ids,
     });
-    if (!ok) return apiError("invalid_request", 400);
+    if (result !== "moved") return apiError("invalid_request", 400);
     return json({ ok: true });
   } catch (error) {
     return internalError("POST /api/lists/move", error);

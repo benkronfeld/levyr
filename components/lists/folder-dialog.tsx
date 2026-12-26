@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -122,16 +121,11 @@ export function FolderDialog({
 }: FolderDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>
             {mode === "create" ? "New folder" : "Rename folder"}
           </DialogTitle>
-          <DialogDescription>
-            {mode === "create"
-              ? "Create a folder to group lists in the sidebar."
-              : "Change the folder name. Its lists stay in place."}
-          </DialogDescription>
         </DialogHeader>
         <FolderDialogForm
           mode={mode}

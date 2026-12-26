@@ -108,8 +108,8 @@ export function AudienceListPicker({
                               className={cn(
                                 "flex w-full items-center justify-between gap-3 rounded-md px-2 py-2 text-left text-sm transition-colors",
                                 active
-                                  ? "bg-brand/10 text-foreground"
-                                  : "text-foreground/90 hover:bg-accent",
+                                  ? "text-foreground"
+                                  : "text-muted-foreground hover:text-foreground",
                               )}
                             >
                               <span className="min-w-0">
@@ -143,7 +143,7 @@ export function AudienceListPicker({
           <p className="text-sm text-muted-foreground">
             No lead lists yet.{" "}
             <Link href="/leads" className="text-brand underline">
-              Create a list from People
+              Create a list from Contacts
             </Link>{" "}
             first.
           </p>

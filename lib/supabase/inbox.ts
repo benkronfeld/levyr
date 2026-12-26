@@ -310,6 +310,8 @@ export async function updateManualReply(
   patch: {
     gmailMessageId: string | null;
     threadId?: string;
+    /** The `Message-ID` Gmail put on the sent email, replacing ours. */
+    rfc822MessageId?: string;
     status: "sent" | "failed" | "unknown";
     error: string | null;
   },
@@ -322,6 +324,7 @@ export async function updateManualReply(
     sent_at: patch.status === "sent" ? new Date().toISOString() : null,
   };
   if (patch.threadId !== undefined) values.thread_id = patch.threadId;
+  if (patch.rfc822MessageId !== undefined) values.rfc822_message_id = patch.rfc822MessageId;
 
   const { error } = await supabaseAdmin()
     .from("manual_replies")

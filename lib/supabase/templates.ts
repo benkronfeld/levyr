@@ -48,11 +48,6 @@ function emptyOpenRate(): TemplateOpenRate {
   return { sent: 0, opened: 0, rate: null };
 }
 
-/**
- * Runs one `.in()` query per batch of ids and pages each batch with
- * `[from, to]` so the response cap cannot silently drop rows. Any batch
- * failure aborts the operation.
- */
 function unique(ids: readonly string[]): string[] {
   return [...new Set(ids)];
 }

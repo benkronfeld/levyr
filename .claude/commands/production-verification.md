@@ -186,7 +186,7 @@ M7 is merged (`4dc973e`, in `origin/main`). Its criteria are the eight bullets u
 - Local-only: the provider interface (`lib/finder/provider.ts`) is a code fact, not production-observable.
 - Cleanup for an approved lookup: delete the lead it adds; report the `found_emails` row by id because the app cannot delete it.
 
-**M8** is not started and has nothing to verify on production.
+**M8–M17** are not started and have nothing to verify on production.
 
 ### Paid provider calls — only with `--allow-provider-calls`
 

@@ -39,7 +39,7 @@ Derive a short name for the work:
 - If the user's note above names it, use that.
 - Otherwise read `git status --short`, `git diff`, and the untracked files, and summarize the dominant change in 2–4 words. If there are no working-tree changes, use the unpushed commits (`git log --oneline @{u}..HEAD`).
 - If the current branch already has commits ahead of the default branch (`git log --oneline <default>..HEAD`), name the work from the whole branch, not just the unstaged diff.
-- If the work belongs to a spec milestone (M0–M9), include it, for example `milestone-0` or `milestone-0-gmail-spike`.
+- If the work belongs to a spec milestone (M0–M17), include it, for example `milestone-0` or `milestone-0-gmail-spike`.
 - If the change spans unrelated areas or you cannot name it confidently, ask the user for a short name with AskUserQuestion. Never fall back to a date-only name.
 
 Normalize the name to a slug:

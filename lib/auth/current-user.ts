@@ -3,7 +3,9 @@ import "server-only";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { cache } from "react";
 
+import { storedAvatarUrl } from "@/lib/auth/google-avatar";
 import { isOwnerEmail } from "@/lib/auth/owner";
+import { isSessionExpired } from "@/lib/auth/session";
 import { env } from "@/lib/env";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
@@ -11,6 +13,8 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 export interface OwnerUser {
   id: string;
   email: string;
+  /** The owner's Google photo, once their address has been connected. */
+  avatarUrl?: string | null;
 }
 
 function configuredOwnerEmail(): string | null {
@@ -30,6 +34,8 @@ function configuredOwnerEmail(): string | null {
  * only; every protected layout and mutating action must call this (directly or
  * through `requireOwner`) before trusting or writing data.
  *
+ * Also rejects a session signed in more than 12 hours ago.
+ *
  * Cached per request by React so a layout and a page do not repeat the call.
  */
 export const getOwner = cache(async (): Promise<OwnerUser | null> => {
@@ -43,7 +49,13 @@ export const getOwner = cache(async (): Promise<OwnerUser | null> => {
     if (typeof email !== "string") return null;
     if (!isOwnerEmail(email, configuredOwnerEmail())) return null;
 
-    return { id: data.user.id, email };
+    // Read only the access token; `getUser()` above already validated it.
+    const { data: sessionData } = await supabase.auth.getSession();
+    const accessToken = sessionData.session?.access_token;
+    if (isSessionExpired(accessToken, Date.now())) return null;
+
+    const avatarUrl = storedAvatarUrl(data.user.user_metadata, email);
+    return { id: data.user.id, email, avatarUrl };
   } catch (error) {
     // Never swallow Next's dynamic-rendering bailout (or redirect/notFound):
     // doing so would let a cookie-reading page be generated statically.

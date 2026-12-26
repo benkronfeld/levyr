@@ -36,7 +36,7 @@ export function optionalEnv(name: string): string | null {
 }
 
 /**
- * Base URL for open-tracking pixels and opt-out links, without a trailing
+ * Base URL for open-tracking pixels, without a trailing
  * slash. Null until PIXEL_BASE_URL is configured; callers omit the pixel then.
  */
 export function pixelBaseUrl(): string | null {

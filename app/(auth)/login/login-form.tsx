@@ -2,14 +2,11 @@
 
 import { useActionState } from "react";
 
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { signIn } from "@/lib/auth/actions";
 import type { LoginState } from "@/lib/auth/schema";
-
-const INPUT_CLASS =
-  "w-full rounded border border-border bg-card px-3 py-2 text-sm text-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-60";
-
-const PRIMARY_BUTTON =
-  "inline-flex items-center justify-center rounded bg-brand px-4 py-2 text-sm font-medium text-black transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50";
 
 interface LoginFormProps {
   /** Already validated same-origin path; re-validated again by the action. */
@@ -24,33 +21,26 @@ export function LoginForm({ next, initialError }: LoginFormProps) {
   );
 
   return (
-    <form action={formAction} className="mt-6 space-y-4">
+    <form action={formAction} className="w-full space-y-4">
       <input type="hidden" name="next" value={next} />
 
-      <div>
-        <label htmlFor="login-email" className="block text-xs font-medium text-foreground/90">
-          Email
-        </label>
-        <input
+      <div className="space-y-2">
+        <Label htmlFor="login-email">Email</Label>
+        <Input
           id="login-email"
           name="email"
           type="email"
           autoComplete="email"
+          autoFocus
           required
           maxLength={320}
           disabled={pending}
-          className={`${INPUT_CLASS} mt-1`}
         />
       </div>
 
-      <div>
-        <label
-          htmlFor="login-password"
-          className="block text-xs font-medium text-foreground/90"
-        >
-          Password
-        </label>
-        <input
+      <div className="space-y-2">
+        <Label htmlFor="login-password">Password</Label>
+        <Input
           id="login-password"
           name="password"
           type="password"
@@ -58,7 +48,6 @@ export function LoginForm({ next, initialError }: LoginFormProps) {
           required
           maxLength={1024}
           disabled={pending}
-          className={`${INPUT_CLASS} mt-1`}
         />
       </div>
 
@@ -68,9 +57,9 @@ export function LoginForm({ next, initialError }: LoginFormProps) {
         </p>
       ) : null}
 
-      <button type="submit" disabled={pending} className={`${PRIMARY_BUTTON} w-full`}>
+      <Button type="submit" disabled={pending} className="w-full">
         {pending ? "Signing in…" : "Sign in"}
-      </button>
+      </Button>
     </form>
   );
 }

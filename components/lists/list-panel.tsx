@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { changedListFields } from "@/lib/lists/list-changes";
+import { rememberList } from "@/lib/lists/last-list";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -165,6 +167,9 @@ export function ListPanel({
   const [openFolderId, setOpenFolderId] = useState<string | null>(
     selectedFolderId,
   );
+  useEffect(() => {
+    if (selectedListId !== null) rememberList(basePath, selectedListId);
+  }, [basePath, selectedListId]);
   const previousSelectedListId = useRef(selectedListId);
   useEffect(() => {
     if (previousSelectedListId.current === selectedListId) return;
@@ -805,10 +810,15 @@ export function ListPanel({
         router.push(listHref(created.id));
         router.refresh();
       } else {
+        const changes = changedListFields(listDialog.list, values);
+        if (changes === null) {
+          setListDialog(null);
+          return;
+        }
         const result = await apiRequest<{ list: AudienceList }>(
           `/api/lists/${listDialog.list.id}`,
           "PATCH",
-          { name: values.name, folder_id: values.folder_id },
+          changes,
         );
         if (!result?.list) {
           throw new Error("The list could not be saved. Try again.");
@@ -867,7 +877,6 @@ export function ListPanel({
           data-drag-container={container}
           className={cn(
             "flex items-center gap-0.5 rounded-md",
-            selected ? "bg-secondary" : "hover:bg-accent",
             dragging?.id === list.id && "ring-1 ring-border ring-inset",
           )}
           onPointerDown={(event) =>
@@ -883,7 +892,7 @@ export function ListPanel({
               "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm",
               LINK_FOCUS,
               selected
-                ? "bg-secondary font-medium text-foreground"
+                ? "font-medium text-foreground"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
@@ -938,7 +947,7 @@ export function ListPanel({
       aria-label="Lists"
       className="space-y-3 md:border-t md:border-border md:pt-4"
     >
-      <div className="flex items-center justify-between gap-1">
+      <div className="flex items-center justify-between gap-1 pl-2 md:-mx-2">
         <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           Lists
         </h2>
@@ -946,24 +955,24 @@ export function ListPanel({
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
+            size="icon-xs"
             aria-label="New folder"
             title="New folder"
             onClick={openNewFolder}
             className="text-brand hover:text-brand-hover"
           >
-            <FolderPlusIcon aria-hidden="true" />
+            <FolderPlusIcon aria-hidden="true" className="size-4" />
           </Button>
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
+            size="icon-xs"
             aria-label="New list"
             title="New list"
             onClick={openNewList}
             className="text-brand hover:text-brand-hover"
           >
-            <PlusIcon aria-hidden="true" />
+            <PlusIcon aria-hidden="true" className="size-4" />
           </Button>
         </div>
       </div>
@@ -975,15 +984,12 @@ export function ListPanel({
       ) : null}
 
       {!hasAnyList ? (
-        <div className="rounded-md border border-dashed border-border px-3 py-4 text-center">
+        <div className="py-4 text-center">
           <p className="text-sm font-medium text-foreground">No lists yet</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Create a folder or a list with the buttons above.
-          </p>
         </div>
       ) : null}
 
-      <div className="space-y-1">
+      <div className="space-y-1 md:-mx-2">
         {treeView.folders.map((group) => {
           const collapsed = openFolderId !== group.folder.id;
           const color = folderColor(group.folder.id, group.folder.color);
@@ -1001,7 +1007,7 @@ export function ListPanel({
                   data-drag-id={group.folder.id}
                   data-drop-list-append=""
                   className={cn(
-                    "flex items-center gap-0.5 rounded-md hover:bg-accent",
+                    "flex items-center gap-0.5 rounded-md",
                     dragging?.id === group.folder.id &&
                       "ring-1 ring-border ring-inset",
                   )}
@@ -1023,7 +1029,7 @@ export function ListPanel({
                   className={cn(
                     // Compact left inset: the section column is narrow, so the
                     // tree sits closer to the edge and names keep more room.
-                    "flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-1.5 text-left text-sm font-medium text-foreground/90 hover:text-foreground",
+                    "flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-1.5 text-left text-sm font-medium text-muted-foreground hover:text-foreground",
                     LINK_FOCUS,
                   )}
                 >

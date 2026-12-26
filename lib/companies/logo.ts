@@ -94,7 +94,8 @@ function resolveIconUrl(href: string, pageUrl: string): string | null {
 /**
  * True when a URL is an http(s) address on a public-looking host. Used before
  * the server fetches a company website; it rejects loopback, link-local IPs,
- * and internal-looking names. It is a guardrail, not a complete SSRF filter.
+ * and internal-looking names. It checks the name only; `safe-fetch.ts`
+ * also checks what the name resolves to.
  */
 export function isSafeLogoSiteUrl(value: string): boolean {
   let url: URL;
@@ -107,7 +108,8 @@ export function isSafeLogoSiteUrl(value: string): boolean {
   if (url.protocol !== "http:" && url.protocol !== "https:") return false;
   if (url.username !== "" || url.password !== "") return false;
 
-  const host = url.hostname.toLowerCase();
+  // "localhost." names the same host as "localhost".
+  const host = url.hostname.toLowerCase().replace(/\.+$/, "");
   if (host === "" || host === "localhost" || host.endsWith(".localhost")) {
     return false;
   }

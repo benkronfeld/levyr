@@ -1,20 +1,20 @@
 import "server-only";
 
+import { SEQUENCE_MAX_STEPS } from "@/lib/sequences/schema";
 import type { GmailMessageMeta } from "@/lib/gmail/types";
 import { classifyMessage } from "@/lib/gmail/classify";
-import { isInvalidGrant } from "@/lib/gmail/errors";
+import { GmailApiError, isInvalidGrant } from "@/lib/gmail/errors";
 import { getThreadMetadata } from "@/lib/gmail/client";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import {
+  endEnrollmentIfActive,
   getEnrollment,
-  setEnrollmentStatus,
 } from "@/lib/supabase/enrollments";
 import {
   cancelRemainingMessages,
   failMessage,
-  getLatestSentMessage,
+  getSentThreadRefs,
 } from "@/lib/supabase/messages";
-import { addSuppression, isSuppressed } from "@/lib/supabase/suppression";
 import { setMailboxStatus } from "@/lib/supabase/mailboxes";
 import { getSequenceRuntimeState } from "@/lib/supabase/sequences";
 import type { ClaimedMessage } from "@/lib/engine/types";
@@ -42,19 +42,13 @@ async function cancelClaimedMessage(
       claimed_at: null,
       next_attempt_at: null,
     })
-    .eq("id", messageId);
+    .eq("id", messageId)
+    // Compare-and-set: never turn a row that was resolved as sent into cancelled.
+    .eq("status", "sending");
 
   if (error) {
     throw new Error(`cancelClaimedMessage failed: ${error.message}`);
   }
-}
-
-/** Lowercased domain of an address, or null when there isn't a usable one. */
-function domainOf(email: string): string | null {
-  const at = email.lastIndexOf("@");
-  if (at === -1) return null;
-  const domain = email.slice(at + 1).trim().toLowerCase();
-  return domain === "" ? null : domain;
 }
 
 /** The task's basic recipient shape rule: non-empty, has `@`, no whitespace. */
@@ -76,22 +70,21 @@ async function pauseMailbox(id: string): Promise<void> {
 
 async function cancelAndSetStatus(
   message: ClaimedMessage,
-  status: "replied" | "bounced" | "stopped",
+  status: "replied" | "bounced" | "completed",
   reason: string,
 ): Promise<void> {
   await cancelClaimedMessage(message.messageId, reason);
   await cancelRemainingMessages(message.enrollmentId, reason);
-  await setEnrollmentStatus(message.enrollmentId, status);
+  await endEnrollmentIfActive(message.enrollmentId, status);
 }
 
 /**
  * Live checks immediately before a send. Side effects are applied here: the
  * claimed row is cancelled, remaining steps are cancelled, and the enrollment
- * (and suppression) are updated to match the signal.
+ * is updated to match the signal.
  *
- * A Gmail thread read failure is non-fatal so a transient API problem does not
- * block a send; an invalid grant is fatal and pauses the mailbox before being
- * rethrown for the caller to requeue the claim.
+ * A Gmail thread read failure other than a 404 is rethrown so the caller can
+ * requeue the claim; an invalid grant also pauses the mailbox first.
  */
 export async function runPreflight(
   message: ClaimedMessage,
@@ -118,80 +111,67 @@ export async function runPreflight(
     return { ok: false, action: "requeue", reason: "sequence_paused" };
   }
 
-  // 2. Suppression is checked immediately before every send.
-  if (await isSuppressed(message.leadEmail, domainOf(message.leadEmail))) {
-    const reason = "recipient_suppressed";
-    await cancelClaimedMessage(message.messageId, reason);
-    await cancelRemainingMessages(message.enrollmentId, reason);
-    await setEnrollmentStatus(message.enrollmentId, "stopped");
-    return { ok: false, action: "stop", reason };
+  // 2. A sequence sends one intro and a limited number of follow-ups. Rows past
+  // the limit (from sequences launched before it existed) are never sent.
+  if (message.stepPosition >= SEQUENCE_MAX_STEPS) {
+    const reason = "follow_up_limit";
+    await cancelAndSetStatus(message, "completed", reason);
+    return { ok: false, action: "cancel", reason };
   }
 
-  // 3. Re-check the Gmail thread of the previous step for a reply or bounce.
-  const latest = await getLatestSentMessage(message.enrollmentId);
-  if (latest !== null && latest.thread_id !== null) {
-    // Only the Gmail read is non-fatal. A failure applying a detected signal
+  // 3. Re-check every Gmail thread of this enrollment for a reply or bounce. A
+  // follow-up with its own subject starts a new thread, and an answer to an
+  // earlier one counts just the same.
+  const sent = await getSentThreadRefs(message.enrollmentId);
+  const ownMessageIds = new Set(
+    sent.flatMap((row) => row.gmail_message_id ?? []),
+  );
+  const knownThreadIds = new Set(sent.flatMap((row) => row.thread_id ?? []));
+  const mailboxAddresses = new Set([message.mailboxAddress.toLowerCase()]);
+  for (const threadId of knownThreadIds) {
+    // Only the Gmail read is guarded. A failure applying a detected signal
     // must abort the send rather than fall through to it.
-    let thread: Awaited<ReturnType<typeof getThreadMetadata>> | null = null;
+    let thread: Awaited<ReturnType<typeof getThreadMetadata>>;
     try {
-      thread = await getThreadMetadata(accessToken, latest.thread_id);
+      thread = await getThreadMetadata(accessToken, threadId);
     } catch (error) {
+      // A deleted thread holds no signal.
+      if (error instanceof GmailApiError && error.status === 404) continue;
       console.error(
         "tick preflight thread check failed:",
         error instanceof Error ? error.name : "unknown error",
       );
-      if (isInvalidGrant(error)) {
-        await pauseMailbox(message.mailboxId);
-        throw error;
-      }
-      // Non-fatal: continue with the send.
+      if (isInvalidGrant(error)) await pauseMailbox(message.mailboxId);
+      // An unread thread may hold a reply: never send without checking it.
+      throw error;
     }
 
-    if (thread !== null) {
-      const ownMessageIds = new Set<string>();
-      if (latest.gmail_message_id !== null) {
-        ownMessageIds.add(latest.gmail_message_id);
-      }
-      const mailboxAddresses = new Set([message.mailboxAddress.toLowerCase()]);
-      const knownThreadIds = new Set([latest.thread_id]);
+    for (const raw of thread.messages) {
+      const candidate: GmailMessageMeta = {
+        id: raw.id,
+        threadId: raw.threadId,
+        labelIds: raw.labelIds,
+        snippet: raw.snippet,
+        headers: raw.headers,
+      };
+      const classification = classifyMessage({
+        message: candidate,
+        ownMessageIds,
+        mailboxAddresses,
+        knownThreadIds,
+      });
 
-      for (const raw of thread.messages) {
-        const candidate: GmailMessageMeta = {
-          id: raw.id,
-          threadId: raw.threadId,
-          labelIds: raw.labelIds,
-          snippet: raw.snippet,
-          headers: raw.headers,
-        };
-        const classification = classifyMessage({
-          message: candidate,
-          ownMessageIds,
-          mailboxAddresses,
-          knownThreadIds,
-        });
-
-        if (classification.kind === "reply") {
-          const reason = "reply_detected";
-          await cancelAndSetStatus(message, "replied", reason);
-          return { ok: false, action: "cancel", reason };
-        }
-        if (classification.kind === "bounce") {
-          const reason = "bounce_detected";
-          await cancelAndSetStatus(message, "bounced", reason);
-          await addSuppression({ email: message.leadEmail, reason: "bounce" });
-          return { ok: false, action: "bounce", reason };
-        }
-        if (classification.kind === "unsubscribe") {
-          const reason = "unsubscribe_detected";
-          await cancelAndSetStatus(message, "stopped", reason);
-          await addSuppression({
-            email: message.leadEmail,
-            reason: "unsubscribe",
-          });
-          return { ok: false, action: "stop", reason };
-        }
-        // `own` and `ignore` are not signals.
+      if (classification.kind === "reply") {
+        const reason = "reply_detected";
+        await cancelAndSetStatus(message, "replied", reason);
+        return { ok: false, action: "cancel", reason };
       }
+      if (classification.kind === "bounce") {
+        const reason = "bounce_detected";
+        await cancelAndSetStatus(message, "bounced", reason);
+        return { ok: false, action: "bounce", reason };
+      }
+      // `own` and `ignore` are not signals.
     }
   }
 
@@ -200,7 +180,7 @@ export async function runPreflight(
     const reason = "invalid_recipient";
     await failMessage(message.messageId, reason);
     await cancelRemainingMessages(message.enrollmentId, reason);
-    await setEnrollmentStatus(message.enrollmentId, "stopped");
+    await endEnrollmentIfActive(message.enrollmentId, "stopped");
     return { ok: false, action: "cancel", reason };
   }
 

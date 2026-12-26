@@ -1,0 +1,1687 @@
+/**
+ * The demo's People, Companies, and Templates API, answered from the in-tab
+ * store, plus the read views the demo pages share with it. Each handler mirrors
+ * the route of the same path. Nothing here calls a provider: enrichment returns
+ * fixed sample values. Client-safe.
+ */
+
+import { z } from "zod";
+
+import { autofillBodySchema } from "@/lib/autofill/schema";
+import { priorityFromJobTitle } from "@/lib/autofill/priority";
+import { missingCompanyFields, missingLeadFields } from "@/lib/autofill/prompts";
+import {
+  companyAutoCreateSchema,
+  companyCreateSchema,
+  companyManualSchema,
+  companyListQuerySchema,
+  companyUpdateSchema,
+} from "@/lib/companies/schema";
+import { tagNameKey } from "@/lib/companies/tags";
+import type { CompanyPage, CompanyRow } from "@/lib/companies/types";
+import {
+  csvFields,
+  CsvParseError,
+  MAX_IMPORT_BYTES,
+  MAX_IMPORT_ROWS,
+  parseCsv,
+  type CsvImportError,
+} from "@/lib/import/csv";
+import { classifyIdentifier, leadAutoCreateSchema } from "@/lib/leads/auto-create";
+import {
+  leadCreateSchema,
+  leadListQuerySchema,
+  leadUpdateSchema,
+} from "@/lib/leads/schema";
+import {
+  deriveSendingStatus,
+  type EnrollmentRow,
+} from "@/lib/leads/status";
+import type { LeadPage, LeadRow, SendingStatus } from "@/lib/leads/types";
+import { memberOrderSchema } from "@/lib/lists/member-order-schema";
+import { moveIdAfter, moveIdBefore } from "@/lib/lists/reorder";
+import {
+  bulkActionSchema,
+  folderCreateSchema,
+  folderReorderSchema,
+  folderUpdateSchema,
+  listCreateSchema,
+  listMemberSchema,
+  listMoveSchema,
+  listQuerySchema,
+  listReorderSchema,
+  listUpdateSchema,
+} from "@/lib/lists/schema";
+import {
+  COMPANY_SEARCH_COLUMNS,
+  LEAD_SEARCH_COLUMNS,
+  sanitizeSearchTerm,
+} from "@/lib/lists/search";
+import { compareByPosition, groupListTree } from "@/lib/lists/tree";
+import type { AudienceList, ListTree, ListType } from "@/lib/lists/types";
+import { pageRange, totalPages } from "@/lib/pagination";
+import { companyContacts } from "@/lib/profile/contacts";
+import { mergeHistory } from "@/lib/profile/history";
+import type { CompanyProfile, PersonProfile } from "@/lib/profile/types";
+import { tagColorUpdateSchema, tagCreateSchema, tagLinkSchema } from "@/lib/tags/schema";
+import { compareTags, type Tag } from "@/lib/tags/types";
+import { computeOpenRates } from "@/lib/templates/open-rate";
+import { renderTemplate } from "@/lib/templates/render";
+import { SAMPLE_LEAD } from "@/lib/templates/sample";
+import { findCompanyByName } from "@/lib/companies/for-lead";
+import { normalizeCompanyName } from "@/lib/profile/match";
+import { companyPopupKey, type PopupData } from "@/lib/profile/popup";
+import {
+  templateCreateSchema,
+  templateOrderSchema,
+  templatePreviewSchema,
+  templateUpdateSchema,
+} from "@/lib/templates/schema";
+import type { TemplateRow } from "@/lib/templates/types";
+
+import { DEMO_LOGOS } from "../fixtures/logos";
+import { NO_LOGO } from "../fixtures/network";
+import { sampleBio } from "../fixtures/sample-bio";
+import { demoError, demoJson, type DemoRequest, type DemoRoute } from "../router";
+import { getDemoState, updateDemoState } from "../store";
+import type { DemoLead, DemoState, DemoTemplate } from "../types";
+
+/* Read views */
+
+export function listTreeView(state: DemoState, type: ListType): ListTree {
+  const members: { list_ids: string[] }[] =
+    type === "leads" ? state.leads : state.companies;
+  return groupListTree(
+    state.folders.filter((folder) => folder.type === type),
+    state.lists
+      .filter((list) => list.type === type)
+      .map((list) => ({
+        ...list,
+        member_count: members.filter((row) => row.list_ids.includes(list.id))
+          .length,
+      })),
+  );
+}
+
+/** Enrollments are appended as they happen, so the last one is the latest. */
+export function sendingStatus(state: DemoState, leadId: string): SendingStatus {
+  const latest = state.enrollments.findLast((row) => row.lead_id === leadId);
+  return deriveSendingStatus(
+    latest === undefined
+      ? null
+      : ({ id: latest.id, status: latest.status, created_at: "" } satisfies EnrollmentRow),
+  );
+}
+
+export function leadView(state: DemoState, lead: DemoLead): LeadRow {
+  return { ...lead, sending_status: sendingStatus(state, lead.id) };
+}
+
+function matches<T>(
+  row: T,
+  columns: readonly (keyof T)[],
+  q: string | null | undefined,
+): boolean {
+  const term = sanitizeSearchTerm(q ?? "")?.toLowerCase();
+  if (term === undefined) return true;
+  return columns.some((column) =>
+    String(row[column] ?? "").toLowerCase().includes(term),
+  );
+}
+
+export interface PageQuery {
+  listId: string;
+  q?: string | null;
+  page: number;
+  pageSize: number;
+}
+
+function slicePage<T>(rows: T[], { page, pageSize }: PageQuery) {
+  const { from, to } = pageRange(page, pageSize);
+  return {
+    rows: rows.slice(from, to + 1),
+    meta: {
+      page,
+      page_size: pageSize,
+      total: rows.length,
+      total_pages: totalPages(rows.length, pageSize),
+    },
+  };
+}
+
+export function leadPageView(state: DemoState, query: PageQuery): LeadPage {
+  const { rows, meta } = slicePage(
+    state.leads.filter(
+      (lead) =>
+        lead.list_ids.includes(query.listId) &&
+        matches(lead, LEAD_SEARCH_COLUMNS, query.q),
+    ),
+    query,
+  );
+  return {
+    leads: rows.map((lead) => leadView(state, lead)),
+    companies: state.companies,
+    logos: DEMO_LOGOS,
+    ...meta,
+  };
+}
+
+export function companyPageView(
+  state: DemoState,
+  query: PageQuery,
+): CompanyPage {
+  const { rows, meta } = slicePage(
+    state.companies.filter(
+      (company) =>
+        company.list_ids.includes(query.listId) &&
+        matches(company, COMPANY_SEARCH_COLUMNS, query.q),
+    ),
+    query,
+  );
+  return { companies: rows, logos: DEMO_LOGOS, ...meta };
+}
+
+export function tagsView(state: DemoState): Tag[] {
+  return [...state.tags].sort(compareTags);
+}
+
+/** Templates in page order, with open rates from the simulated sends. */
+export function templatesView(state: DemoState): TemplateRow[] {
+  const sent: { id: string; template_id: string }[] = [];
+  for (const message of state.messages) {
+    if (message.status !== "sent") continue;
+    const step = state.steps.find(
+      (row) =>
+        row.sequence_id === message.sequence_id &&
+        row.position === message.step_position,
+    );
+    if (step?.template_id) {
+      sent.push({ id: message.id, template_id: step.template_id });
+    }
+  }
+  const opened = new Set(
+    state.events
+      .filter((event) => event.type === "open")
+      .map((event) => event.message_id),
+  );
+  const rates = computeOpenRates(
+    state.templates.map((template) => template.id),
+    sent,
+    opened,
+  );
+  return state.templates.map((template) => ({
+    ...template,
+    open_rate: rates.get(template.id) ?? { sent: 0, opened: 0, rate: null },
+  }));
+}
+
+/* Request helpers */
+
+const uuid = z.uuid();
+
+function newId(): string {
+  return globalThis.crypto.randomUUID();
+}
+
+function noContent(): Response {
+  return new Response(null, { status: 204 });
+}
+
+/** Same shape as `fieldErrors` in `lib/api/responses.ts`. */
+function invalid(error: z.ZodError): Response {
+  const field_errors: Record<string, string> = {};
+  for (const [key, messages] of Object.entries(error.flatten().fieldErrors)) {
+    const first = (messages as string[] | undefined)?.[0];
+    if (first !== undefined) field_errors[key] = first;
+  }
+  return demoError("invalid_request", 400, { field_errors });
+}
+
+/** Parses the body and hands the value on, or answers 400. */
+function withBody<T>(
+  schema: z.ZodType<T>,
+  request: DemoRequest,
+  run: (value: T) => Response,
+): Response {
+  const parsed = schema.safeParse(request.body);
+  return parsed.success ? run(parsed.data) : invalid(parsed.error);
+}
+
+/** The route's `:id`, or a 404 with `code` when it is not a UUID. */
+function withId(
+  request: DemoRequest,
+  code: string,
+  run: (id: string) => Response,
+): Response {
+  const { id } = request.params;
+  return uuid.safeParse(id).success ? run(id) : demoError(code, 404);
+}
+
+function findList(state: DemoState, id: string): AudienceList | undefined {
+  return state.lists.find((list) => list.id === id);
+}
+
+function allListsOfType(
+  state: DemoState,
+  ids: readonly string[],
+  type: ListType,
+): boolean {
+  return ids.every((id) => findList(state, id)?.type === type);
+}
+
+function sameSet(a: readonly string[], b: readonly string[]): boolean {
+  const set = new Set(b);
+  return a.length === b.length && a.every((id) => set.has(id));
+}
+
+/** Writes positions 0..n-1 in the order of `ids`. */
+function position(
+  rows: { id: string; position: number | null }[],
+  ids: readonly string[],
+): void {
+  for (const row of rows) {
+    const index = ids.indexOf(row.id);
+    if (index !== -1) row.position = index;
+  }
+}
+
+/** The ids filed in one container, in sidebar order. */
+function containerIds(
+  state: DemoState,
+  type: ListType,
+  folderId: string | null,
+): string[] {
+  return state.lists
+    .filter((list) => list.type === type && list.folder_id === folderId)
+    .sort(compareByPosition)
+    .map((list) => list.id);
+}
+
+function moveList(
+  state: DemoState,
+  list: AudienceList,
+  folderId: string | null,
+  ids: readonly string[],
+): void {
+  const source = list.folder_id;
+  list.folder_id = folderId;
+  position(state.lists, ids);
+  if (source !== folderId) {
+    position(state.lists, containerIds(state, list.type, source));
+  }
+}
+
+function folderMatches(
+  state: DemoState,
+  folderId: string | null,
+  type: ListType,
+): boolean {
+  return (
+    folderId === null ||
+    state.folders.some(
+      (folder) => folder.id === folderId && folder.type === type,
+    )
+  );
+}
+
+/* Sample values: what stands in for every enrichment provider. */
+
+const SAMPLE_COMPANY = "Sample Company";
+const SAMPLE_JOB_TITLE = "Operations Lead (sample)";
+const SAMPLE_LOCATION = "Boston, MA (sample)";
+const SAMPLE_SIZE = "11-50";
+const SAMPLE_INDUSTRY = "Software (sample)";
+
+function slug(value: string): string {
+  return (
+    value
+      .normalize("NFKD")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60) || "sample"
+  );
+}
+
+function sampleEmail(name: string, domain?: string): string {
+  const local = slug(name).replace(/-/g, ".");
+  const host =
+    domain === undefined
+      ? "example.com"
+      : `${slug(domain.split(".")[0])}.example.com`;
+  return `${local}@${host}`;
+}
+
+function sampleLinkedIn(name: string): string {
+  return `https://www.linkedin.com/in/sample-fictional-${slug(name)}`;
+}
+
+function sampleCompanyLinkedIn(name: string): string {
+  return `https://www.linkedin.com/company/sample-fictional-${slug(name)}`;
+}
+
+/* Leads */
+
+function emailTaken(state: DemoState, email: string, except?: string): boolean {
+  return state.leads.some((lead) => lead.email === email && lead.id !== except);
+}
+
+const DUPLICATE_EMAIL = () =>
+  demoError("duplicate_email", 409, {
+    message: "A lead with this email already exists.",
+  });
+
+/**
+ * Production's delete rule: refused once a sequence that is still running has
+ * emailed the lead; otherwise the uncontacted enrollments go with it, and
+ * completed sequences keep their history.
+ */
+function deleteLead(state: DemoState, id: string): "ok" | "missing" | "blocked" {
+  if (!state.leads.some((lead) => lead.id === id)) return "missing";
+
+  const running = new Set(
+    state.sequences.filter((s) => s.status !== "completed").map((s) => s.id),
+  );
+  const held = state.enrollments.filter(
+    (row) => row.lead_id === id && running.has(row.sequence_id),
+  );
+  const heldIds = new Set(held.map((row) => row.id));
+  const contacted = state.messages.some(
+    (message) =>
+      heldIds.has(message.enrollment_id) &&
+      (message.status === "sent" || message.status === "sending"),
+  );
+  if (contacted) return "blocked";
+
+  state.enrollments = state.enrollments.filter((row) => !heldIds.has(row.id));
+  state.messages = state.messages.filter(
+    (row) => !heldIds.has(row.enrollment_id),
+  );
+  state.events = state.events.filter((row) => !heldIds.has(row.enrollment_id));
+  for (const row of state.enrollments) {
+    if (row.lead_id === id) row.lead_id = null;
+  }
+  for (const sequence of state.sequences) {
+    if (sequence.status === "completed") continue;
+    sequence.audience_lead_ids = sequence.audience_lead_ids.filter(
+      (leadId) => leadId !== id,
+    );
+    if (
+      sequence.status === "active" &&
+      held.some((row) => row.sequence_id === sequence.id) &&
+      !state.enrollments.some(
+        (row) => row.sequence_id === sequence.id && row.status === "active",
+      )
+    ) {
+      sequence.status = "completed";
+      sequence.paused_at = null;
+    }
+  }
+  state.overrides = state.overrides.filter(
+    (row) => row.lead_id !== id || !running.has(row.sequence_id),
+  );
+  state.leads = state.leads.filter((lead) => lead.id !== id);
+  return "ok";
+}
+
+function setMemberLists(
+  rows: { id: string; list_ids: string[] }[],
+  ids: readonly string[],
+  add: readonly string[],
+  remove: readonly string[],
+): void {
+  for (const row of rows) {
+    if (!ids.includes(row.id)) continue;
+    row.list_ids = [...new Set([...row.list_ids, ...add])]
+      .filter((listId) => !remove.includes(listId))
+      .sort();
+  }
+}
+
+function getLeads(request: DemoRequest): Response {
+  const search = request.url.searchParams;
+  const listId = search.get("list_id");
+  if (listId === null || listId.trim() === "") {
+    return demoError("list_id_required", 400);
+  }
+  const parsed = leadListQuerySchema.safeParse({
+    list_id: listId,
+    q: search.get("q") ?? undefined,
+    page: search.get("page") ?? undefined,
+    page_size: search.get("page_size") ?? undefined,
+  });
+  if (!parsed.success) return invalid(parsed.error);
+
+  const state = getDemoState();
+  const list = findList(state, parsed.data.list_id);
+  if (list === undefined) return demoError("list_not_found", 404);
+  if (list.type !== "leads") return demoError("wrong_list_type", 400);
+
+  return demoJson(
+    leadPageView(state, {
+      listId: list.id,
+      q: parsed.data.q,
+      page: parsed.data.page,
+      pageSize: parsed.data.page_size,
+    }),
+  );
+}
+
+/**
+ * Gives a company a person names its own record, on no list, so its popup is
+ * filled and Companies does not show it. Sample values: the demo looks nothing
+ * up for an add.
+ */
+function ensureCompany(draft: DemoState, name: string | null | undefined): void {
+  const wanted = name?.trim();
+  if (!wanted || normalizeCompanyName(wanted) === "") return;
+  if (findCompanyByName(draft.companies, wanted) !== null) return;
+
+  draft.companies.push({
+    id: newId(),
+    name: wanted,
+    website: `https://${slug(wanted) || "company"}.example.com/`,
+    location: SAMPLE_LOCATION,
+    industry: SAMPLE_INDUSTRY,
+    size: SAMPLE_SIZE,
+    linkedin_url: sampleCompanyLinkedIn(wanted),
+    bio: sampleBio(wanted, "company"),
+    logo_url: NO_LOGO,
+    created_at: new Date().toISOString(),
+    tags: [],
+    list_ids: [],
+  });
+}
+
+/** Takes the unlisted record of this name out, for an add to list it. */
+function takeUnlisted(draft: DemoState, name: string): CompanyRow | null {
+  const found = findCompanyByName(
+    draft.companies.filter((row) => row.list_ids.length === 0),
+    name,
+  );
+  if (found !== null) {
+    draft.companies = draft.companies.filter((row) => row.id !== found.id);
+  }
+  return found;
+}
+
+function addLead(request: DemoRequest): Response {
+  return withBody(leadAutoCreateSchema, request, (input) => {
+    const identifier = classifyIdentifier(input.identifier);
+    if (
+      identifier.kind === "invalid_linkedin" ||
+      identifier.kind === "invalid_domain"
+    ) {
+      return demoError("invalid_request", 400, {
+        field_errors: {
+          identifier:
+            identifier.kind === "invalid_linkedin"
+              ? "Paste a LinkedIn profile URL."
+              : "Enter a company domain like acme.com.",
+        },
+      });
+    }
+
+    const state = getDemoState();
+    if (!allListsOfType(state, input.list_ids, "leads")) {
+      return demoError("invalid_list", 400);
+    }
+
+    const email = sampleEmail(
+      input.full_name,
+      identifier.kind === "domain" ? identifier.domain : undefined,
+    );
+    if (emailTaken(state, email)) return DUPLICATE_EMAIL();
+
+    const lead: DemoLead = {
+      id: newId(),
+      full_name: input.full_name,
+      email,
+      linkedin_url:
+        identifier.kind === "linkedin"
+          ? identifier.url
+          : sampleLinkedIn(input.full_name),
+      company: SAMPLE_COMPANY,
+      job_title: SAMPLE_JOB_TITLE,
+      location: SAMPLE_LOCATION,
+      phone: null,
+      priority: null,
+      bio: sampleBio(input.full_name, "person"),
+      created_at: new Date().toISOString(),
+      list_ids: [...input.list_ids].sort(),
+    };
+
+    return updateDemoState((draft) => {
+      draft.leads.unshift(lead);
+      ensureCompany(draft, lead.company);
+      return demoJson({ lead: leadView(draft, lead) }, 201);
+    });
+  });
+}
+
+function patchLead(request: DemoRequest): Response {
+  return withId(request, "lead_not_found", (id) =>
+    withBody(leadUpdateSchema, request, (input) => {
+      const state = getDemoState();
+      if (
+        input.list_ids !== undefined &&
+        !allListsOfType(state, input.list_ids, "leads")
+      ) {
+        return demoError("invalid_list", 400);
+      }
+      if (!state.leads.some((lead) => lead.id === id)) {
+        return demoError("lead_not_found", 404);
+      }
+      if (input.email && emailTaken(state, input.email, id)) {
+        return DUPLICATE_EMAIL();
+      }
+
+      return updateDemoState((draft) => {
+        const lead = draft.leads.find((row) => row.id === id)!;
+        const patch = Object.fromEntries(
+          Object.entries(input).filter(([, value]) => value !== undefined),
+        );
+        Object.assign(lead, patch);
+        if (input.company !== undefined) ensureCompany(draft, lead.company);
+        if (input.list_ids !== undefined) {
+          lead.list_ids = [...input.list_ids].sort();
+        }
+        return demoJson({ lead: leadView(draft, lead) });
+      });
+    }),
+  );
+}
+
+function removeLead(request: DemoRequest): Response {
+  return withId(request, "lead_not_found", (id) => {
+    const outcome = updateDemoState((draft) => deleteLead(draft, id));
+    if (outcome === "missing") return demoError("lead_not_found", 404);
+    if (outcome === "blocked") {
+      return demoError("lead_in_enrollments", 409, {
+        message:
+          "This lead has already been emailed in a signal that is still running and cannot be deleted.",
+      });
+    }
+    return noContent();
+  });
+}
+
+function bulkLeads(request: DemoRequest): Response {
+  return withBody(bulkActionSchema, request, (input) => {
+    if (input.action === "delete") {
+      return updateDemoState((draft) => {
+        const result = { deleted: 0, blocked: 0, failed: 0 };
+        for (const id of input.ids) {
+          const outcome = deleteLead(draft, id);
+          if (outcome === "ok") result.deleted += 1;
+          if (outcome === "blocked") result.blocked += 1;
+        }
+        return demoJson(result);
+      });
+    }
+    return bulkSetLists("leads", input);
+  });
+}
+
+function bulkSetLists(
+  type: ListType,
+  input: { ids: string[]; add_list_ids: string[]; remove_list_ids: string[] },
+): Response {
+  const state = getDemoState();
+  if (
+    !allListsOfType(
+      state,
+      [...input.add_list_ids, ...input.remove_list_ids],
+      type,
+    )
+  ) {
+    return demoError("invalid_list", 400);
+  }
+  return updateDemoState((draft) => {
+    const rows = type === "leads" ? draft.leads : draft.companies;
+    if (!input.ids.every((id) => rows.some((row) => row.id === id))) {
+      return demoError("member_not_found", 404);
+    }
+    setMemberLists(rows, input.ids, input.add_list_ids, input.remove_list_ids);
+    return demoJson({ ok: true });
+  });
+}
+
+function bio(kind: "person" | "company", request: DemoRequest): Response {
+  const notFound = kind === "person" ? "lead_not_found" : "company_not_found";
+  return withId(request, notFound, (id) => {
+    return updateDemoState((draft) => {
+      const record =
+        kind === "person"
+          ? draft.leads.find((row) => row.id === id)
+          : draft.companies.find((row) => row.id === id);
+      if (record === undefined) return demoError(notFound, 404);
+      if (!record.bio?.trim()) {
+        record.bio = sampleBio(
+          "full_name" in record ? record.full_name : record.name,
+          kind,
+        );
+      }
+      return demoJson({ bio: record.bio, sources: [], reason: null });
+    });
+  });
+}
+
+/* Profiles */
+
+/** The simulated sends and thread messages of these people. */
+function demoHistory(
+  state: DemoState,
+  people: readonly { id: string; full_name: string }[],
+) {
+  const names = new Map(people.map((row) => [row.id, row.full_name]));
+  const enrollments = new Map(state.enrollments.map((row) => [row.id, row]));
+  const sequences = new Map(state.sequences.map((row) => [row.id, row.name]));
+
+  const sent = state.messages.flatMap((message) => {
+    const leadId = enrollments.get(message.enrollment_id)?.lead_id;
+    const name = leadId ? names.get(leadId) : undefined;
+    if (!leadId || name === undefined) return [];
+    if (message.status !== "sent" || message.sent_at === null) return [];
+    return [
+      {
+        id: message.id,
+        contact_id: leadId,
+        contact_name: name,
+        sequence_name: sequences.get(message.sequence_id) ?? null,
+        thread_id: message.thread_id,
+        // A simulated thread message shares its send's id.
+        gmail_message_id: message.id,
+        rfc822_message_id: null,
+        subject: message.subject,
+        text: message.text,
+        at: message.sent_at,
+      },
+    ];
+  });
+
+  const sentIds = new Set(sent.map((row) => row.id));
+  const threadIds = new Set(sent.map((row) => row.thread_id));
+  const emails = state.threads
+    .filter((thread) => threadIds.has(thread.threadId))
+    .flatMap((thread) =>
+      thread.messages.map((message) => ({
+        id: message.id,
+        thread_id: thread.threadId,
+        rfc822_message_id: null,
+        subject: message.subject,
+        text: message.text ?? "",
+        at: message.date,
+        own: message.isOwn,
+        machine: false,
+      })),
+    );
+  // The owner's own messages that are not sends are Inbox answers.
+  const answers = emails
+    .filter((email) => email.own && !sentIds.has(email.id))
+    .map((email) => ({ ...email, gmail_message_id: email.id }));
+
+  return {
+    history: mergeHistory(sent, answers, emails),
+    history_partial: false,
+  };
+}
+
+function profileBase(
+  state: DemoState,
+  listIds: readonly string[],
+): Omit<CompanyProfile, "contacts"> {
+  return {
+    list_names: state.lists
+      .filter((list) => listIds.includes(list.id))
+      .map((list) => list.name)
+      .sort((a, b) => a.localeCompare(b)),
+    bio_sources: [],
+    bio_generated_at: null,
+    time_zone: state.settings.timezone,
+  };
+}
+
+function getOneLead(request: DemoRequest): Response {
+  return withId(request, "lead_not_found", (id) => {
+    const state = getDemoState();
+    const lead = state.leads.find((row) => row.id === id);
+    if (lead === undefined) return demoError("lead_not_found", 404);
+    return demoJson({ lead: leadView(state, lead) });
+  });
+}
+
+/** The page's popup data, all of it already in the browser. */
+export function popupView(
+  state: DemoState,
+  leads: readonly LeadRow[],
+  companies: readonly CompanyRow[],
+): PopupData {
+  const popups: PopupData = {
+    people: {},
+    leads: {},
+    companies: {},
+    pending: [],
+  };
+  const ids = new Set(leads.map((lead) => lead.id));
+  for (const company of companies) {
+    const contacts = companyContacts(company.name, state.leads);
+    popups.companies[companyPopupKey(company)] = {
+      ...profileBase(state, company.list_ids),
+      contacts,
+    };
+    for (const contact of contacts) ids.add(contact.id);
+  }
+  for (const lead of state.leads) {
+    if (!ids.has(lead.id)) continue;
+    popups.leads[lead.id] = leadView(state, lead);
+    popups.people[lead.id] = {
+      ...profileBase(state, lead.list_ids),
+      ...demoHistory(state, [lead]),
+    };
+  }
+  return popups;
+}
+
+function unsavedCompanyProfile(request: DemoRequest): Response {
+  const name = request.url.searchParams.get("name")?.trim() ?? "";
+  if (name === "") return demoError("invalid_request", 400);
+
+  const state = getDemoState();
+  const profile: CompanyProfile = {
+    ...profileBase(state, []),
+    contacts: companyContacts(name, state.leads),
+  };
+  return demoJson({ profile });
+}
+
+function personProfile(request: DemoRequest): Response {
+  return withId(request, "lead_not_found", (id) => {
+    const state = getDemoState();
+    const lead = state.leads.find((row) => row.id === id);
+    if (lead === undefined) return demoError("lead_not_found", 404);
+
+    const profile: PersonProfile = {
+      ...profileBase(state, lead.list_ids),
+      ...demoHistory(state, [lead]),
+    };
+    return demoJson({ profile });
+  });
+}
+
+function companyProfile(request: DemoRequest): Response {
+  return withId(request, "company_not_found", (id) => {
+    const state = getDemoState();
+    const company = state.companies.find((row) => row.id === id);
+    if (company === undefined) return demoError("company_not_found", 404);
+
+    const profile: CompanyProfile = {
+      ...profileBase(state, company.list_ids),
+      contacts: companyContacts(company.name, state.leads),
+    };
+    return demoJson({ profile });
+  });
+}
+
+/* Companies */
+
+function getCompanies(request: DemoRequest): Response {
+  const search = request.url.searchParams;
+  const parsed = companyListQuerySchema.safeParse({
+    list_id: search.get("list_id") ?? undefined,
+    q: search.get("q") ?? undefined,
+    page: search.get("page") ?? undefined,
+    page_size: search.get("page_size") ?? undefined,
+  });
+  if (!parsed.success) return invalid(parsed.error);
+
+  const state = getDemoState();
+  const list = findList(state, parsed.data.list_id);
+  if (list === undefined) return demoError("list_not_found", 404);
+  if (list.type !== "companies") return demoError("invalid_list", 400);
+
+  return demoJson(
+    companyPageView(state, {
+      listId: list.id,
+      q: parsed.data.q,
+      page: parsed.data.page,
+      pageSize: parsed.data.page_size,
+    }),
+  );
+}
+
+function addCompany(request: DemoRequest): Response {
+  return withBody(companyAutoCreateSchema, request, (input) => {
+    const list = findList(getDemoState(), input.list_id);
+    if (list === undefined) return demoError("list_not_found", 404);
+    if (list.type !== "companies") return demoError("invalid_list", 400);
+
+    const company: CompanyRow = {
+      id: newId(),
+      name: input.name,
+      website: input.website,
+      location: SAMPLE_LOCATION,
+      industry: SAMPLE_INDUSTRY,
+      size: SAMPLE_SIZE,
+      linkedin_url: sampleCompanyLinkedIn(input.name),
+      bio: sampleBio(input.name, "company"),
+      logo_url: NO_LOGO,
+      created_at: new Date().toISOString(),
+      tags: [],
+      list_ids: [input.list_id],
+    };
+
+    updateDemoState((draft) => {
+      const unlisted = takeUnlisted(draft, company.name);
+      if (unlisted !== null) {
+        company.id = unlisted.id;
+        company.bio = unlisted.bio;
+      }
+      draft.companies.unshift(company);
+    });
+    return demoJson({ company }, 201);
+  });
+}
+
+/** Add contact: saves what was typed. */
+function addContact(request: DemoRequest): Response {
+  return withBody(leadCreateSchema, request, (input) => {
+    const state = getDemoState();
+    if (!allListsOfType(state, input.list_ids, "leads")) {
+      return demoError("invalid_list", 400);
+    }
+    if (input.email && emailTaken(state, input.email)) return DUPLICATE_EMAIL();
+
+    return updateDemoState((draft) => {
+      const lead: DemoLead = {
+        ...input,
+        list_ids: [...input.list_ids].sort(),
+        id: newId(),
+        bio: sampleBio(input.full_name, "person"),
+        created_at: new Date().toISOString(),
+      };
+      draft.leads.unshift(lead);
+      ensureCompany(draft, lead.company);
+      return demoJson({ lead: leadView(draft, lead) }, 201);
+    });
+  });
+}
+
+/** Add company: saves what was typed. */
+function addTypedCompany(request: DemoRequest): Response {
+  return withBody(companyManualSchema, request, (input) => {
+    const list = findList(getDemoState(), input.list_id);
+    if (list === undefined) return demoError("list_not_found", 404);
+    if (list.type !== "companies") return demoError("invalid_list", 400);
+
+    return updateDemoState((draft) => {
+      const unlisted = takeUnlisted(draft, input.name);
+      const names = (input.tags ?? "")
+        .split(",")
+        .map((name) => name.trim())
+        .filter((name) => name !== "");
+      const company: CompanyRow = {
+        id: unlisted?.id ?? newId(),
+        name: input.name,
+        website: input.website,
+        location: input.location,
+        // A blank industry, size, or LinkedIn page is looked up for a company
+        // with a website.
+        industry: input.industry ?? (input.website ? SAMPLE_INDUSTRY : null),
+        size: input.size ?? (input.website ? SAMPLE_SIZE : null),
+        linkedin_url:
+          input.linkedin_url ??
+          (input.website ? sampleCompanyLinkedIn(input.name) : null),
+        bio: unlisted?.bio ?? sampleBio(input.name, "company"),
+        logo_url: NO_LOGO,
+        created_at: new Date().toISOString(),
+        tags: [...new Set(names)].map((name) => createOrGetTag(draft, name).tag),
+        list_ids: [input.list_id],
+      };
+      draft.companies.unshift(company);
+      return demoJson({ company }, 201);
+    });
+  });
+}
+
+function patchCompany(request: DemoRequest): Response {
+  return withId(request, "company_not_found", (id) =>
+    withBody(companyUpdateSchema, request, (input) =>
+      updateDemoState((draft) => {
+        const company = draft.companies.find((row) => row.id === id);
+        if (company === undefined) return demoError("company_not_found", 404);
+        Object.assign(
+          company,
+          Object.fromEntries(
+            Object.entries(input).filter(([, value]) => value !== undefined),
+          ),
+        );
+        return demoJson({ company });
+      }),
+    ),
+  );
+}
+
+function deleteCompany(state: DemoState, id: string): boolean {
+  const before = state.companies.length;
+  state.companies = state.companies.filter((row) => row.id !== id);
+  return state.companies.length < before;
+}
+
+function removeCompany(request: DemoRequest): Response {
+  return withId(request, "company_not_found", (id) =>
+    updateDemoState((draft) => deleteCompany(draft, id))
+      ? noContent()
+      : demoError("company_not_found", 404),
+  );
+}
+
+function bulkCompanies(request: DemoRequest): Response {
+  return withBody(bulkActionSchema, request, (input) => {
+    if (input.action === "delete") {
+      const deleted = updateDemoState(
+        (draft) => input.ids.filter((id) => deleteCompany(draft, id)).length,
+      );
+      return demoJson({ deleted, failed: 0 });
+    }
+    return bulkSetLists("companies", input);
+  });
+}
+
+/* Tags */
+
+function createOrGetTag(state: DemoState, name: string) {
+  const existing = state.tags.find(
+    (tag) => tagNameKey(tag.name) === tagNameKey(name),
+  );
+  if (existing !== undefined) return { tag: existing, created: false };
+  const tag: Tag = { id: newId(), name, color: null };
+  state.tags.push(tag);
+  return { tag, created: true };
+}
+
+function applyTag(company: CompanyRow, tag: Tag): void {
+  if (company.tags.some((existing) => existing.id === tag.id)) return;
+  company.tags = [...company.tags, { ...tag }].sort(compareTags);
+}
+
+function addTag(request: DemoRequest): Response {
+  return withBody(tagCreateSchema, request, ({ name }) => {
+    const result = updateDemoState((draft) => createOrGetTag(draft, name));
+    return demoJson(result, result.created ? 201 : 200);
+  });
+}
+
+function patchTag(request: DemoRequest): Response {
+  return withId(request, "tag_not_found", (id) =>
+    withBody(tagColorUpdateSchema, request, ({ color }) =>
+      updateDemoState((draft) => {
+        const tag = draft.tags.find((row) => row.id === id);
+        if (tag === undefined) return demoError("tag_not_found", 404);
+        tag.color = color;
+        for (const company of draft.companies) {
+          for (const applied of company.tags) {
+            if (applied.id === id) applied.color = color;
+          }
+        }
+        return demoJson({ tag });
+      }),
+    ),
+  );
+}
+
+/** POST adds `tag_id` from the body; DELETE takes it from the query. */
+function companyTag(request: DemoRequest, remove: boolean): Response {
+  return withId(request, "company_not_found", (id) => {
+    const parsed = tagLinkSchema.safeParse(
+      remove
+        ? { tag_id: request.url.searchParams.get("tag_id") ?? undefined }
+        : request.body,
+    );
+    if (!parsed.success) return invalid(parsed.error);
+
+    return updateDemoState((draft) => {
+      const company = draft.companies.find((row) => row.id === id);
+      if (company === undefined) return demoError("company_not_found", 404);
+      const tag = draft.tags.find((row) => row.id === parsed.data.tag_id);
+      if (tag === undefined) return demoError("tag_not_found", 404);
+      if (remove) {
+        company.tags = company.tags.filter((row) => row.id !== tag.id);
+        return noContent();
+      }
+      applyTag(company, tag);
+      return demoJson({ ok: true, tag });
+    });
+  });
+}
+
+/* Autofill: fills only empty fields, always with sample values. */
+
+function autofill(request: DemoRequest): Response {
+  return withBody(autofillBodySchema, request, ({ kind, ids }) =>
+    updateDemoState((draft) => {
+      const results = [...new Set(ids)].map((id) => {
+        const values: Record<string, string> = {};
+        const not_found: string[] = [];
+
+        if (kind === "leads") {
+          const lead = draft.leads.find((row) => row.id === id);
+          if (lead === undefined) return { id, values, not_found };
+          for (const field of missingLeadFields(lead)) {
+            // Last in the list, so a job title filled above counts.
+            if (field === "priority") {
+              const priority = priorityFromJobTitle(lead.job_title);
+              if (priority !== null) {
+                lead.priority = priority;
+                values.priority = priority;
+              }
+              continue;
+            }
+            const value = {
+              job_title: SAMPLE_JOB_TITLE,
+              company: SAMPLE_COMPANY,
+              location: SAMPLE_LOCATION,
+              email: sampleEmail(lead.full_name),
+              linkedin_url: sampleLinkedIn(lead.full_name),
+            }[field];
+            if (field === "email" && emailTaken(draft, value, id)) {
+              not_found.push(field);
+              continue;
+            }
+            lead[field] = value;
+            values[field] = value;
+            if (field === "company") ensureCompany(draft, value);
+          }
+          return { id, values, not_found };
+        }
+
+        const company = draft.companies.find((row) => row.id === id);
+        if (company === undefined) return { id, values, not_found };
+        for (const field of missingCompanyFields(company)) {
+          if (field === "tags") {
+            const tag = draft.tags[0];
+            if (tag === undefined) continue;
+            applyTag(company, tag);
+            values.tags = tag.name;
+            continue;
+          }
+          const value = {
+            website: `https://${slug(company.name)}.example.com/`,
+            location: SAMPLE_LOCATION,
+            industry: SAMPLE_INDUSTRY,
+            size: SAMPLE_SIZE,
+            linkedin_url: sampleCompanyLinkedIn(company.name),
+          }[field];
+          company[field] = value;
+          values[field] = value;
+        }
+        return { id, values, not_found };
+      });
+      return demoJson({ results });
+    }),
+  );
+}
+
+/* CSV import: the file is read in the tab and never leaves it. */
+
+const importMetaSchema = z.object({
+  kind: z.enum(["leads", "companies"]),
+  list_id: z.uuid("Choose a valid list."),
+  mapping: z.record(z.string(), z.number().int().min(0).nullable()),
+});
+
+const BAD_SETTINGS = "Check the import settings and try again.";
+
+async function importCsv(request: DemoRequest): Promise<Response> {
+  const form = request.body;
+  const file = form instanceof FormData ? form.get("file") : null;
+  if (!(form instanceof FormData) || !(file instanceof Blob)) {
+    return demoError("invalid_request", 400, {
+      message: "Send the CSV file and import settings.",
+    });
+  }
+  if (file.size > MAX_IMPORT_BYTES) {
+    return demoError("csv_too_large", 413, {
+      message: "Files must be 2 MB or smaller.",
+    });
+  }
+
+  let mapping: unknown = null;
+  try {
+    mapping = JSON.parse(String(form.get("mapping")));
+  } catch {
+    // Rejected by the schema below.
+  }
+  const meta = importMetaSchema.safeParse({
+    kind: form.get("kind"),
+    list_id: form.get("list_id"),
+    mapping,
+  });
+  if (!meta.success) {
+    return demoError("invalid_request", 400, { message: BAD_SETTINGS });
+  }
+  const { kind, list_id: listId, mapping: columns } = meta.data;
+  if (
+    csvFields(kind).some(
+      (field) => field.required && (columns[field.key] ?? null) === null,
+    )
+  ) {
+    return demoError("invalid_request", 400, {
+      message: "Map every required field.",
+    });
+  }
+
+  let parsed;
+  try {
+    parsed = parseCsv(await file.text());
+  } catch (error) {
+    return demoError("csv_malformed", 400, {
+      message:
+        error instanceof CsvParseError
+          ? error.message
+          : "That CSV could not be read.",
+    });
+  }
+  if (parsed.rows.length === 0) {
+    return demoError("csv_empty", 422, {
+      message: "That file has no data rows.",
+    });
+  }
+  if (parsed.rows.length > MAX_IMPORT_ROWS) {
+    return demoError("csv_too_large", 413, {
+      message: "Up to 1000 rows per import.",
+    });
+  }
+
+  const list = findList(getDemoState(), listId);
+  if (list === undefined) {
+    return demoError("list_not_found", 404, {
+      message: "That list no longer exists.",
+    });
+  }
+  if (list.type !== kind) {
+    return demoError("invalid_list", 400, {
+      message: "That list is for a different record type.",
+    });
+  }
+
+  return updateDemoState((draft) => {
+    let imported = 0;
+    let skipped = 0;
+    let failed = 0;
+    const errors: CsvImportError[] = [];
+
+    parsed.rows.forEach((row, index) => {
+      const cell = (key: string): string | null => {
+        const column = columns[key];
+        return (column === null || column === undefined
+          ? ""
+          : (row[column] ?? "")
+        ).trim() || null;
+      };
+      const note = (message: string) => {
+        if (errors.length < 20) errors.push({ row: index + 2, message });
+      };
+      const created_at = new Date().toISOString();
+
+      if (kind === "leads") {
+        const lead = leadCreateSchema.safeParse({
+          full_name: cell("full_name") ?? "",
+          email: cell("email"),
+          linkedin_url: cell("linkedin_url"),
+          company: cell("company"),
+          job_title: cell("job_title"),
+          location: cell("location"),
+          phone: cell("phone"),
+          list_ids: [listId],
+        });
+        if (!lead.success) {
+          failed += 1;
+          note(lead.error.issues[0]?.message ?? "Could not import this row");
+          return;
+        }
+        if (lead.data.email && emailTaken(draft, lead.data.email)) {
+          skipped += 1;
+          note("Duplicate email");
+          return;
+        }
+        draft.leads.unshift({
+          ...lead.data,
+          id: newId(),
+          bio: sampleBio(lead.data.full_name, "person"),
+          created_at,
+        });
+        ensureCompany(draft, lead.data.company);
+      } else {
+        const company = companyCreateSchema.safeParse({
+          name: cell("name") ?? "",
+          website: cell("website"),
+          location: cell("location"),
+          industry: cell("industry"),
+          size: cell("size"),
+          linkedin_url: cell("linkedin_url"),
+          list_id: listId,
+        });
+        if (!company.success) {
+          failed += 1;
+          note(company.error.issues[0]?.message ?? "Could not import this row");
+          return;
+        }
+        const added: CompanyRow = {
+          id: newId(),
+          name: company.data.name,
+          website: company.data.website,
+          location: company.data.location,
+          industry: company.data.industry,
+          size: company.data.size,
+          linkedin_url: company.data.linkedin_url,
+          bio: sampleBio(company.data.name, "company"),
+          logo_url: NO_LOGO,
+          created_at,
+          tags: [],
+          list_ids: [listId],
+        };
+        for (const part of (cell("tags") ?? "").split(";").slice(0, 10)) {
+          const name = tagCreateSchema.safeParse({ name: part });
+          if (name.success) {
+            applyTag(added, createOrGetTag(draft, name.data.name).tag);
+          }
+        }
+        const unlisted = takeUnlisted(draft, added.name);
+        if (unlisted !== null) {
+          added.id = unlisted.id;
+          added.website ??= unlisted.website;
+          added.location ??= unlisted.location;
+          added.industry ??= unlisted.industry;
+          added.size ??= unlisted.size;
+          added.linkedin_url ??= unlisted.linkedin_url;
+          added.bio = unlisted.bio;
+        }
+        draft.companies.unshift(added);
+      }
+      imported += 1;
+    });
+
+    return demoJson({ list_id: listId, imported, skipped, failed, errors });
+  });
+}
+
+/* Folders and lists */
+
+function getByType(
+  request: DemoRequest,
+  run: (state: DemoState, type: ListType) => unknown,
+): Response {
+  const parsed = listQuerySchema.safeParse({
+    type: request.url.searchParams.get("type"),
+  });
+  return parsed.success
+    ? demoJson(run(getDemoState(), parsed.data.type))
+    : invalid(parsed.error);
+}
+
+function createFolder(request: DemoRequest): Response {
+  return withBody(folderCreateSchema, request, (input) => {
+    const folder = { id: newId(), ...input, color: null, position: null };
+    updateDemoState((draft) => {
+      draft.folders.push(folder);
+    });
+    return demoJson({ folder }, 201);
+  });
+}
+
+function patchFolder(request: DemoRequest): Response {
+  return withId(request, "folder_not_found", (id) =>
+    withBody(folderUpdateSchema, request, (input) =>
+      updateDemoState((draft) => {
+        const folder = draft.folders.find((row) => row.id === id);
+        if (folder === undefined) return demoError("folder_not_found", 404);
+        if (input.name !== undefined) folder.name = input.name;
+        if (input.color !== undefined) folder.color = input.color;
+        return demoJson({ folder });
+      }),
+    ),
+  );
+}
+
+function removeFolder(request: DemoRequest): Response {
+  return withId(request, "folder_not_found", (id) =>
+    updateDemoState((draft) => {
+      if (!draft.folders.some((row) => row.id === id)) {
+        return demoError("folder_not_found", 404);
+      }
+      draft.folders = draft.folders.filter((row) => row.id !== id);
+      for (const list of draft.lists) {
+        if (list.folder_id === id) list.folder_id = null;
+      }
+      return noContent();
+    }),
+  );
+}
+
+function reorderFolders(request: DemoRequest): Response {
+  return withBody(folderReorderSchema, request, ({ type, ids }) =>
+    updateDemoState((draft) => {
+      const current = draft.folders
+        .filter((folder) => folder.type === type)
+        .map((folder) => folder.id);
+      if (!sameSet(ids, current)) return demoError("invalid_request", 400);
+      position(draft.folders, ids);
+      return demoJson({ ok: true });
+    }),
+  );
+}
+
+function createList(request: DemoRequest): Response {
+  return withBody(listCreateSchema, request, (input) => {
+    const folderId = input.folder_id ?? null;
+    if (!folderMatches(getDemoState(), folderId, input.type)) {
+      return demoError("invalid_folder", 400);
+    }
+    const list: AudienceList = {
+      id: newId(),
+      name: input.name,
+      type: input.type,
+      folder_id: folderId,
+      position: null,
+    };
+    updateDemoState((draft) => {
+      draft.lists.push(list);
+    });
+    return demoJson({ list }, 201);
+  });
+}
+
+function patchList(request: DemoRequest): Response {
+  return withId(request, "list_not_found", (id) =>
+    withBody(listUpdateSchema, request, (input) =>
+      updateDemoState((draft) => {
+        const list = findList(draft, id);
+        if (list === undefined) return demoError("list_not_found", 404);
+        const folderId = input.folder_id;
+        if (folderId !== undefined && folderId !== list.folder_id) {
+          if (!folderMatches(draft, folderId, list.type)) {
+            return demoError("invalid_folder", 400);
+          }
+          moveList(draft, list, folderId, [
+            ...containerIds(draft, list.type, folderId),
+            id,
+          ]);
+        }
+        if (input.name !== undefined) list.name = input.name;
+        return demoJson({ list });
+      }),
+    ),
+  );
+}
+
+function removeList(request: DemoRequest): Response {
+  return withId(request, "list_not_found", (id) =>
+    updateDemoState((draft) => {
+      if (findList(draft, id) === undefined) {
+        return demoError("list_not_found", 404);
+      }
+      draft.lists = draft.lists.filter((list) => list.id !== id);
+      for (const row of [...draft.leads, ...draft.companies]) {
+        row.list_ids = row.list_ids.filter((listId) => listId !== id);
+      }
+      return noContent();
+    }),
+  );
+}
+
+function reorderLists(request: DemoRequest): Response {
+  return withBody(listReorderSchema, request, (input) =>
+    updateDemoState((draft) => {
+      const current = containerIds(draft, input.type, input.folder_id);
+      if (!sameSet(input.ids, current)) {
+        return demoError("invalid_request", 400);
+      }
+      position(draft.lists, input.ids);
+      return demoJson({ ok: true });
+    }),
+  );
+}
+
+function moveListRoute(request: DemoRequest): Response {
+  return withBody(listMoveSchema, request, (input) =>
+    updateDemoState((draft) => {
+      const list = findList(draft, input.list_id);
+      if (
+        list === undefined ||
+        !folderMatches(draft, input.folder_id, list.type)
+      ) {
+        return demoError("invalid_request", 400);
+      }
+      const target = new Set(containerIds(draft, list.type, input.folder_id));
+      target.add(list.id);
+      if (!sameSet(input.ids, [...target])) {
+        return demoError("invalid_request", 400);
+      }
+      moveList(draft, list, input.folder_id, input.ids);
+      return demoJson({ ok: true });
+    }),
+  );
+}
+
+function addMember(request: DemoRequest): Response {
+  return withId(request, "list_not_found", (id) =>
+    withBody(listMemberSchema, request, ({ member_id }) =>
+      updateDemoState((draft) => {
+        const list = findList(draft, id);
+        if (list === undefined) return demoError("list_not_found", 404);
+        const rows = list.type === "leads" ? draft.leads : draft.companies;
+        if (!rows.some((row) => row.id === member_id)) {
+          return demoError("member_not_found", 404);
+        }
+        setMemberLists(rows, [member_id], [id], []);
+        return demoJson({ ok: true, type: list.type });
+      }),
+    ),
+  );
+}
+
+/** Moves the row itself, so the one array stays every list's display order. */
+function reorderRows<T extends { id: string }>(
+  rows: T[],
+  movedId: string,
+  anchor: { beforeId: string } | { afterId: string },
+): T[] {
+  const ids = rows.map((row) => row.id);
+  const next =
+    "beforeId" in anchor
+      ? moveIdBefore(ids, movedId, anchor.beforeId)
+      : moveIdAfter(ids, movedId, anchor.afterId);
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return next.map((id) => byId.get(id)!);
+}
+
+function reorderMembers(request: DemoRequest): Response {
+  return withId(request, "list_not_found", (id) =>
+    withBody(memberOrderSchema, request, ({ moved_id, anchor }) =>
+      updateDemoState((draft) => {
+        const list = findList(draft, id);
+        if (list === undefined) return demoError("list_not_found", 404);
+        const anchorId =
+          "beforeId" in anchor ? anchor.beforeId : anchor.afterId;
+        const rows = list.type === "leads" ? draft.leads : draft.companies;
+        const isMember = (memberId: string) =>
+          rows.some((row) => row.id === memberId && row.list_ids.includes(id));
+        if (!isMember(moved_id) || !isMember(anchorId)) {
+          return demoError("invalid_request", 400);
+        }
+        if (list.type === "leads") {
+          draft.leads = reorderRows(draft.leads, moved_id, anchor);
+        } else {
+          draft.companies = reorderRows(draft.companies, moved_id, anchor);
+        }
+        return demoJson({ ok: true });
+      }),
+    ),
+  );
+}
+
+/* Templates */
+
+function createTemplate(request: DemoRequest): Response {
+  return withBody(templateCreateSchema, request, (input) => {
+    const template: DemoTemplate = {
+      id: newId(),
+      ...input,
+      created_at: new Date().toISOString(),
+    };
+    return updateDemoState((draft) => {
+      // Directly below the default, which keeps its place.
+      draft.templates.splice(1, 0, template);
+      return demoJson(
+        {
+          template: templatesView(draft).find((row) => row.id === template.id),
+        },
+        201,
+      );
+    });
+  });
+}
+
+function patchTemplate(request: DemoRequest): Response {
+  return withId(request, "template_not_found", (id) =>
+    withBody(templateUpdateSchema, request, (input) =>
+      updateDemoState((draft) => {
+        const template = draft.templates.find((row) => row.id === id);
+        if (template === undefined) {
+          return demoError("template_not_found", 404);
+        }
+        if (input.name !== undefined) template.name = input.name;
+        if (input.subject !== undefined) template.subject = input.subject;
+        if (input.body !== undefined) template.body = input.body;
+        return demoJson({
+          template: templatesView(draft).find((row) => row.id === id),
+        });
+      }),
+    ),
+  );
+}
+
+function removeTemplate(request: DemoRequest): Response {
+  return withId(request, "template_not_found", (id) =>
+    updateDemoState((draft) => {
+      if (!draft.templates.some((row) => row.id === id)) {
+        return demoError("template_not_found", 404);
+      }
+      if (draft.steps.some((step) => step.template_id === id)) {
+        return demoError("template_in_use", 409, {
+          message:
+            "This template is used by a signal step and cannot be deleted.",
+        });
+      }
+      draft.templates = draft.templates.filter((row) => row.id !== id);
+      return noContent();
+    }),
+  );
+}
+
+function reorderTemplates(request: DemoRequest): Response {
+  return withBody(templateOrderSchema, request, ({ ids }) =>
+    updateDemoState((draft) => {
+      if (!sameSet(ids, draft.templates.map((row) => row.id))) {
+        return demoError("invalid_request", 400);
+      }
+      draft.templates = ids.map(
+        (id) => draft.templates.find((row) => row.id === id)!,
+      );
+      return demoJson({ ok: true });
+    }),
+  );
+}
+
+function previewTemplate(request: DemoRequest): Response {
+  return withBody(templatePreviewSchema, request, (input) => {
+    const { subject, body, unresolved } = renderTemplate({
+      subject: input.subject,
+      body: input.body,
+      lead: input.sample_lead ?? SAMPLE_LEAD,
+    });
+    return demoJson({ subject, body, unresolved });
+  });
+}
+
+/* Routes: fixed paths come before the `:id` patterns they would also match. */
+
+const ID = "(?<id>[^/]+)";
+
+function route(
+  method: DemoRoute["method"],
+  path: string,
+  handle: DemoRoute["handle"],
+): DemoRoute {
+  return { method, pattern: new RegExp(`^/api/${path}$`), handle };
+}
+
+export const networkRoutes: DemoRoute[] = [
+  route("GET", "leads", getLeads),
+  route("POST", "leads", addLead),
+  route("POST", "leads/manual", addContact),
+  route("POST", "leads/bulk", bulkLeads),
+  route("GET", `leads/${ID}/profile`, personProfile),
+  route("POST", `leads/${ID}/bio`, (request) => bio("person", request)),
+  route("GET", `leads/${ID}`, getOneLead),
+  route("PATCH", `leads/${ID}`, patchLead),
+  route("DELETE", `leads/${ID}`, removeLead),
+
+  route("GET", "companies", getCompanies),
+  route("POST", "companies", addCompany),
+  route("POST", "companies/manual", addTypedCompany),
+  route("POST", "companies/bulk", bulkCompanies),
+  // The demo never searches; its cards keep what the sample records have.
+  route("POST", "companies/logo", () => demoJson({ logo: { src: null, background: null } })),
+  route("GET", "companies/profile", unsavedCompanyProfile),
+  route("GET", `companies/${ID}/profile`, companyProfile),
+  route("POST", `companies/${ID}/bio`, (request) => bio("company", request)),
+  route("POST", `companies/${ID}/tags`, (request) => companyTag(request, false)),
+  route("DELETE", `companies/${ID}/tags`, (request) => companyTag(request, true)),
+  route("PATCH", `companies/${ID}`, patchCompany),
+  route("DELETE", `companies/${ID}`, removeCompany),
+
+  route("GET", "tags", () => demoJson({ tags: tagsView(getDemoState()) })),
+  route("POST", "tags", addTag),
+  route("PATCH", `tags/${ID}`, patchTag),
+
+  route("POST", "autofill", autofill),
+  route("POST", "import/csv", importCsv),
+
+  route("GET", "folders", (request) =>
+    getByType(request, (state, type) => ({
+      folders: state.folders
+        .filter((folder) => folder.type === type)
+        .sort(compareByPosition),
+    })),
+  ),
+  route("POST", "folders", createFolder),
+  route("POST", "folders/reorder", reorderFolders),
+  route("PATCH", `folders/${ID}`, patchFolder),
+  route("DELETE", `folders/${ID}`, removeFolder),
+
+  route("GET", "lists", (request) =>
+    getByType(request, (state, type) => ({
+      lists: state.lists
+        .filter((list) => list.type === type)
+        .sort(compareByPosition),
+    })),
+  ),
+  route("POST", "lists", createList),
+  route("POST", "lists/reorder", reorderLists),
+  route("POST", "lists/move", moveListRoute),
+  route("POST", `lists/${ID}/members`, addMember),
+  route("POST", `lists/${ID}/reorder`, reorderMembers),
+  route("PATCH", `lists/${ID}`, patchList),
+  route("DELETE", `lists/${ID}`, removeList),
+
+  route("GET", "templates", () =>
+    demoJson({ templates: templatesView(getDemoState()) }),
+  ),
+  route("POST", "templates", createTemplate),
+  route("POST", "templates/preview", previewTemplate),
+  route("POST", "templates/reorder", reorderTemplates),
+  route("PATCH", `templates/${ID}`, patchTemplate),
+  route("DELETE", `templates/${ID}`, removeTemplate),
+];

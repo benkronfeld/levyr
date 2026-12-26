@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { EditorContent, useEditor } from "@tiptap/react";
+import { EditorContent, mergeAttributes, Node, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
 import {
@@ -24,7 +24,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -36,6 +35,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { fromEditorHtml, toEditorHtml } from "@/lib/email/gmail";
 import { TEMPLATE_ATTRIBUTES } from "@/lib/templates/render";
 import type { TemplateAttribute } from "@/lib/templates/types";
 import {
@@ -74,14 +74,35 @@ interface TemplateComposerProps {
   bodyLabel?: string;
 }
 
+/**
+ * A line is a `<div>`, as in Gmail: Enter starts the next line and a blank line
+ * is typed, so the editor shows the spacing that is sent.
+ */
+const Line = Node.create({
+  name: "paragraph",
+  priority: 1000,
+  group: "block",
+  content: "inline*",
+  parseHTML() {
+    return [{ tag: "div" }, { tag: "p" }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ["div", mergeAttributes(HTMLAttributes), 0];
+  },
+});
+
+// Gmail's compose face as Ben sees it: 14px Arial, no space between lines. The weights are
+// spelled out because the app's body weight (300) makes `bolder` resolve to
+// Arial's regular face.
 const EDITOR_CONTENT_CLASS = [
-  "px-4 py-3 text-sm leading-6 text-foreground outline-none",
-  "[&_p]:my-2 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0",
-  "[&_h1]:mt-4 [&_h1]:mb-2 [&_h1]:text-xl [&_h1]:font-semibold",
-  "[&_h2]:mt-4 [&_h2]:mb-2 [&_h2]:text-lg [&_h2]:font-semibold",
-  "[&_h3]:mt-3 [&_h3]:mb-2 [&_h3]:text-base [&_h3]:font-semibold",
-  "[&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-6",
-  "[&_blockquote]:my-2 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground",
+  "px-4 py-3 font-[Arial,Helvetica,sans-serif] font-[400] text-[14px] leading-normal text-foreground outline-none",
+  "[&_b]:font-[700] [&_strong]:font-[700]",
+  "[&_h1]:text-[32px] [&_h1]:font-[700]",
+  "[&_h2]:text-[18px] [&_h2]:font-[700]",
+  "[&_h3]:font-[700]",
+  // Lists and quotes as Gmail lays them out.
+  "[&_ul]:my-[1em] [&_ul]:list-disc [&_ul]:pl-10 [&_ol]:my-[1em] [&_ol]:list-decimal [&_ol]:pl-10 [&_li]:ml-[15px]",
+  "[&_blockquote]:ml-[0.8ex] [&_blockquote]:border-l [&_blockquote]:border-[rgb(204,204,204)] [&_blockquote]:pl-[1ex]",
   "[&_a]:text-brand [&_a]:underline",
   "[&_img]:my-2 [&_img]:max-w-full [&_img]:rounded",
   "[&_hr]:my-4 [&_hr]:border-border",
@@ -125,7 +146,7 @@ function ToolbarButton({
       onClick={onClick}
       className={cn(
         "text-muted-foreground hover:text-foreground",
-        active && "bg-muted text-foreground hover:bg-accent",
+        active && "text-foreground",
       )}
     >
       {children}
@@ -154,6 +175,8 @@ export function TemplateComposer({
   bodyLabel = "Email body",
 }: TemplateComposerProps) {
   const minimalToolbar = toolbar === "minimal";
+  // The minimal toolbar is the signature editor.
+  const mode = minimalToolbar ? "signature" : "body";
   const subjectId = useId();
   const subjectErrorId = useId();
   const bodyErrorId = useId();
@@ -180,7 +203,9 @@ export function TemplateComposer({
 
   const editor = useEditor({
     extensions: [
+      Line,
       StarterKit.configure({
+        paragraph: false,
         heading: { levels: [1, 2, 3] },
         link: {
           openOnClick: false,
@@ -193,7 +218,7 @@ export function TemplateComposer({
       }),
       Image.configure({ allowBase64: false }),
     ],
-    content: body,
+    content: toEditorHtml(body, mode),
     editable: !disabled,
     immediatelyRender: false,
     editorProps: {
@@ -205,16 +230,17 @@ export function TemplateComposer({
       },
     },
     onUpdate: ({ editor: instance }) => {
-      onBodyChange(instance.getHTML());
+      onBodyChange(fromEditorHtml(instance.getHTML()));
     },
   });
 
   // Keep the composer in sync when the parent swaps templates (create/edit).
   useEffect(() => {
     if (editor === null) return;
-    if (editor.getHTML() === body) return;
-    editor.commands.setContent(body, { emitUpdate: false });
-  }, [editor, body]);
+    if (fromEditorHtml(editor.getHTML()) === body) return;
+    // Older `<p>` markup is shown as the lines it will be sent as.
+    editor.commands.setContent(toEditorHtml(body, mode), { emitUpdate: false });
+  }, [editor, body, mode]);
 
   useEffect(() => {
     editor?.setEditable(!disabled);
@@ -539,6 +565,7 @@ export function TemplateComposer({
       >
         <DialogContent
           className="sm:max-w-md"
+          aria-describedby={undefined}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             editor?.commands.focus();
@@ -552,13 +579,6 @@ export function TemplateComposer({
                   : "Insert image or file"
                 : "Insert link"}
             </DialogTitle>
-            <DialogDescription>
-              {urlKind === "image"
-                ? minimalToolbar
-                  ? "Upload an image or paste the URL of an image that is already online."
-                  : "Upload a file or paste the URL of an image that is already online."
-                : "Paste a web address. Select text first to turn it into a link."}
-            </DialogDescription>
           </DialogHeader>
           {urlKind === "image" ? (
             <>

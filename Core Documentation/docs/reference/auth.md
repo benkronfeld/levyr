@@ -2,7 +2,7 @@
 
 > **Purpose:** Explain single-owner authentication as introduced in M1 — the login and sign-out flow, the proxy entry point, the owner allowlist, and the failure modes that are easy to miss when reading the code.
 >
-> **Scope:** Supabase Auth (email + password), `proxy.ts`, the server Supabase client and shared cookie options, `lib/auth/`, the login route, the authenticated layout, and the `app_owner`/`is_owner()` database authority. Product requirements live in `gatherer-project-spec.md` §2.1 and §2.5; milestone state lives in `project_status.md`. The temporary M0 spike gate is summarized only where it intersects this flow.
+> **Scope:** Supabase Auth (email + password), `proxy.ts`, the server Supabase client and shared cookie options, `lib/auth/`, the login route, the authenticated layout, and the `app_owner`/`is_owner()` database authority. Product requirements live in `Levyr-project-spec.md` §2.1 and §2.5; milestone state lives in `project_status.md`. The temporary M0 spike gate is summarized only where it intersects this flow.
 >
 > **Maintenance:** Update this document whenever the proxy contract, the owner allowlist, the login/sign-out flow, or the session client changes. It describes the implemented M1 contract; production verification is tracked in `project_status.md`.
 
@@ -26,7 +26,7 @@
 
 ## Login sequence
 
-1. `GET /login` renders a single email + password card. There is no signup screen and no account-switching affordance. An already-authenticated owner is redirected to `/leads`.
+1. `GET /login` renders a single centered email + password form. There is no signup screen and no account-switching affordance. An already-authenticated owner is redirected to `/leads`.
 2. The form submits to the `signIn` server action. Input is validated by the shared Zod `loginSchema` (email + bounded password), the same shape used by route handlers.
 3. The action calls `supabase.auth.signInWithPassword` through the server client.
 4. A failed credential check returns a single generic invalid-credentials message; the page does not reveal whether the address exists.
@@ -37,7 +37,7 @@ Password sign-in needs no `/auth/callback` route: the session is written by the 
 
 ### Sign-out
 
-`signOut` is a server action. It clears the Supabase session (and its cookies) and redirects to `/login`. The Settings page's sign-out form submits this action; it does not remove the session client-side.
+`signOut` is a server action. It clears the Supabase session (and its cookies) and redirects to `/login`. The Settings page's sign-out form submits this action; it does not remove the session client-side. The button shows the owner's Google photo, or the initial of their email until one is saved. Login is still email and password: the photo is stored in `user_metadata` (`google_avatar_url`, `google_avatar_email`) when the owner's own address is connected as a mailbox (`lib/auth/google-avatar.ts`).
 
 ## Proxy contract
 
@@ -76,6 +76,15 @@ Two layers must agree:
 `app_owner` is seeded by the initial migration only when exactly one `auth.users` row exists. If the owner user was created after the migration, or more than one user exists, the row must be added manually. This is a pre-M1 data check, not runtime logic.
 
 Because server writes use the service role, RLS and `is_owner()` do **not** stop a compromised or mis-scoped route handler. Every mutation must call `requireOwner()`/`getOwner()` before writing.
+
+## 12-hour session limit (M8)
+
+A session ends 12 hours after the password sign-in; refreshing tokens does not extend it. `isSessionExpired()` in `lib/auth/session.ts` takes the earliest `amr[].timestamp` from the access token and treats a missing or unreadable value as expired. It only decodes, so both callers validate the session with `getUser()` first:
+
+- `proxy.ts` treats an expired session as signed out (401 or redirect) and signs it out locally to clear the cookies. It skips that sign-out on a non-GET `/login` request, where the removals would override the new cookies set by the sign-in action.
+- `getOwner()` returns `null`, which covers layouts, Server Actions, and `apiOwnerGate()`.
+
+An open tab learns of the expiry from the unread-count poll and shows a **Session ended** banner. The limit is enforced by the app only: Postgres RLS does not check session age, so a stolen refresh token could still read through the Data API. Supabase's own session time-box is a paid feature and is not used.
 
 ## Session and cookie failure modes
 

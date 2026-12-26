@@ -6,6 +6,8 @@ import {
 } from "@/lib/engine/reconcile";
 import { claimDueMessage, sendClaimedMessage } from "@/lib/engine/send";
 import { env } from "@/lib/env";
+import { runWithHeartbeat, tickCounters } from "@/lib/health/heartbeat";
+import { recordAppError } from "@/lib/health/record";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,23 +29,44 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const reconciled = await reconcileStuckMessages();
-    const resumed = await resumePendingAfterSend();
-    const message = await claimDueMessage();
+    return await runWithHeartbeat("tick", async () => {
+      const reconciled = await reconcileStuckMessages();
+      if (reconciled.failed > 0) {
+        await recordAppError({
+          scope: "reconcile",
+          code: "send_unconfirmed",
+          message:
+            "A send could not be confirmed, so its sequence was stopped.",
+          context: { count: reconciled.failed },
+        });
+      }
+      const resumed = await resumePendingAfterSend();
+      const message = await claimDueMessage();
 
-    if (message === null) {
-      return json({ ok: true, claimed: false, reconciled, resumed });
-    }
+      if (message === null) {
+        return {
+          value: json({ ok: true, claimed: false, reconciled, resumed }),
+          outcome: "ok",
+          counters: tickCounters({ reconciled, resumed, outcome: null }),
+          errorCode: null,
+        };
+      }
 
-    const outcome = await sendClaimedMessage(message);
-    return json({
-      ok: true,
-      claimed: true,
-      outcome,
-      message_id: message.messageId,
-      mailbox_id: message.mailboxId,
-      reconciled,
-      resumed,
+      const outcome = await sendClaimedMessage(message);
+      return {
+        value: json({
+          ok: true,
+          claimed: true,
+          outcome,
+          message_id: message.messageId,
+          mailbox_id: message.mailboxId,
+          reconciled,
+          resumed,
+        }),
+        outcome: "ok",
+        counters: tickCounters({ reconciled, resumed, outcome }),
+        errorCode: null,
+      };
     });
   } catch (error) {
     console.error(

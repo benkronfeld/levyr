@@ -7,6 +7,7 @@
  * replacement remaps (`remap_sequence_step_overrides`).
  */
 
+import { toEditorHtml } from "@/lib/email/gmail";
 import { hasTemplateBodyContent } from "@/lib/templates/body";
 
 export interface StepOverrideValue {
@@ -59,5 +60,8 @@ export function overrideBodyForSave(input: {
   if (!hasTemplateBodyContent(input.draftBody)) return null;
   // As for the subject: no base render means this override is the repair.
   if (input.baseHtml === "") return input.draftBody;
-  return input.draftBody === input.baseHtml ? null : input.draftBody;
+  // The editor rewrites older `<p>` markup into lines; compare what would send.
+  return toEditorHtml(input.draftBody) === toEditorHtml(input.baseHtml)
+    ? null
+    : input.draftBody;
 }

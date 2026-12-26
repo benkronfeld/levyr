@@ -94,6 +94,8 @@ describe("isSafeLogoSiteUrl", () => {
 
   it("rejects loopback, internal names, and non-http schemes", () => {
     expect(isSafeLogoSiteUrl("http://localhost:3000")).toBe(false);
+    expect(isSafeLogoSiteUrl("http://localhost.:3000")).toBe(false);
+    expect(isSafeLogoSiteUrl("http://service.internal.")).toBe(false);
     expect(isSafeLogoSiteUrl("http://127.0.0.1")).toBe(false);
     expect(isSafeLogoSiteUrl("http://[::1]")).toBe(false);
     expect(isSafeLogoSiteUrl("http://printer.local")).toBe(false);

@@ -1,23 +1,23 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import { CompanyLogosProvider } from "@/components/common/company-avatar";
+import { PopupDataProvider } from "@/components/profile/popup-data";
 import { useRouter } from "next/navigation";
 import {
   ListChecksIcon,
   PencilIcon,
   PlusIcon,
+  SearchIcon,
   SparklesIcon,
   Trash2Icon,
-  UploadIcon,
 } from "lucide-react";
 
 import { SidebarSlot } from "@/components/app-shell/sidebar-slot";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
-import {
-  ContactProfileDialog,
-  ProfileEmptyValue,
-  type ProfileDetail,
-} from "@/components/common/contact-profile-dialog";
+import { ContactProfileDialog } from "@/components/common/contact-profile-dialog";
+import { CompanyPopup } from "@/components/companies/company-popup";
+import type { CompanyRow } from "@/lib/companies/types";
 import { DataTable } from "@/components/common/data-table";
 import { SearchInput } from "@/components/common/search-input";
 import { SelectionToolbar } from "@/components/common/selection-toolbar";
@@ -30,6 +30,7 @@ import {
 import { AddLeadDialog } from "@/components/leads/add-lead-dialog";
 import { LeadDialog } from "@/components/leads/lead-dialog";
 import { CsvImportDialog } from "@/components/import/csv-import-dialog";
+import { ManualAddDialog } from "@/components/common/manual-add-dialog";
 import { ListBreadcrumb } from "@/components/lists/list-breadcrumb";
 import { ListMembershipDialog } from "@/components/lists/list-membership-dialog";
 import { ListPanel } from "@/components/lists/list-panel";
@@ -56,53 +57,6 @@ interface BulkDeleteResponse {
 }
 
 const GENERIC_ERROR = "Something went wrong. Try again.";
-
-function leadProfileDetails(lead: LeadRow): ProfileDetail[] {
-  return [
-    {
-      label: "Email",
-      value:
-        lead.email === null ? (
-          <ProfileEmptyValue />
-        ) : (
-          <a
-            href={`mailto:${lead.email}`}
-            className="whitespace-nowrap text-brand hover:underline"
-          >
-            {lead.email}
-          </a>
-        ),
-    },
-    {
-      label: "Company",
-      value: lead.company === null ? <ProfileEmptyValue /> : lead.company,
-    },
-    {
-      label: "Job title",
-      value: lead.job_title === null ? <ProfileEmptyValue /> : lead.job_title,
-    },
-    {
-      label: "Location",
-      value: lead.location === null ? <ProfileEmptyValue /> : lead.location,
-    },
-    {
-      label: "LinkedIn",
-      value:
-        lead.linkedin_url === null ? (
-          <ProfileEmptyValue />
-        ) : (
-          <a
-            href={lead.linkedin_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-brand hover:underline"
-          >
-            LinkedIn
-          </a>
-        ),
-    },
-  ];
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -135,12 +89,9 @@ export function LeadsWorkspace({
   const [pending, startTransition] = useTransition();
   const [editLead, setEditLead] = useState<LeadRow | null>(null);
   const [profileLead, setProfileLead] = useState<LeadRow | null>(null);
-  // Bios generated this session, keyed by lead id, so reopening a card shows
-  // them immediately even before the refreshed server row arrives.
-  const [generatedBios, setGeneratedBios] = useState<
-    ReadonlyMap<string, string>
-  >(() => new Map());
+  const [profileCompany, setProfileCompany] = useState<CompanyRow | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
   const [csvOpen, setCsvOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -187,7 +138,7 @@ export function LeadsWorkspace({
       ? "Create a list first."
       : q.length > 0
         ? "No matches."
-        : "No people in this list yet.";
+        : "No contacts in this list yet.";
 
   function clearSelection() {
     setSelectedIds(new Set());
@@ -269,7 +220,7 @@ export function LeadsWorkspace({
         const parts = [`${result.deleted} deleted.`];
         if (result.blocked > 0) {
           parts.push(
-            `${result.blocked} could not be deleted because they've already been emailed in a sequence that is still running.`,
+            `${result.blocked} could not be deleted because they've already been emailed in a signal that is still running.`,
           );
         }
         if (result.failed > 0) {
@@ -380,7 +331,8 @@ export function LeadsWorkspace({
   };
 
   return (
-    <>
+    <CompanyLogosProvider logos={data.logos}>
+      <PopupDataProvider data={data.popups}>
       <SidebarSlot>
         <ListPanel
           type="leads"
@@ -392,46 +344,48 @@ export function LeadsWorkspace({
       </SidebarSlot>
 
       <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border pb-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 min-h-[3.0625rem] border-b border-border pb-3">
           <h1 className="flex min-w-0 items-baseline gap-2 text-lg font-medium tracking-tight text-foreground">
             <ListBreadcrumb
-              defaultLabel="People"
+              defaultLabel="Contacts"
               list={selectedList}
               folder={folder}
             />
           </h1>
-          <div className="ml-auto flex w-full items-center gap-2 sm:w-auto">
+          <div className="ml-auto flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
             <div className="w-full sm:w-72">
               <SearchInput
                 value={q}
                 onCommit={handleSearchCommit}
                 pending={pending}
-                label="Search people"
-                placeholder="Search by name, email, company, title, or location"
+                label="Search contacts"
+                placeholder="Search contacts"
                 hideLabel
                 inputClassName="placeholder:text-xs"
               />
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setCsvOpen(true)}
-              disabled={selectedList === null}
-              className="shrink-0"
-            >
-              <UploadIcon aria-hidden="true" />
-              Import CSV
-            </Button>
-            <Button
-              type="button"
-              variant="brand"
-              onClick={() => setAddOpen(true)}
-              disabled={selectedList === null}
-              className="shrink-0"
-            >
-              <PlusIcon aria-hidden="true" />
-              Add lead
-            </Button>
+            <div className="equal-row shrink-0 gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setAddOpen(true)}
+                disabled={selectedList === null}
+                className="h-9 shrink-0"
+              >
+                <SearchIcon aria-hidden="true" />
+                Find contact
+              </Button>
+              <Button
+                type="button"
+                variant="brand"
+                onClick={() => setManualOpen(true)}
+                disabled={selectedList === null}
+                className="h-9 shrink-0"
+              >
+                <PlusIcon aria-hidden="true" />
+                Add contact
+              </Button>
+            </div>
           </div>
         </div>
 
@@ -504,12 +458,17 @@ export function LeadsWorkspace({
         ) : null}
 
         <DataTable
-          columns={leadColumns({
-            onSaveField: saveLeadField,
-            onOpenLead: setProfileLead,
-            autofillValues: autofill.values,
-            autofillNotices: autofill.notices,
-          })}
+          columns={leadColumns}
+          meta={{
+            leads: {
+              onSaveField: saveLeadField,
+              onOpenLead: setProfileLead,
+              companies: data.companies,
+              onOpenCompany: setProfileCompany,
+              autofillValues: autofill.values,
+              autofillNotices: autofill.notices,
+            },
+          }}
           data={orderedLeads}
           page={data.page}
           pageSize={pageSize}
@@ -528,6 +487,15 @@ export function LeadsWorkspace({
             onReorder: handleReorder,
             disabled: selectedList === null || q.length > 0 || reorderPending,
           }}
+        />
+
+        <ManualAddDialog
+          kind="leads"
+          open={manualOpen}
+          onOpenChange={setManualOpen}
+          listId={selectedList?.id ?? ""}
+          onAdded={() => router.refresh()}
+          onImportCsv={() => setCsvOpen(true)}
         />
 
         <AddLeadDialog
@@ -569,22 +537,20 @@ export function LeadsWorkspace({
               if (!open) setProfileLead(null);
             }}
             kind="person"
-            id={profileLead.id}
-            name={profileLead.full_name}
-            bio={generatedBios.get(profileLead.id) ?? profileLead.bio}
-            details={leadProfileDetails(profileLead)}
-            onBioGenerated={(bio) =>
-              setGeneratedBios((current) => {
-                const next = new Map(current);
-                next.set(profileLead.id, bio);
-                return next;
-              })
-            }
+            lead={profileLead}
+            bio={profileLead.bio}
             onEdit={() => {
               const lead = profileLead;
               setProfileLead(null);
               setEditLead(lead);
             }}
+          />
+        ) : null}
+
+        {profileCompany !== null ? (
+          <CompanyPopup
+            company={profileCompany}
+            onClose={() => setProfileCompany(null)}
           />
         ) : null}
 
@@ -597,7 +563,7 @@ export function LeadsWorkspace({
             }
           }}
           title={`Delete ${selectedLeads.length} ${
-            selectedLeads.length === 1 ? "person" : "people"
+            selectedLeads.length === 1 ? "contact" : "contacts"
           }?`}
           description={
             deleteError ??
@@ -623,6 +589,7 @@ export function LeadsWorkspace({
           />
         ) : null}
       </div>
-    </>
+      </PopupDataProvider>
+    </CompanyLogosProvider>
   );
 }

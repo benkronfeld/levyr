@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useRememberedHref } from "@/lib/lists/last-list";
 import { NAV_ICONS } from "./icons";
 import { useInboxUnread } from "./inbox-unread";
 import { Logo } from "./logo";
@@ -23,8 +24,8 @@ interface LeftNavProps {
 const LINK_BASE =
   "flex h-10 items-center rounded-md text-base leading-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1";
 
-const ACTIVE_LINK = "bg-secondary text-foreground";
-const INACTIVE_LINK = "text-muted-foreground hover:bg-accent hover:text-foreground";
+const ACTIVE_LINK = "text-foreground";
+const INACTIVE_LINK = "text-muted-foreground hover:text-foreground";
 
 const LOGO_LINK =
   "flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1";
@@ -38,6 +39,7 @@ export function LeftNav({
 }: LeftNavProps) {
   const pathname = usePathname();
   const { count: unreadCount } = useInboxUnread();
+  const rememberedHref = useRememberedHref();
 
   const isRail = variant === "rail";
   // The desktop rail is permanently condensed to icons; only the mobile drawer
@@ -54,7 +56,7 @@ export function LeftNav({
     return (
       <li key={section.key}>
         <Link
-          href={section.href}
+          href={rememberedHref(section.href)}
           aria-label={
             unread > 0
               ? `${section.label}, ${unread} unread`
@@ -102,8 +104,8 @@ export function LeftNav({
         }`}
       >
         <Link
-          href="/leads"
-          aria-label="Levyr — People"
+          href="/dashboard"
+          aria-label="Levyr — Dashboard"
           onClick={onNavigate}
           className={LOGO_LINK}
         >

@@ -63,8 +63,8 @@ function renderLead(lead: AudienceLead) {
  * POST /api/sequences/:id/preview — renders every step for the eligible leads.
  *
  * Caps: at most `PREVIEW_LEAD_CAP` leads, `PREVIEW_STEP_CAP` steps, and
- * `PREVIEW_RENDER_CAP` total renders. Blocked and suppressed leads are never
- * rendered. There is no tracking pixel and no opt-out line in a preview.
+ * `PREVIEW_RENDER_CAP` total renders. Blocked leads are never
+ * rendered. There is no tracking pixel in a preview.
  */
 export async function POST(
   request: Request,
@@ -175,7 +175,7 @@ export async function POST(
             lead: renderLead(lead),
             subjectOverride,
             bodyOverride: override?.body ?? step.body_override,
-            // Previews never carry a tracking pixel or opt-out URL.
+            // Previews never carry a tracking pixel.
             pixelUrl: null,
           });
 
@@ -211,6 +211,14 @@ export async function POST(
             error: null,
           });
         } catch (error) {
+          if (!(error instanceof RenderError)) {
+            // A crash, not a content problem: keep the trace, which names code
+            // and not the recipient.
+            console.error(
+              "preview render crashed:",
+              error instanceof Error ? error.stack : "unknown_error",
+            );
+          }
           emails.push({
             ...common,
             base_subject: "",

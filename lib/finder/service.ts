@@ -77,8 +77,12 @@ export async function lookupEmailCached(
         hunter_status: result.status,
         provider: provider.name,
       });
-    } catch {
+    } catch (error) {
       // The lookup still succeeded; a cache write is not worth failing it.
+      console.error(
+        "lookupEmailCached cache write failed:",
+        error instanceof Error ? error.name : "unknown error",
+      );
     }
   }
 

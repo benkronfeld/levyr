@@ -128,7 +128,7 @@ export function PriorityCell({ priority, leadName, onSelect }: PriorityCellProps
               onClick={() => {
                 void choose(value);
               }}
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-accent disabled:opacity-50"
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-muted-foreground hover:text-foreground disabled:opacity-50"
             >
               <span
                 aria-hidden="true"

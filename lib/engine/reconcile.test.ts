@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/gmail/client", () => ({ findMessageByRfc822Id: vi.fn() }));
+vi.mock("@/lib/gmail/sent", () => ({ findSentMessage: vi.fn(), readSentMessageId: vi.fn() }));
 vi.mock("@/lib/spike/access", () => ({ getMailboxAccess: vi.fn() }));
 vi.mock("@/lib/engine/after-send", () => ({
   markSentAndAdvance: vi.fn(),
@@ -15,26 +16,31 @@ vi.mock("@/lib/supabase/messages", () => ({
   clearAfterSendPending: vi.fn(),
   failMessage: vi.fn(),
   getAfterSendPendingMessages: vi.fn(),
-  getClaimedMessageByRfc822Id: vi.fn(),
+  getClaimedMessageById: vi.fn(),
+  getMessageById: vi.fn(),
   getStuckSendingMessages: vi.fn(),
   MAX_RECONCILE_ATTEMPTS: 3,
   markMessageSent: vi.fn(),
   recordReconcileAttempt: vi.fn(),
+  setMessageRfc822Id: vi.fn(),
 }));
 
 import { markSentAndAdvance } from "@/lib/engine/after-send";
 import { findMessageByRfc822Id } from "@/lib/gmail/client";
 import { GmailApiError } from "@/lib/gmail/errors";
+import { findSentMessage, readSentMessageId } from "@/lib/gmail/sent";
 import { getMailboxAccess } from "@/lib/spike/access";
 import {
   clearAfterSendPending,
-  getClaimedMessageByRfc822Id,
+  getClaimedMessageById,
+  getMessageById,
   getStuckSendingMessages,
   markMessageSent,
   recordReconcileAttempt,
+  setMessageRfc822Id,
 } from "@/lib/supabase/messages";
 
-import { reconcileStuckMessages } from "./reconcile";
+import { reconcileStuckMessage, reconcileStuckMessages } from "./reconcile";
 
 const ROW = {
   id: "message-1",
@@ -55,9 +61,9 @@ beforeEach(() => {
     mailbox: { signature: null },
   } as unknown as Awaited<ReturnType<typeof getMailboxAccess>>);
   vi.mocked(recordReconcileAttempt).mockResolvedValue(1);
-  vi.mocked(getClaimedMessageByRfc822Id).mockResolvedValue(null);
-  vi.mocked(markSentAndAdvance).mockResolvedValue(undefined);
-  vi.mocked(markMessageSent).mockResolvedValue(undefined);
+  vi.mocked(getClaimedMessageById).mockResolvedValue(null);
+  vi.mocked(markSentAndAdvance).mockResolvedValue(true);
+  vi.mocked(markMessageSent).mockResolvedValue(true);
   vi.mocked(clearAfterSendPending).mockResolvedValue(undefined);
 });
 
@@ -102,10 +108,10 @@ describe("reconcileStuckMessages", () => {
       id: "gmail-1",
       threadId: "thread-1",
     });
-    vi.mocked(getClaimedMessageByRfc822Id).mockResolvedValue({
+    vi.mocked(getClaimedMessageById).mockResolvedValue({
       messageId: "message-1",
     } as unknown as Awaited<
-      ReturnType<typeof getClaimedMessageByRfc822Id>
+      ReturnType<typeof getClaimedMessageById>
     >);
 
     const result = await reconcileStuckMessages();
@@ -132,10 +138,10 @@ describe("reconcileStuckMessages", () => {
       id: "gmail-1",
       threadId: "thread-1",
     });
-    vi.mocked(getClaimedMessageByRfc822Id).mockResolvedValue({
+    vi.mocked(getClaimedMessageById).mockResolvedValue({
       messageId: "message-1",
     } as unknown as Awaited<
-      ReturnType<typeof getClaimedMessageByRfc822Id>
+      ReturnType<typeof getClaimedMessageById>
     >);
     vi.mocked(markSentAndAdvance).mockRejectedValue(new Error("db down"));
 
@@ -150,7 +156,7 @@ describe("reconcileStuckMessages", () => {
       id: "gmail-1",
       threadId: "thread-1",
     });
-    vi.mocked(getClaimedMessageByRfc822Id).mockRejectedValue(
+    vi.mocked(getClaimedMessageById).mockRejectedValue(
       new Error("transient read"),
     );
 
@@ -169,5 +175,53 @@ describe("reconcileStuckMessages", () => {
     const result = await reconcileStuckMessages();
 
     expect(result).toEqual({ reconciled: 0, failed: 1, pending: 0 });
+  });
+});
+
+describe("reconcileStuckMessages when Gmail replaced the Message-ID", () => {
+  it("finds the send in Sent and stores Gmail's id", async () => {
+    vi.mocked(getStuckSendingMessages).mockResolvedValue([
+      { ...ROW, to_email: "jane@acme.com", claimed_at: "2026-12-26T05:49:00Z" },
+    ]);
+    vi.mocked(findMessageByRfc822Id).mockResolvedValue(null);
+    vi.mocked(findSentMessage).mockResolvedValue({ id: "g1", threadId: "t1" });
+    vi.mocked(readSentMessageId).mockResolvedValue("<real@mail.gmail.com>");
+    vi.mocked(getClaimedMessageById).mockResolvedValue({ messageId: "message-1" } as never);
+    vi.mocked(setMessageRfc822Id).mockResolvedValue(undefined);
+
+    await expect(reconcileStuckMessages()).resolves.toMatchObject({ reconciled: 1 });
+    expect(findSentMessage).toHaveBeenCalledWith("token", {
+      to: "jane@acme.com",
+      subject: "Subject",
+      around: new Date("2026-12-26T05:49:00Z"),
+    });
+    expect(setMessageRfc822Id).toHaveBeenCalledWith("message-1", "<real@mail.gmail.com>");
+  });
+});
+
+describe("reconcileStuckMessage", () => {
+  it.each([
+    ["a missing row", null],
+    ["a row that is not sending", { ...ROW, status: "sent", claimed_at: "2020-01-01T00:00:00Z" }],
+    ["a row claimed moments ago", { ...ROW, status: "sending", claimed_at: new Date().toISOString() }],
+    ["a row with no claim time", { ...ROW, status: "sending", claimed_at: null }],
+  ])("leaves %s alone", async (_, row) => {
+    vi.mocked(getMessageById).mockResolvedValue(row as never);
+
+    await expect(reconcileStuckMessage("message-1")).resolves.toBeNull();
+    expect(getMailboxAccess).not.toHaveBeenCalled();
+  });
+
+  it("does not stop the enrollment when the row was resolved elsewhere", async () => {
+    vi.mocked(getMessageById).mockResolvedValue({
+      ...ROW,
+      status: "sending",
+      claimed_at: "2020-01-01T00:00:00Z",
+    } as never);
+    vi.mocked(findMessageByRfc822Id).mockResolvedValue({ id: "g1", threadId: "t1" });
+    vi.mocked(markMessageSent).mockResolvedValue(false);
+
+    await expect(reconcileStuckMessage("message-1")).resolves.toBe("pending");
+    expect(clearAfterSendPending).not.toHaveBeenCalled();
   });
 });

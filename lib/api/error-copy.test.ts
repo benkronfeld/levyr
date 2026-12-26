@@ -21,6 +21,17 @@ describe("friendlyApiErrorPayload", () => {
     ).toBe("Enter a name.");
   });
 
+  it("tells the assistant's failures apart", () => {
+    const copy = [
+      "chat_unavailable",
+      "chat_unreachable",
+      "chat_not_configured",
+      "chat_key_rejected",
+    ].map((error) => friendlyApiErrorPayload({ error }));
+    expect(new Set(copy).size).toBe(4);
+    expect(copy[1]).toContain("Could not connect to DeepSeek");
+  });
+
   it("maps known codes to human copy", () => {
     expect(friendlyApiErrorPayload({ error: "list_not_found" })).toBe(
       "That list no longer exists.",
@@ -29,25 +40,25 @@ describe("friendlyApiErrorPayload", () => {
       "That folder is no longer available.",
     );
     expect(friendlyApiErrorPayload({ error: "lead_in_enrollments" })).toBe(
-      "This lead has already been emailed in a sequence that is still running and cannot be deleted.",
+      "This lead has already been emailed in a signal that is still running and cannot be deleted.",
     );
     expect(friendlyApiErrorPayload({ error: "template_not_found" })).toBe(
       "That template no longer exists.",
     );
     expect(friendlyApiErrorPayload({ error: "template_in_use" })).toBe(
-      "This template is used by a sequence step and cannot be deleted.",
+      "This template is used by a signal step and cannot be deleted.",
     );
   });
 
   it("maps sequence codes to human copy", () => {
     expect(friendlyApiErrorPayload({ error: "sequence_not_found" })).toBe(
-      "That sequence no longer exists.",
+      "That signal no longer exists.",
     );
     expect(friendlyApiErrorPayload({ error: "sequence_not_draft" })).toBe(
-      "This sequence has launched and can no longer be edited. Pause or resume it instead.",
+      "This signal has launched and can no longer be edited. Pause or resume it instead.",
     );
     expect(friendlyApiErrorPayload({ error: "sequence_not_active" })).toBe(
-      "This sequence is not active.",
+      "This signal is not active.",
     );
     expect(friendlyApiErrorPayload({ error: "sequence_no_mailbox" })).toBe(
       "Choose a sending mailbox before launching.",
@@ -70,9 +81,6 @@ describe("friendlyApiErrorPayload", () => {
   });
 
   it("maps inbox reply codes to human copy", () => {
-    expect(friendlyApiErrorPayload({ error: "recipient_suppressed" })).toBe(
-      "That address is on the suppression list and cannot be emailed.",
-    );
     expect(friendlyApiErrorPayload({ error: "reply_unknown" })).toBe(
       "We couldn't confirm whether this reply was sent. Press Send again to re-check; use Start over only if you have confirmed it was not sent.",
     );

@@ -11,7 +11,7 @@
  *     when their denominator is empty.
  */
 
-import type { SequenceMetrics } from "./types";
+import type { SequenceListRow, SequenceMetrics } from "./types";
 
 /** The message slice the aggregator needs; `sequence_id` comes from the loader. */
 export interface SequenceMetricMessage {
@@ -93,4 +93,50 @@ export function computeSequenceMetrics(
   }
 
   return metrics;
+}
+
+/** All-time totals across every sequence, for the strip above the list. */
+export interface SequenceOverviewSummary {
+  active: number;
+  scheduled: number;
+  sent: number;
+  open_rate: number | null;
+  reply_rate: number | null;
+}
+
+/**
+ * Sums the per-sequence counts and derives the rates from those sums, so a
+ * one-send sequence never weighs as much as a large one.
+ *
+ * "Active" is the table's Status column (`listStatus` in
+ * `components/sequences/sequence-status-badge.tsx`): launched, not completed,
+ * and the progression bar not yet full. Paused sequences count.
+ */
+export function summarizeSequences(
+  rows: readonly SequenceListRow[],
+): SequenceOverviewSummary {
+  let active = 0;
+  let scheduled = 0;
+  let sent = 0;
+  let opened = 0;
+  let sentEnrollments = 0;
+  let repliedEnrollments = 0;
+
+  for (const { status, progression, metrics } of rows) {
+    if (status === "active" && !progression.complete) active += 1;
+    scheduled += metrics.scheduled;
+    sent += metrics.sent;
+    opened += metrics.opened;
+    sentEnrollments += metrics.sent_enrollments;
+    repliedEnrollments += metrics.replied_enrollments;
+  }
+
+  return {
+    active,
+    scheduled,
+    sent,
+    open_rate: sent === 0 ? null : opened / sent,
+    reply_rate:
+      sentEnrollments === 0 ? null : repliedEnrollments / sentEnrollments,
+  };
 }

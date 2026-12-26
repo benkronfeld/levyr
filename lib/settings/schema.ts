@@ -1,19 +1,16 @@
 /**
- * Settings and suppression request schemas shared by the settings UI and the
+ * Settings request schemas shared by the settings UI and the
  * API routes. Client-safe: no server-only imports.
  */
 
 import { z } from "zod";
 
-import { paginationSchema } from "@/lib/pagination";
 import { hasTemplateBodyContent } from "@/lib/templates/body";
 
 export const SETTINGS_CAP_MIN = 0;
 export const SETTINGS_CAP_MAX = 1000;
 export const SETTINGS_GAP_MIN_SECONDS = 15;
 export const SETTINGS_GAP_MAX_SECONDS = 3600;
-
-const singleLine = (value: string) => !/[\r\n]/.test(value);
 
 /** True when `Intl.DateTimeFormat` accepts the zone name. */
 export function isValidTimezone(value: string): boolean {
@@ -167,73 +164,6 @@ export const mailboxUpdateSchema = z
     { message: "Provide a daily cap or signature." },
   );
 
-export const SUPPRESSION_REASONS = ["unsubscribe", "bounce", "manual"] as const;
-export type SuppressionReason = (typeof SUPPRESSION_REASONS)[number];
-
-/** Trim and lowercase an email before storing it in the citext column. */
-export function normalizeSuppressionEmail(input: string): string {
-  return input.trim().toLowerCase();
-}
-
-/**
- * Normalizes a user-entered domain: strips a scheme, a protocol-relative
- * prefix, the path/query/fragment, leading `@` signs, a port, and trailing
- * dots, then lowercases the rest. `https://@Example.com/path` -> `example.com`.
- */
-export function normalizeSuppressionDomain(input: string): string {
-  let value = input.trim();
-  value = value.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "");
-  value = value.replace(/^\/\//, "");
-  value = value.split(/[/?#]/, 1)[0] ?? "";
-  value = value.replace(/^@+/, "");
-  value = value.replace(/:\d+$/, "");
-  value = value.replace(/\.+$/, "");
-  return value.toLowerCase();
-}
-
-const suppressionEmailSchema = z
-  .string()
-  .trim()
-  .transform((value) => value.toLowerCase())
-  .pipe(z.email("Enter a valid email address.").max(320));
-
-const suppressionDomainSchema = z
-  .string()
-  .trim()
-  .refine(singleLine, "Domain must be a single line.")
-  .transform(normalizeSuppressionDomain)
-  .refine((value) => value.length <= 253, "Domain is too long.")
-  .refine((value) => value !== "", "Enter a domain.")
-  .refine(
-    (value) => !/[\s/@]/.test(value),
-    "Enter a domain without spaces, slashes, or @.",
-  );
-
-/** Exactly one of `email` or `domain`; `reason` defaults to a manual add. */
-export const suppressionCreateSchema = z
-  .object({
-    email: suppressionEmailSchema.optional(),
-    domain: suppressionDomainSchema.optional(),
-    reason: z.enum(SUPPRESSION_REASONS).default("manual"),
-  })
-  .refine(
-    (value) =>
-      (value.email !== undefined) !== (value.domain !== undefined),
-    {
-      message: "Provide either an email or a domain, not both.",
-      path: ["email"],
-    },
-  );
-
-/** Suppression list query: pagination plus an optional search term. */
-export const suppressionQuerySchema = z
-  .object({
-    q: z.string().trim().max(100, "Search is too long.").optional(),
-  })
-  .extend(paginationSchema.shape);
-
 export type SettingsUpdateInput = z.infer<typeof settingsUpdateSchema>;
 export type MailboxCapInput = z.infer<typeof mailboxCapSchema>;
 export type MailboxUpdateInput = z.infer<typeof mailboxUpdateSchema>;
-export type SuppressionCreateInput = z.infer<typeof suppressionCreateSchema>;
-export type SuppressionQueryInput = z.infer<typeof suppressionQuerySchema>;

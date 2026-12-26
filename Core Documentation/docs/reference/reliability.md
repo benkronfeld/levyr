@@ -1,144 +1,84 @@
-# Reliability, observability, and failure-proofing (planned — M9)
+# Reliability runbook (M17)
 
-> **Purpose:** Make Levyr safe to run real networking through: every background job proves it ran, every silent breakage becomes visible, safety invariants are checked continuously, and recovery can never resend an email.
+> **Purpose:** what to do when Levyr stops working, or says it has.
 >
-> **Scope:** Requirements and the planned design for M9. It describes what will be built, not what exists. The milestone criteria are in spec §1.6 M9; status lives in `project_status.md`. This document does not change the production app, schema, or deployment until M9 starts.
->
-> **Status:** Planned; not implemented. M9 comes after M8 and before the demo site.
+> **Status:** built locally, not deployed or verified. Its migrations are applied to the linked project (2026-12-26). The milestone criteria are spec §1.6 M17; status lives in `project_status.md`.
 
-## What "reliable" means here
+Start at **Settings → Health** (`/settings/health`). A banner appears on every page while something is wrong.
 
-Levyr replaces a hosted outreach platform, so reliability has to be based on evidence, not on the happy path. Five properties define M9:
+## Never do this
 
-1. **No silent failure.** Every scheduled job and every send/poll outcome leaves a durable record. A job that stops firing, crashes, or does nothing is distinguishable from one that worked.
-2. **No unsafe recovery.** No path — automatic or manual — resends an email whose delivery is unknown. Reconciliation by RFC 822 Message-ID comes first.
-3. **Visible degradation.** A paused mailbox, stale job, stalled sequence, or broken invariant shows in the app before Ben notices missing follow-ups.
-4. **Fast diagnosis.** One Health surface answers: are sends going out, is tracking working, what broke last, and what should I do.
-5. **Recoverable data.** Backup retention is confirmed, a restore is rehearsed, and the steps are written down.
+- Never resend an email by hand because its row says `failed` or `sending`. Use the recovery action: it looks in Gmail first.
+- Never set a message back to `scheduled` with SQL.
+- Never change `TOKEN_ENCRYPTION_KEY`. Stored Gmail tokens become unreadable.
+- Never email a contact who replied or bounced.
 
-## Failure model
+## How problems show
 
-| Failure | Blind spot today | M9 response |
+| Record | What it is |
+|---|---|
+| `cron_runs` | One row per tick and poll: start, finish, outcome, counters, error code. Kept 30 days |
+| `app_errors` | One row per distinct problem, with a count and first/last seen. No email content or tokens |
+| `recovery_actions` | Every recovery attempt and its outcome (done, refused, error) |
+
+Thresholds (`lib/health/thresholds.ts`):
+
+| Check | Value |
+|---|---|
+| Tick: warn / alert | 5 / 10 minutes without success |
+| Poll: warn / alert | 15 / 30 minutes without success |
+| Stuck `sending`, or follow-up not scheduled after a send | 20 minutes |
+| Overdue scheduled email | 30 minutes past due with nothing allowing a wait |
+| Repeated send failures | 3 in an hour |
+| Repeat alert | at most once per 6 hours until acknowledged |
+
+## Alerts
+
+An email to `OWNER_EMAIL`, sent from any active mailbox. It does not count against the daily cap and has no tracking pixel. **Acknowledge** stops repeats; **Resolve** closes the row. Closed problems that are still true open again.
+
+**No email arrives** if every mailbox or Gmail itself is down, or if both cron jobs stop together. Only the banner shows those, so open the app if mail seems quiet.
+
+## Failures and what to do
+
+| You see | Likely cause | Do this |
 |---|---|---|
-| The tick stops firing (job disabled, URL or secret changed) | The queue silently stalls; only Supabase/Vercel logs show it | Tick heartbeat, stale-heartbeat banner, alert |
-| The tick runs but throws on every run | No in-app trace | Failed `cron_runs` row with the error, alert |
-| The poll stops firing or stops advancing its cursor | Replies go unrecorded, so sequences keep running | Poll heartbeat, cursor-lag check, invariant findings, weekly canary |
-| The poll runs but matching or classification regresses | Silent until a reply is missed | Error log, invariant findings, canary, fault-injection tests |
-| A send outcome is ambiguous | Reconciled in code, but only visible in logs | Error log and Health rows for stuck/failed messages |
-| A sequence stalls (`after_send_pending` stuck, no next message, past-due row) | Only visible by inspecting SQL | Invariant checks and Health queue state |
-| A mailbox is paused for a revoked token | Visible in Settings, but only if Ben looks | Alert, app-shell banner |
-| A message is sent twice | Unique `(enrollment_id, step_id)` and RFC 822 reconciliation exist | Independent duplicate-send invariant that reports any violation |
-| The database is lost or corrupted | Supabase backups exist but are unverified | Restore rehearsal and a documented recovery runbook |
+| "Sending has stopped running" | cron-job.org job disabled, wrong URL or secret, or the deploy is failing | Check the job's history on cron-job.org, then the Vercel function logs for `/api/cron/tick`. `CRON_SECRET` must match |
+| "Reply checking has stopped running" | Same, for `/api/cron/poll` | Same checks. Then **Check for replies now**. Until it runs, follow-ups can go to people who replied, so disable the tick job if it will take long |
+| Job runs but fails | Database or Gmail error | Read the error code on the Health page and the Vercel log for that time |
+| A mailbox is paused | Google revoked or expired the token | **Reconnect** (normal Google sign-in). The queue and daily cap are kept |
+| Email stuck in `sending` | The send's result was lost | **Reconcile**. Found in Gmail: recorded as sent. Not confirmed: left alone, then marked `failed` after the attempt limit. Nothing is resent |
+| Email `failed` | Gmail rejected it, or it could not be confirmed | Fix the cause, then **Requeue** |
+| Contact stopped but should continue | A failure or a manual stop | **Reactivate**, or **Requeue** if the step's row is `failed` |
+| Active contact who replied or bounced | A race or a missed poll | Stop them in the sequence. Check the poll is running |
+| Scheduled email to a bounced address | Same address in another sequence | Stop that enrollment |
+| Same Gmail message recorded twice | A bug | Look in the mailbox's Sent folder to see whether two emails went out. Do not dismiss until you know |
 
-## Planned design
+## What recovery refuses
 
-### New durable state
+Requeue and reactivate change nothing when:
 
-Three additive tables (final names settled at implementation):
+- Gmail cannot be read completely;
+- Gmail or the database shows a reply or bounce from the address;
+- Gmail holds an unrecorded email to the address sent since the contact was enrolled (a requeue records it as sent instead, only when exactly one matches the stored subject or Message-ID);
+- the contact was deleted, has no address, or is active in another sequence;
+- the sequence cannot send or is paused, the mailbox is not active, or an earlier send is unresolved.
 
-- **`cron_runs`** — one row per tick and poll run: job, run id, started at, finished at, outcome, counters (claimed/sent/processed/events), error code, safe error message. A start without a finish is itself a signal (hung run). Rows older than 30 days are purged.
-- **`app_errors`** — deduplicated operational errors: scope, code, safe message, structured context without secrets or email content, occurrence count, first/last seen, resolved at. Unresolved rows drive the Health page and alerts.
-- **`recovery_actions`** — audit trail for manual recovery: action, target table/id, detail, outcome, timestamp. Written by the server only.
+After a requeue finds the email already sent, the contact stays stopped until you reactivate them. None of the actions sends anything itself: the tick does, inside the send window.
 
-M9 changes no existing table unless an implementation check finds a missing index on the health queries; any such change is additive and migration-only.
+## Backup and restore
 
-### Heartbeats and thresholds
+1. In the Supabase dashboard, open **Database → Backups** and record what the plan actually keeps. The free plan may keep none; if so, take your own dumps: `npx supabase db dump --data-only -f backup.sql` (and `-f schema.sql` without `--data-only`). Store them outside the repo: they contain contacts and email bodies.
+2. Rehearse into a local or scratch database, never production. Apply the migrations, load the data dump, then check row counts, one contact's enrollment → message → event chain, that signed-out reads return nothing, and that the app reads the data.
+3. For a real restore, first disable both cron jobs. A restore rewinds the database but not Gmail: emails sent since the backup look unsent and would be sent again. Before re-enabling the tick, run the poll, then compare each mailbox's Sent folder since the backup with the queued rows, and record or stop every match.
+4. Record the date, how long it took, and the newest data recovered.
 
-- The tick writes a `cron_runs` row at start and completes it at finish, every run, including runs that find nothing due.
-- The poll does the same per run, with per-mailbox counters and the current `history_id`.
-- Warning thresholds: tick silent for 5 minutes, poll silent for 15 minutes. Alert thresholds: 10 and 30 minutes. The thresholds are constants in one module and shown in the UI, not scattered through the code.
-- Durations, counters, and error codes are displayed; raw logs remain the debugging detail.
+## Tests
 
-### Health surface
+Fault-injection tests (`*.fault.test.ts`, `time-window.dst.test.ts`) cover lost send results, a crash between claim and send, duplicate poll delivery, an expired history cursor, a bounce race and DST. Concurrent claiming and the daily cap live in SQL: with a local Supabase and no scheduled messages, run `LOCAL_SUPABASE_SERVICE_ROLE_KEY=... node scripts/check-claim-concurrency.mjs`.
 
-A **Health** page under Settings (Settings is already the operational surface) plus a compact app-shell banner that appears only when something is wrong. Sections:
+## Acceptance, on the deployed app
 
-| Section | Shows |
-|---|---|
-| Jobs | Last success, last failure, duration, counters, stale warning per job |
-| Queue | Due now, overdue, stuck `sending`, `after_send_pending`, `failed`, stopped enrollments, next send per mailbox |
-| Errors | Unresolved deduplicated errors, occurrence counts, first/last seen, dismiss/resolve |
-| Invariants | Last check time and any current findings |
-| Mailboxes | Status, token age, last successful send/check |
-| Backups | Last confirmed backup and the restore-runbook link |
-
-Every count links to the affected records (or a filtered view) so the page is a starting point, not a dead end.
-
-### Invariant checks
-
-A fast SQL-backed check runs at the end of each tick (or hourly if the cost grows) and reports findings without repairing them:
-
-1. A scheduled or active send to a suppressed email or domain.
-2. An active enrollment whose lead has replied, bounced, or unsubscribed.
-3. A duplicate send for the same `(enrollment_id, step_id)`, or the same `gmail_message_id` on more than one sent row.
-4. A scheduled message whose `scheduled_at` is in the past beyond the tolerance.
-5. An active enrollment with no scheduled or sending next message.
-6. A `sending` row older than the reconciliation window.
-7. An `after_send_pending` row older than the tolerance.
-
-Each finding is written to `app_errors` with a dedupe key (so a persistent violation counts once), shown on the Health page, and covered by a unit test that seeds the violation and asserts detection. Findings are data; repairs happen only through recovery controls, never by an automatic rewrite.
-
-### Alerting
-
-- The alert transport must not depend on the failing component. **Recommended:** an owner-only webhook (for example a personal ntfy or Telegram bot) configured by an optional `ALERT_WEBHOOK_URL`. Sending a self-email through Gmail is a fallback only, because Gmail is exactly the component that may be down.
-- One alert per dedupe key until acknowledged, with a bounded repeat interval (for example once per six hours). No alert storms.
-- Content: what failed, when, the dedupe key/finding id, and the runbook link. Never message bodies, recipient content, or tokens.
-- The in-app banner remains until the condition clears or is acknowledged; it is not silently dismissible while the failure is active.
-
-### Recovery controls
-
-| Action | Safety rule |
-|---|---|
-| Requeue a `failed` message | Only after a Gmail Sent check by RFC 822 id proves it was never sent; otherwise mark it sent |
-| Reset a stuck `sending` row | Run the same reconciliation as the tick first; found → sent, not found → increment per policy |
-| Re-run the poll from the last good cursor | Idempotent event writes (`events.source_message_id`) make this safe |
-| Reconnect a paused mailbox | Normal OAuth flow; preserves the daily cap and queue position |
-| Reactivate a stopped enrollment | Explicit confirmation; refuses when the lead is suppressed, replied, or bounced; schedules the next step inside the valid window |
-
-Every action requires the owner session, is written to `recovery_actions`, and has no "send now" or "resend" variant. Raw SQL and token-key changes are never exposed in the UI.
-
-### Backups and restore
-
-- Confirm the Supabase plan's backup retention and what it covers.
-- Rehearse one restore into a scratch/local database from a dump, then verify row counts, a sample enrollment/message/event chain, RLS behavior, and that the restored app can read.
-- Document the steps, expected duration, and recovery point objective in the runbook. Note explicitly that Gmail-side state (sent mail, history cursors) is not restored by a database restore.
-
-### Weekly canary (open decision)
-
-A canary proves sending and tracking end to end: send one message from the owner's mailbox to an address Ben controls, reply to it, and confirm the poll records the reply and stops the enrollment. It costs one send and should be weekly or on demand. It is the only check that proves classification and matching still work against real Gmail.
-
-### Tests
-
-Fault-injection coverage for the failure paths that matter:
-
-- A 5xx or timeout after a successful Gmail send never resends and reconciles to `sent`.
-- A crash between claim and send leaves a `sending` row that reconciliation resolves without a second send.
-- Duplicate poll delivery writes one event.
-- Concurrent ticks return different messages and keep the daily cap and gap.
-- An expired history cursor falls back to the sweep and resumes.
-- A suppression race returns 409 and blocks the send.
-- A stale heartbeat, a stalled `after_send_pending` row, and each invariant violation are detected and surfaced.
-- Timezone/DST boundaries for send windows, weekdays, and daily caps.
-
-## Acceptance checklist
-
-Mirrors spec §1.6 M9; each item is verified on the deployed Vercel app:
-
-- [ ] Tick and poll heartbeats exist; a stale job produces a banner and an alert.
-- [ ] The Health page shows jobs, queue, errors, invariants, mailboxes, and backup status with links to records.
-- [ ] Deduplicated errors are logged without secrets or email content and can be resolved.
-- [ ] Each invariant is detected from a seeded violation and has a test.
-- [ ] Alerts reach Ben independently of the failing component, deduplicated until acknowledged.
-- [ ] Recovery actions refuse to resend and are audit-logged.
+- [ ] A stale job produces a banner and an alert email.
+- [ ] The Health page shows jobs, queue, errors, checks and mailboxes, with links to records.
 - [ ] Backup retention is confirmed and one restore is rehearsed.
-- [ ] Fault-injection tests pass.
-- [ ] The runbook is written and linked from the Health page.
-- [ ] A clean week on production ends with no stale heartbeat and no unresolved invariant finding.
-
-## Open decisions (resolve when M9 starts)
-
-- **Alert transport:** owner-only webhook (recommended) versus Gmail self-email versus both. Any choice adds at most one optional secret.
-- **Canary:** include it in M9 or leave it as an on-demand recovery check.
-- **Health route:** `/settings/health` versus a dedicated `/status` page. Settings is recommended because sign-out and operational controls already live there.
-- **Third-party error tracking:** stay database-only (recommended for a single-user app) or add a hosted tracker such as Sentry.
-- **Retention:** how long to keep `cron_runs`, `app_errors`, and `recovery_actions` (30 days for runs is the default assumption).
+- [ ] A clean week: no stale job and no unresolved check finding.

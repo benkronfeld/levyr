@@ -13,6 +13,8 @@ import {
   sanitizeSearchTerm,
 } from "@/lib/lists/search";
 import { pageRange, totalPages } from "@/lib/pagination";
+import { normalizeCompanyName } from "@/lib/profile/match";
+import { selectInBatches } from "@/lib/supabase/batch";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { getList } from "@/lib/supabase/lists";
 import { DataError, isForeignKeyViolation } from "@/lib/supabase/pg-errors";
@@ -20,11 +22,8 @@ import { getTag } from "@/lib/supabase/tags";
 import { compareTags, type Tag } from "@/lib/tags/types";
 
 const COMPANY_FIELDS =
-  "id,name,website,location,size,bio,logo_url,created_at," +
+  "id,name,website,location,industry,size,linkedin_url,bio,logo_url,created_at," +
   "company_tags(tag_id,tags(id,name,color))";
-
-/** Inner join so the list filter also limits the returned rows. */
-const COMPANY_IN_LIST_FIELDS = `${COMPANY_FIELDS},company_list_members!inner(list_id,position)`;
 
 /** PostgREST caps a response at 1,000 rows; this read pages past it. */
 const READ_PAGE_SIZE = 1_000;
@@ -45,7 +44,9 @@ interface CompanyRecord {
   name: string;
   website: string | null;
   location: string | null;
+  industry: string | null;
   size: string | null;
+  linkedin_url: string | null;
   bio: string | null;
   logo_url: string | null;
   created_at: string;
@@ -75,7 +76,9 @@ function hydrateCompany(record: CompanyRecord, listIds: readonly string[]): Comp
     name: record.name,
     website: record.website,
     location: record.location,
+    industry: record.industry,
     size: record.size,
+    linkedin_url: record.linkedin_url,
     bio: record.bio,
     logo_url: record.logo_url,
     created_at: record.created_at,
@@ -96,27 +99,18 @@ async function getListIdsForCompanies(
   const result = new Map<string, string[]>();
   if (ids.length === 0) return result;
 
-  const rows: { company_id: string; list_id: string }[] = [];
-  for (let from = 0; ; from += READ_PAGE_SIZE) {
-    const { data, error } = await supabaseAdmin()
-      .from("company_list_members")
-      .select("company_id,list_id")
-      .in("company_id", ids)
-      .order("company_id")
-      .order("list_id")
-      .range(from, from + READ_PAGE_SIZE - 1);
-
-    if (error) {
-      throw new Error(`getListIdsForCompanies failed: ${error.message}`);
-    }
-
-    const page = (data ?? []) as unknown as {
-      company_id: string;
-      list_id: string;
-    }[];
-    rows.push(...page);
-    if (page.length < READ_PAGE_SIZE) break;
-  }
+  const rows = await selectInBatches<{ company_id: string; list_id: string }>(
+    ids,
+    "getListIdsForCompanies",
+    (batch, from, to) =>
+      supabaseAdmin()
+        .from("company_list_members")
+        .select("company_id,list_id")
+        .in("company_id", batch)
+        .order("company_id")
+        .order("list_id")
+        .range(from, to),
+  );
 
   for (const row of rows) {
     const current = result.get(row.company_id);
@@ -145,28 +139,31 @@ export async function listCompanies(
 ): Promise<CompanyPage> {
   const { from, to } = pageRange(input.page, input.pageSize);
 
+  // Read from the membership side: `position` lives there, and ordering an
+  // embedded table would only sort the embed, not the companies.
   let query = supabaseAdmin()
-    .from("companies")
-    .select(COMPANY_IN_LIST_FIELDS, { count: "exact" })
-    .eq("company_list_members.list_id", input.listId);
+    .from("company_list_members")
+    .select(`position,companies!inner(${COMPANY_FIELDS})`, { count: "exact" })
+    .eq("list_id", input.listId);
 
   const term = input.q ? sanitizeSearchTerm(input.q) : null;
   if (term !== null) {
-    query = query.or(buildOrIlikeFilter(COMPANY_SEARCH_COLUMNS, term));
+    query = query.or(buildOrIlikeFilter(COMPANY_SEARCH_COLUMNS, term), {
+      referencedTable: "companies",
+    });
   }
 
   const { data, error, count } = await query
-    .order("position", {
-      referencedTable: "company_list_members",
-      ascending: true,
-    })
-    .order("created_at", { ascending: false })
-    .order("id", { ascending: false })
+    .order("position", { ascending: true, nullsFirst: false })
+    .order("companies(created_at)", { ascending: false })
+    .order("companies(id)", { ascending: false })
     .range(from, to);
 
   if (error) throw new Error(`listCompanies failed: ${error.message}`);
 
-  const records = (data ?? []) as unknown as CompanyRecord[];
+  const records = (
+    (data ?? []) as unknown as { companies: CompanyRecord }[]
+  ).map((member) => member.companies);
   const listIdsByCompany = await getListIdsForCompanies(
     records.map((record) => record.id),
   );
@@ -183,6 +180,108 @@ export async function listCompanies(
     total,
     total_pages: totalPages(total, input.pageSize),
   };
+}
+
+/** Every company's name, and whether it is in any list. */
+async function readCompanyNames(
+  operation: string,
+): Promise<{ id: string; name: string; listed: boolean }[]> {
+  const rows: { id: string; name: string; listed: boolean }[] = [];
+  for (let from = 0; ; from += READ_PAGE_SIZE) {
+    const { data, error } = await supabaseAdmin()
+      .from("companies")
+      .select("id,name,company_list_members(list_id)")
+      .order("id")
+      .range(from, from + READ_PAGE_SIZE - 1);
+    if (error) throw new Error(`${operation} failed: ${error.message}`);
+
+    const page = (data ?? []) as unknown as {
+      id: string;
+      name: string;
+      company_list_members: unknown[] | null;
+    }[];
+    for (const { id, name, company_list_members } of page) {
+      rows.push({ id, name, listed: (company_list_members?.length ?? 0) > 0 });
+    }
+    if (page.length < READ_PAGE_SIZE) return rows;
+  }
+}
+
+/**
+ * Turns a row that only fed a company card into the company being added. What
+ * the owner typed wins; a different website discards the old bio and logo.
+ * Returns null when there is no such row.
+ */
+async function adoptUnlisted(
+  input: CompanyCreateInput,
+  logoUrl: string | null,
+): Promise<CompanyRow | null> {
+  const key = normalizeCompanyName(input.name);
+  const found = (await readCompanyNames("adoptUnlisted")).find(
+    (row) => !row.listed && normalizeCompanyName(row.name) === key,
+  );
+  if (key === "" || found === undefined) return null;
+
+  const current = await getCompany(found.id);
+  if (current === null) return null;
+  const moved =
+    Boolean(input.website) &&
+    Boolean(current.website) &&
+    input.website !== current.website;
+
+  const { error } = await supabaseAdmin()
+    .from("companies")
+    .update({
+      name: input.name,
+      website: input.website || current.website,
+      location: input.location || (moved ? null : current.location),
+      industry: input.industry || (moved ? null : current.industry),
+      size: input.size || (moved ? null : current.size),
+      linkedin_url:
+        input.linkedin_url || (moved ? null : current.linkedin_url),
+      logo_url: logoUrl ?? (moved ? null : current.logo_url),
+      created_at: new Date().toISOString(),
+      ...(moved
+        ? { bio: null, bio_sources: [], bio_generated_at: null }
+        : {}),
+    })
+    .eq("id", found.id);
+  if (error) throw new Error(`adoptUnlisted failed: ${error.message}`);
+
+  await addCompaniesToLists([found.id], [input.list_id]);
+  return getCompany(found.id);
+}
+
+/** Saved companies whose names match any of these, for the People table. */
+export async function listCompaniesByName(
+  names: readonly string[],
+): Promise<CompanyRow[]> {
+  const wanted = new Set(names.map(normalizeCompanyName));
+  wanted.delete("");
+  if (wanted.size === 0) return [];
+
+  // One record per name is enough for a card, a listed one first.
+  const chosen = new Map<string, { id: string; listed: boolean }>();
+  for (const row of await readCompanyNames("listCompaniesByName")) {
+    const key = normalizeCompanyName(row.name);
+    if (!wanted.has(key)) continue;
+    const held = chosen.get(key);
+    if (held === undefined || (row.listed && !held.listed)) {
+      chosen.set(key, row);
+    }
+  }
+  const ids = [...chosen.values()].map((row) => row.id);
+  if (ids.length === 0) return [];
+
+  const [{ data, error }, listIdsByCompany] = await Promise.all([
+    supabaseAdmin().from("companies").select(COMPANY_FIELDS).in("id", ids),
+    getListIdsForCompanies(ids),
+  ]);
+  if (error) throw new Error(`listCompaniesByName failed: ${error.message}`);
+
+  return ((data ?? []) as unknown as CompanyRecord[]).map((record) =>
+    hydrateCompany(record, listIdsByCompany.get(record.id) ?? []),
+  );
 }
 
 /** One hydrated company, or null when it does not exist. */
@@ -255,13 +354,18 @@ export async function createCompany(
     options.resolveLogo === false
       ? null
       : await fetchCompanyLogoUrl(input.website);
+  const adopted = await adoptUnlisted(input, logoUrl);
+  if (adopted !== null) return adopted;
+
   const { data, error } = await admin
     .from("companies")
     .insert({
       name: input.name,
       website: input.website,
       location: input.location,
+      industry: input.industry,
       size: input.size,
+      linkedin_url: input.linkedin_url,
       logo_url: logoUrl,
     })
     .select("id")
@@ -309,13 +413,19 @@ export async function updateCompany(
     name?: string;
     website?: string | null;
     location?: string | null;
+    industry?: string | null;
     size?: string | null;
+    linkedin_url?: string | null;
     logo_url?: string | null;
   } = {};
 
   if (input.name !== undefined) updates.name = input.name;
   if (input.location !== undefined) updates.location = input.location;
+  if (input.industry !== undefined) updates.industry = input.industry;
   if (input.size !== undefined) updates.size = input.size;
+  if (input.linkedin_url !== undefined) {
+    updates.linkedin_url = input.linkedin_url;
+  }
 
   if (input.website !== undefined) {
     updates.website = input.website;

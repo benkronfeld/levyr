@@ -6,6 +6,7 @@ import { env } from "@/lib/env";
 import { isInvalidGrant } from "@/lib/gmail/errors";
 import { refreshAccessToken } from "@/lib/gmail/oauth";
 import type { Mailbox } from "@/lib/gmail/types";
+import { recordMailboxPaused } from "@/lib/health/failures";
 import { getMailbox, setMailboxStatus } from "@/lib/supabase/mailboxes";
 
 /**
@@ -40,6 +41,7 @@ async function pauseMailbox(id: string): Promise<void> {
   } catch {
     // Best effort: the original auth error is the one worth surfacing.
   }
+  await recordMailboxPaused(id);
 }
 
 async function refreshMailbox(mailbox: Mailbox): Promise<CacheEntry> {

@@ -7,6 +7,9 @@
  * Derived from the latest enrollment; never stored on `leads` itself.
  * `not_enrolled` means the lead has no enrollment at all.
  */
+import type { CompanyLogos, CompanyRow } from "@/lib/companies/types";
+import type { PopupData } from "@/lib/profile/popup";
+
 export type SendingStatus =
   | "not_enrolled"
   | "active"
@@ -29,6 +32,8 @@ export interface LeadRow {
   job_title: string | null;
   /** The person's current city and state, for example "Boston, MA". */
   location: string | null;
+  /** Typed by hand; never filled by enrichment or autofill. */
+  phone: string | null;
   priority: LeadPriority | null;
   created_at: string;
   /** Cached three-sentence bio; null until generated on the profile card. */
@@ -39,6 +44,11 @@ export interface LeadRow {
 
 export interface LeadPage {
   leads: LeadRow[];
+  /** Saved companies these people name, for their company cards. */
+  companies?: CompanyRow[];
+  logos?: CompanyLogos;
+  /** What the profile popups show, loaded with the page. */
+  popups?: PopupData;
   page: number;
   page_size: number;
   total: number;

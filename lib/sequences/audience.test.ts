@@ -27,8 +27,7 @@ function lead(
 
 function signals(overrides: Partial<AudienceSignals> = {}): AudienceSignals {
   return {
-    suppressedEmails: new Set<string>(),
-    suppressedDomains: new Set<string>(),
+    bouncedEmails: new Set<string>(),
     activeEnrollmentLeadIds: new Set<string>(),
     lastSentAtByLeadId: new Map<string, string>(),
     ...overrides,
@@ -67,34 +66,20 @@ describe("isRecentlyEmailed", () => {
 });
 
 describe("classifyAudience", () => {
-  it("excludes suppressed emails before every other rule", () => {
+  it("blocks a bounced address before every other rule", () => {
     const result = classifyAudience(
       [lead("l1", "Jane@Example.com")],
       signals({
-        suppressedEmails: new Set(["jane@example.com"]),
+        bouncedEmails: new Set(["jane@example.com"]),
         activeEnrollmentLeadIds: new Set(["l1"]),
       }),
       NOW,
     );
 
-    expect(result.counts).toEqual({
-      included: 0,
-      warned: 0,
-      blocked: 0,
-      suppressed: 1,
-    });
-    expect(result.entries[0]?.reason).toBe("suppressed_email");
+    expect(result.counts).toEqual({ included: 0, warned: 0, blocked: 1 });
+    expect(result.entries[0]?.reason).toBe("bounced");
   });
 
-  it("excludes a suppressed domain, case-insensitively", () => {
-    const result = classifyAudience(
-      [lead("l1", "jane@Example.com")],
-      signals({ suppressedDomains: new Set(["example.com"]) }),
-      NOW,
-    );
-
-    expect(result.buckets.suppressed[0]?.reason).toBe("suppressed_domain");
-  });
 
   it("blocks an actively enrolled lead", () => {
     const result = classifyAudience(
@@ -172,13 +157,13 @@ describe("classifyAudience", () => {
   it("keeps each bucket disjoint and counts the partition", () => {
     const result = classifyAudience(
       [
-        lead("suppressed", "blocked@example.com"),
+        lead("bounced", "blocked@example.com"),
         lead("blocked", "active@example.com"),
         lead("warned", "recent@example.com"),
         lead("included", "new@example.com"),
       ],
       signals({
-        suppressedEmails: new Set(["blocked@example.com"]),
+        bouncedEmails: new Set(["blocked@example.com"]),
         activeEnrollmentLeadIds: new Set(["blocked"]),
         lastSentAtByLeadId: new Map([
           ["warned", new Date(NOW.getTime() - DAY_MS).toISOString()],
@@ -190,8 +175,7 @@ describe("classifyAudience", () => {
     expect(result.counts).toEqual({
       included: 1,
       warned: 1,
-      blocked: 1,
-      suppressed: 1,
+      blocked: 2,
     });
     expect(
       Object.values(result.buckets).flat().length,

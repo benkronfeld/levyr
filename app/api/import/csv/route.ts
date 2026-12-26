@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { apiOwnerGate } from "@/lib/api/owner";
 import { apiError, fieldErrors, json } from "@/lib/api/responses";
+import { scheduleCompanyEnsure } from "@/lib/bio/schedule";
 import {
   CsvParseError,
   MAX_IMPORT_BYTES,
@@ -38,6 +39,18 @@ function logFailure(error: unknown): void {
     "POST /api/import/csv failed:",
     error instanceof Error ? error.name : "unknown_error",
   );
+}
+
+/** Fills the companies a file names, as far as one request's time allows. */
+function scheduleImportedCompanies(
+  kind: "leads" | "companies",
+  mapping: Record<string, number | null>,
+  rows: readonly (readonly string[])[],
+): void {
+  const index = mapping[kind === "leads" ? "company" : "name"];
+  if (typeof index !== "number") return;
+  const names = rows.map((row) => (row[index] ?? "").trim());
+  scheduleCompanyEnsure([...new Set(names.filter((name) => name !== ""))]);
 }
 
 /** Imports a CSV file into a leads or companies list. */
@@ -175,6 +188,7 @@ export async function POST(request: Request): Promise<Response> {
       rows: parsed.rows,
       mapping: meta.data.mapping,
     });
+    scheduleImportedCompanies(meta.data.kind, meta.data.mapping, parsed.rows);
     return json(summary);
   } catch (error) {
     if (error instanceof DataError) {

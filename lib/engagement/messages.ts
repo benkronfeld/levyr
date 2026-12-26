@@ -10,6 +10,7 @@
  */
 
 import { formatEmailHtml } from "@/lib/email/html";
+import { stripQuotedReplyHtml } from "@/lib/inbox/quoted-reply";
 import { renderEmail } from "@/lib/engine/render";
 import { inheritedSubjectForStep } from "@/lib/sequences/preview-base";
 import {
@@ -139,7 +140,8 @@ export function buildEngagementMessages(input: {
 
     if (useStored) {
       subject = storedSubject;
-      html = storedHtml;
+      // A sent follow-up carries the earlier emails quoted; this list already shows them.
+      html = storedHtml === null ? null : stripQuotedReplyHtml(storedHtml);
       text = storedText ?? bodyText(storedHtml);
     } else {
       const inherited = inheritedSubjectForStep({

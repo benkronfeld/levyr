@@ -2,6 +2,7 @@ import "server-only";
 
 import { nextValidSendTime } from "@/lib/engine/time-window";
 import type { ClaimedMessage } from "@/lib/engine/types";
+import { SEQUENCE_MAX_STEPS } from "@/lib/sequences/schema";
 import {
   clearAfterSendPending,
   createNextMessage,
@@ -9,9 +10,9 @@ import {
   markMessageSent,
 } from "@/lib/supabase/messages";
 import {
+  endEnrollmentIfActive,
   getEnrollment,
   setCurrentStep,
-  setEnrollmentStatus,
 } from "@/lib/supabase/enrollments";
 
 const DAY_MS = 86_400_000;
@@ -39,8 +40,9 @@ export async function runAfterSend(
   await setCurrentStep(message.enrollmentId, message.stepPosition);
 
   const nextStep = await getNextStep(message.sequenceId, message.stepPosition);
-  if (nextStep === null) {
-    await setEnrollmentStatus(message.enrollmentId, "completed");
+  if (nextStep === null || message.stepPosition + 1 >= SEQUENCE_MAX_STEPS) {
+    // Conditional: a reply or bounce recorded since the read above must stay.
+    await endEnrollmentIfActive(message.enrollmentId, "completed");
     await clearAfterSendPending(message.messageId);
     return;
   }
@@ -90,12 +92,13 @@ export interface MarkSentInput {
  * the Gmail ids and time are known but the render may no longer be available.
  * A caller that just rendered (the live send path) calls `markMessageSent`
  * with its rendered fields and then `runAfterSend` itself.
+ * False when the row was already resolved elsewhere, and nothing advanced.
  */
 export async function markSentAndAdvance(
   message: ClaimedMessage,
   input: MarkSentInput,
-): Promise<void> {
-  await markMessageSent(message.messageId, {
+): Promise<boolean> {
+  const marked = await markMessageSent(message.messageId, {
     gmailMessageId: input.gmailMessageId,
     threadId: input.threadId,
     sentAt: input.sentAt,
@@ -103,6 +106,8 @@ export async function markSentAndAdvance(
     renderedBody: input.renderedBody ?? "",
     renderedBodyText: input.renderedBodyText ?? "",
   });
+  if (!marked) return false;
 
   await runAfterSend(message, input.sentAt);
+  return true;
 }

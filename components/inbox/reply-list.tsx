@@ -34,7 +34,7 @@ export function ReplyList({
   readThreadCutoffs,
 }: ReplyListProps) {
   return (
-    <ul className="max-h-[calc(100vh-12rem)] divide-y divide-border overflow-hidden overflow-y-auto rounded-lg border border-border bg-card">
+    <ul className="max-h-[calc(100vh-12rem)] divide-y divide-border overflow-hidden overflow-y-auto md:-ml-3.5">
       {replies.map((reply) => {
         const selected = reply.id === selectedId;
         const name = displayName(reply);

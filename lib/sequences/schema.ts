@@ -18,7 +18,10 @@ export const SEQUENCE_NAME_MAX = 200;
 /** A rendered subject can reach 250 chars (`engine/render`); overrides follow. */
 export const OVERRIDE_SUBJECT_MAX = 250;
 export const SEQUENCE_STEP_DAYS_MAX = 365;
-export const SEQUENCE_MAX_STEPS = 20;
+/** One intro email plus at most three follow-ups. */
+export const SEQUENCE_MAX_STEPS = 4;
+export const FOLLOW_UP_LIMIT_MESSAGE =
+  "Use one intro and up to 3 follow-ups.";
 export const PREVIEW_LEAD_CAP = 25;
 export const PREVIEW_STEP_CAP = 10;
 export const PREVIEW_RENDER_CAP = 150;
@@ -54,7 +57,6 @@ const settingsFields = {
   window_start: timeOfDaySchema,
   window_end: timeOfDaySchema,
   timezone: timezoneSchema,
-  include_optout: z.boolean(),
   audience_list_ids: idArraySchema(
     SEQUENCE_AUDIENCE_LIST_MAX,
     "lists",
@@ -91,7 +93,6 @@ export const sequenceSettingsSchema = z
     window_start: timeOfDaySchema.default("09:00"),
     window_end: timeOfDaySchema.default("17:00"),
     timezone: timezoneSchema.default("America/New_York"),
-    include_optout: z.boolean().default(false),
   })
   .refine(windowOrderIsValid, WINDOW_ORDER_ISSUE);
 
@@ -179,7 +180,7 @@ export const sequenceStepsSchema = z
       .min(1, "Add at least one step.")
       .max(
         SEQUENCE_MAX_STEPS,
-        `Use ${SEQUENCE_MAX_STEPS} steps or fewer.`,
+        FOLLOW_UP_LIMIT_MESSAGE,
       ),
     removed_positions: z
       .array(

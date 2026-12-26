@@ -8,6 +8,7 @@ import {
   type AutofillResponse,
   type AutofillRowResult,
 } from "@/lib/autofill/types";
+import { queueBios } from "@/lib/bio/client-queue";
 
 /** How long a "Not found" notice stays in its cell. */
 const NOTICE_MS = 4_000;
@@ -212,6 +213,9 @@ export function useAutofill({
           }
 
           applyResults(body.results);
+          // Bios are generated one per request, after the fields they draw on;
+          // a saved bio is returned as is, at no cost.
+          queueBios(kind, chunk);
         }
       } catch {
         if (mountedRef.current) setError(GENERIC_ERROR);

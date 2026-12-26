@@ -46,8 +46,14 @@ import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
 import type { TavilyResult } from "@/lib/providers/tavily-format";
 import type { LeadRow } from "@/lib/leads/types";
 import { createLead } from "@/lib/supabase/leads";
+import { currentUsageFeature } from "@/lib/usage/context";
 
 import { addLeadFromIdentifier } from "./add-service";
+
+import { scheduleLeadBio } from "@/lib/bio/schedule";
+
+vi.mock("@/lib/bio/schedule", () => ({ scheduleLeadBio: vi.fn(),
+  scheduleCompanyEnsure: vi.fn() }));
 
 const LIST_ID = "22222222-2222-4222-8222-222222222222";
 const LINKEDIN_URL = "https://www.linkedin.com/in/janedoe";
@@ -60,6 +66,7 @@ const LEAD: LeadRow = {
   company: "Acme",
   job_title: "Software Engineer",
   location: "Boston, MA",
+  phone: null,
   priority: null,
   created_at: "2026-12-12T12:00:00.000Z",
   bio: null,
@@ -147,9 +154,11 @@ describe("addLeadFromIdentifier", () => {
       company: "Acme",
       job_title: "Staff Software Engineer",
       location: "Boston, MA",
+      phone: null,
       priority: null,
       list_ids: [LIST_ID],
     });
+    expect(scheduleLeadBio).toHaveBeenCalledExactlyOnceWith(LEAD.id);
   });
 
   it("uses the finder by name and domain when no profile is found", async () => {
@@ -253,6 +262,7 @@ describe("addLeadFromIdentifier", () => {
       company: null,
       job_title: null,
       location: null,
+      phone: null,
       priority: null,
       list_ids: [LIST_ID],
     });
@@ -302,6 +312,7 @@ describe("addLeadFromIdentifier", () => {
       company: "Acme",
       job_title: "Software Engineer",
       location: "Boston, MA",
+      phone: null,
       priority: null,
       list_ids: [LIST_ID],
     });
@@ -336,6 +347,7 @@ describe("addLeadFromIdentifier", () => {
       company: "Acme",
       job_title: "Software Engineer",
       location: "Boston, MA",
+      phone: null,
       priority: null,
       list_ids: [LIST_ID],
     });
@@ -417,4 +429,47 @@ describe("addLeadFromIdentifier", () => {
 
     expect(createLead).not.toHaveBeenCalled();
   });
+});
+
+describe("addLeadFromIdentifier usage attribution", () => {
+  it.each([
+    ["add_lead", { kind: "domain", domain: "acme.com" }],
+    ["linkedin_import", { kind: "linkedin", url: LINKEDIN_URL }],
+  ] as const)(
+    "attributes every provider call to %s",
+    async (feature, identifier) => {
+      const seen: string[] = [];
+      const see = <T>(value: T) => {
+        return async () => {
+          seen.push(currentUsageFeature());
+          return value;
+        };
+      };
+      vi.mocked(fetchCompanyName).mockImplementation(see("Acme"));
+      vi.mocked(searchTavily).mockImplementation(
+        see({ results: [PROFILE_RESULT] }),
+      );
+      vi.mocked(generateJson).mockImplementation(see(extraction() as never));
+      // An empty import runs the recovery path on a LinkedIn add.
+      vi.mocked(importLeadFromLinkedIn).mockImplementation(async () => {
+        seen.push(currentUsageFeature());
+        throw new ImportEmptyError();
+      });
+      vi.mocked(lookupEmailCached).mockImplementation(
+        see({ email: null, status: "unknown" as const, domain: "acme.com" }),
+      );
+
+      await addLeadFromIdentifier({
+        full_name: "Jane Doe",
+        identifier,
+        list_ids: [LIST_ID],
+      });
+
+      expect(searchTavily).toHaveBeenCalled();
+      expect(generateJson).toHaveBeenCalled();
+      expect(lookupEmailCached).toHaveBeenCalled();
+      expect(new Set(seen)).toEqual(new Set([feature]));
+      expect(currentUsageFeature()).toBe("unattributed");
+    },
+  );
 });

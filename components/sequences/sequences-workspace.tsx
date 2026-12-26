@@ -5,6 +5,7 @@ import {
   useMemo,
   useState,
   useSyncExternalStore,
+  type ReactNode,
 } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -15,11 +16,15 @@ import { DataTable } from "@/components/common/data-table";
 import { sequenceColumns } from "@/components/sequences/sequence-columns";
 import { Button } from "@/components/ui/button";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
-import { DEFAULT_PAGE_SIZE, isPageSizeOption } from "@/lib/pagination";
+import {
+  DEFAULT_SEQUENCE_PAGE_SIZE,
+  SEQUENCE_PAGE_SIZE_OPTIONS,
+  parseSequencePageSizeOption,
+} from "@/lib/pagination";
 import {
   getPageSizeServerSnapshot,
-  getPageSizeSnapshot,
-  rememberPageSize,
+  getSequencePageSizeSnapshot,
+  rememberSequencePageSize,
   subscribeToPageSize,
 } from "@/lib/pagination-preference-client";
 import { deleteSequenceDescription } from "@/lib/sequences/delete";
@@ -29,9 +34,14 @@ const GENERIC_ERROR = "Something went wrong. Try again.";
 
 interface SequencesWorkspaceProps {
   sequences: SequenceListRow[];
+  /** Server-rendered totals, shown between the page header and the table. */
+  overview?: ReactNode;
 }
 
-export function SequencesWorkspace({ sequences }: SequencesWorkspaceProps) {
+export function SequencesWorkspace({
+  sequences,
+  overview,
+}: SequencesWorkspaceProps) {
   const router = useRouter();
   const [page, setPage] = useState(1);
   const [actionPendingId, setActionPendingId] = useState<string | null>(null);
@@ -40,14 +50,13 @@ export function SequencesWorkspace({ sequences }: SequencesWorkspaceProps) {
   const [deletePending, setDeletePending] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  // The footer picker writes a cookie; this table subscribes so it follows a
-  // choice made on another table without a remount or an effect.
+  // This table has its own size cookie, read without a remount or an effect.
   const rememberedPageSize = useSyncExternalStore(
     subscribeToPageSize,
-    getPageSizeSnapshot,
+    getSequencePageSizeSnapshot,
     getPageSizeServerSnapshot,
   );
-  const pageSize = rememberedPageSize ?? DEFAULT_PAGE_SIZE;
+  const pageSize = rememberedPageSize ?? DEFAULT_SEQUENCE_PAGE_SIZE;
 
   const total = sequences.length;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
@@ -60,8 +69,9 @@ export function SequencesWorkspace({ sequences }: SequencesWorkspaceProps) {
   );
 
   function handlePageSizeChange(next: number) {
-    if (!isPageSizeOption(next)) return;
-    rememberPageSize(next);
+    const size = parseSequencePageSizeOption(next);
+    if (size === null) return;
+    rememberSequencePageSize(size);
     setPage(1);
   }
 
@@ -140,17 +150,19 @@ export function SequencesWorkspace({ sequences }: SequencesWorkspaceProps) {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border pb-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 min-h-[3.0625rem] border-b border-border pb-3">
         <h1 className="text-lg font-medium tracking-tight text-foreground">
-          All sequences
+          Signals
         </h1>
         <Button asChild variant="brand" className="ml-auto shrink-0">
           <Link href="/sequences/new">
             <PlusIcon aria-hidden="true" />
-            New sequence
+            New signal
           </Link>
         </Button>
       </div>
+
+      {overview}
 
       {actionError !== null ? (
         <p
@@ -169,7 +181,8 @@ export function SequencesWorkspace({ sequences }: SequencesWorkspaceProps) {
         total={total}
         onPageChange={setPage}
         onPageSizeChange={handlePageSizeChange}
-        emptyMessage="No sequences yet. Create one with the button above."
+        pageSizeOptions={SEQUENCE_PAGE_SIZE_OPTIONS}
+        emptyMessage="No signals yet."
         getRowId={(row) => row.id}
       />
 
@@ -183,7 +196,7 @@ export function SequencesWorkspace({ sequences }: SequencesWorkspaceProps) {
         }}
         title={
           deleteTarget === null
-            ? "Delete sequence?"
+            ? "Delete signal?"
             : `Delete ${deleteTarget.name}?`
         }
         description={

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { RocketIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -43,8 +44,6 @@ interface SettingsStageProps {
   onWindowEndChange: (value: string) => void;
   timezone: string;
   onTimezoneChange: (value: string) => void;
-  includeOptout: boolean;
-  onIncludeOptoutChange: (value: boolean) => void;
   audienceCount: number;
   stepCount: number;
   errors: SettingsStageErrors;
@@ -52,6 +51,8 @@ interface SettingsStageProps {
   sequenceId: string;
   onLaunch: () => void;
   launchPending: boolean;
+  /** The launch succeeded: the rocket lifts off. */
+  launched: boolean;
 }
 
 function FieldError({ message }: { message?: string }) {
@@ -72,8 +73,6 @@ export function SettingsStage({
   onWindowEndChange,
   timezone,
   onTimezoneChange,
-  includeOptout,
-  onIncludeOptoutChange,
   audienceCount,
   stepCount,
   errors,
@@ -81,6 +80,7 @@ export function SettingsStage({
   sequenceId,
   onLaunch,
   launchPending,
+  launched,
 }: SettingsStageProps) {
   const timezoneIsKnown = isCommonTimezone(timezone);
   const [timezoneChoice, setTimezoneChoice] = useState<string>(
@@ -102,7 +102,7 @@ export function SettingsStage({
           className="rounded-md border border-amber-500/40 bg-amber-500/15 px-4 py-3 text-sm text-amber-300"
         >
           <p className="font-medium">
-            This sequence has already launched and can no longer be edited.
+            This signal has already launched and can no longer be edited.
           </p>
           <p className="mt-1">
             Pause or resume it instead.{" "}
@@ -110,7 +110,7 @@ export function SettingsStage({
               href={`/sequences/${sequenceId}`}
               className="font-medium underline"
             >
-              View sequence
+              View signal
             </Link>
           </p>
         </div>
@@ -127,7 +127,7 @@ export function SettingsStage({
 
       <section
         aria-labelledby="settings-sender-heading"
-        className="rounded-lg border border-border bg-card p-5"
+        className="py-1"
       >
         <h2
           id="settings-sender-heading"
@@ -177,7 +177,7 @@ export function SettingsStage({
 
       <section
         aria-labelledby="settings-window-heading"
-        className="rounded-lg border border-border bg-card p-5"
+        className="py-1"
       >
         <h2
           id="settings-window-heading"
@@ -247,7 +247,7 @@ export function SettingsStage({
 
       <section
         aria-labelledby="settings-timezone-heading"
-        className="rounded-lg border border-border bg-card p-5"
+        className="py-1"
       >
         <h2
           id="settings-timezone-heading"
@@ -314,37 +314,8 @@ export function SettingsStage({
       </section>
 
       <section
-        aria-labelledby="settings-optout-heading"
-        className="rounded-lg border border-border bg-card p-5"
-      >
-        <h2
-          id="settings-optout-heading"
-          className="text-sm font-medium text-foreground"
-        >
-          Opt-out line
-        </h2>
-        <label
-          htmlFor="sequence-optout"
-          className={
-            locked
-              ? "mt-3 flex cursor-not-allowed items-start gap-2.5 text-sm text-muted-foreground/80"
-              : "mt-3 flex cursor-pointer items-start gap-2.5 text-sm text-foreground/90"
-          }
-        >
-          <Checkbox
-            id="sequence-optout"
-            checked={includeOptout}
-            disabled={locked}
-            onCheckedChange={(value) => onIncludeOptoutChange(value === true)}
-            className="mt-0.5"
-          />
-          Add an unsubscribe link to every email
-        </label>
-      </section>
-
-      <section
         aria-labelledby="settings-summary-heading"
-        className="rounded-lg border border-border bg-muted p-5"
+        className="py-1"
       >
         <h2
           id="settings-summary-heading"
@@ -378,10 +349,32 @@ export function SettingsStage({
           type="button"
           variant="brand"
           onClick={onLaunch}
-          disabled={launchPending || locked}
+          disabled={launchPending || launched || locked}
+          // The wrapped icon keeps the padding of a button with an icon.
+          className={cn("px-3", launched && "disabled:opacity-100")}
         >
-          <RocketIcon aria-hidden="true" />
-          {launchPending ? "Launching…" : "Launch sequence"}
+          {/* Slightly larger than the icon, to leave room for the rumble. */}
+          <span
+            aria-hidden="true"
+            className="-m-0.5 flex size-5 items-center justify-center overflow-hidden"
+          >
+            <RocketIcon
+              className={cn("size-4", launched && "rocket-liftoff")}
+            />
+          </span>
+          {/* As wide as the longest label, so the rocket never shifts. */}
+          <span className="grid justify-items-center *:col-start-1 *:row-start-1">
+            <span>
+              {launched
+                ? "Launched"
+                : launchPending
+                  ? "Launching…"
+                  : "Launch signal"}
+            </span>
+            <span aria-hidden="true" className="invisible">
+              Launch signal
+            </span>
+          </span>
         </Button>
       </div>
     </div>

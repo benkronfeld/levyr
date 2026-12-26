@@ -119,9 +119,9 @@ describe("buildEngagementMessages", () => {
 
     expect(opener.subject).toBe("Hello Jane Doe");
     expect(opener.html).toContain(
-      '<p style="margin:0 0 1.4em">First email</p>',
+      '<div dir="ltr"><div>First email</div></div>',
     );
-    expect(opener.html).toContain("font-family:Arial");
+    expect(opener.html).not.toContain("style=");
     expect(opener.text).toBe("First email");
   });
 
@@ -137,7 +137,7 @@ describe("buildEngagementMessages", () => {
     });
 
     expect(opener.html).toContain("Ben Kronfeld");
-    expect(opener.html).toContain("margin-top:16px");
+    expect(opener.html).toContain('data-smartmail="gmail_signature"');
     expect(opener.text).toContain("Ben Kronfeld");
   });
 
@@ -183,7 +183,7 @@ describe("buildEngagementMessages", () => {
 
     expect(opener.subject).toBe("Hello Jane Doe");
     expect(opener.html).toContain(
-      '<p style="margin:0 0 1.4em">First email</p>',
+      '<div dir="ltr"><div>First email</div></div>',
     );
   });
 

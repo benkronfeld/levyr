@@ -29,6 +29,15 @@ function IconBase({ children, className = "h-5 w-5", ...props }: IconBaseProps) 
   );
 }
 
+export function HomeIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z" />
+      <path d="M9 21v-8h6v8" />
+    </IconBase>
+  );
+}
+
 export function UsersIcon(props: IconProps) {
   return (
     <IconBase {...props}>
@@ -96,6 +105,7 @@ export function CloseIcon(props: IconProps) {
 }
 
 export const NAV_ICONS: Record<NavIconKey, ComponentType<IconProps>> = {
+  home: HomeIcon,
   users: UsersIcon,
   send: SendIcon,
   gear: GearIcon,

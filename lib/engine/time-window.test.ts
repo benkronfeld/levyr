@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   nextValidSendTime,
+  startOfZonedDay,
   zonedParts,
   type SendWindow,
 } from "./time-window";
@@ -193,5 +194,20 @@ describe("nextValidSendTime", () => {
         EARLY_NOW,
       ),
     ).toThrow(/Invalid time of day/);
+  });
+});
+
+describe("startOfZonedDay", () => {
+  it("returns local midnight, on the local date rather than the UTC date", () => {
+    expect(
+      startOfZonedDay(iso("2026-11-10T03:00:00Z"), "America/New_York"),
+    ).toEqual(iso("2026-11-09T05:00:00Z"));
+  });
+
+  it("uses the offset in force at midnight on a DST change day", () => {
+    // Clocks go back at 2:00 on 2026-11-01, so midnight is still UTC-4.
+    expect(
+      startOfZonedDay(iso("2026-11-01T18:00:00Z"), "America/New_York"),
+    ).toEqual(iso("2026-11-01T04:00:00Z"));
   });
 });

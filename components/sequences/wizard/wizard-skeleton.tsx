@@ -7,11 +7,11 @@ export function WizardSkeleton() {
     <div
       role="status"
       aria-label="Loading"
-      className="mx-auto flex w-full max-w-5xl flex-col gap-4"
+      className="flex flex-col gap-4"
     >
       <span className="sr-only">Loading</span>
 
-      <div className="flex items-center justify-between gap-3 border-b border-border pb-3">
+      <div className="flex items-center justify-between gap-3 min-h-[3.0625rem] border-b border-border pb-3">
         <div className="flex items-center gap-3">
           <div className="size-7 animate-pulse rounded-md bg-secondary" />
           <div className="space-y-1.5">
@@ -40,7 +40,7 @@ export function WizardSkeleton() {
       </div>
 
       <div aria-hidden="true" className="flex flex-col gap-4">
-        <div className="rounded-lg border border-border bg-card p-5">
+        <div className="py-1">
           <div className="h-4 w-32 animate-pulse rounded bg-secondary" />
           <div className="mt-3 grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
@@ -54,7 +54,7 @@ export function WizardSkeleton() {
           </div>
         </div>
 
-        <div className="rounded-lg border border-border bg-card p-5">
+        <div className="py-1">
           <div className="h-4 w-24 animate-pulse rounded bg-secondary" />
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             {Array.from({ length: 6 }, (_, index) => (
@@ -66,7 +66,7 @@ export function WizardSkeleton() {
           </div>
         </div>
 
-        <div className="rounded-lg border border-border bg-card p-5">
+        <div className="py-1">
           <div className="flex items-center justify-between gap-3">
             <div className="h-4 w-16 animate-pulse rounded bg-secondary" />
             <div className="h-4 w-24 animate-pulse rounded bg-secondary" />

@@ -1,11 +1,15 @@
 "use client";
 
-import type { ColumnDef } from "@tanstack/react-table";
+import type { ColumnDef, RowData, Table } from "@tanstack/react-table";
 
+import { CompanyAvatar } from "@/components/common/company-avatar";
 import { ContactAvatar } from "@/components/common/contact-avatar";
 import { EditableCell } from "@/components/common/editable-cell";
 import { PriorityCell } from "@/components/leads/priority-cell";
 import { Badge } from "@/components/ui/badge";
+import { findCompanyByName, unsavedCompany } from "@/lib/companies/for-lead";
+import type { CompanyRow } from "@/lib/companies/types";
+import { sanitizeInput } from "@/lib/leads/format-input";
 import { leadUpdateSchema } from "@/lib/leads/schema";
 import type { LeadRow, SendingStatus } from "@/lib/leads/types";
 import { cn } from "@/lib/utils";
@@ -27,6 +31,7 @@ export type LeadInlineField =
   | "company"
   | "job_title"
   | "location"
+  | "phone"
   | "priority";
 
 export type LeadFieldSave = (
@@ -40,10 +45,28 @@ export interface LeadColumnActions {
   onSaveField: LeadFieldSave;
   /** Single-click on the name opens the row's profile card. */
   onOpenLead?: (lead: LeadRow) => void;
+  /** Saved companies, for the logo on each company card. */
+  companies?: readonly CompanyRow[];
+  /** Single-click on a company card opens the company's popup. */
+  onOpenCompany?: (company: CompanyRow) => void;
   /** Autofill values keyed `${rowId}:${field}`, shown over the server row. */
   autofillValues?: ReadonlyMap<string, string>;
   /** Autofill notices keyed `${rowId}:${field}` (for example "Not found"). */
   autofillNotices?: ReadonlyMap<string, string>;
+}
+
+declare module "@tanstack/react-table" {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- must match the library's declaration
+  interface TableMeta<TData extends RowData> {
+    leads?: LeadColumnActions;
+  }
+}
+
+/** The page's handlers and lookups, handed to the table as `meta.leads`. */
+function actionsOf(table: Table<LeadRow>): LeadColumnActions {
+  const actions = table.options.meta?.leads;
+  if (actions === undefined) throw new Error("leadColumns needs meta.leads");
+  return actions;
 }
 
 function validateField(field: LeadInlineField, value: string): string | null {
@@ -75,18 +98,16 @@ function SendingStatusBadge({ status }: { status: SendingStatus }) {
   );
 }
 
-export function leadColumns({
-  onSaveField,
-  onOpenLead,
-  autofillValues,
-  autofillNotices,
-}: LeadColumnActions): ColumnDef<LeadRow>[] {
-  return [
-    {
-      accessorKey: "full_name",
-      header: "Full Name",
-      enableSorting: false,
-      cell: ({ row }) => (
+/** Constant, so no re-render remounts a cell and drops an open editor. */
+export const leadColumns: ColumnDef<LeadRow>[] = [
+  {
+    accessorKey: "full_name",
+    header: "Full Name",
+    enableSorting: false,
+    cell: ({ row, table }) => {
+      const { onSaveField, onOpenLead } = actionsOf(table);
+
+      return (
         <EditableCell
           value={row.original.full_name}
           fieldLabel="full name"
@@ -108,149 +129,208 @@ export function leadColumns({
             />
           }
         />
-      ),
+      );
     },
-    {
-      accessorKey: "email",
-      header: "Email",
-      enableSorting: false,
-      cell: ({ row }) => {
-        const transient = autofillValues?.get(`${row.original.id}:email`);
-        const notice =
-          autofillNotices?.get(`${row.original.id}:email`) ?? null;
+  },
+  {
+    accessorKey: "email",
+    header: "Email",
+    enableSorting: false,
+    cell: ({ row, table }) => {
+      const { onSaveField, autofillValues, autofillNotices } = actionsOf(table);
+      const transient = autofillValues?.get(`${row.original.id}:email`);
+      const notice =
+        autofillNotices?.get(`${row.original.id}:email`) ?? null;
 
+      return (
+        <EditableCell
+          value={row.original.email ?? transient ?? ""}
+          fieldLabel="email"
+          rowLabel={row.original.full_name}
+          onSave={(value) => onSaveField(row.original.id, "email", value)}
+          validate={(value) => validateField("email", value)}
+          format={(value) => sanitizeInput("email", value)}
+          maxLength={320}
+          displayClassName="text-foreground/90"
+          notice={notice}
+        />
+      );
+    },
+  },
+  {
+    accessorKey: "phone",
+    header: "Phone Number",
+    enableSorting: false,
+    cell: ({ row, table }) => {
+      const { onSaveField } = actionsOf(table);
+
+      return (
+        <EditableCell
+          value={row.original.phone ?? ""}
+          fieldLabel="phone number"
+          rowLabel={row.original.full_name}
+          onSave={(value) => onSaveField(row.original.id, "phone", value)}
+          validate={(value) => validateField("phone", value)}
+          format={(value) => sanitizeInput("phone", value)}
+          maxLength={40}
+          placeholder="Phone number"
+        />
+      );
+    },
+  },
+  {
+    accessorKey: "company",
+    header: "Company",
+    enableSorting: false,
+    cell: ({ row, table }) => {
+      const {
+        onSaveField,
+        companies = [],
+        onOpenCompany,
+        autofillValues,
+        autofillNotices,
+      } = actionsOf(table);
+      const transient = autofillValues?.get(`${row.original.id}:company`);
+      const notice =
+        autofillNotices?.get(`${row.original.id}:company`) ?? null;
+
+      const name = row.original.company ?? transient ?? "";
+      const company =
+        name === ""
+          ? null
+          : (findCompanyByName(companies, name) ??
+            unsavedCompany(name, row.original.email));
+
+      return (
+        <EditableCell
+          value={name}
+          fieldLabel="company"
+          rowLabel={row.original.full_name}
+          onSave={(value) => onSaveField(row.original.id, "company", value)}
+          validate={(value) => validateField("company", value)}
+          maxLength={200}
+          placeholder="Company"
+          notice={notice}
+          onActivate={
+            company === null || onOpenCompany === undefined
+              ? undefined
+              : () => onOpenCompany(company)
+          }
+          contentClassName="-my-1.5 inline-flex max-w-60 rounded-lg border border-border bg-card py-1 pr-3 pl-1.5 transition-colors duration-150 group-hover/cell:border-white/40 group-hover/cell:bg-white/10 group-focus-visible/cell:border-white/40 group-focus-visible/cell:bg-white/10 motion-reduce:transition-none"
+          displayClassName="truncate text-foreground"
+          leading={
+            company === null ? undefined : (
+              <CompanyAvatar
+                company={company}
+                className="rounded-md [&_img]:rounded-md"
+              />
+            )
+          }
+        />
+      );
+    },
+  },
+  {
+    accessorKey: "job_title",
+    header: "Job Title",
+    enableSorting: false,
+    cell: ({ row, table }) => {
+      const { onSaveField, autofillValues, autofillNotices } = actionsOf(table);
+      const transient = autofillValues?.get(`${row.original.id}:job_title`);
+      const notice =
+        autofillNotices?.get(`${row.original.id}:job_title`) ?? null;
+
+      return (
+        <EditableCell
+          value={row.original.job_title ?? transient ?? ""}
+          fieldLabel="job title"
+          rowLabel={row.original.full_name}
+          onSave={(value) => onSaveField(row.original.id, "job_title", value)}
+          validate={(value) => validateField("job_title", value)}
+          maxLength={200}
+          placeholder="Job title"
+          notice={notice}
+        />
+      );
+    },
+  },
+  {
+    accessorKey: "location",
+    header: "Location",
+    enableSorting: false,
+    cell: ({ row, table }) => {
+      const { onSaveField, autofillValues, autofillNotices } = actionsOf(table);
+      const transient = autofillValues?.get(`${row.original.id}:location`);
+      const notice =
+        autofillNotices?.get(`${row.original.id}:location`) ?? null;
+
+      return (
+        <EditableCell
+          value={row.original.location ?? transient ?? ""}
+          fieldLabel="location"
+          rowLabel={row.original.full_name}
+          onSave={(value) => onSaveField(row.original.id, "location", value)}
+          validate={(value) => validateField("location", value)}
+          maxLength={200}
+          placeholder="City, State"
+          notice={notice}
+        />
+      );
+    },
+  },
+  {
+    accessorKey: "linkedin_url",
+    header: "LinkedIn",
+    enableSorting: false,
+    cell: ({ row, table }) => {
+      const { onSaveField, autofillValues, autofillNotices } = actionsOf(table);
+      const transient = autofillValues?.get(
+        `${row.original.id}:linkedin_url`,
+      );
+      const notice =
+        autofillNotices?.get(`${row.original.id}:linkedin_url`) ?? null;
+      const url = row.original.linkedin_url ?? transient ?? null;
+
+      // Empty: double-click to paste a profile URL. Filled: the anchor opens
+      // the profile on click.
+      if (url === null || url === "") {
         return (
           <EditableCell
-            value={row.original.email ?? transient ?? ""}
-            fieldLabel="email"
+            value=""
+            fieldLabel="LinkedIn URL"
             rowLabel={row.original.full_name}
-            onSave={(value) => onSaveField(row.original.id, "email", value)}
-            validate={(value) => validateField("email", value)}
-            inputType="email"
-            maxLength={320}
-            displayClassName="text-foreground/90"
+            onSave={(value) =>
+              onSaveField(row.original.id, "linkedin_url", value)
+            }
+            validate={(value) => validateField("linkedin_url", value)}
+            format={(value) => sanitizeInput("linkedin_url", value)}
+            maxLength={500}
+            placeholder="linkedin.com/in/name"
             notice={notice}
           />
         );
-      },
-    },
-    {
-      accessorKey: "company",
-      header: "Company",
-      enableSorting: false,
-      cell: ({ row }) => {
-        const transient = autofillValues?.get(`${row.original.id}:company`);
-        const notice =
-          autofillNotices?.get(`${row.original.id}:company`) ?? null;
+      }
 
-        return (
-          <EditableCell
-            value={row.original.company ?? transient ?? ""}
-            fieldLabel="company"
-            rowLabel={row.original.full_name}
-            onSave={(value) => onSaveField(row.original.id, "company", value)}
-            validate={(value) => validateField("company", value)}
-            maxLength={200}
-            placeholder="Company"
-            notice={notice}
-          />
-        );
-      },
+      return (
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-medium text-brand underline-offset-4 hover:underline"
+        >
+          LinkedIn
+        </a>
+      );
     },
-    {
-      accessorKey: "job_title",
-      header: "Job Title",
-      enableSorting: false,
-      cell: ({ row }) => {
-        const transient = autofillValues?.get(`${row.original.id}:job_title`);
-        const notice =
-          autofillNotices?.get(`${row.original.id}:job_title`) ?? null;
+  },
+  {
+    accessorKey: "priority",
+    header: "Priority",
+    enableSorting: false,
+    cell: ({ row, table }) => {
+      const { onSaveField } = actionsOf(table);
 
-        return (
-          <EditableCell
-            value={row.original.job_title ?? transient ?? ""}
-            fieldLabel="job title"
-            rowLabel={row.original.full_name}
-            onSave={(value) => onSaveField(row.original.id, "job_title", value)}
-            validate={(value) => validateField("job_title", value)}
-            maxLength={200}
-            placeholder="Job title"
-            notice={notice}
-          />
-        );
-      },
-    },
-    {
-      accessorKey: "location",
-      header: "Location",
-      enableSorting: false,
-      cell: ({ row }) => {
-        const transient = autofillValues?.get(`${row.original.id}:location`);
-        const notice =
-          autofillNotices?.get(`${row.original.id}:location`) ?? null;
-
-        return (
-          <EditableCell
-            value={row.original.location ?? transient ?? ""}
-            fieldLabel="location"
-            rowLabel={row.original.full_name}
-            onSave={(value) => onSaveField(row.original.id, "location", value)}
-            validate={(value) => validateField("location", value)}
-            maxLength={200}
-            placeholder="City, State"
-            notice={notice}
-          />
-        );
-      },
-    },
-    {
-      accessorKey: "linkedin_url",
-      header: "LinkedIn",
-      enableSorting: false,
-      cell: ({ row }) => {
-        const transient = autofillValues?.get(
-          `${row.original.id}:linkedin_url`,
-        );
-        const notice =
-          autofillNotices?.get(`${row.original.id}:linkedin_url`) ?? null;
-        const url = row.original.linkedin_url ?? transient ?? null;
-
-        // Empty: double-click to paste a profile URL. Filled: the anchor opens
-        // the profile on click.
-        if (url === null || url === "") {
-          return (
-            <EditableCell
-              value=""
-              fieldLabel="LinkedIn URL"
-              rowLabel={row.original.full_name}
-              onSave={(value) =>
-                onSaveField(row.original.id, "linkedin_url", value)
-              }
-              validate={(value) => validateField("linkedin_url", value)}
-              maxLength={500}
-              placeholder="linkedin.com/in/name"
-              notice={notice}
-            />
-          );
-        }
-
-        return (
-          <a
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-medium text-brand underline-offset-4 hover:underline"
-          >
-            LinkedIn
-          </a>
-        );
-      },
-    },
-    {
-      accessorKey: "priority",
-      header: "Priority",
-      enableSorting: false,
-      cell: ({ row }) => (
+      return (
         <PriorityCell
           priority={row.original.priority}
           leadName={row.original.full_name}
@@ -258,15 +338,15 @@ export function leadColumns({
             onSaveField(row.original.id, "priority", priority)
           }
         />
-      ),
+      );
     },
-    {
-      accessorKey: "sending_status",
-      header: "Sending Status",
-      enableSorting: false,
-      cell: ({ row }) => (
-        <SendingStatusBadge status={row.original.sending_status} />
-      ),
-    },
-  ];
-}
+  },
+  {
+    accessorKey: "sending_status",
+    header: "Sending Status",
+    enableSorting: false,
+    cell: ({ row }) => (
+      <SendingStatusBadge status={row.original.sending_status} />
+    ),
+  },
+];

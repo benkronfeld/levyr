@@ -2,7 +2,7 @@
 
 > **Purpose:** Explain the Gmail connection, token handling, history cursor, and message classification as implemented for M0, including the failure modes that are easy to miss when reading the code.
 >
-> **Scope:** OAuth flow and redirects, token encryption, mailbox lifecycle, access-token caching, `history.list` cursor and expiry fallback, classifier precedence, bounce matching, the temporary spike gate and table, and the day-8 refresh-token check. Product requirements live in `gatherer-project-spec.md` §1.6 (M0) and §2.2; milestone state lives in `project_status.md`.
+> **Scope:** OAuth flow and redirects, token encryption, mailbox lifecycle, access-token caching, `history.list` cursor and expiry fallback, classifier precedence, bounce matching, the temporary spike gate and table, and the day-8 refresh-token check. Product requirements live in `Levyr-project-spec.md` §1.6 (M0) and §2.2; milestone state lives in `project_status.md`.
 >
 > **Maintenance:** Update this document whenever the Gmail adapter, token envelope, classifier, or spike routes change. It describes what exists in the working tree, not what is only specified.
 
@@ -30,14 +30,14 @@
 1. The browser opens `GET /api/mailboxes/connect` (optionally `?login_hint=<address>`).
 2. The route requires the spike gate cookie, creates a 32-byte random state nonce, and redirects to Google's authorization endpoint. The nonce is also stored in an httpOnly cookie named `gatherer_oauth_state`, scoped to `/api/mailboxes`, with a 10-minute lifetime, `SameSite=Lax`, and `Secure` in production.
 3. Google returns to `GET /api/mailboxes/callback` with `code` and `state`.
-4. The callback compares `state` to the cookie and clears the cookie on **every** response, success or failure. It then exchanges the code, requires a refresh token, requires that both requested scopes were granted, calls `users.getProfile` for the address and initial `historyId`, encrypts the refresh token, and upserts the mailbox.
+4. The callback compares `state` to the cookie and clears the cookie on **every** response, success or failure. It then exchanges the code, requires a refresh token, requires that both Gmail scopes were granted, calls `users.getProfile` for the address and initial `historyId`, encrypts the refresh token, and upserts the mailbox. If the connected address is the owner's email, it then saves the Google photo to the owner's auth `user_metadata` (best effort; `lib/auth/google-avatar.ts`).
 5. The callback redirects to `/spike?connected=<address>` or `/spike?error=<code>`. Google error codes are mapped through an allowlist (`access_denied`, `admin_policy_enforced`, `invalid_scope`, `invalid_request`, `server_error`, `temporarily_unavailable`); anything else collapses to generic codes.
 
 Authorization parameters are fixed in `buildAuthUrl`:
 
 | Parameter | Value | Why |
 |---|---|---|
-| `scope` | `gmail.send`, `gmail.readonly` | Exactly what the spike needs; the list is frozen so a caller cannot widen it |
+| `scope` | `gmail.send`, `gmail.readonly`, `userinfo.profile` | The two Gmail scopes are required (frozen `GMAIL_SCOPES`). `userinfo.profile` (`PROFILE_SCOPE`) is optional and only supplies the account photo |
 | `access_type` | `offline` | Request a refresh token |
 | `prompt` | `consent select_account` | Force a refresh token on re-consent and allow choosing the Google account |
 | `include_granted_scopes` | `true` | Incremental consent semantics |
@@ -155,7 +155,7 @@ The ordering exists because **delivery failure notices frequently arrive in a ne
 - Headers: `From`, `To`, `Subject` (RFC 2047 encoded if non-ASCII), `Date` (UTC), and a generated `Message-ID` of the form `<uuid@domain>` derived from the From address.
 - Optional `In-Reply-To` and `References` are supported by the builder, though the spike send route does not use them.
 - Header injection is rejected by a CR/LF check on every header value.
-- Body: UTF-8, base64-encoded, wrapped at 76 characters, CRLF line endings, `text/plain; charset="UTF-8"`.
+- Body: the typed lines as a `multipart/alternative` text and HTML pair, encoded like every other send ([`gmail-format.md`](gmail-format.md)).
 
 Ordering is the safety property:
 

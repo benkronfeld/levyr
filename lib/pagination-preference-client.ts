@@ -5,33 +5,54 @@
 
 import {
   PAGE_SIZE_COOKIE,
+  SEQUENCE_PAGE_SIZE_COOKIE,
   parsePageSizeOption,
+  parseSequencePageSizeOption,
   type PageSizeOption,
+  type SequencePageSizeOption,
 } from "@/lib/pagination";
 
 const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;
 const PAGE_SIZE_EVENT = "gatherer:page-size-change";
 
-/** The remembered size, or null when the cookie is absent or not an option. */
-export function readRememberedPageSize(): PageSizeOption | null {
+function readCookie(name: string): string | null {
   if (typeof document === "undefined") return null;
 
-  const prefix = `${PAGE_SIZE_COOKIE}=`;
+  const prefix = `${name}=`;
   for (const part of document.cookie.split(";")) {
     const entry = part.trim();
     if (!entry.startsWith(prefix)) continue;
-    return parsePageSizeOption(decodeURIComponent(entry.slice(prefix.length)));
+    return decodeURIComponent(entry.slice(prefix.length));
   }
   return null;
 }
 
-/** Remembers a size for every table in this browser and notifies mounted ones. */
-export function rememberPageSize(size: PageSizeOption): void {
+function writeCookie(name: string, value: number): void {
   if (typeof document === "undefined") return;
 
   document.cookie =
-    `${PAGE_SIZE_COOKIE}=${size}; path=/; max-age=${ONE_YEAR_SECONDS}; samesite=lax`;
+    `${name}=${value}; path=/; max-age=${ONE_YEAR_SECONDS}; samesite=lax`;
   window.dispatchEvent(new Event(PAGE_SIZE_EVENT));
+}
+
+/** The remembered size, or null when the cookie is absent or not an option. */
+export function readRememberedPageSize(): PageSizeOption | null {
+  return parsePageSizeOption(readCookie(PAGE_SIZE_COOKIE));
+}
+
+/** Remembers a size for every table in this browser and notifies mounted ones. */
+export function rememberPageSize(size: PageSizeOption): void {
+  writeCookie(PAGE_SIZE_COOKIE, size);
+}
+
+/** Remembers the All sequences size and notifies that table. */
+export function rememberSequencePageSize(size: SequencePageSizeOption): void {
+  writeCookie(SEQUENCE_PAGE_SIZE_COOKIE, size);
+}
+
+/** `useSyncExternalStore` snapshot for the All sequences size. */
+export function getSequencePageSizeSnapshot(): SequencePageSizeOption | null {
+  return parseSequencePageSizeOption(readCookie(SEQUENCE_PAGE_SIZE_COOKIE));
 }
 
 /** `useSyncExternalStore` subscription for client-paginated tables. */

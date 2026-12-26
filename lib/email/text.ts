@@ -15,7 +15,7 @@ const LIST_END = /<\/(?:ul|ol)>/gi;
 const LINE_END = /<\/(?:tr|td|th)>|<br\s*\/?>|<hr\s*\/?>/gi;
 const TAG = /<[^>]*>/g;
 
-function decodeEntities(value: string): string {
+export function decodeEntities(value: string): string {
   return value
     .replace(/&nbsp;/gi, " ")
     .replace(/&lt;/gi, "<")

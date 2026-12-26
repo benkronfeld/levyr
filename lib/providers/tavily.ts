@@ -1,6 +1,7 @@
 import "server-only";
 
 import { env } from "@/lib/env";
+import { recordUsage } from "@/lib/usage/record";
 
 import { ProviderError, requestJson } from "./http";
 import {
@@ -74,7 +75,7 @@ export async function searchTavily(input: {
     10,
   );
 
-  const parsed = await requestJson<TavilySearchResponse>({
+  const request = requestJson<TavilySearchResponse>({
     provider: "tavily",
     url: TAVILY_SEARCH_URL,
     method: "POST",
@@ -96,6 +97,27 @@ export async function searchTavily(input: {
         ? "rate_limited"
         : null,
     errorDetail: (body) => tavilyDetail(body),
+  });
+
+  let parsed: TavilySearchResponse;
+  try {
+    parsed = await request;
+  } catch (error) {
+    await recordUsage({
+      provider: "tavily",
+      outcome: "error",
+      credits: 0,
+      searchDepth: "basic",
+    });
+    throw error;
+  }
+
+  // Billed whether or not the search found anything.
+  await recordUsage({
+    provider: "tavily",
+    outcome: "ok",
+    credits: 1,
+    searchDepth: "basic",
   });
 
   return { results: parseTavilyResponse(parsed) };

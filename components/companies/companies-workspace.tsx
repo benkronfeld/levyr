@@ -1,31 +1,30 @@
 "use client";
 
 import { useCallback, useMemo, useState, useTransition } from "react";
+import { CompanyLogosProvider } from "@/components/common/company-avatar";
+import { PopupDataProvider } from "@/components/profile/popup-data";
 import { useRouter } from "next/navigation";
 import {
   ListChecksIcon,
   PencilIcon,
   PlusIcon,
+  SearchIcon,
   SparklesIcon,
   Trash2Icon,
-  UploadIcon,
 } from "lucide-react";
 
 import { SidebarSlot } from "@/components/app-shell/sidebar-slot";
 import {
-  createCompanyColumns,
+  companyColumns,
   type CompanyFieldSave,
   type CompanyInlineField,
 } from "@/components/companies/company-columns";
 import { CompanyDialog } from "@/components/companies/company-dialog";
 import { AddCompanyDialog } from "@/components/companies/add-company-dialog";
 import { CsvImportDialog } from "@/components/import/csv-import-dialog";
+import { ManualAddDialog } from "@/components/common/manual-add-dialog";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
-import {
-  ContactProfileDialog,
-  ProfileEmptyValue,
-  type ProfileDetail,
-} from "@/components/common/contact-profile-dialog";
+import { CompanyPopup } from "@/components/companies/company-popup";
 import { DataTable } from "@/components/common/data-table";
 import { EmptyState } from "@/components/common/empty-state";
 import { SearchInput } from "@/components/common/search-input";
@@ -34,13 +33,9 @@ import { useAutofill } from "@/components/common/use-autofill";
 import { ListBreadcrumb } from "@/components/lists/list-breadcrumb";
 import { ListMembershipDialog } from "@/components/lists/list-membership-dialog";
 import { ListPanel } from "@/components/lists/list-panel";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
-import { fallbackCompanyLogoUrl } from "@/lib/companies/logo";
 import type { CompanyPage, CompanyRow, Tag } from "@/lib/companies/types";
-import { tagBadgeClass } from "@/lib/tags/color";
-import { cn } from "@/lib/utils";
 import { mergeRowOrder } from "@/lib/lists/member-order-schema";
 import { moveIdAfter, moveIdBefore } from "@/lib/lists/reorder";
 import { folderForList } from "@/lib/lists/tree";
@@ -61,56 +56,6 @@ interface BulkDeleteResponse {
 }
 
 const GENERIC_ERROR = "Something went wrong. Try again.";
-
-function companyProfileDetails(company: CompanyRow): ProfileDetail[] {
-  const website = company.website;
-
-  return [
-    {
-      label: "Website",
-      value:
-        website === null || website === "" ? (
-          <ProfileEmptyValue />
-        ) : (
-          <a
-            href={website}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-brand hover:underline"
-          >
-            {website.replace(/^https?:\/\//i, "").replace(/\/$/, "")}
-          </a>
-        ),
-    },
-    {
-      label: "Location",
-      value: company.location === null ? <ProfileEmptyValue /> : company.location,
-    },
-    {
-      label: "Size",
-      value: company.size === null ? <ProfileEmptyValue /> : company.size,
-    },
-    {
-      label: "Tags",
-      value:
-        company.tags.length === 0 ? (
-          <ProfileEmptyValue />
-        ) : (
-          <span className="flex flex-wrap gap-1.5">
-            {company.tags.map((tag) => (
-              <Badge
-                key={tag.id}
-                variant="outline"
-                className={cn("font-normal", tagBadgeClass(tag.id, tag.color))}
-              >
-                {tag.name}
-              </Badge>
-            ))}
-          </span>
-        ),
-    },
-  ];
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -146,12 +91,8 @@ export function CompaniesWorkspace({
   const [isPending, startTransition] = useTransition();
   const [editCompany, setEditCompany] = useState<CompanyRow | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
   const [profileCompany, setProfileCompany] = useState<CompanyRow | null>(null);
-  // Bios generated this session, keyed by company id, so reopening a card
-  // shows them immediately even before the refreshed server row arrives.
-  const [generatedBios, setGeneratedBios] = useState<
-    ReadonlyMap<string, string>
-  >(() => new Map());
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -226,18 +167,6 @@ export function CompaniesWorkspace({
   const openCompany = useCallback((company: CompanyRow) => {
     setProfileCompany(company);
   }, []);
-
-  const columns = useMemo(
-    () =>
-      createCompanyColumns({
-        onSaveField: saveCompanyField,
-        allTags,
-        onOpenCompany: openCompany,
-        autofillValues: autofill.values,
-        autofillNotices: autofill.notices,
-      }),
-    [saveCompanyField, allTags, openCompany, autofill.values, autofill.notices],
-  );
 
   const handleSaved = useCallback(() => {
     // The dialog may have cleared fields autofill filled; the refreshed row is
@@ -402,7 +331,8 @@ export function CompaniesWorkspace({
     selectedList === null ? null : folderForList(tree, selectedList);
 
   return (
-    <>
+    <CompanyLogosProvider logos={data.logos}>
+      <PopupDataProvider data={data.popups}>
       <SidebarSlot>
         <ListPanel
           type="companies"
@@ -414,7 +344,7 @@ export function CompaniesWorkspace({
       </SidebarSlot>
 
       <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border pb-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 min-h-[3.0625rem] border-b border-border pb-3">
           <h1 className="flex min-w-0 items-baseline gap-2 text-lg font-medium tracking-tight text-foreground">
             <ListBreadcrumb
               defaultLabel="Companies"
@@ -422,7 +352,7 @@ export function CompaniesWorkspace({
               folder={folder}
             />
           </h1>
-          <div className="ml-auto flex w-full items-center gap-2 sm:w-auto">
+          <div className="ml-auto flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
             {selectedList === null ? null : (
               <div className="w-full sm:w-64 lg:w-72">
                 <SearchInput
@@ -435,26 +365,28 @@ export function CompaniesWorkspace({
                 />
               </div>
             )}
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setCsvOpen(true)}
-              disabled={selectedList === null}
-              className="shrink-0"
-            >
-              <UploadIcon aria-hidden="true" />
-              Import CSV
-            </Button>
-            <Button
-              type="button"
-              variant="brand"
-              onClick={() => setAddOpen(true)}
-              disabled={selectedList === null}
-              className="shrink-0"
-            >
-              <PlusIcon aria-hidden="true" />
-              Add company
-            </Button>
+            <div className="equal-row shrink-0 gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setAddOpen(true)}
+                disabled={selectedList === null}
+                className="h-9 shrink-0"
+              >
+                <SearchIcon aria-hidden="true" />
+                Find company
+              </Button>
+              <Button
+                type="button"
+                variant="brand"
+                onClick={() => setManualOpen(true)}
+                disabled={selectedList === null}
+                className="h-9 shrink-0"
+              >
+                <PlusIcon aria-hidden="true" />
+                Add company
+              </Button>
+            </div>
           </div>
         </div>
 
@@ -531,11 +463,19 @@ export function CompaniesWorkspace({
         {selectedList === null ? (
           <EmptyState
             title="No list selected"
-            description="Create a list in the sidebar to add companies."
           />
         ) : (
           <DataTable
-            columns={columns}
+            columns={companyColumns}
+            meta={{
+              companies: {
+                onSaveField: saveCompanyField,
+                allTags,
+                onOpenCompany: openCompany,
+                autofillValues: autofill.values,
+                autofillNotices: autofill.notices,
+              },
+            }}
             data={orderedCompanies}
             page={data.page}
             pageSize={pageSize}
@@ -562,28 +502,10 @@ export function CompaniesWorkspace({
         )}
 
         {profileCompany !== null ? (
-          <ContactProfileDialog
+          <CompanyPopup
             key={profileCompany.id}
-            open
-            onOpenChange={(open) => {
-              if (!open) setProfileCompany(null);
-            }}
-            kind="company"
-            id={profileCompany.id}
-            name={profileCompany.name}
-            bio={generatedBios.get(profileCompany.id) ?? profileCompany.bio}
-            imageUrl={
-              profileCompany.logo_url ??
-              fallbackCompanyLogoUrl(profileCompany.website)
-            }
-            details={companyProfileDetails(profileCompany)}
-            onBioGenerated={(bio) =>
-              setGeneratedBios((current) => {
-                const next = new Map(current);
-                next.set(profileCompany.id, bio);
-                return next;
-              })
-            }
+            company={profileCompany}
+            onClose={() => setProfileCompany(null)}
             onEdit={() => {
               const company = profileCompany;
               setProfileCompany(null);
@@ -591,6 +513,15 @@ export function CompaniesWorkspace({
             }}
           />
         ) : null}
+
+        <ManualAddDialog
+          kind="companies"
+          open={manualOpen}
+          onOpenChange={setManualOpen}
+          listId={selectedList?.id ?? ""}
+          onAdded={() => router.refresh()}
+          onImportCsv={() => setCsvOpen(true)}
+        />
 
         <AddCompanyDialog
           open={addOpen}
@@ -657,6 +588,7 @@ export function CompaniesWorkspace({
           />
         ) : null}
       </div>
-    </>
+      </PopupDataProvider>
+    </CompanyLogosProvider>
   );
 }

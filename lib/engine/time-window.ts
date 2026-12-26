@@ -183,6 +183,15 @@ function addCivilDays(
   };
 }
 
+/** The instant the calendar day containing `date` began in a named timezone. */
+export function startOfZonedDay(date: Date, timezone: string): Date {
+  const { year, month, day } = zonedParts(date, timezone);
+  const midnight = wallClockToInstant(timezone, year, month, day, 0);
+  if (zonedParts(midnight, timezone).day === day) return midnight;
+  // DST skipped midnight here, so the day begins an hour later.
+  return wallClockToInstant(timezone, year, month, day, 3600);
+}
+
 /**
  * The first instant at or after both `desired` and `now` that falls inside the
  * window on an allowed ISO weekday.

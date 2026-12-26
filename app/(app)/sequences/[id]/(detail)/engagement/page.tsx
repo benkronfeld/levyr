@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 
+import { DemoSequenceEngagementPage } from "@/components/demo/outreach/sequence-detail";
 import { SequenceEngagement } from "@/components/sequences/sequence-engagement";
 import { requireOwner } from "@/lib/auth/current-user";
+import { isDemo } from "@/lib/demo/mode";
 import { listContactEngagement } from "@/lib/engagement/aggregate";
 import type { SequenceContactRow } from "@/lib/engagement/types";
 import {
@@ -48,6 +50,7 @@ async function loadEngagementPageData(
 }
 
 export default async function SequenceEngagementPage({ params }: PageProps) {
+  if (isDemo()) return <DemoSequenceEngagementPage />;
   await requireOwner();
 
   const { id } = await params;
@@ -59,7 +62,7 @@ export default async function SequenceEngagementPage({ params }: PageProps) {
   const { rows, referenceNow, timeZone } = await loadEngagementPageData(id);
 
   return (
-    <section className="rounded-lg border border-border bg-card p-4">
+    <section>
       <h2 className="text-sm font-medium text-foreground">Engagement</h2>
       <SequenceEngagement
         sequenceId={id}

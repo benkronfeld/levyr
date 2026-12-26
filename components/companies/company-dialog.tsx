@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { sanitizeInput } from "@/lib/leads/format-input";
 import { Label } from "@/components/ui/label";
 import { companyUpdateSchema } from "@/lib/companies/schema";
 import type { CompanyRow } from "@/lib/companies/types";
@@ -95,12 +96,16 @@ function CompanyForm({ company, onSaved, onCancel }: CompanyFormProps) {
   const nameId = useId();
   const websiteId = useId();
   const locationId = useId();
+  const industryId = useId();
   const sizeId = useId();
+  const linkedinId = useId();
 
   const [name, setName] = useState(company.name);
   const [website, setWebsite] = useState(company.website ?? "");
   const [location, setLocation] = useState(company.location ?? "");
+  const [industry, setIndustry] = useState(company.industry ?? "");
   const [size, setSize] = useState(company.size ?? "");
+  const [linkedin, setLinkedin] = useState(company.linkedin_url ?? "");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -114,7 +119,9 @@ function CompanyForm({ company, onSaved, onCancel }: CompanyFormProps) {
       name,
       website,
       location,
+      industry,
       size,
+      linkedin_url: linkedin,
     });
 
     if (!parsed.success) {
@@ -157,7 +164,7 @@ function CompanyForm({ company, onSaved, onCancel }: CompanyFormProps) {
         <Input
           id={nameId}
           value={name}
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) => setName(sanitizeInput("text", event.target.value))}
           maxLength={200}
           autoComplete="off"
           autoFocus
@@ -175,7 +182,7 @@ function CompanyForm({ company, onSaved, onCancel }: CompanyFormProps) {
             type="text"
             inputMode="url"
             value={website}
-            onChange={(event) => setWebsite(event.target.value)}
+            onChange={(event) => setWebsite(sanitizeInput("website", event.target.value))}
             placeholder="acme.com"
             autoComplete="off"
             spellCheck={false}
@@ -189,7 +196,7 @@ function CompanyForm({ company, onSaved, onCancel }: CompanyFormProps) {
           <Input
             id={sizeId}
             value={size}
-            onChange={(event) => setSize(event.target.value)}
+            onChange={(event) => setSize(sanitizeInput("text", event.target.value))}
             placeholder="e.g. 10-50"
             maxLength={100}
             autoComplete="off"
@@ -204,13 +211,48 @@ function CompanyForm({ company, onSaved, onCancel }: CompanyFormProps) {
         <Input
           id={locationId}
           value={location}
-          onChange={(event) => setLocation(event.target.value)}
+          onChange={(event) => setLocation(sanitizeInput("text", event.target.value))}
           placeholder="City, state"
           maxLength={200}
           autoComplete="off"
           aria-invalid={fieldErrors.location !== undefined}
         />
         <FieldError message={fieldErrors.location} />
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor={industryId}>Industry</Label>
+        <Input
+          id={industryId}
+          value={industry}
+          onChange={(event) =>
+            setIndustry(sanitizeInput("text", event.target.value))
+          }
+          placeholder="e.g. Fintech"
+          maxLength={100}
+          autoComplete="off"
+          aria-invalid={fieldErrors.industry !== undefined}
+        />
+        <FieldError message={fieldErrors.industry} />
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor={linkedinId}>LinkedIn URL</Label>
+        <Input
+          id={linkedinId}
+          type="text"
+          inputMode="url"
+          value={linkedin}
+          onChange={(event) =>
+            setLinkedin(sanitizeInput("linkedin_url", event.target.value))
+          }
+          placeholder="linkedin.com/company/name"
+          maxLength={500}
+          autoComplete="off"
+          spellCheck={false}
+          aria-invalid={fieldErrors.linkedin_url !== undefined}
+        />
+        <FieldError message={fieldErrors.linkedin_url} />
       </div>
 
       {error ? (

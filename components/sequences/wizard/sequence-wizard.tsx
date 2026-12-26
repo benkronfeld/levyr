@@ -90,6 +90,9 @@ function initialSteps(sequence: SequenceDetail | undefined): StepEditorValue[] {
   }));
 }
 
+/** As long as the `rocket-liftoff` animation in `globals.css`. */
+const LIFTOFF_MS = 800;
+
 /**
  * The four-stage sequence wizard. Stage state is local; `/new` creates the
  * draft on the first Audience continue and every later save targets that id.
@@ -193,9 +196,6 @@ export function SequenceWizard({
   const [timezone, setTimezone] = useState(
     saved?.timezone ?? defaultTimezone,
   );
-  const [includeOptout, setIncludeOptout] = useState(
-    saved?.include_optout ?? false,
-  );
 
   const [audienceErrors, setAudienceErrors] = useState<AudienceStageErrors>(
     {},
@@ -209,6 +209,7 @@ export function SequenceWizard({
   const [audiencePending, setAudiencePending] = useState(false);
   const [contentPending, setContentPending] = useState(false);
   const [launchPending, setLaunchPending] = useState(false);
+  const [launched, setLaunched] = useState(false);
 
   // Classify the active list. The response drives the People-style table; it
   // never changes the selection, which starts empty and only grows on an
@@ -437,11 +438,6 @@ export function SequenceWizard({
     clearSettingsError("form");
   }
 
-  function handleIncludeOptoutChange(value: boolean) {
-    setIncludeOptout(value);
-    clearSettingsError("form");
-  }
-
   function goToPreviousStage() {
     switch (stage) {
       case "audience":
@@ -646,7 +642,6 @@ export function SequenceWizard({
       window_start: windowStart,
       window_end: windowEnd,
       timezone,
-      include_optout: includeOptout,
     });
 
     if (!parsed.success) {
@@ -690,7 +685,6 @@ export function SequenceWizard({
           window_start: parsed.data.window_start,
           window_end: parsed.data.window_end,
           timezone: parsed.data.timezone,
-          include_optout: parsed.data.include_optout,
         }),
       });
 
@@ -733,6 +727,11 @@ export function SequenceWizard({
         return;
       }
 
+      // Let the rocket blast off before the page leaves.
+      setLaunched(true);
+      if (!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+        await new Promise((resolve) => setTimeout(resolve, LIFTOFF_MS));
+      }
       router.push(`/sequences/${sequenceId}`);
       router.refresh();
     } catch {
@@ -747,23 +746,23 @@ export function SequenceWizard({
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-4">
       <h1 className="sr-only">
-        {mode === "create" ? "New sequence" : "Edit sequence"}
+        {mode === "create" ? "New signal" : "Edit signal"}
       </h1>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 min-h-[3.0625rem] border-b border-border pb-3">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <Link
             href="/sequences"
-            aria-label="Back to sequences"
-            className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+            aria-label="Back to signals"
+            className="-ml-1.5 inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
           >
             <ArrowLeftIcon className="size-4" aria-hidden="true" />
           </Link>
           <div className="min-w-0 flex-1">
             <Input
-              aria-label="Sequence name"
+              aria-label="Signal name"
               value={name}
               onChange={(event) => handleNameChange(event.target.value)}
-              placeholder="Sequence name"
+              placeholder="Signal name"
               maxLength={SEQUENCE_NAME_MAX}
               autoComplete="off"
               aria-invalid={audienceErrors.name !== undefined}
@@ -836,8 +835,6 @@ export function SequenceWizard({
           onWindowEndChange={handleWindowEndChange}
           timezone={timezone}
           onTimezoneChange={handleTimezoneChange}
-          includeOptout={includeOptout}
-          onIncludeOptoutChange={handleIncludeOptoutChange}
           audienceCount={selectedLeadIds.size}
           stepCount={steps.length}
           errors={settingsErrors}
@@ -845,11 +842,12 @@ export function SequenceWizard({
           sequenceId={sequenceId}
           onLaunch={handleLaunch}
           launchPending={launchPending}
+          launched={launched}
         />
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 *:min-w-28">
           <Button
             type="button"
             variant="outline"
@@ -864,6 +862,7 @@ export function SequenceWizard({
           <Button
             type="button"
             variant="brand"
+            className="min-w-28"
             onClick={handleAudienceContinue}
             disabled={audiencePending}
           >
@@ -875,6 +874,7 @@ export function SequenceWizard({
           <Button
             type="button"
             variant="brand"
+            className="min-w-28"
             onClick={handleContentContinue}
             disabled={contentPending}
           >
@@ -890,6 +890,7 @@ export function SequenceWizard({
           <Button
             type="button"
             variant="brand"
+            className="min-w-28"
             onClick={() => setStage("settings")}
           >
             Continue

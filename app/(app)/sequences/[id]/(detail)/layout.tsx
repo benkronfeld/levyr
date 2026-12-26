@@ -1,9 +1,11 @@
 import { notFound } from "next/navigation";
 import { z } from "zod";
 
+import { DemoSequenceLayout } from "@/components/demo/outreach/sequence-detail";
 import { SequenceHeader } from "@/components/sequences/sequence-header";
 import { SequenceTabs } from "@/components/sequences/sequence-tabs";
 import { requireOwner } from "@/lib/auth/current-user";
+import { isDemo } from "@/lib/demo/mode";
 import { getSequence } from "@/lib/supabase/sequences";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +24,7 @@ export default async function SequenceDetailLayout({
   children,
   params,
 }: LayoutProps) {
+  if (isDemo()) return <DemoSequenceLayout>{children}</DemoSequenceLayout>;
   await requireOwner();
 
   const { id } = await params;

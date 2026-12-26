@@ -43,6 +43,10 @@ interface MailboxesWorkspaceProps {
   errorCode: string | null;
   /** Server render timestamp (ms) so token ages match on the client. */
   referenceNow: number;
+  /** The public demo: connect, reconnect and disconnect are off. */
+  connectionsDisabled?: boolean;
+  /** Rendered to the right of the connect button. */
+  headerAction?: ReactNode;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -95,6 +99,8 @@ export function MailboxesWorkspace({
   connected,
   errorCode,
   referenceNow,
+  connectionsDisabled = false,
+  headerAction,
 }: MailboxesWorkspaceProps) {
   const router = useRouter();
   const [disconnectTarget, setDisconnectTarget] = useState<MailboxPublic | null>(
@@ -204,20 +210,32 @@ export function MailboxesWorkspace({
     }
   }
 
-  const connectButton = (
+  const connectButton = connectionsDisabled ? (
+    <Button type="button" variant="brand" className="shrink-0" disabled>
+      <PlusIcon aria-hidden="true" />
+      <span>
+        Connect<span className="hidden sm:inline"> mailbox</span>
+      </span>
+    </Button>
+  ) : (
     <Button asChild variant="brand" className="shrink-0">
       <a href="/api/mailboxes/connect">
         <PlusIcon aria-hidden="true" />
-        Connect mailbox
+        <span>
+          Connect<span className="hidden sm:inline"> mailbox</span>
+        </span>
       </a>
     </Button>
   );
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border pb-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 min-h-[3.0625rem] border-b border-border pb-3">
         <h1 className="text-lg font-medium tracking-tight text-foreground">Mailboxes</h1>
-        <div className="ml-auto flex items-center gap-2">{connectButton}</div>
+        <div className="ml-auto flex items-center gap-2">
+          {connectButton}
+          {headerAction}
+        </div>
       </div>
 
       {connected !== null || errorCode !== null ? (
@@ -237,7 +255,6 @@ export function MailboxesWorkspace({
       {mailboxes.length === 0 ? (
         <EmptyState
           title="No mailboxes connected"
-          description="Connect a Gmail mailbox to start sending sequences from it."
           action={
             <Button asChild variant="brand">
               <a href="/api/mailboxes/connect">Connect mailbox</a>
@@ -298,8 +315,8 @@ export function MailboxesWorkspace({
                       ) : null}
                     </TableCell>
                     <TableCell>
-                      <div className="flex items-center gap-1">
-                        {mailbox.status === "paused" ? (
+                      <div className="equal-row items-center gap-1">
+                        {mailbox.status === "paused" && !connectionsDisabled ? (
                           <Button asChild variant="outline" size="sm">
                             <a
                               href={`/api/mailboxes/connect?login_hint=${encodeURIComponent(
@@ -316,6 +333,7 @@ export function MailboxesWorkspace({
                             variant="ghost"
                             size="sm"
                             className="text-destructive hover:text-destructive"
+                            disabled={connectionsDisabled}
                             onClick={() => {
                               setDisconnectError(null);
                               setDisconnectTarget(mailbox);

@@ -1,8 +1,15 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/usage/record", () => ({ recordUsage: vi.fn() }));
 
-import { hunterErrorId, parseHunterFinderResponse } from "./hunter";
+import { recordUsage } from "@/lib/usage/record";
+
+import {
+  hunterEmailFinder,
+  hunterErrorId,
+  parseHunterFinderResponse,
+} from "./hunter";
 
 describe("parseHunterFinderResponse", () => {
   it("reads a verified email", () => {
@@ -98,5 +105,56 @@ describe("hunterErrorId", () => {
   it("returns null for unknown shapes", () => {
     expect(hunterErrorId({})).toBeNull();
     expect(hunterErrorId(null)).toBeNull();
+  });
+});
+
+describe("usage recording", () => {
+  const INPUT = { fullName: "Jane Doe", domain: "acme.com", company: null };
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    vi.stubEnv("HUNTER_API_KEY", "test-key");
+    vi.stubGlobal("fetch", fetchMock);
+    fetchMock.mockReset();
+    vi.mocked(recordUsage).mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ["an email", () => Response.json({ data: { email: "jane@acme.com" } }), "ok"],
+    ["no email", () => Response.json({ data: { email: null } }), "not_found"],
+    ["a 404", () => new Response("{}", { status: 404 }), "not_found"],
+    ["a server error", () => new Response("{}", { status: 500 }), "error"],
+  ] as const)(
+    "records one request answered with %s",
+    async (_label, response, outcome) => {
+      fetchMock.mockResolvedValue(response());
+
+      await hunterEmailFinder.find(INPUT).catch(() => undefined);
+
+      // Exactly these keys: no name, domain, or address.
+      expect(vi.mocked(recordUsage).mock.calls).toEqual([
+        [{ provider: "hunter", outcome }],
+      ]);
+    },
+  );
+
+  it("records nothing for rejected input or a missing key", async () => {
+    await expect(
+      hunterEmailFinder.find({ fullName: null, domain: null, company: null }),
+    ).rejects.toThrow();
+
+    vi.stubEnv("HUNTER_API_KEY", "");
+    // lib/env caches a key once read, so load a fresh copy.
+    vi.resetModules();
+    const fresh = await import("./hunter");
+    await expect(fresh.hunterEmailFinder.find(INPUT)).rejects.toThrow();
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(recordUsage).not.toHaveBeenCalled();
   });
 });

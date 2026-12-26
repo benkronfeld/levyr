@@ -34,7 +34,9 @@ import {
   trimResults,
   type TavilyResult,
 } from "@/lib/providers/tavily-format";
+import { scheduleCompanyEnsure, scheduleLeadBio } from "@/lib/bio/schedule";
 import { createLead } from "@/lib/supabase/leads";
+import { withUsageFeature } from "@/lib/usage/context";
 import type { LeadRow } from "@/lib/leads/types";
 import { leadCreateSchema } from "@/lib/leads/schema";
 import type { ResolvedIdentifier } from "./auto-create";
@@ -443,7 +445,16 @@ export async function addLeadFromIdentifier(input: {
   full_name: string;
   identifier: ResolvedIdentifier;
   list_ids: string[];
+  /** The user's own note. Stored only; never sent to a provider. */
 }): Promise<LeadRow> {
+  const feature =
+    input.identifier.kind === "linkedin" ? "linkedin_import" : "add_lead";
+  return withUsageFeature(feature, () => enrichAndCreateLead(input));
+}
+
+async function enrichAndCreateLead(
+  input: Parameters<typeof addLeadFromIdentifier>[0],
+): Promise<LeadRow> {
   const fields =
     input.identifier.kind === "linkedin"
       ? await fieldsFromLinkedIn(input.identifier.url, input.full_name)
@@ -467,5 +478,10 @@ export async function addLeadFromIdentifier(input: {
     throw new Error("addLeadFromIdentifier produced invalid lead fields");
   }
 
-  return createLead(parsed.data);
+  const lead = await createLead(parsed.data);
+  scheduleLeadBio(lead.id);
+  if (lead.company) {
+    scheduleCompanyEnsure([lead.company]);
+  }
+  return lead;
 }

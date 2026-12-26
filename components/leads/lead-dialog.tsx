@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { sanitizeInput } from "@/lib/leads/format-input";
 import { Label } from "@/components/ui/label";
 import { leadUpdateSchema } from "@/lib/leads/schema";
 import type { LeadRow } from "@/lib/leads/types";
@@ -93,12 +94,14 @@ export function LeadDialog({
   const companyId = useId();
   const jobTitleId = useId();
   const locationId = useId();
+  const phoneId = useId();
   const fullNameErrorId = useId();
   const emailErrorId = useId();
   const linkedinErrorId = useId();
   const companyErrorId = useId();
   const jobTitleErrorId = useId();
   const locationErrorId = useId();
+  const phoneErrorId = useId();
   const listErrorId = useId();
 
   const [fullName, setFullName] = useState(lead.full_name);
@@ -107,6 +110,7 @@ export function LeadDialog({
   const [company, setCompany] = useState(lead.company ?? "");
   const [jobTitle, setJobTitle] = useState(lead.job_title ?? "");
   const [location, setLocation] = useState(lead.location ?? "");
+  const [phone, setPhone] = useState(lead.phone ?? "");
   const [listIds, setListIds] = useState<string[]>(() => [...lead.list_ids]);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -144,6 +148,7 @@ export function LeadDialog({
       company,
       job_title: jobTitle,
       location,
+      phone,
       list_ids: listIds,
     });
 
@@ -218,7 +223,7 @@ export function LeadDialog({
               id={fullNameId}
               value={fullName}
               onChange={(event) => {
-                setFullName(event.target.value);
+                setFullName(sanitizeInput("text", event.target.value));
                 clearFieldError("full_name");
               }}
               maxLength={200}
@@ -239,10 +244,11 @@ export function LeadDialog({
             <Label htmlFor={emailId}>Email (optional)</Label>
             <Input
               id={emailId}
-              type="email"
+              type="text"
+              inputMode="email"
               value={email}
               onChange={(event) => {
-                setEmail(event.target.value);
+                setEmail(sanitizeInput("email", event.target.value));
                 clearFieldError("email");
               }}
               maxLength={320}
@@ -259,27 +265,25 @@ export function LeadDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor={linkedinId}>LinkedIn</Label>
+            <Label htmlFor={phoneId}>Phone number</Label>
             <Input
-              id={linkedinId}
-              type="url"
-              value={linkedinUrl}
+              id={phoneId}
+              type="tel"
+              placeholder="(555) 123-4567"
+              value={phone}
               onChange={(event) => {
-                setLinkedinUrl(event.target.value);
-                clearFieldError("linkedin_url");
+                setPhone(sanitizeInput("phone", event.target.value));
+                clearFieldError("phone");
               }}
-              maxLength={500}
-              placeholder="linkedin.com/in/name"
-              aria-invalid={fieldErrors.linkedin_url !== undefined}
+              maxLength={40}
+              aria-invalid={fieldErrors.phone !== undefined}
               aria-describedby={
-                fieldErrors.linkedin_url !== undefined
-                  ? linkedinErrorId
-                  : undefined
+                fieldErrors.phone !== undefined ? phoneErrorId : undefined
               }
             />
-            {fieldErrors.linkedin_url !== undefined ? (
-              <p id={linkedinErrorId} className="text-xs text-destructive">
-                {fieldErrors.linkedin_url}
+            {fieldErrors.phone !== undefined ? (
+              <p id={phoneErrorId} className="text-xs text-destructive">
+                {fieldErrors.phone}
               </p>
             ) : null}
           </div>
@@ -291,7 +295,7 @@ export function LeadDialog({
                 id={companyId}
                 value={company}
                 onChange={(event) => {
-                  setCompany(event.target.value);
+                  setCompany(sanitizeInput("text", event.target.value));
                   clearFieldError("company");
                 }}
                 maxLength={200}
@@ -313,7 +317,7 @@ export function LeadDialog({
                 id={jobTitleId}
                 value={jobTitle}
                 onChange={(event) => {
-                  setJobTitle(event.target.value);
+                  setJobTitle(sanitizeInput("text", event.target.value));
                   clearFieldError("job_title");
                 }}
                 maxLength={200}
@@ -338,7 +342,7 @@ export function LeadDialog({
               id={locationId}
               value={location}
               onChange={(event) => {
-                setLocation(event.target.value);
+                setLocation(sanitizeInput("text", event.target.value));
                 clearFieldError("location");
               }}
               maxLength={200}
@@ -351,6 +355,33 @@ export function LeadDialog({
             {fieldErrors.location !== undefined ? (
               <p id={locationErrorId} className="text-xs text-destructive">
                 {fieldErrors.location}
+              </p>
+            ) : null}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor={linkedinId}>LinkedIn</Label>
+            <Input
+              id={linkedinId}
+              type="text"
+              inputMode="url"
+              value={linkedinUrl}
+              onChange={(event) => {
+                setLinkedinUrl(sanitizeInput("linkedin_url", event.target.value));
+                clearFieldError("linkedin_url");
+              }}
+              maxLength={500}
+              placeholder="linkedin.com/in/name"
+              aria-invalid={fieldErrors.linkedin_url !== undefined}
+              aria-describedby={
+                fieldErrors.linkedin_url !== undefined
+                  ? linkedinErrorId
+                  : undefined
+              }
+            />
+            {fieldErrors.linkedin_url !== undefined ? (
+              <p id={linkedinErrorId} className="text-xs text-destructive">
+                {fieldErrors.linkedin_url}
               </p>
             ) : null}
           </div>

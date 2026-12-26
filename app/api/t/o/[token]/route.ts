@@ -1,5 +1,7 @@
 import { cookies } from "next/headers";
 
+import { isDemo } from "@/lib/demo/mode";
+import { recordAppError } from "@/lib/health/record";
 import {
   hasOwnerSessionCookie,
   isProbableProxy,
@@ -75,6 +77,9 @@ export async function GET(
   request: Request,
   context: RouteContext,
 ): Promise<Response> {
+  // The public demo tracks nothing and has no database.
+  if (isDemo()) return gifResponse();
+
   const { token: rawToken } = await context.params;
   const token = stripPngSuffix(rawToken ?? "");
   if (!isValidTrackingToken(token)) return gifResponse();
@@ -109,6 +114,11 @@ export async function GET(
       "GET /api/t/o/[token] tracking failed:",
       error instanceof Error ? error.name : "unknown_error",
     );
+    await recordAppError({
+      scope: "pixel",
+      code: "open_not_recorded",
+      message: "An email open could not be recorded.",
+    });
   }
 
   return gifResponse();

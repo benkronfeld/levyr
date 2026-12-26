@@ -19,7 +19,9 @@ vi.mock("@/lib/supabase/leads", () => ({
 vi.mock("@/lib/supabase/companies", () => ({
   getCompany: vi.fn(),
   updateCompany: vi.fn(),
+  addCompanyTag: vi.fn(),
 }));
+vi.mock("@/lib/supabase/tags", () => ({ listTags: vi.fn() }));
 vi.mock("@/lib/leads/location-service", () => ({
   findLinkedInProfileLocation: vi.fn(),
 }));
@@ -29,9 +31,15 @@ import { lookupEmailCached } from "@/lib/finder/service";
 import { findLinkedInProfileLocation } from "@/lib/leads/location-service";
 import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
 import type { TavilyResult } from "@/lib/providers/tavily-format";
-import { getCompany, updateCompany } from "@/lib/supabase/companies";
+import {
+  addCompanyTag,
+  getCompany,
+  updateCompany,
+} from "@/lib/supabase/companies";
+import { listTags } from "@/lib/supabase/tags";
 import { getLead, updateLead } from "@/lib/supabase/leads";
 import { DataError } from "@/lib/supabase/pg-errors";
+import { currentUsageFeature } from "@/lib/usage/context";
 import type { CompanyRow } from "@/lib/companies/types";
 import type { LeadRow } from "@/lib/leads/types";
 
@@ -78,7 +86,8 @@ function lead(overrides: Partial<LeadRow> = {}): LeadRow {
     company: null,
     job_title: null,
     location: null,
-    priority: null,
+    phone: null,
+    priority: "low",
     created_at: "2026-11-25T12:00:00.000Z",
     bio: null,
     list_ids: [],
@@ -93,7 +102,9 @@ function company(overrides: Partial<CompanyRow> = {}): CompanyRow {
     name: "Acme Robotics",
     website: null,
     location: null,
+    industry: "Robotics",
     size: null,
+    linkedin_url: null,
     created_at: "2026-11-25T12:00:00.000Z",
     bio: null,
     logo_url: null,
@@ -105,6 +116,7 @@ function company(overrides: Partial<CompanyRow> = {}): CompanyRow {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  linkedinSearch.results = [];
   // Failure paths log a reason; keep the test output clean.
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 
@@ -123,10 +135,65 @@ beforeEach(() => {
   vi.mocked(getCompany).mockResolvedValue(company());
   vi.mocked(updateCompany).mockResolvedValue(company());
   vi.mocked(findLinkedInProfileLocation).mockResolvedValue(null);
+  vi.mocked(listTags).mockResolvedValue([]);
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("autofill judgment fields", () => {
+  const filled = {
+    job_title: "Engineering Manager",
+    company: "Acme Robotics",
+    location: "Boston, MA",
+    email: "jane@acme.com",
+    linkedin_url: "https://www.linkedin.com/in/jane-doe",
+  };
+
+  it("sets an empty priority from the job title with no paid call", async () => {
+    vi.mocked(isTavilyConfigured).mockReturnValue(false);
+    vi.mocked(getLead).mockResolvedValue(lead({ ...filled, priority: null }));
+
+    await expect(autofillLeads([LEAD_ID])).resolves.toEqual([
+      { id: LEAD_ID, values: { priority: "medium" }, not_found: [] },
+    ]);
+    expect(updateLead).toHaveBeenCalledWith(LEAD_ID, { priority: "medium" });
+    expect(searchTavily).not.toHaveBeenCalled();
+    expect(generateJson).not.toHaveBeenCalled();
+  });
+
+  it("adds only the owner's tags that the results support", async () => {
+    vi.mocked(getCompany).mockResolvedValue(
+      company({
+        website: "https://www.acme.com",
+        location: "Boston, MA",
+        size: "51-200",
+        linkedin_url: "https://www.linkedin.com/company/acme",
+      }),
+    );
+    vi.mocked(listTags).mockResolvedValue([
+      { id: "t1", name: "Robotics", color: null },
+      { id: "t2", name: "Fintech", color: null },
+    ]);
+    vi.mocked(generateJson).mockResolvedValue({
+      website: null,
+      location: null,
+      industry: null,
+      size: null,
+      tags: ["Robotics", "Fintech", "Invented"],
+    });
+
+    const [result] = await autofillCompanies([COMPANY_ID]);
+
+    expect(addCompanyTag).toHaveBeenCalledTimes(1);
+    expect(addCompanyTag).toHaveBeenCalledWith(COMPANY_ID, "t1");
+    expect(result).toEqual({
+      id: COMPANY_ID,
+      values: { tags: "Robotics" },
+      not_found: [],
+    });
+  });
 });
 
 describe("autofillLeads", () => {
@@ -593,6 +660,7 @@ describe("autofillCompanies", () => {
         website: "https://acme.com",
         location: "Boston, MA",
         size: "51-200",
+        linkedin_url: "https://www.linkedin.com/company/acme",
       }),
     );
 
@@ -630,7 +698,7 @@ describe("autofillCompanies", () => {
     expect(result).toEqual({
       id: COMPANY_ID,
       values: {},
-      not_found: ["website", "location", "size"],
+      not_found: ["website", "location", "size", "linkedin_url"],
     });
     expect(generateJson).not.toHaveBeenCalled();
     expect(updateCompany).not.toHaveBeenCalled();
@@ -653,7 +721,40 @@ describe("autofillCompanies", () => {
         location: "Boston, MA",
         size: "51-200",
       },
-      not_found: [],
+      not_found: ["linkedin_url"],
+    });
+  });
+
+  it("fills a blank LinkedIn page only from a company page search result", async () => {
+    vi.mocked(getCompany).mockResolvedValue(
+      company({
+        website: "https://acme.com",
+        location: "Boston, MA",
+        size: "51-200",
+      }),
+    );
+    linkedinSearch.results = [
+      {
+        title: "Jane Doe | LinkedIn",
+        url: "https://www.linkedin.com/in/acme",
+        content: "Jane works at Acme Robotics.",
+        score: 0.9,
+      },
+      {
+        title: "Acme Robotics | LinkedIn",
+        url: "https://uk.linkedin.com/company/acme/about",
+        content: "Acme Robotics. Website: https://acme.com",
+        score: 0.8,
+      },
+    ];
+
+    const [result] = await autofillCompanies([COMPANY_ID]);
+
+    expect(result.values).toEqual({
+      linkedin_url: "https://www.linkedin.com/company/acme",
+    });
+    expect(updateCompany).toHaveBeenCalledWith(COMPANY_ID, {
+      linkedin_url: "https://www.linkedin.com/company/acme",
     });
   });
 
@@ -688,7 +789,7 @@ describe("autofillCompanies", () => {
     expect(result).toEqual({
       id: COMPANY_ID,
       values: {},
-      not_found: ["website", "location", "size"],
+      not_found: ["website", "location", "size", "linkedin_url"],
     });
   });
 
@@ -716,7 +817,7 @@ describe("autofillCompanies", () => {
     expect(result).toEqual({
       id: COMPANY_ID,
       values: {},
-      not_found: ["website", "location", "size"],
+      not_found: ["website", "location", "size", "linkedin_url"],
     });
   });
 
@@ -762,7 +863,92 @@ describe("autofillCompanies", () => {
     expect(result).toEqual({
       id: COMPANY_ID,
       values: {},
-      not_found: ["website", "location", "size"],
+      not_found: ["website", "location", "size", "linkedin_url"],
     });
   });
+});
+
+describe("autofill usage attribution", () => {
+  const IDS = [1, 2, 3, 4, 5].map(
+    (n) => `${n}0000000-0000-4000-8000-000000000000`,
+  );
+
+  /** Records the feature after a tick, so the concurrent workers interleave. */
+  function probe<T>(seen: string[], value: T): () => Promise<T> {
+    return async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      seen.push(currentUsageFeature());
+      return value;
+    };
+  }
+
+  it("attributes every worker's lead requests to autofill", async () => {
+    const seen: string[] = [];
+    vi.mocked(getLead).mockImplementation(async (id) => lead({ id }));
+    vi.mocked(findLinkedInProfileLocation).mockImplementation(
+      probe(seen, null),
+    );
+    vi.mocked(searchTavily).mockImplementation(
+      probe(seen, { results: RESULTS }),
+    );
+    vi.mocked(generateJson).mockImplementation(probe(seen, LEAD_EXTRACTION));
+    vi.mocked(lookupEmailCached).mockImplementation(
+      probe(seen, {
+        email: null,
+        status: "unknown" as const,
+        domain: "acme.com",
+      }),
+    );
+
+    await autofillLeads(IDS);
+
+    expect(seen).toHaveLength(IDS.length * 4);
+    expect(new Set(seen)).toEqual(new Set(["autofill"]));
+    expect(currentUsageFeature()).toBe("unattributed");
+  });
+
+  it("attributes every worker's company requests to autofill", async () => {
+    const seen: string[] = [];
+    vi.mocked(getCompany).mockImplementation(async (id) => company({ id }));
+    vi.mocked(searchTavily).mockImplementation(
+      probe(seen, { results: RESULTS }),
+    );
+    vi.mocked(generateJson).mockImplementation(
+      probe(seen, COMPANY_EXTRACTION),
+    );
+
+    await autofillCompanies(IDS);
+
+    expect(seen).toHaveLength(IDS.length * 2);
+    expect(new Set(seen)).toEqual(new Set(["autofill"]));
+  });
+});
+
+// The LinkedIn-first size lookup has its own tests; here it passes through what
+// the general search grounded, so these count only the pipeline's own calls.
+const linkedinSearch = vi.hoisted(() => ({
+  results: [] as import("@/lib/providers/tavily-format").TavilyResult[],
+}));
+vi.mock("@/lib/companies/size", async () => {
+  const { readLinkedInCompanyUrl } = await import(
+    "@/lib/companies/linkedin-size"
+  );
+  return {
+  searchLinkedInCompany: async () => linkedinSearch.results,
+  companyLinkedInUrl: (
+    results: Parameters<typeof readLinkedInCompanyUrl>[0],
+    name: string,
+    website: string | null,
+  ) =>
+    readLinkedInCompanyUrl(
+      results,
+      name,
+      website === null
+        ? null
+        : new URL(website).hostname.replace(/^www\./, ""),
+    ),
+  findCompanySize: async (input: { webSize?: string | null }) =>
+    input.webSize ?? null,
+  fillCompanySize: async () => {},
+  };
 });

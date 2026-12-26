@@ -15,6 +15,7 @@ import {
 } from "@/lib/supabase/companies";
 import { DataError } from "@/lib/supabase/pg-errors";
 import { getLead, saveLeadBio } from "@/lib/supabase/leads";
+import { withUsageFeature } from "@/lib/usage/context";
 
 import { fitBio } from "./adjust";
 import {
@@ -39,11 +40,6 @@ export interface BioResult {
   sources: string[];
   /** Null when a bio was produced or read from the cache. */
   reason: BioFailureReason | null;
-}
-
-export interface BioOptions {
-  /** Ignore a stored bio and replace it with a fresh generation. */
-  regenerate?: boolean;
 }
 
 function failedBio(reason: BioFailureReason): BioResult {
@@ -153,20 +149,17 @@ async function runBioPipeline(input: {
 /**
  * Returns the lead's cached bio, or generates and caches one. A provider
  * failure returns `{ bio: null, reason }` so the profile can say what failed.
- * `regenerate` skips the cache and replaces the stored bio.
+ * A stored bio is never replaced.
  */
-export async function generateLeadBio(
-  id: string,
-  options: BioOptions = {},
-): Promise<BioResult> {
+export async function generateLeadBio(id: string): Promise<BioResult> {
+  return withUsageFeature("lead_bio", () => readOrGenerateLeadBio(id));
+}
+
+async function readOrGenerateLeadBio(id: string): Promise<BioResult> {
   const lead = await getLead(id);
   if (lead === null) throw new DataError("lead_not_found");
 
-  if (
-    options.regenerate !== true &&
-    typeof lead.bio === "string" &&
-    lead.bio.trim() !== ""
-  ) {
+  if (typeof lead.bio === "string" && lead.bio.trim() !== "") {
     return { bio: lead.bio, sources: [], reason: null };
   }
 
@@ -190,7 +183,7 @@ export async function generateLeadBio(
   if (result.bio === null) return result;
 
   // Caching is best-effort: the bio was generated, so show it even when the
-  // write fails; a later view simply regenerates it.
+  // write fails; the backfill script or a later request generates it again.
   try {
     await saveLeadBio(id, result.bio, result.sources);
   } catch (error) {
@@ -205,20 +198,17 @@ export async function generateLeadBio(
 /**
  * Returns the company's cached bio, or generates and caches one. A provider
  * failure returns `{ bio: null, reason }` so the profile can say what failed.
- * `regenerate` skips the cache and replaces the stored bio.
+ * A stored bio is never replaced.
  */
-export async function generateCompanyBio(
-  id: string,
-  options: BioOptions = {},
-): Promise<BioResult> {
+export async function generateCompanyBio(id: string): Promise<BioResult> {
+  return withUsageFeature("company_bio", () => readOrGenerateCompanyBio(id));
+}
+
+async function readOrGenerateCompanyBio(id: string): Promise<BioResult> {
   const company = await getCompany(id);
   if (company === null) throw new DataError("company_not_found");
 
-  if (
-    options.regenerate !== true &&
-    typeof company.bio === "string" &&
-    company.bio.trim() !== ""
-  ) {
+  if (typeof company.bio === "string" && company.bio.trim() !== "") {
     return { bio: company.bio, sources: [], reason: null };
   }
 

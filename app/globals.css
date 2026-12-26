@@ -80,3 +80,126 @@ body {
   font-family: var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
   font-weight: 300;
 }
+
+/* Dashboard chatbox motion and spacing. */
+@keyframes chat-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes chat-placeholder {
+  0% {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  12%,
+  88% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+}
+
+@keyframes chat-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes chat-word {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chat-word {
+    animation: chat-word 450ms ease-out backwards;
+  }
+  .chat-rise {
+    animation: chat-rise 300ms ease-out backwards;
+  }
+  .chat-placeholder {
+    animation: chat-placeholder 3s ease-in-out both;
+  }
+  .chat-shimmer {
+    background: linear-gradient(90deg, #777 35%, #fff 50%, #777 65%) 0 0 / 200%
+      100%;
+    background-clip: text;
+    color: transparent;
+    animation: chat-shimmer 1.6s linear infinite;
+  }
+}
+
+/* PhoneGate. A touch screen with a short side tells a phone, held either way,
+   from a narrow desktop window or a tablet. */
+.phone-notice {
+  display: none;
+}
+.phone-gated {
+  display: contents;
+}
+@media (pointer: coarse) and (max-width: 767px),
+  (pointer: coarse) and (max-height: 500px) {
+  .phone-notice {
+    display: flex;
+  }
+  .phone-gated {
+    display: none;
+  }
+}
+
+/* Buttons that sit side by side: every one is as wide as the widest. */
+@utility equal-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  width: max-content;
+  max-width: 100%;
+}
+
+/* The launch button's rocket: a short rumble, out of its slot at the top
+   right, and back in from the bottom left to where it started. The slot clips
+   it, so nothing else on the button moves. */
+@keyframes rocket-liftoff {
+  8%,
+  24% {
+    transform: translate(-1px, 1px);
+  }
+  16% {
+    transform: translate(1px, -1px);
+  }
+  32% {
+    transform: translate(-2px, 2px);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5);
+  }
+  58% {
+    transform: translate(130%, -130%);
+  }
+  58.1% {
+    transform: translate(-130%, 130%);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+  to {
+    transform: translate(0, 0);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rocket-liftoff {
+    animation: rocket-liftoff 800ms linear;
+  }
+}
+
+
+/* Slim, quiet scrollbars wherever something scrolls. */
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+}

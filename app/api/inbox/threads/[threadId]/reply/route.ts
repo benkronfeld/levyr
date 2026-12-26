@@ -45,6 +45,7 @@ export async function POST(
       threadId,
       parsed.data.body,
       parsed.data.client_token,
+      parsed.data.recipients,
     );
     return json({ message });
   } catch (error) {

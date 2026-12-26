@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 
+import { DemoNewSequencePage } from "@/components/demo/outreach/wizard-pages";
 import { SequenceWizard } from "@/components/sequences/wizard/sequence-wizard";
 import { requireOwner } from "@/lib/auth/current-user";
+import { isDemo } from "@/lib/demo/mode";
 import { getListTree } from "@/lib/supabase/lists";
 import { listMailboxes } from "@/lib/supabase/mailboxes";
 import { getSettings } from "@/lib/supabase/settings";
@@ -9,9 +11,10 @@ import { listTemplates } from "@/lib/supabase/templates";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: "New sequence" };
+export const metadata: Metadata = { title: "New signal" };
 
 export default async function NewSequencePage() {
+  if (isDemo()) return <DemoNewSequencePage />;
   await requireOwner();
 
   const [listTree, templates, mailboxes, settings] = await Promise.all([

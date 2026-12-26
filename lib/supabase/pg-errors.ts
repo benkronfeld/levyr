@@ -9,6 +9,7 @@ export type DataErrorCode =
   | "invalid_list"
   | "invalid_folder"
   | "list_not_found"
+  | "list_order_conflict"
   | "folder_not_found"
   | "lead_not_found"
   | "company_not_found"
@@ -16,7 +17,6 @@ export type DataErrorCode =
   | "member_not_found"
   | "template_not_found"
   | "template_in_use"
-  | "suppression_not_found"
   | "mailbox_not_found"
   | "sequence_not_found"
   | "sequence_not_draft"
@@ -30,9 +30,10 @@ export type DataErrorCode =
   | "mailbox_not_active"
   | "thread_not_found"
   | "thread_open_failed"
-  | "recipient_suppressed"
   | "reply_unknown"
   | "reply_send_failed"
+  | "invalid_reply_recipient"
+  | "reply_recipients_changed"
   | "lookup_not_found"
   | "no_verified_email"
   | "unknown";
@@ -76,12 +77,13 @@ const CONFLICT_CODES: ReadonlySet<DataErrorCode> = new Set<DataErrorCode>([
   "lead_in_enrollments",
   "invalid_list",
   "invalid_folder",
+  "list_order_conflict",
   "template_in_use",
   "sequence_not_draft",
   "sequence_not_active",
   "sequence_send_in_flight",
-  "recipient_suppressed",
   "reply_unknown",
+  "reply_recipients_changed",
   "no_verified_email",
 ]);
 
@@ -93,7 +95,6 @@ const NOT_FOUND_CODES: ReadonlySet<DataErrorCode> = new Set<DataErrorCode>([
   "tag_not_found",
   "member_not_found",
   "template_not_found",
-  "suppression_not_found",
   "mailbox_not_found",
   "sequence_not_found",
   "thread_not_found",
@@ -109,6 +110,7 @@ export const BAD_REQUEST_CODES: ReadonlySet<DataErrorCode> = new Set<DataErrorCo
     "invalid_audience",
     "no_eligible_leads",
     "mailbox_not_active",
+    "invalid_reply_recipient",
   ],
 );
 

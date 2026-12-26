@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { sanitizeInput } from "@/lib/leads/format-input";
 import { friendlyApiErrorPayload } from "@/lib/api/error-copy";
 import { companyAutoCreateSchema } from "@/lib/companies/schema";
 
@@ -170,19 +171,20 @@ export function AddCompanyDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-lg" aria-describedby={undefined}>
+      <DialogContent className="gap-6 p-8 sm:max-w-xl" aria-describedby={undefined}>
         <DialogHeader>
-          <DialogTitle>Add company</DialogTitle>
+          <DialogTitle>Find company</DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-          <div className="space-y-1.5">
+        <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+          <div className="space-y-2.5">
             <Label htmlFor={nameId}>Name</Label>
             <Input
+              className="h-11"
               id={nameId}
               value={name}
               onChange={(event) => {
-                setName(event.target.value);
+                setName(sanitizeInput("text", event.target.value));
                 clearFieldError("name");
               }}
               maxLength={200}
@@ -201,14 +203,15 @@ export function AddCompanyDialog({
             ) : null}
           </div>
 
-          <div className="space-y-1.5">
+          <div className="space-y-2.5">
             <Label htmlFor={websiteId}>Website</Label>
             <Input
+              className="h-11"
               id={websiteId}
               inputMode="url"
               value={website}
               onChange={(event) => {
-                setWebsite(event.target.value);
+                setWebsite(sanitizeInput("website", event.target.value));
                 clearFieldError("website");
               }}
               maxLength={500}
@@ -263,7 +266,7 @@ export function AddCompanyDialog({
                 website.trim() === ""
               }
             >
-              {pending ? "Adding…" : "Add company"}
+              {pending ? "Finding…" : "Find company"}
             </Button>
           </DialogFooter>
         </form>

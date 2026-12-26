@@ -45,7 +45,7 @@ If the working tree is clean, inspect the most recent commits with `git show --s
 
 - Preserve the existing structure and headings; update in place.
 - Refresh: snapshot date, what was built, current progress, the last stopping point, and next actions.
-- Milestones M0–M9 count as done only when verified on the deployed Vercel app. Anything less is in progress.
+- Milestones M0–M17 count as done only when verified on the deployed Vercel app. Anything less is in progress.
 - Next actions must be concrete and ordered, not a wish list.
 - This file stays a current snapshot — it does not accumulate history.
 

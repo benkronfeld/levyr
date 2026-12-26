@@ -12,6 +12,27 @@ export type PageSizeOption = (typeof PAGE_SIZE_OPTIONS)[number];
 /** The remembered per-page preference (one year, path `/`). */
 export const PAGE_SIZE_COOKIE = "gatherer_page_size";
 
+/**
+ * All sequences has its own sizes and its own cookie, so its choice and the
+ * other tables' choice do not overwrite each other.
+ */
+export const SEQUENCE_PAGE_SIZE_OPTIONS = [5, 10, 20] as const;
+export const DEFAULT_SEQUENCE_PAGE_SIZE = 5;
+export const SEQUENCE_PAGE_SIZE_COOKIE = "gatherer_signal_page_size";
+
+export type SequencePageSizeOption =
+  (typeof SEQUENCE_PAGE_SIZE_OPTIONS)[number];
+
+/** Reads a cookie value into an All sequences size, or null when it is not one. */
+export function parseSequencePageSizeOption(
+  value: unknown,
+): SequencePageSizeOption | null {
+  return (
+    SEQUENCE_PAGE_SIZE_OPTIONS.find((size) => String(size) === String(value)) ??
+    null
+  );
+}
+
 /** True for one of the picker's sizes. */
 export function isPageSizeOption(value: unknown): value is PageSizeOption {
   return (

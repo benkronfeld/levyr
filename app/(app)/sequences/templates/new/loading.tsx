@@ -2,7 +2,7 @@ export default function NewTemplateLoading() {
   return (
     <div role="status" aria-label="Loading" className="flex flex-col gap-4">
       <span className="sr-only">Loading</span>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="mx-auto flex min-h-[3.0625rem] w-full max-w-3xl flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
         <div className="h-6 w-40 animate-pulse rounded bg-secondary" />
         <div className="flex items-center gap-2">
           <div className="h-9 w-20 animate-pulse rounded bg-secondary" />
@@ -10,7 +10,7 @@ export default function NewTemplateLoading() {
         </div>
       </div>
 
-      <div aria-hidden="true" className="flex w-full max-w-3xl flex-col gap-4">
+      <div aria-hidden="true" className="mx-auto flex w-full max-w-3xl flex-col gap-4">
         <div className="space-y-2">
           <div className="h-4 w-28 animate-pulse rounded bg-secondary" />
           <div className="h-9 w-full animate-pulse rounded bg-secondary" />

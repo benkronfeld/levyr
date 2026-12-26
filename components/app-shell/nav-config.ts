@@ -1,6 +1,6 @@
-export type NavSectionKey = "leads" | "sequences" | "settings";
+export type NavSectionKey = "dashboard" | "leads" | "sequences" | "settings";
 
-export type NavIconKey = "users" | "send" | "gear";
+export type NavIconKey = "home" | "users" | "send" | "gear";
 
 export interface NavChild {
   label: string;
@@ -40,12 +40,19 @@ export interface NavSection {
 
 export const NAV_SECTIONS: NavSection[] = [
   {
+    key: "dashboard",
+    label: "Dashboard",
+    href: "/dashboard",
+    icon: "home",
+    children: [],
+  },
+  {
     key: "leads",
     label: "Network",
     href: "/leads",
     icon: "users",
     children: [
-      { label: "People", href: "/leads", index: true },
+      { label: "Contacts", href: "/leads", index: true },
       { label: "Companies", href: "/leads/companies", index: false },
     ],
     inlineChildren: true,
@@ -57,7 +64,7 @@ export const NAV_SECTIONS: NavSection[] = [
     icon: "send",
     children: [
       {
-        label: "All Sequences",
+        label: "Signals",
         href: "/sequences",
         index: true,
         // The wizard ("/sequences/new") and detail pages belong to this tab,
@@ -66,6 +73,7 @@ export const NAV_SECTIONS: NavSection[] = [
         activePattern: SEQUENCE_DETAIL_PATTERN,
       },
       { label: "Inbox", href: "/sequences/inbox", index: false },
+      { label: "Queue", href: "/sequences/queue", index: false },
       { label: "Templates", href: "/sequences/templates", index: false },
     ],
   },
@@ -77,8 +85,9 @@ export const NAV_SECTIONS: NavSection[] = [
     pinned: true,
     children: [
       { label: "Mailboxes", href: "/settings", index: true },
-      { label: "Suppression", href: "/settings/suppression", index: false },
       { label: "Defaults", href: "/settings/defaults", index: false },
+      { label: "Usage", href: "/settings/usage", index: false },
+      { label: "Health", href: "/settings/health", index: false },
     ],
   },
 ];

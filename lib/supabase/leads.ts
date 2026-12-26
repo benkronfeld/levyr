@@ -21,12 +21,10 @@ import {
   isUniqueViolation,
 } from "@/lib/supabase/pg-errors";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { selectInBatches } from "@/lib/supabase/batch";
 
 const LEAD_COLUMNS =
-  "id,full_name,email,linkedin_url,company,job_title,location,priority,bio,created_at";
-
-/** PostgREST caps a response at 1,000 rows; these reads page past it. */
-const READ_PAGE_SIZE = 1_000;
+  "id,full_name,email,linkedin_url,company,job_title,location,phone,priority,bio,created_at";
 
 /** The lead columns before memberships and sending status are attached. */
 interface LeadBaseRow {
@@ -37,6 +35,7 @@ interface LeadBaseRow {
   company: string | null;
   job_title: string | null;
   location: string | null;
+  phone: string | null;
   priority: LeadPriority | null;
   bio: string | null;
   created_at: string;
@@ -67,45 +66,39 @@ function repositoryError(operation: string, message: string): Error {
   return new Error(`${operation} failed: ${message}`);
 }
 
-/** Every membership for these leads, paged past the 1,000-row cap. */
-async function readLeadMemberships(
+/** Every membership for these leads, batched and paged. */
+function readLeadMemberships(
   leadIds: readonly string[],
 ): Promise<MembershipRow[]> {
-  const rows: MembershipRow[] = [];
-  for (let from = 0; ; from += READ_PAGE_SIZE) {
-    const { data, error } = await supabaseAdmin()
-      .from("lead_list_members")
-      .select("lead_id,list_id")
-      .in("lead_id", leadIds)
-      .order("lead_id")
-      .order("list_id")
-      .range(from, from + READ_PAGE_SIZE - 1);
-    if (error) throw repositoryError("hydrateLeads", error.message);
-    const page = (data ?? []) as unknown as MembershipRow[];
-    rows.push(...page);
-    if (page.length < READ_PAGE_SIZE) break;
-  }
-  return rows;
+  return selectInBatches<MembershipRow>(
+    leadIds,
+    "hydrateLeads",
+    (batch, from, to) =>
+      supabaseAdmin()
+        .from("lead_list_members")
+        .select("lead_id,list_id")
+        .in("lead_id", batch)
+        .order("lead_id")
+        .order("list_id")
+        .range(from, to),
+  );
 }
 
-/** Every enrollment for these leads, paged past the 1,000-row cap. */
-async function readLeadEnrollments(
+/** Every enrollment for these leads, batched and paged. */
+function readLeadEnrollments(
   leadIds: readonly string[],
 ): Promise<EnrollmentDbRow[]> {
-  const rows: EnrollmentDbRow[] = [];
-  for (let from = 0; ; from += READ_PAGE_SIZE) {
-    const { data, error } = await supabaseAdmin()
-      .from("enrollments")
-      .select("id,lead_id,status,created_at")
-      .in("lead_id", leadIds)
-      .order("id")
-      .range(from, from + READ_PAGE_SIZE - 1);
-    if (error) throw repositoryError("hydrateLeads", error.message);
-    const page = (data ?? []) as unknown as EnrollmentDbRow[];
-    rows.push(...page);
-    if (page.length < READ_PAGE_SIZE) break;
-  }
-  return rows;
+  return selectInBatches<EnrollmentDbRow>(
+    leadIds,
+    "hydrateLeads",
+    (batch, from, to) =>
+      supabaseAdmin()
+        .from("enrollments")
+        .select("id,lead_id,status,created_at")
+        .in("lead_id", batch)
+        .order("id")
+        .range(from, to),
+  );
 }
 
 /**
@@ -151,6 +144,7 @@ async function hydrateLeads(
     company: row.company,
     job_title: row.job_title,
     location: row.location,
+    phone: row.phone,
     priority: row.priority,
     bio: row.bio,
     created_at: row.created_at,
@@ -177,30 +171,30 @@ export async function listLeads({
   const { from, to } = pageRange(page, pageSize);
   const term = sanitizeSearchTerm(q ?? "");
 
+  // Read from the membership side: `position` lives there, and ordering an
+  // embedded table would only sort the embed, not the leads.
   const base = supabaseAdmin()
-    .from("leads")
-    .select(`${LEAD_COLUMNS},lead_list_members!inner(list_id,position)`, {
-      count: "exact",
-    })
-    .eq("lead_list_members.list_id", listId);
+    .from("lead_list_members")
+    .select(`position,leads!inner(${LEAD_COLUMNS})`, { count: "exact" })
+    .eq("list_id", listId);
 
   const filtered =
     term === null
       ? base
-      : base.or(buildOrIlikeFilter(LEAD_SEARCH_COLUMNS, term));
+      : base.or(buildOrIlikeFilter(LEAD_SEARCH_COLUMNS, term), {
+          referencedTable: "leads",
+        });
 
   const { data, error, count } = await filtered
-    .order("position", {
-      referencedTable: "lead_list_members",
-      ascending: true,
-    })
-    .order("created_at", { ascending: false })
-    .order("id", { ascending: false })
+    .order("position", { ascending: true, nullsFirst: false })
+    .order("leads(created_at)", { ascending: false })
+    .order("leads(id)", { ascending: false })
     .range(from, to);
 
   if (error) throw repositoryError("listLeads", error.message);
 
-  const leads = await hydrateLeads((data ?? []) as unknown as LeadBaseRow[]);
+  const members = (data ?? []) as unknown as { leads: LeadBaseRow }[];
+  const leads = await hydrateLeads(members.map((member) => member.leads));
   const total = count ?? 0;
 
   return {
@@ -210,6 +204,24 @@ export async function listLeads({
     total,
     total_pages: totalPages(total, pageSize),
   };
+}
+
+/** These leads, hydrated in batches; unknown ids are left out. */
+export async function listLeadsByIds(
+  ids: readonly string[],
+): Promise<LeadRow[]> {
+  const rows = await selectInBatches<LeadBaseRow>(
+    ids,
+    "listLeadsByIds",
+    (batch, from, to) =>
+      supabaseAdmin()
+        .from("leads")
+        .select(LEAD_COLUMNS)
+        .in("id", batch)
+        .order("id")
+        .range(from, to),
+  );
+  return hydrateLeads(rows);
 }
 
 /** A single lead with memberships and derived sending status, or null. */
@@ -331,12 +343,24 @@ async function adoptOrphanLead(
       company: input.company,
       job_title: input.job_title,
       location: input.location,
+      phone: input.phone,
       priority: input.priority,
       created_at: new Date().toISOString(),
     })
     .eq("id", leadId);
 
   if (updateError) throw repositoryError("createLead", updateError.message);
+
+  // A separate write so adoption still works before the company-link migration
+  // is applied: then the column is missing and there is no link to clear.
+  const { error: unlinkError } = await supabaseAdmin()
+    .from("leads")
+    .update({ company_id: null })
+    .eq("id", leadId);
+
+  if (unlinkError && !["PGRST204", "42703"].includes(unlinkError.code)) {
+    throw repositoryError("createLead", unlinkError.message);
+  }
 
   const { error: membershipError } = await supabaseAdmin()
     .from("lead_list_members")
@@ -378,6 +402,7 @@ export async function createLead(
       company: input.company,
       job_title: input.job_title,
       location: input.location,
+      phone: input.phone,
       priority: input.priority,
     })
     .select("id")
@@ -461,6 +486,7 @@ export async function updateLead(
   if (input.company !== undefined) patch.company = input.company;
   if (input.job_title !== undefined) patch.job_title = input.job_title;
   if (input.location !== undefined) patch.location = input.location;
+  if (input.phone !== undefined) patch.phone = input.phone;
   if (input.priority !== undefined) patch.priority = input.priority;
 
   if (Object.keys(patch).length > 0) {

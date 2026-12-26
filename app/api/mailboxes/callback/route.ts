@@ -1,12 +1,17 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 
+import { getOwner } from "@/lib/auth/current-user";
+import { avatarMetadata, fetchGooglePicture } from "@/lib/auth/google-avatar";
+import { isOwnerEmail } from "@/lib/auth/owner";
 import { env } from "@/lib/env";
 import { encryptToken } from "@/lib/crypto/token-cipher";
 import { getEncryptionKey } from "@/lib/crypto/server-key";
+import { recordAppError } from "@/lib/health/record";
 import { getProfile } from "@/lib/gmail/client";
 import { GmailApiError, isInvalidGrant } from "@/lib/gmail/errors";
 import { exchangeCode, GMAIL_SCOPES } from "@/lib/gmail/oauth";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import { upsertMailboxFromOAuth } from "@/lib/supabase/mailboxes";
 
 export const runtime = "nodejs";
@@ -60,7 +65,33 @@ function describeError(error: unknown): string {
   return error instanceof Error ? error.name : "unknown error";
 }
 
+/**
+ * Keeps the owner's Google photo when the connected address is their own.
+ * Best effort: it never fails the mailbox connect.
+ */
+async function saveOwnerAvatar(address: string, accessToken: string): Promise<void> {
+  try {
+    const owner = await getOwner();
+    if (owner === null || !isOwnerEmail(address, owner.email)) return;
+
+    const picture = await fetchGooglePicture(accessToken);
+    if (picture === null) return;
+
+    const { error } = await supabaseAdmin().auth.admin.updateUserById(owner.id, {
+      user_metadata: avatarMetadata(picture, owner.email),
+    });
+    if (error !== null) console.error("Saving the account photo failed.");
+  } catch (error) {
+    console.error("Saving the account photo failed:", describeError(error));
+  }
+}
+
 export async function GET(request: Request): Promise<Response> {
+  // The proxy lets this path through, so the owner check happens here.
+  if ((await getOwner()) === null) {
+    return redirectToSettings(request, { error: "state_mismatch" });
+  }
+
   const query = new URL(request.url).searchParams;
   const code = query.get("code");
   const state = query.get("state");
@@ -108,10 +139,16 @@ export async function GET(request: Request): Promise<Response> {
       refreshTokenEnc,
       historyId: profile.historyId ?? null,
     });
+    await saveOwnerAvatar(profile.emailAddress, tokens.accessToken);
 
     return redirectToSettings(request, { connected: profile.emailAddress });
   } catch (error) {
     console.error(`OAuth callback failed during ${stage}:`, describeError(error));
+    await recordAppError({
+      scope: "mailbox",
+      code: `connect_${stage}_failed`,
+      message: "Connecting a Gmail mailbox failed.",
+    });
     return redirectToSettings(request, {
       error: isInvalidGrant(error) ? "invalid_grant" : "callback_failed",
     });

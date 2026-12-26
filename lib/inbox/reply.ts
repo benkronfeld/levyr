@@ -29,6 +29,9 @@ export interface ReplyThreadMessage {
   id: string;
   /** Raw From header, for example `"Jordan Lee" <jordan@acme.com>`. */
   from: string;
+  /** Raw To and Cc headers; they decide who Reply all reaches. */
+  to?: string | null;
+  cc?: string | null;
   /** Raw Reply-To header; preferred over From when it names an address. */
   replyTo?: string | null;
   /** Raw Auto-Submitted header; anything except `no` is an automatic reply. */
@@ -115,7 +118,7 @@ export function isAutoReplyMessage(
   return auto !== "" && auto !== "no";
 }
 
-function anchorMessage(
+export function anchorMessage(
   messages: readonly ReplyThreadMessage[],
 ): ReplyThreadMessage | null {
   let anchor: ReplyThreadMessage | null = null;

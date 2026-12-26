@@ -42,10 +42,10 @@ export function SequenceFilter({ sequences, value, label }: SequenceFilterProps)
   return (
     <Select value={value ?? ALL} onValueChange={change} disabled={pending}>
       <SelectTrigger size="sm" aria-label={label} className="min-w-[11rem]">
-        <SelectValue placeholder="All sequences" />
+        <SelectValue placeholder="All signals" />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value={ALL}>All sequences</SelectItem>
+        <SelectItem value={ALL}>All signals</SelectItem>
         {sequences.map((sequence) => (
           <SelectItem key={sequence.id} value={sequence.id}>
             {sequence.name}

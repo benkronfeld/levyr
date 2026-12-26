@@ -4,7 +4,11 @@ import { apiOwnerGate } from "@/lib/api/owner";
 import { apiError, fieldErrors, json, parseJson } from "@/lib/api/responses";
 import { nextValidSendTime } from "@/lib/engine/time-window";
 import { classifyAudience } from "@/lib/sequences/audience";
-import { sequenceLaunchSchema } from "@/lib/sequences/schema";
+import {
+  sequenceLaunchSchema,
+  FOLLOW_UP_LIMIT_MESSAGE,
+  SEQUENCE_MAX_STEPS,
+} from "@/lib/sequences/schema";
 import { DataError, statusForDataError } from "@/lib/supabase/pg-errors";
 import {
   getSequence,
@@ -31,8 +35,6 @@ interface LaunchResponseResult {
   enrolled: number;
   /** Classification blocks merged with the RPC's race-loser ids. */
   blocked: number;
-  /** Selected leads excluded by the suppression list. */
-  suppressed: number;
   /** Included leads that had been emailed within the warning window. */
   warned: number;
   messages_created: number;
@@ -84,6 +86,11 @@ export async function POST(
     if (detail === null) return apiError("sequence_not_found", 404);
     if (detail.steps.length === 0) {
       return apiError("sequence_no_steps", 400);
+    }
+    if (detail.steps.length > SEQUENCE_MAX_STEPS) {
+      return apiError("invalid_request", 400, {
+        field_errors: { steps: FOLLOW_UP_LIMIT_MESSAGE },
+      });
     }
     if (sequence.status !== "draft") {
       return apiError("sequence_not_draft", 409);
@@ -142,7 +149,6 @@ export async function POST(
       requested: new Set(parsed.data.lead_ids).size,
       enrolled: rpc.enrolled_lead_ids.length,
       blocked: blockedIds.size,
-      suppressed: classification.counts.suppressed,
       warned: classification.counts.warned,
       messages_created: rpc.messages_created,
     };

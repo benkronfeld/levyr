@@ -5,7 +5,7 @@ import LandingPage from "@/components/landing/LandingPage";
 export const metadata: Metadata = {
   title: "Levyr — Follow-ups that know when to stop",
   description:
-    "Levyr is a private, single-user outreach platform for finding work emails, organizing leads, and sending sequenced follow-ups from your own Gmail.",
+    "A private, single-user outreach app: find work emails, organize leads into lists, and send Gmail follow-ups that stop on a reply or bounce. Includes a dashboard with a chatbox that answers questions about your data.",
 };
 
 export default function Home() {

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { computeSequenceMetrics } from "./metrics";
-import type { SequenceMetrics } from "./types";
+import { listStatus } from "@/components/sequences/sequence-status-badge";
+
+import { computeSequenceMetrics, summarizeSequences } from "./metrics";
+import type { SequenceListRow, SequenceMetrics } from "./types";
 
 function empty(): SequenceMetrics {
   return {
@@ -124,5 +126,75 @@ describe("computeSequenceMetrics", () => {
 
     expect(metrics.get("s1")).toMatchObject({ sent: 1, opened: 1 });
     expect(metrics.has("other")).toBe(false);
+  });
+});
+
+function row(
+  status: SequenceListRow["status"],
+  metrics: Partial<SequenceMetrics> = {},
+  { complete = false, pausedAt = null as string | null } = {},
+): SequenceListRow {
+  // Only the fields the summary and the Status column read.
+  return {
+    status,
+    paused_at: pausedAt,
+    metrics: { ...empty(), ...metrics },
+    progression: { steps: [], sent_messages: 0, total_messages: 0, complete },
+  } as unknown as SequenceListRow;
+}
+
+describe("summarizeSequences", () => {
+  it("returns zero counts and null rates with no sequences", () => {
+    expect(summarizeSequences([])).toEqual({
+      active: 0,
+      scheduled: 0,
+      sent: 0,
+      open_rate: null,
+      reply_rate: null,
+    });
+  });
+
+  it("computes rates from summed counts, not from averaged rates", () => {
+    const summary = summarizeSequences([
+      row("active", {
+        scheduled: 2,
+        sent: 1,
+        opened: 1,
+        open_rate: 1,
+        sent_enrollments: 1,
+        replied_enrollments: 1,
+        reply_rate: 1,
+      }),
+      row("completed", {
+        scheduled: 3,
+        sent: 9,
+        opened: 0,
+        open_rate: 0,
+        sent_enrollments: 4,
+        replied_enrollments: 0,
+        reply_rate: 0,
+      }),
+      row("draft"),
+    ]);
+
+    expect(summary).toMatchObject({
+      scheduled: 5,
+      sent: 10,
+      open_rate: 0.1,
+      reply_rate: 0.2,
+    });
+  });
+
+  it("counts as active exactly the rows the table shows as Active", () => {
+    const rows = [
+      row("draft"),
+      row("active"),
+      row("active", {}, { pausedAt: "2026-01-01T00:00:00Z" }),
+      row("active", {}, { complete: true }),
+      row("completed"),
+    ];
+
+    expect(summarizeSequences(rows).active).toBe(2);
+    expect(rows.filter((r) => listStatus(r) === "active")).toHaveLength(2);
   });
 });

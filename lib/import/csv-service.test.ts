@@ -70,6 +70,10 @@ describe("importCsvRows", () => {
   });
 
   it("imports distinct emails", async () => {
+    vi.mocked(createLead).mockResolvedValue({ id: "new-id" } as Awaited<
+      ReturnType<typeof createLead>
+    >);
+
     const summary = await importCsvRows({
       ...INPUT,
       rows: [
@@ -79,6 +83,7 @@ describe("importCsvRows", () => {
     });
 
     expect(summary).toMatchObject({ imported: 2, skipped: 0, failed: 0 });
+    expect(summary.created_ids).toEqual(["new-id", "new-id"]);
     expect(createLead).toHaveBeenCalledTimes(2);
     expect(createLead).toHaveBeenCalledWith(expect.anything(), {
       skipListCheck: true,

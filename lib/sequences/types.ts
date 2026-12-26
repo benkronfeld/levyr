@@ -35,8 +35,6 @@ export interface SequenceRow {
   /** "HH:MM:SS" from Postgres `time`; end-exclusive. */
   window_end: string;
   timezone: string;
-  /** When true, sends append the unsubscribe footer linking to `/u/<token>`. */
-  include_optout: boolean;
   audience_list_ids: string[];
   audience_lead_ids: string[];
   launched_at: string | null;
@@ -139,15 +137,14 @@ export interface AudienceLead {
 }
 
 /** How the wizard classifies one selected lead. */
-export type AudienceBucket = "included" | "warned" | "blocked" | "suppressed";
+export type AudienceBucket = "included" | "warned" | "blocked";
 
 export type AudienceReason =
   | "included"
   | "emailed_recently"
   | "active_enrollment"
   | "no_email"
-  | "suppressed_email"
-  | "suppressed_domain";
+  | "bounced";
 
 export interface AudienceEntry {
   lead: AudienceLead;
@@ -160,8 +157,8 @@ export interface AudienceEntry {
  * and domain membership checks are exact and case-insensitive.
  */
 export interface AudienceSignals {
-  suppressedEmails: ReadonlySet<string>;
-  suppressedDomains: ReadonlySet<string>;
+  /** Addresses that have bounced; they are never emailed again. */
+  bouncedEmails: ReadonlySet<string>;
   activeEnrollmentLeadIds: ReadonlySet<string>;
   /** Latest sent `sent_at` per lead, only rows inside the warning window. */
   lastSentAtByLeadId: ReadonlyMap<string, string>;

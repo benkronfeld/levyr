@@ -29,7 +29,7 @@ const MAX_ERRORS = 20;
 const CONCURRENCY = 5;
 
 type RowOutcome =
-  | { status: "imported" }
+  | { status: "imported"; id: string }
   | { status: "skipped"; message: string }
   | { status: "failed"; message: string };
 
@@ -112,7 +112,7 @@ function splitTagNames(raw: string | null): string[] {
  * Creates and applies each tag best-effort: a tag failure is logged by name and
  * never fails the company row.
  */
-async function applyCompanyTags(
+export async function applyCompanyTags(
   companyId: string,
   raw: string | null,
 ): Promise<void> {
@@ -139,6 +139,7 @@ async function importLeadRow(
     company: cellAt(row, input.mapping.company),
     job_title: cellAt(row, input.mapping.job_title),
     location: cellAt(row, input.mapping.location),
+    phone: cellAt(row, input.mapping.phone),
     list_ids: [input.listId],
   });
 
@@ -159,8 +160,8 @@ async function importLeadRow(
 
   try {
     // The list was validated once for the whole import; skip the per-row read.
-    await createLead(parsed.data, { skipListCheck: true });
-    return { status: "imported" };
+    const lead = await createLead(parsed.data, { skipListCheck: true });
+    return { status: "imported", id: lead.id };
   } catch (error) {
     if (error instanceof DataError && error.code === "duplicate_email") {
       return { status: "skipped", message: "Duplicate email" };
@@ -180,7 +181,9 @@ async function importCompanyRow(
     name: cellAt(row, input.mapping.name) ?? "",
     website: cellAt(row, input.mapping.website),
     location: cellAt(row, input.mapping.location),
+    industry: cellAt(row, input.mapping.industry),
     size: cellAt(row, input.mapping.size),
+    linkedin_url: cellAt(row, input.mapping.linkedin_url),
     list_id: input.listId,
   });
 
@@ -193,7 +196,7 @@ async function importCompanyRow(
     // the site's conventional favicon when `logo_url` is null.
     const company = await createCompany(parsed.data, { resolveLogo: false });
     await applyCompanyTags(company.id, cellAt(row, input.mapping.tags));
-    return { status: "imported" };
+    return { status: "imported", id: company.id };
   } catch (error) {
     logFailure("company row", error);
     return { status: "failed", message: rowFailureMessage(error) };
@@ -260,10 +263,12 @@ export async function importCsvRows(
   let skipped = 0;
   let failed = 0;
   const errors: CsvImportError[] = [];
+  const createdIds: string[] = [];
 
   outcomes.forEach((outcome, index) => {
     if (outcome.status === "imported") {
       imported += 1;
+      createdIds.push(outcome.id);
       return;
     }
 
@@ -276,5 +281,12 @@ export async function importCsvRows(
     }
   });
 
-  return { list_id: input.listId, imported, skipped, failed, errors };
+  return {
+    list_id: input.listId,
+    imported,
+    skipped,
+    failed,
+    errors,
+    created_ids: createdIds,
+  };
 }

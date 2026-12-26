@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 
 import { isCronAuthorized } from "@/lib/cron/auth";
 import { env } from "@/lib/env";
+import { type JobReport, pollReport, runWithHeartbeat } from "@/lib/health/heartbeat";
+import { recordAppError } from "@/lib/health/record";
+import { errorCode } from "@/lib/health/failures";
 import { checkMailbox, MailboxCheckError } from "@/lib/spike/check-mailbox";
 import { listMailboxes } from "@/lib/supabase/mailboxes";
 
@@ -22,7 +25,6 @@ interface PolledMailbox {
   bounces?: number;
   replied?: number;
   bounced?: number;
-  stopped?: number;
   applied?: number;
   error?: string;
   paused?: boolean;
@@ -34,23 +36,26 @@ interface PolledMailbox {
  *
  * Each active mailbox is walked once. New messages are classified, matched to
  * both spike sends (M0 console) and sequence enrollments (M4), and signals are
- * applied as events, enrollment statuses, suppression, and cancellations.
+ * applied as events, enrollment statuses, and cancellations.
  */
 export async function POST(request: Request): Promise<Response> {
   if (!isCronAuthorized(request.headers.get("authorization"), env.cronSecret())) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401, headers: NO_STORE });
   }
 
-  let mailboxes;
   try {
-    mailboxes = (await listMailboxes()).filter((mailbox) => mailbox.status === "active");
+    return await runWithHeartbeat("poll", pollMailboxes);
   } catch (error) {
     console.error(
-      "POST /api/cron/poll failed to list mailboxes:",
+      "POST /api/cron/poll failed:",
       error instanceof Error ? error.name : "unknown error",
     );
     return NextResponse.json({ error: "internal_error" }, { status: 500, headers: NO_STORE });
   }
+}
+
+async function pollMailboxes(): Promise<JobReport<Response>> {
+  const mailboxes = (await listMailboxes()).filter((mailbox) => mailbox.status === "active");
 
   const results: PolledMailbox[] = [];
 
@@ -72,7 +77,6 @@ export async function POST(request: Request): Promise<Response> {
         ).length,
         replied: result.replied,
         bounced: result.bounced,
-        stopped: result.stopped,
         applied: result.applied,
       });
     } catch (error) {
@@ -85,6 +89,7 @@ export async function POST(request: Request): Promise<Response> {
           error: error.code,
           paused: error.paused,
         });
+        await recordPollFailure(mailbox.id, error.code);
         continue;
       }
 
@@ -98,15 +103,29 @@ export async function POST(request: Request): Promise<Response> {
         ok: false,
         error: "internal_error",
       });
+      await recordPollFailure(mailbox.id, errorCode(error));
     }
   }
 
-  return NextResponse.json(
-    {
-      ok: true,
-      checked_at: new Date().toISOString(),
-      mailboxes: results,
-    },
-    { headers: NO_STORE },
-  );
+  return {
+    ...pollReport(results),
+    value: NextResponse.json(
+      {
+        ok: true,
+        checked_at: new Date().toISOString(),
+        mailboxes: results,
+      },
+      { headers: NO_STORE },
+    ),
+  };
+}
+
+async function recordPollFailure(mailboxId: string, code: string): Promise<void> {
+  await recordAppError({
+    scope: "poll",
+    code,
+    message: "Checking a mailbox for replies and bounces failed.",
+    context: { mailbox_id: mailboxId },
+    dedupeKey: `poll:${code}:${mailboxId}`,
+  });
 }

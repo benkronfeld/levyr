@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { z } from "zod";
 
+import { DemoInboxPage } from "@/components/demo/outreach/inbox-page";
 import { InboxWorkspace } from "@/components/inbox/inbox-workspace";
 import { requireOwner } from "@/lib/auth/current-user";
+import { isDemo } from "@/lib/demo/mode";
 import { listInboxReplies } from "@/lib/supabase/inbox";
 import { getSettings } from "@/lib/supabase/settings";
 import { listSequenceOptions } from "@/lib/supabase/sequences";
@@ -46,6 +48,7 @@ async function loadInboxPageData(sequenceId: string | null) {
 }
 
 export default async function InboxPage({ searchParams }: PageProps) {
+  if (isDemo()) return <DemoInboxPage />;
   await requireOwner();
 
   const sequenceId = parseSequenceId((await searchParams).sequence_id);

@@ -31,17 +31,21 @@ const LEAD_FIELD_ORDER: readonly LeadAutofillField[] = [
   "location",
   "email",
   "linkedin_url",
+  "priority",
 ];
 
 /** The company fields the action may fill. */
 const COMPANY_FIELD_ORDER: readonly CompanyAutofillField[] = [
   "website",
   "location",
+  "industry",
   "size",
+  "linkedin_url",
+  "tags",
 ];
 
 /** Addresses that identify a person rather than an employer. */
-const PUBLIC_MAIL_DOMAINS = new Set([
+export const PUBLIC_MAIL_DOMAINS = new Set([
   "gmail.com",
   "googlemail.com",
   "yahoo.com",
@@ -244,6 +248,7 @@ export function missingLeadFields(
     location: string | null;
     email: string | null;
     linkedin_url: string | null;
+    priority: string | null;
   },
 ): LeadAutofillField[] {
   return LEAD_FIELD_ORDER.filter((field) => isBlank(lead[field]));
@@ -253,9 +258,14 @@ export function missingLeadFields(
 export function missingCompanyFields(company: {
   website: string | null;
   location: string | null;
+  industry: string | null;
   size: string | null;
+  linkedin_url: string | null;
+  tags: readonly unknown[];
 }): CompanyAutofillField[] {
-  return COMPANY_FIELD_ORDER.filter((field) => isBlank(company[field]));
+  return COMPANY_FIELD_ORDER.filter((field) =>
+    field === "tags" ? company.tags.length === 0 : isBlank(company[field]),
+  );
 }
 
 /**
@@ -441,6 +451,30 @@ export function groundSize(
   return numbers.every((number) => corpusNumbers.has(number)) ? text : null;
 }
 
+/**
+ * Keeps only the owner's existing tags that the model picked and that one
+ * result, naming this company, states word for word. Nothing is invented.
+ */
+export function groundTags<T extends { name: string }>(
+  picked: readonly string[] | null,
+  existing: readonly T[],
+  results: readonly TavilyResult[],
+  companyName: string,
+): T[] {
+  const company = normalizeForMatch(companyName);
+  if (picked === null || company === "") return [];
+
+  const wanted = new Set(picked.map(normalizeForMatch));
+  const texts = results
+    .map(resultText)
+    .filter((text) => containsPhrase(text, company));
+
+  return existing.filter((tag) => {
+    const name = normalizeForMatch(tag.name);
+    return wanted.has(name) && texts.some((text) => containsPhrase(text, name));
+  });
+}
+
 /** A search query for one person: the quoted name plus employer or domain. */
 export function leadAutofillQuery(lead: {
   full_name: string;
@@ -504,7 +538,9 @@ Rules:
 - Keep every value plain text on a single line, with no markdown and no surrounding quotes.
 - website: the company's official website URL, only when it appears in the results. Never use a directory, social network, news article, job board, or aggregator.
 - location: the company's headquarters as city, state, and country when the results state it.
+- industry: the company's main industry in one to three words (for example "Fintech" or "Investment banking"), only when the results describe what the company does.
 - size: the company's employee-count band as commonly written (for example "51-200"), only when the results state it.
+- tags: the entries from the "Existing tags" list that the results clearly show apply to this company, copied exactly. Never write a tag that is not in that list. Return null when none applies or no list is given.
 - Company names are often shared (Sway, Blue, Tiger, Acme). Use every distinguishing fact — a known website, a known location, the company's industry — to identify the one company this record is about. If the results describe several different companies with that name and nothing ties one to this record, return null for website, location, and size rather than guessing.`;
 
 export function buildLeadAutofillPrompt(input: {
@@ -524,10 +560,14 @@ export function buildCompanyAutofillPrompt(input: {
   website: string | null;
   location: string | null;
   results: readonly TavilyResult[];
+  existingTags?: readonly string[];
 }): string {
+  const tags = input.existingTags?.length
+    ? `\nExisting tags: ${JSON.stringify(input.existingTags)}`
+    : "";
   return `Company: ${input.companyName}
 Known website: ${input.website?.trim() || "unknown"}
-Known location: ${input.location?.trim() || "unknown"}
+Known location: ${input.location?.trim() || "unknown"}${tags}
 
 Search results:
 ${formatResultsForPrompt(input.results)}`;

@@ -2,6 +2,7 @@ import "server-only";
 
 import type { GmailMessageRef } from "@/lib/gmail/types";
 import { findMessageByRfc822Id } from "@/lib/gmail/client";
+import { findSentMessage, readSentMessageId } from "@/lib/gmail/sent";
 import { isInvalidGrant } from "@/lib/gmail/errors";
 import { classifySendError } from "@/lib/engine/retry";
 import { TokenCipherError } from "@/lib/crypto/token-cipher";
@@ -14,11 +15,13 @@ import {
   clearAfterSendPending,
   failMessage,
   getAfterSendPendingMessages,
-  getClaimedMessageByRfc822Id,
+  getClaimedMessageById,
+  getMessageById,
   getStuckSendingMessages,
   MAX_RECONCILE_ATTEMPTS,
   markMessageSent,
   recordReconcileAttempt,
+  setMessageRfc822Id,
   type MessageRow,
 } from "@/lib/supabase/messages";
 
@@ -116,6 +119,14 @@ async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
   let ref: GmailMessageRef | null;
   try {
     ref = await findMessageByRfc822Id(accessToken, row.rfc822_message_id);
+    // Gmail replaces our id, so this search is what normally finds the email.
+    if (ref === null && row.to_email && row.rendered_subject && row.claimed_at) {
+      ref = await findSentMessage(accessToken, {
+        to: row.to_email,
+        subject: row.rendered_subject,
+        around: new Date(row.claimed_at),
+      });
+    }
   } catch (error) {
     console.error("tick reconcile lookup failed:", errorName(error));
     // A network/429/5xx lookup error is transient; never treat a failed
@@ -137,7 +148,7 @@ async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
 
   let message: ClaimedMessage | null = null;
   try {
-    message = await getClaimedMessageByRfc822Id(row.rfc822_message_id);
+    message = await getClaimedMessageById(row.id);
   } catch (error) {
     // A read failure does not mean the context is gone; leave the row for the
     // next tick instead of marking it sent and skipping next-step scheduling.
@@ -147,7 +158,7 @@ async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
 
   if (message !== null) {
     try {
-      await markSentAndAdvance(message, {
+      const marked = await markSentAndAdvance(message, {
         gmailMessageId: ref.id,
         threadId: ref.threadId,
         sentAt,
@@ -155,6 +166,14 @@ async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
         renderedBody,
         renderedBodyText,
       });
+      // Already resolved elsewhere; there is nothing left to do here.
+      if (!marked) return "pending";
+      const realId = await readSentMessageId(accessToken, ref.id);
+      if (realId) {
+        await setMessageRfc822Id(row.id, realId).catch((error) => {
+          console.error("tick message id not stored:", errorName(error));
+        });
+      }
       return "reconciled";
     } catch (error) {
       console.error("tick reconcile persist failed:", errorName(error));
@@ -167,7 +186,7 @@ async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
   // Clear the pending flag so this unresolvable row cannot occupy a recovery
   // slot on every tick.
   try {
-    await markMessageSent(row.id, {
+    const marked = await markMessageSent(row.id, {
       gmailMessageId: ref.id,
       threadId: ref.threadId,
       sentAt,
@@ -175,6 +194,7 @@ async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
       renderedBody,
       renderedBodyText,
     });
+    if (!marked) return "pending";
     // Without context the next step cannot be scheduled; stop the enrollment
     // instead of leaving it active with no queued message.
     await stopEnrollmentIfActive(row.enrollment_id);
@@ -185,6 +205,22 @@ async function reconcileRow(row: MessageRow): Promise<RowOutcome> {
     console.error("tick reconcile persist failed:", errorName(error));
     return noteTransient(row);
   }
+}
+
+/**
+ * The tick's reconciliation for one row, on request. Null when the row is not
+ * one the tick would reconcile: not `sending`, or claimed too recently.
+ */
+export async function reconcileStuckMessage(
+  messageId: string,
+): Promise<RowOutcome | null> {
+  const row = await getMessageById(messageId);
+  if (row === null || row.status !== "sending" || row.claimed_at === null) {
+    return null;
+  }
+  const age = Date.now() - Date.parse(row.claimed_at);
+  if (!(age >= STUCK_AFTER_MINUTES * 60_000)) return null;
+  return reconcileRow(row);
 }
 
 /**
@@ -239,19 +275,12 @@ export async function resumePendingAfterSend(
     });
 
     try {
-      if (row.rfc822_message_id === null) {
+      // By id: an overlapping tick's live send may be replacing the
+      // Message-ID, and a miss here stops the enrollment.
+      const message = await getClaimedMessageById(row.id);
+      if (message === null) {
         // Nothing can rebuild the context; stop the enrollment so it is not
         // left active with no queued message, then clear the slot flag.
-        await stopEnrollmentIfActive(row.enrollment_id);
-        await clearAfterSendPending(row.id).catch((error) => {
-          console.error("tick after-send clear failed:", errorName(error));
-        });
-        result.pending += 1;
-        continue;
-      }
-
-      const message = await getClaimedMessageByRfc822Id(row.rfc822_message_id);
-      if (message === null) {
         await stopEnrollmentIfActive(row.enrollment_id);
         await clearAfterSendPending(row.id).catch((error) => {
           console.error("tick after-send clear failed:", errorName(error));

@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import Link from "next/link";
 
 import { cn } from "@/lib/utils";
 
@@ -44,11 +45,13 @@ function readCount(value: unknown): number | null {
  * Keeps the Inbox nav badge in sync across the shell. Polls a small count
  * endpoint while the tab is visible, refetches when the tab regains focus, and
  * exposes `setCount` so opening a thread can apply the server's new count
- * without another round trip.
+ * without another round trip. A 401 from the poll shows a "Session ended"
+ * banner instead of redirecting, so an open draft is not lost.
  */
 export function InboxUnreadProvider({ children }: { children: ReactNode }) {
   const [count, setCount] = useState(0);
   const [refreshToken, setRefreshToken] = useState(0);
+  const [sessionEnded, setSessionEnded] = useState(false);
 
   const refresh = useCallback(() => {
     setRefreshToken((token) => token + 1);
@@ -67,7 +70,12 @@ export function InboxUnreadProvider({ children }: { children: ReactNode }) {
           headers: { Accept: "application/json" },
           cache: "no-store",
         });
+        if (response.status === 401) {
+          if (!cancelled) setSessionEnded(true);
+          return;
+        }
         if (!response.ok) return;
+        if (!cancelled) setSessionEnded(false);
 
         const next = readCount(await response.json());
         if (!cancelled && next !== null) setCount(next);
@@ -98,7 +106,30 @@ export function InboxUnreadProvider({ children }: { children: ReactNode }) {
   return (
     <InboxUnreadContext.Provider value={{ count, refresh, setCount }}>
       {children}
+      {sessionEnded ? <SessionEndedBanner /> : null}
     </InboxUnreadContext.Provider>
+  );
+}
+
+function SessionEndedBanner() {
+  return (
+    <div
+      role="alert"
+      // Keeps a click here from dismissing an open dialog and losing its draft.
+      onPointerDown={(event) => event.stopPropagation()}
+      className="pointer-events-auto fixed inset-x-3 bottom-3 z-[60] mx-auto flex w-fit flex-wrap items-center justify-center gap-x-2 rounded-md border border-border bg-card px-4 py-2 text-sm text-foreground shadow-lg"
+    >
+      <span>Session ended.</span>
+      <Link
+        href="/login"
+        target="_blank"
+        rel="noopener"
+        prefetch={false}
+        className="rounded font-medium text-brand underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        Sign in again
+      </Link>
+    </div>
   );
 }
 

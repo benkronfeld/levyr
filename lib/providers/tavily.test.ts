@@ -1,8 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/usage/record", () => ({ recordUsage: vi.fn() }));
 
-import { parseTavilyResponse } from "./tavily";
+import { recordUsage } from "@/lib/usage/record";
+
+import { parseTavilyResponse, searchTavily } from "./tavily";
 
 describe("parseTavilyResponse", () => {
   it("reads well-formed results", () => {
@@ -44,5 +47,63 @@ describe("parseTavilyResponse", () => {
   it("returns an empty list for a missing results array", () => {
     expect(parseTavilyResponse({})).toEqual([]);
     expect(parseTavilyResponse(null)).toEqual([]);
+  });
+});
+
+describe("usage recording", () => {
+  const QUERY = '"Jane Doe" acme.com';
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    vi.stubEnv("TAVILY_API_KEY", "test-key");
+    vi.stubGlobal("fetch", fetchMock);
+    fetchMock.mockReset();
+    vi.mocked(recordUsage).mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("bills one basic credit, even with no results, and keeps no text", async () => {
+    fetchMock.mockResolvedValue(Response.json({ results: [] }));
+
+    await searchTavily({ query: QUERY });
+
+    expect(vi.mocked(recordUsage).mock.calls).toEqual([
+      [{ provider: "tavily", outcome: "ok", credits: 1, searchDepth: "basic" }],
+    ]);
+  });
+
+  it("records a failed search with no credit", async () => {
+    fetchMock.mockResolvedValue(new Response("{}", { status: 432 }));
+
+    await expect(searchTavily({ query: QUERY })).rejects.toMatchObject({
+      kind: "rate_limited",
+    });
+
+    expect(vi.mocked(recordUsage).mock.calls).toEqual([
+      [
+        {
+          provider: "tavily",
+          outcome: "error",
+          credits: 0,
+          searchDepth: "basic",
+        },
+      ],
+    ]);
+  });
+
+  it("records nothing when not configured", async () => {
+    vi.stubEnv("TAVILY_API_KEY", "");
+    // lib/env caches a key once read, so load a fresh copy.
+    vi.resetModules();
+    const fresh = await import("./tavily");
+
+    await expect(fresh.searchTavily({ query: QUERY })).rejects.toThrow();
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(recordUsage).not.toHaveBeenCalled();
   });
 });

@@ -180,7 +180,7 @@ export function SequenceEngagement({
 
   if (contacts.length === 0) {
     return (
-      <p className="mt-3 text-sm text-muted-foreground">No contacts in this sequence.</p>
+      <p className="mt-3 text-sm text-muted-foreground">No contacts in this signal.</p>
     );
   }
 
