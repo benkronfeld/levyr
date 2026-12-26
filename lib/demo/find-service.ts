@@ -35,8 +35,8 @@ import { searchMeter, type SearchMeter } from "./search-meter";
  * logged but counts.
  */
 
-const DEFAULT_VISITOR_CREDITS = 50;
-const DEFAULT_GLOBAL_CREDITS = 500;
+const DEFAULT_VISITOR_CREDITS = 150;
+const DEFAULT_GLOBAL_CREDITS = 750;
 /**
  * Held from the visitor's AI credit per find that reaches the model; above what
  * its model calls cost. A find that never does gets the hold back.

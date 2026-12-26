@@ -82,6 +82,7 @@ import type { TemplateRow } from "@/lib/templates/types";
 
 import { blankCompany, type DemoCompany } from "../company";
 import { NO_LOGO } from "../fixtures/network";
+import { duplicateEmailNotice } from "@/lib/leads/notices";
 import { sampleBio } from "../fixtures/sample-bio";
 import { demoError, demoJson, type DemoRequest, type DemoRoute } from "../router";
 import { getDemoState, updateDemoState } from "../store";
@@ -600,7 +601,12 @@ async function lookUpBio(
     domain: string | null;
     findEmail?: boolean;
   },
-): Promise<{ bio: string | null; email: string | null }> {
+): Promise<{
+  bio: string | null;
+  email: string | null;
+  /** The server's refusal, when it gave one. */
+  refused?: Response;
+}> {
   try {
     const response = await serverFetch("/api/demo/bio", {
       method: "POST",
@@ -621,6 +627,7 @@ async function lookUpBio(
         email: typeof body.email === "string" ? body.email : null,
       };
     }
+    return { bio: null, email: null, refused: response };
   } catch {
     // Saved without them.
   }
@@ -761,7 +768,9 @@ function patchLead(request: DemoRequest): Response | Promise<Response> {
           : null;
 
       return updateDemoState((draft) => {
-        const lead = draft.leads.find((row) => row.id === id)!;
+        // It can be deleted while its new company is looked up.
+        const lead = draft.leads.find((row) => row.id === id);
+        if (lead === undefined) return demoError("lead_not_found", 404);
         const patch = Object.fromEntries(
           Object.entries(input).filter(([, value]) => value !== undefined),
         );
@@ -851,14 +860,15 @@ function bio(
       const saved = employer
         ? findCompanyByName(state.companies, employer)
         : company;
-      text = (
-        await lookUpBio(request, {
-          kind,
-          name: kind === "person" ? lead!.full_name : company!.name,
-          company: employer,
-          domain: domainOf(saved?.website),
-        })
-      ).bio;
+      const written = await lookUpBio(request, {
+        kind,
+        name: kind === "person" ? lead!.full_name : company!.name,
+        company: employer,
+        domain: domainOf(saved?.website),
+      });
+      // A used-up limit is said, not shown as "nothing found".
+      if (written.refused !== undefined) return written.refused;
+      text = written.bio;
     }
     if (text === null) {
       return demoJson({ bio: null, sources: [], reason: "empty_results" });
@@ -1116,7 +1126,14 @@ function addContact(request: DemoRequest): Response | Promise<Response> {
       };
       draft.leads.unshift(lead);
       ensureCompany(draft, lead.company, company.looked, company.bio);
-      return demoJson({ lead: leadView(draft, lead) }, 201);
+      const dropped = !input.email && person.email && !lead.email;
+      return demoJson(
+        {
+          lead: leadView(draft, lead),
+          notice: dropped ? duplicateEmailNotice(person.email!) : null,
+        },
+        201,
+      );
     });
   });
 }
