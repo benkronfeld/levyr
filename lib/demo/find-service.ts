@@ -23,7 +23,7 @@ import { classifyIdentifier } from "@/lib/leads/auto-create";
 import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
 import { trimResults, type TavilyResult } from "@/lib/providers/tavily-format";
 
-import { reserveBudget, takeSearch } from "./budget";
+import { reserveBudget, settleBudget, takeSearch } from "./budget";
 import { searchMeter, type SearchMeter } from "./search-meter";
 
 /**
@@ -35,7 +35,10 @@ import { searchMeter, type SearchMeter } from "./search-meter";
 
 const DEFAULT_VISITOR_CREDITS = 50;
 const DEFAULT_GLOBAL_CREDITS = 500;
-/** Held from the visitor's AI credit per find; above what its model calls cost. */
+/**
+ * Held from the visitor's AI credit per find that reaches the model; above what
+ * its model calls cost. A find that never does gets the hold back.
+ */
 export const FIND_HOLD_USD = 0.01;
 
 export class DemoFindError extends Error {
@@ -67,7 +70,12 @@ export function creditLimit(raw: string | undefined, fallback: number): number {
   return Number.isInteger(value) && value > 0 ? value : 0;
 }
 
-async function metered<T>(inviteId: string, find: () => Promise<T>): Promise<T> {
+type Ask = typeof generateJson;
+
+async function metered<T>(
+  inviteId: string,
+  find: (ask: Ask) => Promise<T>,
+): Promise<T> {
   if (!isTavilyConfigured() || !isDeepseekConfigured()) {
     throw new DemoFindError("demo_search_unavailable");
   }
@@ -97,22 +105,38 @@ async function metered<T>(inviteId: string, find: () => Promise<T>): Promise<T> 
     failed: false,
   };
 
-  /** A search that was refused or uncountable is an error, not an empty find. */
-  const check = () => {
-    if (meter.exhausted) throw new DemoFindError("demo_search_exhausted");
-    if (meter.failed) throw new DemoFindError("demo_search_unavailable");
+  let asked = false;
+  const ask: Ask = (input) => {
+    asked = true;
+    return generateJson(input);
   };
 
   return searchMeter.run(meter, async () => {
     try {
-      const found = await find();
-      check();
-      return found;
+      return await find(ask);
     } catch (error) {
-      check();
+      // A search that was refused or uncountable explains the failure.
+      if (meter.exhausted) throw new DemoFindError("demo_search_exhausted");
+      if (meter.failed) throw new DemoFindError("demo_search_unavailable");
       throw error;
+    } finally {
+      if (!asked) await release(hold.charge_id);
     }
   });
+}
+
+/** Gives back a hold that paid for no model call. */
+async function release(chargeId: string): Promise<void> {
+  try {
+    await settleBudget(chargeId, 0, {
+      inputTokens: 0,
+      cachedInputTokens: 0,
+      outputTokens: 0,
+    });
+  } catch {
+    // The hold simply stays.
+    console.error("demo find: release failed");
+  }
 }
 
 async function search(
@@ -127,8 +151,12 @@ async function search(
   return trimResults(results, { limit: 6 });
 }
 
-async function readPerson(fullName: string, results: TavilyResult[]) {
-  const extraction = await generateJson({
+async function readPerson(
+  ask: Ask,
+  fullName: string,
+  results: TavilyResult[],
+) {
+  const extraction = await ask({
     schema: leadAutofillExtractionSchema,
     instructions: LEAD_AUTOFILL_INSTRUCTIONS,
     prompt: buildLeadAutofillPrompt({ fullName, company: null, results }),
@@ -146,7 +174,11 @@ async function readPerson(fullName: string, results: TavilyResult[]) {
   return { extraction, grounded };
 }
 
-async function fromProfile(fullName: string, url: string): Promise<FoundLead> {
+async function fromProfile(
+  ask: Ask,
+  fullName: string,
+  url: string,
+): Promise<FoundLead> {
   const path = linkedInPath(url);
   if (path.kind !== "profile" || path.slug === null) {
     throw new DemoFindError("demo_nothing_found");
@@ -165,31 +197,41 @@ async function fromProfile(fullName: string, url: string): Promise<FoundLead> {
   if (page === null) throw new DemoFindError("demo_nothing_found");
 
   const snippet = extractLeadFromSnippet(page);
-  const read = groundLeadExtraction(
-    await generateJson({
-      schema: leadExtractionSchema,
-      instructions: LEAD_EXTRACTION_INSTRUCTIONS,
-      prompt: buildLeadExtractionPrompt(url, [page]),
-    }),
-    [page],
-  );
+  // As in the app, a failed model read leaves what the snippet itself states.
+  let read: ReturnType<typeof groundLeadExtraction> | null = null;
+  try {
+    read = groundLeadExtraction(
+      await ask({
+        schema: leadExtractionSchema,
+        instructions: LEAD_EXTRACTION_INSTRUCTIONS,
+        prompt: buildLeadExtractionPrompt(url, [page]),
+      }),
+      [page],
+    );
+  } catch (error) {
+    console.error(
+      "demo find: profile read failed:",
+      error instanceof Error ? error.name : "unknown error",
+    );
+  }
 
   return {
-    company: read.company ?? snippet.company ?? null,
-    job_title: read.job_title ?? snippet.job_title ?? null,
-    location: read.location ?? snippet.location ?? null,
+    company: read?.company ?? snippet.company ?? null,
+    job_title: read?.job_title ?? snippet.job_title ?? null,
+    location: read?.location ?? snippet.location ?? null,
     linkedin_url: url,
   };
 }
 
 async function fromDomain(
+  ask: Ask,
   fullName: string,
   domain: string,
 ): Promise<FoundLead> {
   const results = await search(`"${fullName}" ${domain}`);
   if (results.length === 0) throw new DemoFindError("demo_nothing_found");
 
-  const { extraction, grounded } = await readPerson(fullName, results);
+  const { extraction, grounded } = await readPerson(ask, fullName, results);
   const companies = [grounded.company, domain.split(".")[0]];
   const ground = (url: string | null, from: TavilyResult[]) =>
     groundLinkedInUrl(url, from, { fullName, companies });
@@ -199,12 +241,20 @@ async function fromDomain(
     results,
   );
   if (linkedin === null) {
-    const profiles = await search(
-      `"${fullName}" ${grounded.company ?? domain}`,
-      ["linkedin.com"],
-    );
-    for (const result of profiles) {
-      linkedin ??= ground(result.url, profiles);
+    // Optional: a refused or failed search keeps what is already found.
+    try {
+      const profiles = await search(
+        `"${fullName}" ${grounded.company ?? domain}`,
+        ["linkedin.com"],
+      );
+      for (const result of profiles) {
+        linkedin ??= ground(result.url, profiles);
+      }
+    } catch (error) {
+      console.error(
+        "demo find: profile search failed:",
+        error instanceof Error ? error.name : "unknown error",
+      );
     }
   }
 
@@ -223,13 +273,13 @@ export async function findDemoLead(input: {
 }): Promise<FoundLead> {
   const identifier = classifyIdentifier(input.identifier);
   if (identifier.kind === "linkedin") {
-    return metered(input.inviteId, () =>
-      fromProfile(input.fullName, identifier.url),
+    return metered(input.inviteId, (ask) =>
+      fromProfile(ask, input.fullName, identifier.url),
     );
   }
   if (identifier.kind === "domain") {
-    return metered(input.inviteId, () =>
-      fromDomain(input.fullName, identifier.domain),
+    return metered(input.inviteId, (ask) =>
+      fromDomain(ask, input.fullName, identifier.domain),
     );
   }
   throw new DemoFindError("demo_nothing_found");
