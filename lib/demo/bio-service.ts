@@ -3,8 +3,9 @@ import "server-only";
 import { writeCompanyBio, writePersonBio } from "@/lib/bio/service";
 import { searchTavily } from "@/lib/providers/tavily";
 
-import { metered } from "./find-service";
+import { DemoFindError, metered } from "./find-service";
 import { pickPublicEmail } from "./public-email";
+import { searchMeter } from "./search-meter";
 
 /**
  * The demo's bios, written as the app writes them, and for a person a work
@@ -50,15 +51,23 @@ async function publicEmail(
 
 export async function findDemoBio(input: DemoBioInput): Promise<DemoBio> {
   return metered(input.inviteId, async (_ask, charge) => {
-    charge();
     const { bio } =
       input.kind === "company"
-        ? await writeCompanyBio({ name: input.name, domain: input.domain })
+        ? await writeCompanyBio({
+            name: input.name,
+            domain: input.domain,
+            onModel: charge,
+          })
         : await writePersonBio({
             fullName: input.name,
             company: input.company,
             domain: input.domain,
+            onModel: charge,
           });
+    // The writer reports a refused search as no result; say what it was.
+    if (bio === null && searchMeter.getStore()?.exhausted) {
+      throw new DemoFindError("demo_search_exhausted");
+    }
     const email =
       input.findEmail && input.domain !== null
         ? await publicEmail(input.name, input.domain)

@@ -2,7 +2,11 @@ import { z } from "zod";
 
 import { apiError, fieldErrors, json } from "@/lib/api/responses";
 import { visitorId } from "@/lib/demo/budget";
-import { DemoFindError, findDemoLead } from "@/lib/demo/find-service";
+import {
+  DEMO_FIND_STATUS,
+  DemoFindError,
+  findDemoLead,
+} from "@/lib/demo/find-service";
 import { isDemo } from "@/lib/demo/mode";
 import { visitorHash } from "@/lib/demo/visitor";
 
@@ -15,14 +19,6 @@ const bodySchema = z.strictObject({
   full_name: text(200),
   identifier: text(500),
 });
-
-const STATUS: Record<DemoFindError["code"], number> = {
-  demo_search_unavailable: 503,
-  demo_search_exhausted: 402,
-  demo_credit_exhausted: 402,
-  demo_access_blocked: 403,
-  demo_nothing_found: 422,
-};
 
 export async function POST(request: Request): Promise<Response> {
   if (!isDemo()) return new Response(null, { status: 404 });
@@ -50,7 +46,7 @@ export async function POST(request: Request): Promise<Response> {
     );
   } catch (error) {
     if (error instanceof DemoFindError) {
-      return apiError(error.code, STATUS[error.code]);
+      return apiError(error.code, DEMO_FIND_STATUS[error.code]);
     }
     // Names only: an error message could echo what was searched.
     console.error(

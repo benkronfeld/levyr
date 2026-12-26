@@ -1,12 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/ai/deepseek", () => ({
+  generateJson: vi.fn(),
+  isDeepseekConfigured: () => true,
+}));
+vi.mock("@/lib/providers/tavily", () => ({
+  isTavilyConfigured: () => true,
+  searchTavily: vi.fn(async () => ({
+    results: [{ title: "Jane Doe", url: "https://x.com", content: "", score: 1 }],
+  })),
+}));
 vi.mock("@/lib/bio/service", () => ({
   websiteDomain: (url: string | null) =>
     url === null ? null : new URL(url).hostname,
 }));
 vi.mock("@/lib/companies/ensure", () => ({
   CONFIRMED_BY_SEARCH: "confirmed",
+  isCompanyName: (name: string) => name !== "Stealth",
   prepareCompany: vi.fn(),
   searchWebsite: vi.fn(),
 }));
@@ -26,8 +37,11 @@ vi.mock("./add-service", () => ({
   withBio: vi.fn(async (lead) => lead),
 }));
 
+import { generateJson } from "@/lib/ai/deepseek";
 import { prepareCompany, searchWebsite } from "@/lib/companies/ensure";
 import { listCompaniesByName } from "@/lib/supabase/companies";
+import { createLead } from "@/lib/supabase/leads";
+import { DataError } from "@/lib/supabase/pg-errors";
 
 import { fieldsFromDomain, fieldsFromLinkedIn } from "./add-service";
 import { addTypedLead } from "./manual-add";
@@ -63,13 +77,16 @@ beforeEach(() => {
   vi.mocked(fieldsFromDomain).mockResolvedValue(found);
   vi.mocked(fieldsFromLinkedIn).mockResolvedValue(found);
   searchFinds("https://apex.com");
+  vi.mocked(generateJson).mockResolvedValue({ works_there: true });
 });
 
 describe("addTypedLead", () => {
   it("looks up no email at a website a search does not confirm", async () => {
     searchFinds("https://elsewhere.com");
 
-    await expect(addTypedLead(TYPED)).resolves.toMatchObject({ email: null });
+    await expect(addTypedLead(TYPED)).resolves.toMatchObject({
+      lead: { email: null },
+    });
     expect(fieldsFromDomain).not.toHaveBeenCalled();
   });
 
@@ -77,7 +94,9 @@ describe("addTypedLead", () => {
     vi.mocked(listCompaniesByName).mockResolvedValue(company(["list"]));
     searchFinds("https://apex.com", "well-known domain, checked");
 
-    await expect(addTypedLead(TYPED)).resolves.toMatchObject({ email: null });
+    await expect(addTypedLead(TYPED)).resolves.toMatchObject({
+      lead: { email: null },
+    });
     expect(fieldsFromDomain).not.toHaveBeenCalled();
   });
 
@@ -88,14 +107,53 @@ describe("addTypedLead", () => {
         company: null,
         linkedin_url: "https://www.linkedin.com/in/janedoe",
       }),
-    ).resolves.toMatchObject({ company: "Apex", email: "jane@apex.com" });
+    ).resolves.toMatchObject({
+      lead: { company: "Apex", email: "jane@apex.com" },
+    });
     expect(prepareCompany).toHaveBeenCalledWith("Apex", expect.anything());
+  });
+
+  it("looks up no email when nothing shows the person works there", async () => {
+    vi.mocked(generateJson).mockResolvedValue({ works_there: false });
+
+    await expect(addTypedLead(TYPED)).resolves.toMatchObject({
+      lead: { email: null },
+    });
+    expect(fieldsFromDomain).not.toHaveBeenCalled();
+  });
+
+  it("says so when the found address belongs to another contact", async () => {
+    vi.mocked(createLead).mockRejectedValueOnce(
+      new DataError("duplicate_email"),
+    );
+
+    const added = await addTypedLead(TYPED);
+
+    expect(added.lead.email).toBeNull();
+    expect(added.notice).toContain("jane@apex.com");
+  });
+
+  it("keeps the other details when one is unusable", async () => {
+    vi.mocked(fieldsFromDomain).mockResolvedValue({
+      ...found,
+      linkedin_url: "not a url",
+    });
+
+    await expect(addTypedLead(TYPED)).resolves.toMatchObject({
+      lead: { job_title: "Engineer", linkedin_url: null },
+    });
+  });
+
+  it("searches for no one at a placeholder company", async () => {
+    await addTypedLead({ ...TYPED, company: "Stealth" });
+
+    expect(searchWebsite).not.toHaveBeenCalled();
+    expect(fieldsFromDomain).not.toHaveBeenCalled();
   });
 
   it("researches the blanks at a confirmed domain", async () => {
     await expect(addTypedLead(TYPED)).resolves.toMatchObject({
-      email: "jane@apex.com",
-      job_title: "Engineer",
+      lead: { email: "jane@apex.com", job_title: "Engineer" },
     });
   });
 
@@ -105,7 +163,9 @@ describe("addTypedLead", () => {
       email: "jane@other.com",
     });
 
-    await expect(addTypedLead(TYPED)).resolves.toMatchObject({ email: null });
+    await expect(addTypedLead(TYPED)).resolves.toMatchObject({
+      lead: { email: null },
+    });
   });
 
   it("uses a typed profile as the identity", async () => {

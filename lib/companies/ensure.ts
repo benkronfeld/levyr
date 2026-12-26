@@ -297,6 +297,13 @@ async function fillEmpty(
   return data !== null;
 }
 
+function logStep(step: string, error: unknown): void {
+  console.error(
+    `ensure company ${step} failed:`,
+    error instanceof Error ? error.name : "unknown_error",
+  );
+}
+
 /**
  * Fills one company. `forceLogo` re-renders a logo that is already stored.
  * A provider failure while finding the website changes nothing.
@@ -346,7 +353,7 @@ export async function ensureCompany(
     force: options.forceLogo,
   });
 
-  await withUsageFeature("add_company", async () => {
+  const research = withUsageFeature("add_company", async () => {
     if (!row.website && (await fillEmpty(row.id, "website", website))) {
       report.filled.push("website");
     }
@@ -386,10 +393,16 @@ export async function ensureCompany(
       }
     }
   });
+  // Each step stands alone, so one failure does not cost the bio or the logo.
+  await research.catch((error) => logStep("research", error));
 
   if (!row.bio?.trim()) {
-    const result = await generateCompanyBio(row.id);
-    if (result.bio !== null) report.filled.push("bio");
+    try {
+      const result = await generateCompanyBio(row.id);
+      if (result.bio !== null) report.filled.push("bio");
+    } catch (error) {
+      logStep("bio", error);
+    }
   }
 
   const logo = await logoLookup;

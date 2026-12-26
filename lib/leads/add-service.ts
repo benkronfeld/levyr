@@ -1,6 +1,7 @@
 import "server-only";
 
 import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
+import { emailDomain } from "@/lib/email/domain";
 import { fetchCompanyName } from "@/lib/companies/site-name-service";
 import { hasDisplayableEmail, lookupEmailCached } from "@/lib/finder/service";
 import {
@@ -442,8 +443,17 @@ export async function fieldsFromDomain(
     });
   }
 
-  if (email === null && options.email !== false) {
-    email = await finderEmail({ fullName: resolvedName, domain, company });
+  // A profile can carry an old employer's address; try the current one first.
+  if (
+    options.email !== false &&
+    (email === null || emailDomain(email) !== domain)
+  ) {
+    const current = await finderEmail({
+      fullName: resolvedName,
+      domain,
+      company,
+    });
+    email = current ?? email;
   }
 
   return {

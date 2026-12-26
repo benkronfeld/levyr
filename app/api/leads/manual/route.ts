@@ -27,8 +27,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const lead = await addTypedLead(parsed.data);
-    return json({ lead }, 201);
+    return json(await addTypedLead(parsed.data), 201);
   } catch (error) {
     if (error instanceof DataError) {
       if (error.code === "duplicate_email") {

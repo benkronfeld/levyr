@@ -212,22 +212,25 @@ export function ManualAddDialog({
         setPending(false);
         return;
       }
+      const created: unknown = await response.json().catch(() => null);
+      const notice = (created as { notice?: unknown } | null)?.notice;
       const phone = "phone" in parsed.data ? parsed.data.phone : null;
       // The contact exists from here on, so a failed check or write of the
       // number is reported as such and never as a failed add.
+      const problems = typeof notice === "string" ? [notice] : [];
       if (
         phone &&
-        !(await response
-          .json()
-          .then((created: unknown) => ensurePhoneSaved(created, phone))
-          .catch(() => false))
+        !(await ensurePhoneSaved(created, phone).catch(() => false))
       ) {
+        problems.push(
+          "The contact was added, but the phone number did not save. Close this and double-click the phone cell to add it.",
+        );
+      }
+      if (problems.length > 0) {
         setAdded(true);
         setPending(false);
         onAdded();
-        setFormError(
-          "The contact was added, but the phone number did not save. Close this and double-click the phone cell to add it.",
-        );
+        setFormError(problems.join(" "));
         return;
       }
       close();

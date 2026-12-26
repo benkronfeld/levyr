@@ -2,6 +2,7 @@ import "server-only";
 
 import { generatePlainText, isDeepseekConfigured } from "@/lib/ai/deepseek";
 import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
+import { PUBLIC_MAIL_DOMAINS } from "@/lib/autofill/prompts";
 import { emailDomain } from "@/lib/email/domain";
 import {
   resultsCorpus,
@@ -58,27 +59,6 @@ function providerFailureLabel(error: unknown): string {
   return "unknown_error";
 }
 
-/** Domains that identify a person, not an employer; they make poor context. */
-const PUBLIC_MAIL_DOMAINS = new Set([
-  "gmail.com",
-  "googlemail.com",
-  "yahoo.com",
-  "ymail.com",
-  "outlook.com",
-  "hotmail.com",
-  "live.com",
-  "msn.com",
-  "icloud.com",
-  "me.com",
-  "mac.com",
-  "proton.me",
-  "protonmail.com",
-  "aol.com",
-  "gmx.com",
-  "mail.com",
-  "yandex.com",
-]);
-
 export { emailDomain };
 
 function employerDomain(email: string | null): string | null {
@@ -113,6 +93,8 @@ async function runBioPipeline(input: {
   query: string;
   instructions: string;
   buildPrompt: (results: readonly TavilyResult[]) => string;
+  /** Called just before the first model call, for callers that meter it. */
+  onModel?: () => void;
 }): Promise<BioResult> {
   if (!isTavilyConfigured() || !isDeepseekConfigured()) {
     return failedBio("not_configured");
@@ -130,6 +112,7 @@ async function runBioPipeline(input: {
   if (results.length === 0) return failedBio("empty_results");
 
   let text: string;
+  input.onModel?.();
   try {
     text = await generatePlainText({
       instructions: input.instructions,
@@ -151,9 +134,11 @@ export function writePersonBio(input: {
   fullName: string;
   company: string | null;
   domain: string | null;
+  onModel?: () => void;
 }): Promise<BioResult> {
   const { fullName, company, domain } = input;
   return runBioPipeline({
+    onModel: input.onModel,
     query: personBioQuery(fullName, company ?? domain),
     instructions: PERSON_BIO_INSTRUCTIONS,
     buildPrompt: (results) =>
@@ -165,8 +150,10 @@ export function writePersonBio(input: {
 export function writeCompanyBio(input: {
   name: string;
   domain: string | null;
+  onModel?: () => void;
 }): Promise<BioResult> {
   return runBioPipeline({
+    onModel: input.onModel,
     query: companyBioQuery(input.name, input.domain),
     instructions: COMPANY_BIO_INSTRUCTIONS,
     buildPrompt: (results) =>

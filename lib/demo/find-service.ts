@@ -35,8 +35,8 @@ import { searchMeter, type SearchMeter } from "./search-meter";
  * logged but counts.
  */
 
-const DEFAULT_VISITOR_CREDITS = 50;
-const DEFAULT_GLOBAL_CREDITS = 500;
+const DEFAULT_VISITOR_CREDITS = 150;
+const DEFAULT_GLOBAL_CREDITS = 750;
 /**
  * Held from the visitor's AI credit per find that reaches the model; above what
  * its model calls cost. A find that never does gets the hold back.
@@ -56,6 +56,15 @@ export class DemoFindError extends Error {
     this.name = "DemoFindError";
   }
 }
+
+/** The HTTP status each demo route answers a refusal with. */
+export const DEMO_FIND_STATUS: Record<DemoFindError["code"], number> = {
+  demo_search_unavailable: 503,
+  demo_search_exhausted: 402,
+  demo_credit_exhausted: 402,
+  demo_access_blocked: 403,
+  demo_nothing_found: 422,
+};
 
 export interface FoundLead {
   company: string | null;
