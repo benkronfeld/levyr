@@ -1,7 +1,8 @@
 "use client";
 
+import { LoadingWord } from "@/components/common/loading-word";
 import { useId, useState, type FormEvent } from "react";
-import { ChevronDownIcon, UploadIcon } from "lucide-react";
+import { ChevronDownIcon, Loader2Icon, UploadIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -315,6 +316,16 @@ export function ManualAddDialog({
             })}
           </div>
 
+          {pending ? (
+            <p
+              role="status"
+              className="flex items-center gap-2 text-sm text-muted-foreground"
+            >
+              <Loader2Icon aria-hidden="true" className="size-4 animate-spin" />
+              <LoadingWord />
+            </p>
+          ) : null}
+
           {formError !== null ? (
             <p role="alert" className="text-sm text-destructive">
               {formError}
@@ -339,7 +350,7 @@ export function ManualAddDialog({
               variant="brand"
               disabled={pending || added || (values[form.required] ?? "").trim() === ""}
             >
-              {pending ? "Adding…" : form.title}
+              {pending ? <LoadingWord /> : form.title}
             </Button>
           </DialogFooter>
         </form>

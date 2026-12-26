@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingWord } from "@/components/common/loading-word";
 import {
   useCallback,
   useEffect,
@@ -15,6 +16,7 @@ import { ArrowUpIcon, CheckIcon } from "lucide-react";
 import { SidebarSlot } from "@/components/app-shell/sidebar-slot";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { ChatList } from "@/components/dashboard/chat-list";
+import { rememberIntro } from "@/components/dashboard/intro";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
@@ -105,6 +107,8 @@ export function Chatbox({
   }, []);
 
   useEffect(scrollToEnd, [turns, asking, failure, scrollToEnd]);
+
+  useEffect(rememberIntro, []);
 
   useEffect(() => {
     if (!history) return;
@@ -291,8 +295,9 @@ export function Chatbox({
         className={cn(
           hasLog
             ? "sr-only"
-            : "chat-rise text-center text-2xl font-medium tracking-tight sm:text-3xl",
+            : "intro-rise text-center text-2xl font-medium tracking-tight sm:text-3xl",
         )}
+        style={{ animationDelay: "90ms" }}
       >
         How can I help?
       </h2>
@@ -370,7 +375,7 @@ export function Chatbox({
         </div>
       ) : null}
 
-      <div>
+      <div className="intro-rise" style={{ animationDelay: "180ms" }}>
         <form
           onSubmit={handleSubmit}
           className={cn(
@@ -425,8 +430,8 @@ export function Chatbox({
               type="button"
               variant="outline"
               size="sm"
-              className="chat-rise shrink-0 rounded-full"
-              style={{ animationDelay: `${150 + index * 80}ms` }}
+              className="intro-rise shrink-0 rounded-full"
+              style={{ animationDelay: `${270 + index * 60}ms` }}
               onClick={() => void ask(example)}
             >
               {example}
@@ -481,7 +486,9 @@ function Thinking() {
     <div className="chat-rise flex text-muted-foreground">
       {/* One gradient runs from the T through the last dot. */}
       <p className="leading-relaxed">
-        <span className="chat-shimmer">Thinking...</span>
+        <span className="chat-shimmer">
+          <LoadingWord />
+        </span>
       </p>
     </div>
   );

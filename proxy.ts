@@ -71,6 +71,8 @@ const DEMO_API = new Map([
   ["/api/demo/credit", "GET"],
   ["/api/demo/chat", "POST"],
   ["/api/demo/find", "POST"],
+  ["/api/demo/company", "POST"],
+  ["/api/demo/bio", "POST"],
 ]);
 
 /** Paths the first matcher entry skips; see `config` below. */

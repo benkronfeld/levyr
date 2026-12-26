@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingWord } from "@/components/common/loading-word";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Loader2Icon } from "lucide-react";
 
@@ -239,7 +240,7 @@ export function AddLeadDialog({
               className="flex items-center gap-2 text-sm text-muted-foreground"
             >
               <Loader2Icon aria-hidden="true" className="size-4 animate-spin" />
-              Looking up email and details…
+              <LoadingWord />
             </p>
           ) : null}
 
@@ -268,7 +269,7 @@ export function AddLeadDialog({
                 identifier.trim() === ""
               }
             >
-              {pending ? "Finding…" : "Find contact"}
+              {pending ? <LoadingWord /> : "Find contact"}
             </Button>
           </DialogFooter>
         </form>

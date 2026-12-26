@@ -3,7 +3,7 @@
  */
 
 import type { StoredTurn } from "@/lib/chat/history";
-import type { CompanyRow } from "@/lib/companies/types";
+import type { CompanyLogos, CompanyRow } from "@/lib/companies/types";
 import type { MailboxPublic } from "@/lib/gmail/types";
 import type { ThreadView } from "@/lib/inbox/types";
 import type { LeadRow } from "@/lib/leads/types";
@@ -68,6 +68,8 @@ export interface NetworkData {
   leads: DemoLead[];
   companies: CompanyRow[];
   tags: Tag[];
+  /** Company logos, keyed by `logoKey`. */
+  logos: CompanyLogos;
   templates: DemoTemplate[];
 }
 

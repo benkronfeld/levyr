@@ -34,7 +34,9 @@ import {
   trimResults,
   type TavilyResult,
 } from "@/lib/providers/tavily-format";
-import { scheduleCompanyEnsure, scheduleLeadBio } from "@/lib/bio/schedule";
+import { generateLeadBio } from "@/lib/bio/service";
+import { priorityFromJobTitle } from "@/lib/autofill/priority";
+import { prepareCompany } from "@/lib/companies/ensure";
 import { createLead } from "@/lib/supabase/leads";
 import { withUsageFeature } from "@/lib/usage/context";
 import type { LeadRow } from "@/lib/leads/types";
@@ -103,6 +105,11 @@ async function search(
   }
 }
 
+/** `email: false` skips the paid finder, for an address already known. */
+export interface ResearchOptions {
+  email?: boolean;
+}
+
 /**
  * The finder's verified email for this person, or null. A hidden status, a
  * missing address, and every provider failure are simply no email; an address
@@ -141,6 +148,7 @@ async function finderEmail(input: {
 async function fieldsFromLinkedInSearch(
   url: string,
   fallbackName: string,
+  options: ResearchOptions,
 ): Promise<LeadFields | null> {
   const path = linkedInPath(url);
   if (path.kind !== "profile" || path.slug === null) return null;
@@ -187,12 +195,15 @@ async function fieldsFromLinkedInSearch(
     }
   }
 
-  const email = await finderEmail({
-    fullName,
-    domain: companyDomain,
-    company,
-    linkedinHandle: path.slug,
-  });
+  const email =
+    options.email === false
+      ? null
+      : await finderEmail({
+          fullName,
+          domain: companyDomain,
+          company,
+          linkedinHandle: path.slug,
+        });
 
   if (page === null && email === null) return null;
 
@@ -255,12 +266,13 @@ async function fieldsFromLinkedInSearch(
  * not index the page by slug, a general search for the pasted URL and the
  * finder's handle lookup recover what they can.
  */
-async function fieldsFromLinkedIn(
+export async function fieldsFromLinkedIn(
   url: string,
   fallbackName: string,
+  options: ResearchOptions = {},
 ): Promise<LeadFields> {
   try {
-    const imported = await importLeadFromLinkedIn(url, fallbackName);
+    const imported = await importLeadFromLinkedIn(url, fallbackName, options);
 
     return {
       full_name: clean(imported.full_name) ?? fallbackName,
@@ -273,7 +285,11 @@ async function fieldsFromLinkedIn(
   } catch (error) {
     if (!(error instanceof ImportEmptyError)) throw error;
 
-    const recovered = await fieldsFromLinkedInSearch(url, fallbackName);
+    const recovered = await fieldsFromLinkedInSearch(
+      url,
+      fallbackName,
+      options,
+    );
     if (recovered !== null) return recovered;
     throw error;
   }
@@ -330,9 +346,10 @@ async function locationFromSearch(input: {
  * ungrounded answer leaves that field empty rather than guessing, and never
  * fails the add.
  */
-async function fieldsFromDomain(
+export async function fieldsFromDomain(
   fullName: string,
   domain: string,
+  options: ResearchOptions = {},
 ): Promise<LeadFields> {
   const [siteCompany, results] = await Promise.all([
     siteCompanyName(domain),
@@ -400,7 +417,11 @@ async function fieldsFromDomain(
   // refinement keeps the grounded general-search fields.
   if (linkedinUrl !== null) {
     try {
-      const refined = await importLeadFromLinkedIn(linkedinUrl, fullName);
+      const refined = await importLeadFromLinkedIn(
+        linkedinUrl,
+        fullName,
+        options,
+      );
       resolvedName = clean(refined.full_name) ?? resolvedName;
       company = clean(refined.company) ?? company;
       jobTitle = clean(refined.job_title) ?? jobTitle;
@@ -421,7 +442,7 @@ async function fieldsFromDomain(
     });
   }
 
-  if (email === null) {
+  if (email === null && options.email !== false) {
     email = await finderEmail({ fullName: resolvedName, domain, company });
   }
 
@@ -466,7 +487,7 @@ async function enrichAndCreateLead(
   // rejects would be a programming error, not a user error.
   const payload = {
     ...fields,
-    priority: null,
+    priority: priorityFromJobTitle(fields.job_title),
     list_ids: input.list_ids,
   };
 
@@ -478,10 +499,23 @@ async function enrichAndCreateLead(
     throw new Error("addLeadFromIdentifier produced invalid lead fields");
   }
 
-  const lead = await createLead(parsed.data);
-  scheduleLeadBio(lead.id);
-  if (lead.company) {
-    scheduleCompanyEnsure([lead.company]);
+  const { company, email, job_title, location } = parsed.data;
+  if (company) {
+    const domain =
+      input.identifier.kind === "domain" ? input.identifier.domain : null;
+    await prepareCompany(company, { email, job_title, location, domain });
   }
-  return lead;
+
+  return withBio(await createLead(parsed.data));
+}
+
+/** Writes the new person's bio before answering; a failure leaves it blank. */
+export async function withBio(lead: LeadRow): Promise<LeadRow> {
+  try {
+    const { bio } = await generateLeadBio(lead.id);
+    return bio === null ? lead : { ...lead, bio };
+  } catch (error) {
+    logFailure("bio", error);
+    return lead;
+  }
 }

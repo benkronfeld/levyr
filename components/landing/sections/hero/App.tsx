@@ -1,8 +1,10 @@
 import { DEMO_URL } from "@/lib/landing/demo-url";
+import AsciiWave from "./AsciiWave";
 
 export default function Hero() {
   return (
     <section className="hero" aria-labelledby="hero-title">
+      <AsciiWave />
       <div className="hero-inner">
         <div className="hero-copy">
           <h1 id="hero-title" className="hero-title">
@@ -15,11 +17,11 @@ export default function Hero() {
           </p>
           <div className="hero-actions">
             {DEMO_URL ? (
-              <a className="hero-button hero-button--primary" href={DEMO_URL}>
+              <a className="hero-button hero-button--ghost" href={DEMO_URL}>
                 Demo
               </a>
             ) : null}
-            <a className="hero-button hero-button--ghost" href="/login">
+            <a className="hero-button hero-button--primary" href="/login">
               Sign in
             </a>
           </div>

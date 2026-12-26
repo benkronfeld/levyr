@@ -21,16 +21,39 @@
     position: relative;
     display: flex;
     align-items: center;
-    min-height: calc(100vh - 65px);
-    min-height: calc(100svh - 65px);
+    min-height: 100vh;
+    min-height: 100svh;
+    /* Runs up behind the floating nav (10px margin + 54px tall). */
+    margin-top: -64px;
     overflow: hidden;
     /* The extra bottom padding offsets the nav, centering the copy on screen. */
-    padding: clamp(32px, 8vh, 96px) 0 calc(clamp(32px, 8vh, 96px) + 64px);
+    padding: calc(clamp(32px, 8vh, 96px) + 64px) 0
+      calc(clamp(32px, 8vh, 96px) + 64px);
     background: #121212;
+  }
+
+  .hero-ascii {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  /* Dims the characters behind the copy so it stays easy to read. */
+  .hero-ascii + .hero-inner::before {
+    content: "";
+    position: absolute;
+    inset: -80px 0;
+    z-index: -1;
+    background: radial-gradient(closest-side, rgba(18, 18, 18, 0.9) 40%, transparent);
+    pointer-events: none;
   }
 
   .hero-inner {
     position: relative;
+    top: 18px;
+    z-index: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
@@ -102,12 +125,15 @@
   }
 
   .hero-button--primary {
-    background: #ffffff;
+    /* A solid white shape looks larger than an outline of the same size, so
+       the fill stops 1px short of the edge. */
+    border: 1px solid transparent;
+    background: #ffffff padding-box;
     color: #121212;
   }
 
   .hero-button--primary:hover {
-    background: #d6d6d6;
+    background-color: #d6d6d6;
   }
 
   .hero-button--ghost {
@@ -121,11 +147,10 @@
     background: rgba(255, 255, 255, 0.04);
   }
 
-  /* Matches the shorter nav, so the footer stays below the fold. */
+  /* Matches the shorter nav. */
   @media (max-width: 760px) {
     .hero {
-      min-height: calc(100vh - 59px);
-      min-height: calc(100svh - 59px);
+      margin-top: -62px;
     }
   }
 

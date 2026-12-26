@@ -12,6 +12,7 @@ import type { AudienceList, Folder } from "@/lib/lists/types";
 import type { Tag } from "@/lib/tags/types";
 
 import type { DemoLead, DemoTemplate, NetworkData } from "../types";
+import { DEMO_LOGOS } from "./logos";
 import { sampleBio } from "./sample-bio";
 
 /** A fixed v4 UUID: `kind` names the table, `n` the row. */
@@ -238,6 +239,7 @@ export function networkFixtures(now: Date): NetworkData {
     leads,
     companies,
     tags: TAGS.map((tag) => ({ ...tag })),
+    logos: { ...DEMO_LOGOS },
     templates,
   };
 }

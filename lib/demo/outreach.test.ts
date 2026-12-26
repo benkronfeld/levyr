@@ -34,6 +34,7 @@ const network: NetworkData = {
   })),
   companies: [],
   tags: [],
+  logos: {},
   templates: [],
 };
 

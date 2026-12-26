@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Instrument_Sans } from "next/font/google";
 import "./globals.css";
+import { INTRO_SEEN_SCRIPT } from "@/components/dashboard/intro";
 
 const instrumentSans = Instrument_Sans({
   subsets: ["latin"],
@@ -21,8 +22,12 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
-      <body className={instrumentSans.variable}>{children}</body>
+    // The script below may add an attribute here before React loads.
+    <html lang="en" suppressHydrationWarning>
+      <body className={instrumentSans.variable}>
+        <script dangerouslySetInnerHTML={{ __html: INTRO_SEEN_SCRIPT }} />
+        {children}
+      </body>
     </html>
   );
 }

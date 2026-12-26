@@ -1,5 +1,7 @@
 import "server-only";
 
+import { isDemo } from "@/lib/demo/mode";
+
 import {
   findFoundEmail,
   insertFoundEmail,
@@ -54,6 +56,9 @@ export function hasDisplayableEmail(
 export async function lookupEmailCached(
   input: EmailFinderInput,
 ): Promise<EmailLookup> {
+  // The demo never calls the finder and has no cache to read.
+  if (isDemo()) throw new Error("no finder on the demo");
+
   const fullName = input.fullName;
   const domain = input.domain ?? null;
   const hasHandle =

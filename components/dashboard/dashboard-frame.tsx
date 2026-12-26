@@ -16,8 +16,11 @@ export function DashboardFrame({
     >
       {children}
       {/* Held open when empty, so a footnote does not move the chatbox. A
-          started conversation reaches further down the screen. */}
-      <div className="h-12 shrink-0 md:h-8 md:in-[:has([data-started])]:h-7">{footnote}</div>
+          started conversation reaches further down the screen. The footnote
+          sits low, dipping into the page's bottom padding until then. */}
+      <div className="flex h-12 shrink-0 flex-col justify-end md:h-8 md:translate-y-6 md:in-[:has([data-started])]:h-7 md:in-[:has([data-started])]:translate-y-0 md:in-[:has([data-started])]:pb-2">
+        {footnote}
+      </div>
     </div>
   );
 }

@@ -7,7 +7,7 @@ import { ContactAvatar } from "@/components/common/contact-avatar";
 import { EditableCell } from "@/components/common/editable-cell";
 import { PriorityCell } from "@/components/leads/priority-cell";
 import { Badge } from "@/components/ui/badge";
-import { findCompanyByName, unsavedCompany } from "@/lib/companies/for-lead";
+import { findCompanyByName } from "@/lib/companies/for-lead";
 import type { CompanyRow } from "@/lib/companies/types";
 import { sanitizeInput } from "@/lib/leads/format-input";
 import { leadUpdateSchema } from "@/lib/leads/schema";
@@ -195,11 +195,8 @@ export const leadColumns: ColumnDef<LeadRow>[] = [
         autofillNotices?.get(`${row.original.id}:company`) ?? null;
 
       const name = row.original.company ?? transient ?? "";
-      const company =
-        name === ""
-          ? null
-          : (findCompanyByName(companies, name) ??
-            unsavedCompany(name, row.original.email));
+      // No card or popup until the company has been looked up and saved.
+      const company = name === "" ? null : findCompanyByName(companies, name);
 
       return (
         <EditableCell
@@ -216,7 +213,11 @@ export const leadColumns: ColumnDef<LeadRow>[] = [
               ? undefined
               : () => onOpenCompany(company)
           }
-          contentClassName="-my-1.5 inline-flex max-w-60 rounded-lg border border-border bg-card py-1 pr-3 pl-1.5 transition-colors duration-150 group-hover/cell:border-white/40 group-hover/cell:bg-white/10 group-focus-visible/cell:border-white/40 group-focus-visible/cell:bg-white/10 motion-reduce:transition-none"
+          contentClassName={
+            company === null
+              ? undefined
+              : "-my-1.5 inline-flex max-w-60 rounded-lg border border-border bg-card py-1 pr-3 pl-1.5 transition-colors duration-150 group-hover/cell:border-white/40 group-hover/cell:bg-white/10 group-focus-visible/cell:border-white/40 group-focus-visible/cell:bg-white/10 motion-reduce:transition-none"
+          }
           displayClassName="truncate text-foreground"
           leading={
             company === null ? undefined : (

@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingWord } from "@/components/common/loading-word";
 import { Loader2Icon } from "lucide-react";
 
 import { Note, Section } from "@/components/profile/shared";
@@ -34,7 +35,7 @@ export function ConversationHistory({
           className="flex items-center gap-2 text-sm text-muted-foreground"
         >
           <Loader2Icon aria-hidden="true" className="size-4 animate-spin" />
-          Loading email history
+          <LoadingWord />
         </p>
       ) : failed ? (
         <div className="flex flex-wrap items-center gap-3">

@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingWord } from "@/components/common/loading-word";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Loader2Icon } from "lucide-react";
@@ -204,7 +205,7 @@ export function AudienceStage({
             className="mt-4 flex items-center gap-2 text-sm text-muted-foreground"
           >
             <Loader2Icon aria-hidden="true" className="size-4 animate-spin" />
-            Loading contacts…
+            <LoadingWord />
           </div>
         ) : classificationError !== null ? (
           <div

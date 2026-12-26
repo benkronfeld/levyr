@@ -1,15 +1,17 @@
 import { apiOwnerGate } from "@/lib/api/owner";
 import { apiError, fieldErrors, json, parseJson } from "@/lib/api/responses";
-import { scheduleCompanyEnsure, scheduleLeadBio } from "@/lib/bio/schedule";
+import { addTypedLead } from "@/lib/leads/manual-add";
 import { leadCreateSchema } from "@/lib/leads/schema";
-import { createLead } from "@/lib/supabase/leads";
 import { DataError, statusForDataError } from "@/lib/supabase/pg-errors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
-/** Add contact: saves exactly what was typed, with no enrichment of the fields. */
+/**
+ * Add contact: saves what was typed, with the blanks, the company and the bio
+ * researched first, so it appears complete.
+ */
 export async function POST(request: Request): Promise<Response> {
   const gate = await apiOwnerGate();
   if (gate !== null) return gate;
@@ -25,9 +27,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const lead = await createLead(parsed.data);
-    scheduleLeadBio(lead.id);
-    if (lead.company) scheduleCompanyEnsure([lead.company]);
+    const lead = await addTypedLead(parsed.data);
     return json({ lead }, 201);
   } catch (error) {
     if (error instanceof DataError) {

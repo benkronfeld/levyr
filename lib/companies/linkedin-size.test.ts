@@ -86,7 +86,7 @@ describe("readLinkedInCompanyUrl", () => {
     expect(
       readLinkedInCompanyUrl(
         [
-          page("https://www.linkedin.com/company/acme"),
+          page("https://www.linkedin.com/company/acme-hq", "acme.com"),
           page("https://www.linkedin.com/company/acme-inc", "acme.com"),
         ],
         "Acme",
@@ -107,5 +107,34 @@ describe("company LinkedIn validation", () => {
     expect(parse("").data?.linkedin_url).toBeNull();
     expect(parse("linkedin.com/in/ben").success).toBe(false);
     expect(parse("acme.com/company/acme").success).toBe(false);
+  });
+});
+
+describe("a page listed under several addresses", () => {
+  const page = (url: string, content: string) => ({
+    title: "Stripe",
+    url,
+    content,
+    score: 1,
+  });
+  const results = [
+    page("https://sg.linkedin.com/company/stripe", "About us"),
+    page(
+      "https://www.linkedin.com/company/stripe/life",
+      "1,822,855 followers • 5,001-10,000 employees",
+    ),
+    page(
+      "https://www.linkedin.com/company/stripe-com",
+      "Company size: 201-500 employees",
+    ),
+  ];
+
+  it("is one page, and outranks a look-alike", () => {
+    expect(readLinkedInCompanyUrl(results, "Stripe", "stripe.com")).toBe(
+      "https://www.linkedin.com/company/stripe",
+    );
+    expect(readLinkedInSize(results, "Stripe", "stripe.com")).toBe(
+      "5,001-10,000",
+    );
   });
 });

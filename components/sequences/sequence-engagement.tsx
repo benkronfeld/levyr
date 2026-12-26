@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingWord } from "@/components/common/loading-word";
 import { useState } from "react";
 import { ChevronRightIcon } from "lucide-react";
 
@@ -249,7 +250,7 @@ export function SequenceEngagement({
               <div id={panelId} className="mt-1 mb-2">
                 {loading ? (
                   <p className="px-1 py-2 text-sm text-muted-foreground">
-                    Loading messages…
+                    <LoadingWord />
                   </p>
                 ) : error !== null ? (
                   <div className="px-1 py-2">

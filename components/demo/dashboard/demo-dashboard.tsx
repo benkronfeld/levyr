@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 
+import { SidebarSlot } from "@/components/app-shell/sidebar-slot";
 import { Chatbox } from "@/components/dashboard/chatbox";
 import { DashboardFrame } from "@/components/dashboard/dashboard-frame";
-import { DemoLoading } from "@/components/demo/demo-loading";
 import { useDemoState } from "@/lib/demo/store";
 import { zonedParts } from "@/lib/engine/time-window";
 
@@ -24,7 +24,16 @@ export function DemoDashboardPage() {
   const state = useDemoState();
   const [now] = useState(() => new Date());
 
-  if (state === null) return <DemoLoading />;
+  // Left blank for the moment the tab's data loads, so that nothing flashes
+  // ahead of the entrance.
+  if (state === null) {
+    return (
+      <DashboardFrame role="status" aria-label="Loading">
+        {/* Holds the chats sidebar open so the page does not shift. */}
+        <SidebarSlot>{null}</SidebarSlot>
+      </DashboardFrame>
+    );
+  }
 
   const { timezone: timeZone } = state.settings;
 
@@ -37,7 +46,7 @@ export function DemoDashboardPage() {
         </p>
       }
     >
-      <h1 className="chat-rise flex min-h-[2.3125rem] items-center text-2xl font-medium tracking-tight">
+      <h1 className="intro-rise flex min-h-[2.3125rem] items-center text-2xl font-medium tracking-tight">
         {greetingFor(zonedParts(now, timeZone).hour)}
       </h1>
       <Chatbox history examples={EXAMPLES} />

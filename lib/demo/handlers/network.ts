@@ -69,6 +69,7 @@ import { computeOpenRates } from "@/lib/templates/open-rate";
 import { renderTemplate } from "@/lib/templates/render";
 import { SAMPLE_LEAD } from "@/lib/templates/sample";
 import { findCompanyByName } from "@/lib/companies/for-lead";
+import { logoKey } from "@/lib/companies/logo-key";
 import { normalizeCompanyName } from "@/lib/profile/match";
 import { companyPopupKey, type PopupData } from "@/lib/profile/popup";
 import {
@@ -79,7 +80,7 @@ import {
 } from "@/lib/templates/schema";
 import type { TemplateRow } from "@/lib/templates/types";
 
-import { DEMO_LOGOS } from "../fixtures/logos";
+import { blankCompany, type DemoCompany } from "../company";
 import { NO_LOGO } from "../fixtures/network";
 import { sampleBio } from "../fixtures/sample-bio";
 import { demoError, demoJson, type DemoRequest, type DemoRoute } from "../router";
@@ -161,7 +162,7 @@ export function leadPageView(state: DemoState, query: PageQuery): LeadPage {
   return {
     leads: rows.map((lead) => leadView(state, lead)),
     companies: state.companies,
-    logos: DEMO_LOGOS,
+    logos: state.logos,
     ...meta,
   };
 }
@@ -178,7 +179,7 @@ export function companyPageView(
     ),
     query,
   );
-  return { companies: rows, logos: DEMO_LOGOS, ...meta };
+  return { companies: rows, logos: state.logos, ...meta };
 }
 
 export function tagsView(state: DemoState): Tag[] {
@@ -238,21 +239,21 @@ function invalid(error: z.ZodError): Response {
 }
 
 /** Parses the body and hands the value on, or answers 400. */
-function withBody<T>(
+function withBody<T, R extends Response | Promise<Response>>(
   schema: z.ZodType<T>,
   request: DemoRequest,
-  run: (value: T) => Response,
-): Response {
+  run: (value: T) => R,
+): R | Response {
   const parsed = schema.safeParse(request.body);
   return parsed.success ? run(parsed.data) : invalid(parsed.error);
 }
 
 /** The route's `:id`, or a 404 with `code` when it is not a UUID. */
-function withId(
+function withId<R extends Response | Promise<Response>>(
   request: DemoRequest,
   code: string,
-  run: (id: string) => Response,
-): Response {
+  run: (id: string) => R,
+): R | Response {
   const { id } = request.params;
   return uuid.safeParse(id).success ? run(id) : demoError(code, 404);
 }
@@ -469,42 +470,97 @@ function getLeads(request: DemoRequest): Response {
 
 /**
  * Gives a company a person names its own record, on no list, so its popup is
- * filled and Companies does not show it. A typed contact's company gets sample
- * values; `blank` leaves a searched one empty, so nothing is made up about it.
+ * filled and Companies does not show it. `looked` is what a search found; an
+ * imported row, which searches nothing, gets sample values.
  */
 function ensureCompany(
   draft: DemoState,
   name: string | null | undefined,
-  blank = false,
+  looked?: DemoCompany | null,
+  bio: string | null = null,
 ): void {
   const wanted = name?.trim();
   if (!wanted || normalizeCompanyName(wanted) === "") return;
   if (findCompanyByName(draft.companies, wanted) !== null) return;
 
+  if (looked) draft.logos[logoKey(wanted)] = looked.logo;
   draft.companies.push({
     id: newId(),
     name: wanted,
-    website: `https://${slug(wanted) || "company"}.example.com/`,
-    location: SAMPLE_LOCATION,
-    industry: SAMPLE_INDUSTRY,
-    size: SAMPLE_SIZE,
-    linkedin_url: sampleCompanyLinkedIn(wanted),
-    bio: sampleBio(wanted, "company"),
+    ...(looked
+      ? {
+          website: looked.website,
+          location: looked.location,
+          industry: looked.industry,
+          size: looked.size,
+          linkedin_url: looked.linkedin_url,
+          bio,
+        }
+      : {
+          website: `https://${slug(wanted) || "company"}.example.com/`,
+          location: SAMPLE_LOCATION,
+          industry: SAMPLE_INDUSTRY,
+          size: SAMPLE_SIZE,
+          linkedin_url: sampleCompanyLinkedIn(wanted),
+          bio: sampleBio(wanted, "company"),
+        }),
     logo_url: NO_LOGO,
     created_at: new Date().toISOString(),
-    tags: [],
+    tags: (looked?.tags ?? [])
+      .map((tag) => ({ ...createOrGetTag(draft, tag).tag }))
+      .sort(compareTags),
     list_ids: [],
-    ...(blank
-      ? {
-          website: null,
-          location: null,
-          industry: null,
-          size: null,
-          linkedin_url: null,
-          bio: null,
-        }
-      : {}),
   });
+}
+
+/**
+ * Looks a company up on the server before the person naming it is saved, as the
+ * app does. Null when there is nothing to build: no company, or one already
+ * here. A refused or failed lookup still names it, with nothing made up.
+ */
+async function lookUpCompany(
+  { serverFetch, signal }: DemoRequest,
+  input: {
+    name: string | null;
+    email?: string | null;
+    job_title?: string | null;
+    location?: string | null;
+    logoOnly?: boolean;
+    website?: string | null;
+  },
+): Promise<DemoCompany | null> {
+  const name = input.name?.trim() || null;
+  const email = input.email ?? null;
+  const state = getDemoState();
+  if (name === null && email === null) return null;
+  if (
+    !input.logoOnly &&
+    name !== null &&
+    findCompanyByName(state.companies, name) !== null
+  ) {
+    return null;
+  }
+
+  try {
+    const response = await serverFetch("/api/demo/company", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name,
+        email,
+        job_title: input.job_title ?? null,
+        location: input.location ?? null,
+        logo_only: input.logoOnly ?? false,
+        website: input.website ?? null,
+        existing_tags: state.tags.map((tag) => tag.name).slice(0, 100),
+      }),
+      signal,
+    });
+    if (response.ok) return (await response.json()) as DemoCompany;
+  } catch {
+    // The person is saved whatever happens here.
+  }
+  return name === null ? null : blankCompany(name);
 }
 
 /** One real search on the server, within the demo's limits. */
@@ -521,6 +577,86 @@ function findOnServer(
 }
 
 /** Takes the unlisted record of this name out, for an add to list it. */
+/** The company's real website domain, when the tab holds one. */
+function domainOf(website: string | null | undefined): string | null {
+  if (!website) return null;
+  try {
+    const host = new URL(
+      website.includes("://") ? website : `https://${website}`,
+    ).hostname.replace(/^www\./, "");
+    return host.endsWith("example.com") ? null : host;
+  } catch {
+    return null;
+  }
+}
+
+/** A researched bio, and a stated address; blanks when refused or failed. */
+async function lookUpBio(
+  { serverFetch, signal }: DemoRequest,
+  input: {
+    kind: "person" | "company";
+    name: string;
+    company?: string | null;
+    domain: string | null;
+    findEmail?: boolean;
+  },
+): Promise<{ bio: string | null; email: string | null }> {
+  try {
+    const response = await serverFetch("/api/demo/bio", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        kind: input.kind,
+        name: input.name,
+        company: input.company ?? null,
+        domain: input.domain,
+        find_email: input.findEmail ?? false,
+      }),
+      signal,
+    });
+    if (response.ok) {
+      const body = (await response.json()) as Record<string, unknown>;
+      return {
+        bio: typeof body.bio === "string" ? body.bio : null,
+        email: typeof body.email === "string" ? body.email : null,
+      };
+    }
+  } catch {
+    // Saved without them.
+  }
+  return { bio: null, email: null };
+}
+
+/**
+ * The company a new contact names, built with its bio, and the domain its
+ * people share. A company already here is left as it is.
+ */
+async function buildCompany(
+  request: DemoRequest,
+  input: Parameters<typeof lookUpCompany>[1],
+): Promise<{
+  looked: DemoCompany | null;
+  bio: string | null;
+  domain: string | null;
+}> {
+  const looked = await lookUpCompany(request, input);
+  const name = looked?.name ?? input.name?.trim() ?? "";
+  const saved =
+    name === "" ? null : findCompanyByName(getDemoState().companies, name);
+  const domain = domainOf(looked?.website ?? saved?.website);
+  const bio =
+    looked?.name && domain !== null
+      ? (
+          await lookUpBio(request, {
+            kind: "company",
+            name: looked.name,
+            domain,
+          })
+        ).bio
+      : null;
+  return { looked, bio, domain };
+}
+
 function takeUnlisted(draft: DemoState, name: string): CompanyRow | null {
   const found = findCompanyByName(
     draft.companies.filter((row) => row.list_ids.length === 0),
@@ -559,32 +695,51 @@ async function addLead(request: DemoRequest): Promise<Response> {
   if (!response.ok) return response;
   const found = (await response.json()) as FoundLead;
 
+  const added = classifyIdentifier(identifier);
+  const identified = added.kind === "domain" ? added.domain : null;
+  const company = await buildCompany(request, {
+    name: found.company,
+    website: identified,
+    job_title: found.job_title,
+    location: found.location,
+  });
+  const person = await lookUpBio(request, {
+    kind: "person",
+    name: full_name,
+    company: found.company,
+    domain: identified ?? company.domain,
+    findEmail: true,
+  });
+
   const lead: DemoLead = {
     id: newId(),
     full_name,
-    // The demo has no email finder, so none is made up.
-    email: null,
+    // Only an address the web states, and never one another contact holds.
+    email:
+      person.email && !emailTaken(getDemoState(), person.email)
+        ? person.email
+        : null,
     linkedin_url: found.linkedin_url,
     company: found.company,
     job_title: found.job_title,
     location: found.location,
     phone: null,
-    priority: null,
-    bio: null,
+    priority: priorityFromJobTitle(found.job_title),
+    bio: person.bio,
     created_at: new Date().toISOString(),
     list_ids: [...list_ids].sort(),
   };
 
   return updateDemoState((draft) => {
     draft.leads.unshift(lead);
-    ensureCompany(draft, lead.company, true);
+    ensureCompany(draft, lead.company, company.looked, company.bio);
     return demoJson({ lead: leadView(draft, lead) }, 201);
   });
 }
 
-function patchLead(request: DemoRequest): Response {
+function patchLead(request: DemoRequest): Response | Promise<Response> {
   return withId(request, "lead_not_found", (id) =>
-    withBody(leadUpdateSchema, request, (input) => {
+    withBody(leadUpdateSchema, request, async (input) => {
       const state = getDemoState();
       if (
         input.list_ids !== undefined &&
@@ -599,13 +754,21 @@ function patchLead(request: DemoRequest): Response {
         return DUPLICATE_EMAIL();
       }
 
+      const current = state.leads.find((row) => row.id === id)!;
+      const company =
+        input.company && input.company !== current.company
+          ? await lookUpCompany(request, { ...current, name: input.company })
+          : null;
+
       return updateDemoState((draft) => {
         const lead = draft.leads.find((row) => row.id === id)!;
         const patch = Object.fromEntries(
           Object.entries(input).filter(([, value]) => value !== undefined),
         );
         Object.assign(lead, patch);
-        if (input.company !== undefined) ensureCompany(draft, lead.company);
+        if (input.company !== undefined) {
+          ensureCompany(draft, lead.company, company);
+        }
         if (input.list_ids !== undefined) {
           lead.list_ids = [...input.list_ids].sort();
         }
@@ -670,22 +833,43 @@ function bulkSetLists(
   });
 }
 
-function bio(kind: "person" | "company", request: DemoRequest): Response {
+function bio(
+  kind: "person" | "company",
+  request: DemoRequest,
+): Response | Promise<Response> {
   const notFound = kind === "person" ? "lead_not_found" : "company_not_found";
-  return withId(request, notFound, (id) => {
-    return updateDemoState((draft) => {
-      const record =
-        kind === "person"
-          ? draft.leads.find((row) => row.id === id)
-          : draft.companies.find((row) => row.id === id);
-      if (record === undefined) return demoError(notFound, 404);
-      if (!record.bio?.trim()) {
-        record.bio = sampleBio(
-          "full_name" in record ? record.full_name : record.name,
+  return withId(request, notFound, async (id) => {
+    const state = getDemoState();
+    const lead = state.leads.find((row) => row.id === id);
+    const company = state.companies.find((row) => row.id === id);
+    const record = kind === "person" ? lead : company;
+    if (record === undefined) return demoError(notFound, 404);
+
+    let text = record.bio?.trim() || null;
+    if (text === null) {
+      const employer = kind === "person" ? lead?.company : null;
+      const saved = employer
+        ? findCompanyByName(state.companies, employer)
+        : company;
+      text = (
+        await lookUpBio(request, {
           kind,
-        );
-      }
-      return demoJson({ bio: record.bio, sources: [], reason: null });
+          name: kind === "person" ? lead!.full_name : company!.name,
+          company: employer,
+          domain: domainOf(saved?.website),
+        })
+      ).bio;
+    }
+    if (text === null) {
+      return demoJson({ bio: null, sources: [], reason: "empty_results" });
+    }
+    return updateDemoState((draft) => {
+      const row =
+        kind === "person"
+          ? draft.leads.find((entry) => entry.id === id)
+          : draft.companies.find((entry) => entry.id === id);
+      if (row !== undefined) row.bio = text;
+      return demoJson({ bio: text, sources: [], reason: null });
     });
   });
 }
@@ -874,37 +1058,88 @@ function getCompanies(request: DemoRequest): Response {
 }
 
 /** Add contact: saves what was typed. */
-function addContact(request: DemoRequest): Response {
-  return withBody(leadCreateSchema, request, (input) => {
+function addContact(request: DemoRequest): Response | Promise<Response> {
+  return withBody(leadCreateSchema, request, async (input) => {
     const state = getDemoState();
     if (!allListsOfType(state, input.list_ids, "leads")) {
       return demoError("invalid_list", 400);
     }
     if (input.email && emailTaken(state, input.email)) return DUPLICATE_EMAIL();
 
+    const company = await buildCompany(request, {
+      name: input.company,
+      email: input.email,
+      job_title: input.job_title,
+      location: input.location,
+    });
+    const employer = input.company || company.looked?.name || null;
+
+    // The blanks are researched from the company's domain; typed values win.
+    let found: Partial<FoundLead> = {};
+    if (company.domain !== null) {
+      try {
+        const response = await findOnServer(request, {
+          full_name: input.full_name,
+          identifier: company.domain,
+        });
+        if (response.ok) found = (await response.json()) as FoundLead;
+      } catch {
+        // What was typed is saved either way.
+      }
+    }
+    const person = await lookUpBio(request, {
+      kind: "person",
+      name: input.full_name,
+      company: employer,
+      domain: company.domain,
+      findEmail: !input.email,
+    });
+
     return updateDemoState((draft) => {
+      const jobTitle = input.job_title ?? found.job_title ?? null;
       const lead: DemoLead = {
         ...input,
+        company: employer,
+        email:
+          input.email ??
+          (person.email && !emailTaken(draft, person.email)
+            ? person.email
+            : null),
+        job_title: jobTitle,
+        location: input.location ?? found.location ?? null,
+        linkedin_url: input.linkedin_url ?? found.linkedin_url ?? null,
+        priority: input.priority ?? priorityFromJobTitle(jobTitle),
         list_ids: [...input.list_ids].sort(),
         id: newId(),
-        bio: sampleBio(input.full_name, "person"),
+        bio: person.bio,
         created_at: new Date().toISOString(),
       };
       draft.leads.unshift(lead);
-      ensureCompany(draft, lead.company);
+      ensureCompany(draft, lead.company, company.looked, company.bio);
       return demoJson({ lead: leadView(draft, lead) }, 201);
     });
   });
 }
 
-/** Add company: saves what was typed. */
-function addTypedCompany(request: DemoRequest): Response {
-  return withBody(companyManualSchema, request, (input) => {
+/** Add company: saves what was typed and finds only its logo. */
+function addTypedCompany(request: DemoRequest): Response | Promise<Response> {
+  return withBody(companyManualSchema, request, async (input) => {
     const list = findList(getDemoState(), input.list_id);
     if (list === undefined) return demoError("list_not_found", 404);
     if (list.type !== "companies") return demoError("invalid_list", 400);
 
+    const found = await lookUpCompany(request, {
+      name: input.name,
+      website: input.website,
+      logoOnly: true,
+    });
+    const written = await lookUpBio(request, {
+      kind: "company",
+      name: input.name,
+      domain: domainOf(input.website),
+    });
     return updateDemoState((draft) => {
+      if (found?.logo.src) draft.logos[logoKey(input.name)] = found.logo;
       const unlisted = takeUnlisted(draft, input.name);
       const names = (input.tags ?? "")
         .split(",")
@@ -915,14 +1150,10 @@ function addTypedCompany(request: DemoRequest): Response {
         name: input.name,
         website: input.website,
         location: input.location,
-        // A blank industry, size, or LinkedIn page is looked up for a company
-        // with a website.
-        industry: input.industry ?? (input.website ? SAMPLE_INDUSTRY : null),
-        size: input.size ?? (input.website ? SAMPLE_SIZE : null),
-        linkedin_url:
-          input.linkedin_url ??
-          (input.website ? sampleCompanyLinkedIn(input.name) : null),
-        bio: unlisted?.bio ?? sampleBio(input.name, "company"),
+        industry: input.industry ?? null,
+        size: input.size ?? null,
+        linkedin_url: input.linkedin_url ?? null,
+        bio: unlisted?.bio ?? written.bio,
         logo_url: NO_LOGO,
         created_at: new Date().toISOString(),
         tags: [...new Set(names)].map((name) => createOrGetTag(draft, name).tag),

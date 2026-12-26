@@ -101,6 +101,8 @@ function cleanProviderText(value: string | null | undefined): string | null {
 export async function importLeadFromLinkedIn(
   rawUrl: string,
   fallbackName: string | null = null,
+  /** `email: false` skips the paid finder. */
+  options: { email?: boolean } = {},
 ): Promise<LeadImportResult> {
   const url = resolveUrl(rawUrl);
   const slug = linkedInPath(url).slug;
@@ -135,7 +137,7 @@ export async function importLeadFromLinkedIn(
   let email: string | null = null;
   let emailStatus: "valid" | "accept_all" | null = null;
 
-  try {
+  if (options.email !== false) try {
     const lookup = await lookupEmailCached({
       fullName,
       linkedinHandle: slug,
