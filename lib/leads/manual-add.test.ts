@@ -17,6 +17,7 @@ vi.mock("@/lib/bio/service", () => ({
 }));
 vi.mock("@/lib/companies/ensure", () => ({
   CONFIRMED_BY_SEARCH: "confirmed",
+  isCompanyName: (name: string) => name !== "Stealth",
   prepareCompany: vi.fn(),
   searchWebsite: vi.fn(),
 }));
@@ -141,6 +142,13 @@ describe("addTypedLead", () => {
     await expect(addTypedLead(TYPED)).resolves.toMatchObject({
       lead: { job_title: "Engineer", linkedin_url: null },
     });
+  });
+
+  it("searches for no one at a placeholder company", async () => {
+    await addTypedLead({ ...TYPED, company: "Stealth" });
+
+    expect(searchWebsite).not.toHaveBeenCalled();
+    expect(fieldsFromDomain).not.toHaveBeenCalled();
   });
 
   it("researches the blanks at a confirmed domain", async () => {

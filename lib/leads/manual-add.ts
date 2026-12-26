@@ -7,6 +7,7 @@ import { priorityFromJobTitle } from "@/lib/autofill/priority";
 import { websiteDomain } from "@/lib/bio/service";
 import {
   CONFIRMED_BY_SEARCH,
+  isCompanyName,
   prepareCompany,
   searchWebsite,
   type Person,
@@ -102,7 +103,8 @@ async function research(input: LeadCreateInput, company: string | null) {
   if (typed.kind === "linkedin") {
     return fieldsFromLinkedIn(typed.url, input.full_name, options);
   }
-  if (company === null) return null;
+  // "Stealth" or "Freelance" has no website to find anyone at.
+  if (company === null || !isCompanyName(company)) return null;
   const { email, job_title, location } = input;
   const domain = await trustedDomain(input.full_name, company, {
     email,
