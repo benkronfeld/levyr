@@ -6,9 +6,14 @@
 >
 > **Maintenance:** Append a new dated entry (newest first) for every notable change. Update existing entries only to correct facts. Routine refactors that change no behavior can be omitted.
 
+## 2026-12-26 — Version 1 work merged to `main`
+- **Changed:** `post-m7-features-2026-12-23-190150` is merged (`bbc2e2d`); production verification is still open.
+- **Fixed:** a phone number with a non-US country code is rejected instead of being reshaped into a different US number.
+- **Where:** `lib/leads/format-input.ts`, `lib/leads/schema.ts`.
+
 ## 2026-12-26 — Review fixes: bounce block, opt-out links, LinkedIn links, logos
 - **Fixed:** a bounced address stays blocked after its signal is deleted (`bounced_addresses`, migration `20261226190000`); old `/u/...` links show a static page instead of the sign-in screen (nothing is recorded); accented LinkedIn profile links are accepted, an unchanged link no longer blocks editing a contact, and CSV import drops a bad link instead of the row; a company logo is kept when website search is not configured or the logo was chosen by hand.
-- **Note:** apply the migration before deploying this code.
+- **Note:** the migration is applied to the linked project.
 - **Where:** `lib/supabase/`, `lib/recovery/`, `app/u/`, `proxy.ts`, `lib/import/`, `components/leads/`, `lib/companies/`.
 
 ## 2026-12-26 — Health page removed from the demo

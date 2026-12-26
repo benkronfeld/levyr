@@ -231,6 +231,7 @@ The open pixel (`/api/t/o/[token]`) is public and token-keyed, always returns a 
 - Health writes are best effort: they never block or fail a send or a poll.
 - Recovery refuses when in doubt. There is no resend or send-now action, and `failMessage` keeps `claimed_at` for it.
 - End an enrollment with `stopEnrollmentIfActive`/`endEnrollmentIfActive`, so a recorded reply or bounce is never overwritten.
+- Bounced addresses live in `bounced_addresses`, filled by triggers on `enrollments` and `events`, so a block outlives a deleted sequence; the audience, health, and recovery reads include it. `/u/...` is a static public page for old opt-out links and records nothing.
 - `app_errors` holds codes and safe text only: no email content, tokens, or raw error messages.
 
 ### Security model
