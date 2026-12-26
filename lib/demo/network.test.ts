@@ -35,6 +35,7 @@ const companyList = () =>
   state().lists.find((list) => list.type === "companies")!.id;
 
 beforeEach(() => {
+  serverFetch.mockReset();
   resetDemoState();
   // Outreach data is another slice; these tests add what they need.
   updateDemoState((draft) => {
@@ -215,14 +216,49 @@ describe("companies, lists, and templates", () => {
     expect(added.status).toBe(201);
     const { id } = added.body.company;
 
+    serverFetch.mockResolvedValueOnce(
+      Response.json({ bio: "New Co makes things.", email: null }),
+    );
     const bio = await call("POST", `/api/companies/${id}/bio`, {});
-    expect(bio.body.bio).toMatch(/^Sample: /);
+    expect(bio.body.bio).toBe("New Co makes things.");
 
     const tag = await call("POST", "/api/tags", { name: "fintech" });
     expect(tag.status).toBe(200);
     await call("POST", `/api/companies/${id}/tags`, { tag_id: tag.body.tag.id });
     await call("PATCH", `/api/tags/${tag.body.tag.id}`, { color: "red" });
     expect(state().companies[0].tags).toMatchObject([{ color: "red" }]);
+  });
+
+  it("saves only what was typed about a company, plus its logo", async () => {
+    serverFetch.mockResolvedValueOnce(
+      Response.json({
+        name: "Typed Co",
+        website: null,
+        location: null,
+        industry: null,
+        size: null,
+        linkedin_url: null,
+        tags: [],
+        logo: { src: "data:image/png;base64,AA==", background: null },
+      }),
+    );
+    const added = await call("POST", "/api/companies/manual", {
+      name: "Typed Co",
+      website: "typed.co",
+      list_id: companyList(),
+    });
+
+    expect(added.body.company).toMatchObject({
+      industry: null,
+      size: null,
+      location: null,
+      linkedin_url: null,
+      tags: [],
+    });
+    expect(JSON.parse(serverFetch.mock.calls[0][1]?.body as string)).toMatchObject(
+      { name: "Typed Co", logo_only: true },
+    );
+    expect(state().logos[logoKey("Typed Co")]?.src).toContain("data:image");
   });
 
   it("creates, moves, and deletes a list", async () => {
@@ -271,11 +307,29 @@ describe("demo profiles", () => {
 
   it("creates an unlisted record for a newly named company, then adopts it", async () => {
     const lead = state().leads[0]!;
+    serverFetch.mockResolvedValueOnce(
+      Response.json({
+        name: "Acme Labs",
+        website: "https://acmelabs.com",
+        location: "Boston, MA",
+        industry: "Robotics",
+        size: "51-200",
+        linkedin_url: "https://www.linkedin.com/company/acme-labs",
+        tags: ["Robotics"],
+        logo: { src: "data:image/png;base64,AA==", background: null },
+      }),
+    );
     await call("PATCH", `/api/leads/${lead.id}`, { company: "Acme Labs" });
 
     const record = findCompanyByName(state().companies, "Acme Labs")!;
-    expect(record).toMatchObject({ list_ids: [], size: "11-50" });
-    expect(record.website).toBe("https://acme-labs.example.com/");
+    expect(record).toMatchObject({
+      list_ids: [],
+      website: "https://acmelabs.com",
+      industry: "Robotics",
+      size: "51-200",
+      tags: [{ name: "Robotics" }],
+    });
+    expect(state().logos[logoKey("Acme Labs")]?.src).toContain("data:image");
 
     const list = state().lists.find((row) => row.type === "companies")!;
     const added = await call("POST", "/api/companies/manual", {

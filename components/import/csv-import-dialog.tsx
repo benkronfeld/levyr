@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingWord } from "@/components/common/loading-word";
 import {
   useEffect,
   useId,
@@ -494,7 +495,7 @@ export function CsvImportDialog({
                 onClick={handleImport}
                 disabled={!canImport}
               >
-                {pending ? "Importing..." : "Import"}
+                {pending ? <LoadingWord /> : "Import"}
               </Button>
             </DialogFooter>
           </div>

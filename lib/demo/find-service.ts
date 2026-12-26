@@ -20,6 +20,8 @@ import {
   linkedInPath,
 } from "@/lib/import/profile";
 import { classifyIdentifier } from "@/lib/leads/auto-create";
+import { findLinkedInProfileUrl } from "@/lib/import/linkedin-page";
+import { findWebLocation } from "@/lib/leads/location-service";
 import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
 import { trimResults, type TavilyResult } from "@/lib/providers/tavily-format";
 
@@ -72,9 +74,13 @@ export function creditLimit(raw: string | undefined, fallback: number): number {
 
 type Ask = typeof generateJson;
 
-async function metered<T>(
+/**
+ * Runs `find` within the visitor's limits. It calls `charge` before any model
+ * call it makes without `ask`.
+ */
+export async function metered<T>(
   inviteId: string,
-  find: (ask: Ask) => Promise<T>,
+  find: (ask: Ask, charge: () => void) => Promise<T>,
 ): Promise<T> {
   if (!isTavilyConfigured() || !isDeepseekConfigured()) {
     throw new DemoFindError("demo_search_unavailable");
@@ -113,7 +119,9 @@ async function metered<T>(
 
   return searchMeter.run(meter, async () => {
     try {
-      return await find(ask);
+      return await find(ask, () => {
+        asked = true;
+      });
     } catch (error) {
       // A search that was refused or uncountable explains the failure.
       if (meter.exhausted) throw new DemoFindError("demo_search_exhausted");
@@ -266,6 +274,62 @@ async function fromDomain(
   };
 }
 
+/** One more search for a city the profile did not state. */
+async function locate(
+  charge: () => void,
+  fullName: string,
+  found: FoundLead,
+): Promise<FoundLead> {
+  if (found.location !== null) return found;
+  charge();
+  const location = await findWebLocation({
+    fullName,
+    company: found.company,
+    email: null,
+  });
+  return { ...found, location };
+}
+
+/** As in the app, the person's own profile page is the best source. */
+async function complete(
+  ask: Ask,
+  charge: () => void,
+  fullName: string,
+  domain: string,
+  found: FoundLead,
+): Promise<FoundLead> {
+  let result = found;
+  let profile = found.linkedin_url;
+  if (profile === null && found.company !== null) {
+    // The same profile search the app falls back on.
+    try {
+      charge();
+      profile = await findLinkedInProfileUrl({
+        fullName,
+        company: found.company,
+        domain,
+      });
+      result = { ...found, linkedin_url: profile };
+    } catch {
+      // Left blank.
+    }
+  }
+  if (profile !== null) {
+    try {
+      const own = await fromProfile(ask, fullName, profile);
+      result = {
+        company: own.company ?? found.company,
+        job_title: own.job_title ?? found.job_title,
+        location: own.location ?? found.location,
+        linkedin_url: profile,
+      };
+    } catch {
+      // The first search's fields stand.
+    }
+  }
+  return locate(charge, fullName, result);
+}
+
 export async function findDemoLead(input: {
   inviteId: string;
   fullName: string;
@@ -273,14 +337,16 @@ export async function findDemoLead(input: {
 }): Promise<FoundLead> {
   const identifier = classifyIdentifier(input.identifier);
   if (identifier.kind === "linkedin") {
-    return metered(input.inviteId, (ask) =>
-      fromProfile(ask, input.fullName, identifier.url),
-    );
+    return metered(input.inviteId, async (ask, charge) => {
+      const found = await fromProfile(ask, input.fullName, identifier.url);
+      return locate(charge, input.fullName, found);
+    });
   }
   if (identifier.kind === "domain") {
-    return metered(input.inviteId, (ask) =>
-      fromDomain(ask, input.fullName, identifier.domain),
-    );
+    return metered(input.inviteId, async (ask, charge) => {
+      const found = await fromDomain(ask, input.fullName, identifier.domain);
+      return complete(ask, charge, input.fullName, identifier.domain, found);
+    });
   }
   throw new DemoFindError("demo_nothing_found");
 }

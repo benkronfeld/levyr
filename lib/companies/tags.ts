@@ -44,3 +44,24 @@ export function diffTags(
     remove: [...current].filter((id) => !next.has(id)),
   };
 }
+
+const MAX_AUTO_TAGS = 3;
+
+/**
+ * The tags a newly looked-up company starts with: the owner's existing tags the
+ * research picked, else its industry.
+ */
+export function autoTags(
+  picked: readonly string[] | null,
+  existing: readonly string[],
+  industry: string | null,
+): string[] {
+  const names = new Map(existing.map((name) => [tagNameKey(name), name]));
+  const matched = new Set(
+    (picked ?? []).flatMap((name) => names.get(tagNameKey(name)) ?? []),
+  );
+  if (matched.size > 0) return [...matched].slice(0, MAX_AUTO_TAGS);
+  // A tag name cannot hold the separator the tag field splits on.
+  const fallback = industry?.replace(/[,;]+/g, " ").trim().slice(0, MAX_TAG_NAME_LENGTH);
+  return fallback ? [names.get(tagNameKey(fallback)) ?? fallback] : [];
+}

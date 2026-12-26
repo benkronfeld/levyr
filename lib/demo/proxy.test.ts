@@ -39,6 +39,8 @@ const ALLOWED: Record<string, string[]> = {
   "/api/demo/credit": ["GET"],
   "/api/demo/chat": ["POST"],
   "/api/demo/find": ["POST"],
+  "/api/demo/company": ["POST"],
+  "/api/demo/bio": ["POST"],
 };
 
 /** Route patterns of every `page` and `route` file under `app/`. */

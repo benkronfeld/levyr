@@ -3,6 +3,8 @@ import "server-only";
 import { createHmac } from "node:crypto";
 import { isIPv6 } from "node:net";
 
+import { isLocalDemoStore } from "./local-store";
+
 /**
  * Who is asking, for the demo's per-visitor AI credit: a keyed hash of the
  * network address. The address itself is never stored or logged.
@@ -29,7 +31,10 @@ function ipv6Network(address: string): string {
  * Visitors with no readable address share one credit.
  */
 export function visitorHash(headers: Headers): string {
-  const secret = process.env.DEMO_COOKIE_SECRET ?? "";
+  const secret =
+    process.env.DEMO_COOKIE_SECRET ||
+    // A developer's machine has one visitor and nothing to protect.
+    (isLocalDemoStore() ? "local-demo-only-not-a-secret-value" : "");
   if (secret.length < MIN_SECRET_LENGTH) {
     throw new Error("DEMO_COOKIE_SECRET must be at least 32 characters");
   }

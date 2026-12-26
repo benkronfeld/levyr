@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingWord } from "@/components/common/loading-word";
 import { useEffect, useState } from "react";
 
 import { DemoLoading } from "@/components/demo/demo-loading";
@@ -57,7 +58,7 @@ export function DemoUsagePage() {
         </h2>
         <p className="mt-1 text-sm text-muted-foreground" role="status">
           {credit === undefined
-            ? "Loading…"
+            ? <LoadingWord />
             : credit === null
               ? "Your chat credit is unavailable right now."
               : `${formatUsd(credit.remaining_usd)} left of ${formatUsd(credit.limit_usd)} of your demo chat credit (${formatUsd(credit.spent_usd)} used).`}

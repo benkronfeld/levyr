@@ -2,15 +2,15 @@ import { z } from "zod";
 
 import { apiOwnerGate } from "@/lib/api/owner";
 import { apiError, fieldErrors, json, parseJson } from "@/lib/api/responses";
-import { scheduleCompanyEnsure } from "@/lib/bio/schedule";
+import { prepareCompany } from "@/lib/companies/ensure";
 import { leadUpdateSchema } from "@/lib/leads/schema";
 import { deleteLead, getLead, updateLead } from "@/lib/supabase/leads";
 import { DataError, statusForDataError } from "@/lib/supabase/pg-errors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-/** Room for filling a newly named company after the response. */
-export const maxDuration = 60;
+/** Room for filling a newly named company before the response. */
+export const maxDuration = 300;
 
 const ID_SCHEMA = z.uuid();
 const DUPLICATE_EMAIL_MESSAGE = "A lead with this email already exists.";
@@ -78,11 +78,16 @@ export async function PATCH(
   }
 
   try {
+    const { company } = parsed.data;
+    if (company) {
+      // Only a changed name is looked up, before its card can show.
+      const current = await getLead(id);
+      if (current !== null && current.company !== company) {
+        await prepareCompany(company, current);
+      }
+    }
     const lead = await updateLead(id, parsed.data);
     if (lead === null) return apiError("lead_not_found", 404);
-    if (parsed.data.company !== undefined && lead.company) {
-      scheduleCompanyEnsure([lead.company]);
-    }
     return json({ lead });
   } catch (error) {
     if (error instanceof DataError) {

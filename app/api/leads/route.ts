@@ -20,7 +20,7 @@ import { ProviderError } from "@/lib/providers/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 const DUPLICATE_EMAIL_MESSAGE = "A lead with this email already exists.";
 const LINKEDIN_MESSAGE = "Paste a LinkedIn profile URL.";

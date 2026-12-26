@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingWord } from "@/components/common/loading-word";
 import { useMemo, useState, useTransition } from "react";
 import { CompanyLogosProvider } from "@/components/common/company-avatar";
 import { PopupDataProvider } from "@/components/profile/popup-data";
@@ -441,7 +442,7 @@ export function LeadsWorkspace({
               }}
             >
               <SparklesIcon aria-hidden="true" />
-              {autofill.running ? "Autofilling..." : "Autofill"}
+              {autofill.running ? <LoadingWord /> : "Autofill"}
             </Button>
         </SelectionToolbar>
 

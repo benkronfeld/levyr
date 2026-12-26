@@ -9,6 +9,9 @@ import type { TavilyResult } from "@/lib/providers/tavily-format";
 
 const SIZE_LINE =
   /company size[^0-9a-z]{0,12}(\d[\d,]*\s*[-–]\s*\d[\d,]*|\d[\d,]*\+)\s*employees/i;
+/** The same band as a page's header states it, after the follower count. */
+const HEADER_SIZE =
+  /followers\s*[•·|]\s*(\d[\d,]*\s*[-–]\s*\d[\d,]*|\d[\d,]*\+)\s*employees/i;
 
 const compact = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
 
@@ -50,6 +53,29 @@ function isOwnPage(
 }
 
 /**
+ * The results on this company's own page. Regional and tab addresses of a page
+ * count as one. Beside the page named after the domain, a look-alike such as
+ * `acme-com` is dropped.
+ */
+function ownPages(
+  results: readonly TavilyResult[],
+  name: string,
+  host: string | null,
+): { slug: string; result: TavilyResult }[] {
+  const own = results.flatMap((result) => {
+    const slug = companySlug(result.url)?.toLowerCase();
+    return slug !== undefined && isOwnPage(result, slug, name, host)
+      ? [{ slug, result }]
+      : [];
+  });
+  const label = compact(host?.split(".")[0] ?? "");
+  if (host === null || !own.some((page) => compact(page.slug) === label)) {
+    return own;
+  }
+  return own.filter((page) => compact(page.slug) !== compact(host));
+}
+
+/**
  * The address of this company's own LinkedIn page among the results, or null
  * when none or more than one qualifies.
  */
@@ -58,14 +84,17 @@ export function readLinkedInCompanyUrl(
   name: string,
   host: string | null,
 ): string | null {
-  const urls = new Set<string>();
-  for (const result of results) {
-    const slug = companySlug(result.url);
-    if (slug === null || !isOwnPage(result, slug, name, host)) continue;
-    const { kind, url } = parseLinkedInUrl(result.url, "company");
-    if (kind === "company" && url !== null) urls.add(url.toLowerCase());
-  }
-  return urls.size === 1 ? [...urls][0]! : null;
+  const own = new Set(ownPages(results, name, host).map((page) => page.slug));
+  // The page named after the domain is the company's, beside any others.
+  const label = compact(host?.split(".")[0] ?? "");
+  const named = [...own].filter((slug) => compact(slug) === label);
+  const slugs = named.length === 1 ? named : [...own];
+  if (slugs.length !== 1) return null;
+  const { kind, url } = parseLinkedInUrl(
+    `https://www.linkedin.com/company/${slugs[0]}`,
+    "company",
+  );
+  return kind === "company" && url !== null ? url.toLowerCase() : null;
 }
 
 /** The band stated by this company's own page; pages that disagree give null. */
@@ -75,15 +104,10 @@ export function readLinkedInSize(
   host: string | null,
 ): string | null {
   const sizes = new Set<string>();
-  for (const result of results) {
-    const slug = companySlug(result.url);
-    if (slug === null) continue;
-    const match = SIZE_LINE.exec(result.content);
-    if (match === null) continue;
-
-    if (isOwnPage(result, slug, name, host)) {
-      sizes.add(match[1]!.replace(/\s*[-–]\s*/, "-"));
-    }
+  for (const { result } of ownPages(results, name, host)) {
+    const match =
+      SIZE_LINE.exec(result.content) ?? HEADER_SIZE.exec(result.content);
+    if (match !== null) sizes.add(match[1]!.replace(/\s*[-–]\s*/, "-"));
   }
   return sizes.size === 1 ? [...sizes][0]! : null;
 }

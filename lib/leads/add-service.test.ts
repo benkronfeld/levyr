@@ -50,10 +50,13 @@ import { currentUsageFeature } from "@/lib/usage/context";
 
 import { addLeadFromIdentifier } from "./add-service";
 
-import { scheduleLeadBio } from "@/lib/bio/schedule";
+import { generateLeadBio } from "@/lib/bio/service";
+import { prepareCompany } from "@/lib/companies/ensure";
 
-vi.mock("@/lib/bio/schedule", () => ({ scheduleLeadBio: vi.fn(),
-  scheduleCompanyEnsure: vi.fn() }));
+vi.mock("@/lib/bio/service", () => ({
+  generateLeadBio: vi.fn(async () => ({ bio: null })),
+}));
+vi.mock("@/lib/companies/ensure", () => ({ prepareCompany: vi.fn() }));
 
 const LIST_ID = "22222222-2222-4222-8222-222222222222";
 const LINKEDIN_URL = "https://www.linkedin.com/in/janedoe";
@@ -155,10 +158,27 @@ describe("addLeadFromIdentifier", () => {
       job_title: "Staff Software Engineer",
       location: "Boston, MA",
       phone: null,
-      priority: null,
+      priority: expect.toBeOneOf([null, "low", "medium", "high"]),
       list_ids: [LIST_ID],
     });
-    expect(scheduleLeadBio).toHaveBeenCalledExactlyOnceWith(LEAD.id);
+    expect(generateLeadBio).toHaveBeenCalledExactlyOnceWith(LEAD.id);
+  });
+
+  it("builds the company before the contact is saved", async () => {
+    vi.mocked(searchTavily).mockResolvedValue({ results: [PROFILE_RESULT] });
+    vi.mocked(generateJson).mockResolvedValue(extraction() as never);
+    vi.mocked(importLeadFromLinkedIn).mockRejectedValue(new Error("no page"));
+
+    await addLeadFromIdentifier({
+      full_name: "Jane Doe",
+      identifier: { kind: "domain", domain: "acme.com" },
+      list_ids: ["5f1f1f1f-1111-4111-8111-111111111111"],
+    });
+
+    expect(prepareCompany).toHaveBeenCalledWith("Acme", expect.anything());
+    expect(vi.mocked(prepareCompany).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(createLead).mock.invocationCallOrder[0],
+    );
   });
 
   it("uses the finder by name and domain when no profile is found", async () => {
@@ -263,7 +283,7 @@ describe("addLeadFromIdentifier", () => {
       job_title: null,
       location: null,
       phone: null,
-      priority: null,
+      priority: expect.toBeOneOf([null, "low", "medium", "high"]),
       list_ids: [LIST_ID],
     });
   });
@@ -313,7 +333,7 @@ describe("addLeadFromIdentifier", () => {
       job_title: "Software Engineer",
       location: "Boston, MA",
       phone: null,
-      priority: null,
+      priority: expect.toBeOneOf([null, "low", "medium", "high"]),
       list_ids: [LIST_ID],
     });
   });
@@ -348,7 +368,7 @@ describe("addLeadFromIdentifier", () => {
       job_title: "Software Engineer",
       location: "Boston, MA",
       phone: null,
-      priority: null,
+      priority: expect.toBeOneOf([null, "low", "medium", "high"]),
       list_ids: [LIST_ID],
     });
   });

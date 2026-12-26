@@ -34,7 +34,9 @@ import {
   trimResults,
   type TavilyResult,
 } from "@/lib/providers/tavily-format";
-import { scheduleCompanyEnsure, scheduleLeadBio } from "@/lib/bio/schedule";
+import { generateLeadBio } from "@/lib/bio/service";
+import { priorityFromJobTitle } from "@/lib/autofill/priority";
+import { prepareCompany } from "@/lib/companies/ensure";
 import { createLead } from "@/lib/supabase/leads";
 import { withUsageFeature } from "@/lib/usage/context";
 import type { LeadRow } from "@/lib/leads/types";
@@ -330,7 +332,7 @@ async function locationFromSearch(input: {
  * ungrounded answer leaves that field empty rather than guessing, and never
  * fails the add.
  */
-async function fieldsFromDomain(
+export async function fieldsFromDomain(
   fullName: string,
   domain: string,
 ): Promise<LeadFields> {
@@ -466,7 +468,7 @@ async function enrichAndCreateLead(
   // rejects would be a programming error, not a user error.
   const payload = {
     ...fields,
-    priority: null,
+    priority: priorityFromJobTitle(fields.job_title),
     list_ids: input.list_ids,
   };
 
@@ -478,10 +480,23 @@ async function enrichAndCreateLead(
     throw new Error("addLeadFromIdentifier produced invalid lead fields");
   }
 
-  const lead = await createLead(parsed.data);
-  scheduleLeadBio(lead.id);
-  if (lead.company) {
-    scheduleCompanyEnsure([lead.company]);
+  const { company, email, job_title, location } = parsed.data;
+  if (company) {
+    const domain =
+      input.identifier.kind === "domain" ? input.identifier.domain : null;
+    await prepareCompany(company, { email, job_title, location, domain });
   }
-  return lead;
+
+  return withBio(await createLead(parsed.data));
+}
+
+/** Writes the new person's bio before answering; a failure leaves it blank. */
+export async function withBio(lead: LeadRow): Promise<LeadRow> {
+  try {
+    const { bio } = await generateLeadBio(lead.id);
+    return bio === null ? lead : { ...lead, bio };
+  } catch (error) {
+    logFailure("bio", error);
+    return lead;
+  }
 }

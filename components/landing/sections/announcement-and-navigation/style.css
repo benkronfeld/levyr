@@ -2,29 +2,85 @@
   :scope {
     isolation: isolate;
     position: sticky;
-    top: 0;
+    /* A floating pill that parts in two on scroll. */
+    top: 10px;
+    margin: 10px 12px 0;
     z-index: 40;
-    background: rgba(0, 0, 0, 0.72);
-    -webkit-backdrop-filter: blur(14px);
-    backdrop-filter: blur(14px);
-    border-bottom: 1px solid var(--lp-border-soft);
+    /* The space around and between the pills does not take clicks. */
+    pointer-events: none;
     font-family: var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
   }
 
+  .ann-nav {
+    width: min(1100px, 100%);
+    margin: 0 auto;
+    transition: width 500ms cubic-bezier(0.65, 0, 0.35, 1);
+  }
+
   .ann-nav-inner {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: center;
-    gap: 24px;
+    display: flex;
+    justify-content: space-between;
     width: 100%;
-    height: 64px;
-    padding: 0 var(--lp-gutter);
+  }
+
+  /* Joined, each half fills its side and they read as one bar. */
+  .ann-home,
+  .ann-actions {
+    display: flex;
+    align-items: center;
+    width: 50%;
+    height: 54px;
+    border: 1px solid var(--lp-border);
+    background: rgba(0, 0, 0, 0.5);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    pointer-events: auto;
+    transition:
+      width 500ms cubic-bezier(0.65, 0, 0.35, 1),
+      border-radius 500ms cubic-bezier(0.65, 0, 0.35, 1),
+      border-color 300ms ease;
+  }
+
+  .ann-home {
+    padding-left: 22px;
+    border-right-color: transparent;
+    border-radius: 27px 0 0 27px;
+  }
+
+  .ann-actions {
+    justify-content: flex-end;
+    gap: 10px;
+    padding-right: 11px;
+    border-left-color: transparent;
+    border-radius: 0 27px 27px 0;
+  }
+
+  /* Split, each half closes in around its contents. */
+  .ann-nav[data-split] {
+    width: 100%;
+  }
+
+  .ann-nav[data-split] .ann-home,
+  .ann-nav[data-split] .ann-actions {
+    border-color: var(--lp-border);
+    border-radius: 27px;
+  }
+
+  .ann-nav[data-split] .ann-home {
+    width: 124px;
+  }
+
+  .ann-nav[data-split] .ann-actions {
+    width: 174px;
+  }
+
+  .ann-nav[data-split] .ann-actions:not(:has(.ann-demo)) {
+    width: 94px;
   }
 
   .ann-brand {
     display: inline-flex;
     align-items: center;
-    justify-self: start;
     height: 30px;
     text-decoration: none;
   }
@@ -35,17 +91,9 @@
     width: auto;
   }
 
-  .ann-actions {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 1fr;
-    align-items: center;
-    justify-self: end;
-    gap: 10px;
-  }
-
   .ann-demo,
   .ann-signin {
+    width: 70px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -74,26 +122,36 @@
   }
 
   .ann-signin {
-    background: #ffffff;
+    /* A solid white shape looks larger than an outline of the same size, so
+       the fill stops 1px short of the edge. */
+    border: 1px solid transparent;
+    background: #ffffff padding-box;
     color: #121212;
   }
 
   .ann-signin:hover {
-    background: #d4d4d4;
+    background-color: #d4d4d4;
   }
 
   @media (max-width: 760px) {
-    .ann-nav-inner {
-      gap: 16px;
-      height: 58px;
+    .ann-home,
+    .ann-actions {
+      height: 52px;
     }
 
     .ann-logo {
       height: 22px;
     }
+
+    .ann-nav[data-split] .ann-home {
+      width: 117px;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .ann-nav,
+    .ann-home,
+    .ann-actions,
     .ann-demo,
     .ann-signin {
       transition: none;

@@ -146,6 +146,38 @@ async function runBioPipeline(input: {
   return { bio, sources: sourcesFromResults(results), reason: null };
 }
 
+/** A person's bio from their name and whatever is known. Stores nothing. */
+export function writePersonBio(input: {
+  fullName: string;
+  company: string | null;
+  domain: string | null;
+}): Promise<BioResult> {
+  const { fullName, company, domain } = input;
+  return runBioPipeline({
+    query: personBioQuery(fullName, company ?? domain),
+    instructions: PERSON_BIO_INSTRUCTIONS,
+    buildPrompt: (results) =>
+      buildPersonBioPrompt({ fullName, company, domain, results }),
+  });
+}
+
+/** A company's bio from its name and website domain. Stores nothing. */
+export function writeCompanyBio(input: {
+  name: string;
+  domain: string | null;
+}): Promise<BioResult> {
+  return runBioPipeline({
+    query: companyBioQuery(input.name, input.domain),
+    instructions: COMPANY_BIO_INSTRUCTIONS,
+    buildPrompt: (results) =>
+      buildCompanyBioPrompt({
+        companyName: input.name,
+        website: input.domain,
+        results,
+      }),
+  });
+}
+
 /**
  * Returns the lead's cached bio, or generates and caches one. A provider
  * failure returns `{ bio: null, reason }` so the profile can say what failed.
@@ -166,18 +198,11 @@ async function readOrGenerateLeadBio(id: string): Promise<BioResult> {
   const company = lead.company?.trim() ?? "";
   const companyContext = company === "" ? null : company;
   const domain = employerDomain(lead.email);
-  const context = companyContext ?? domain;
 
-  const result = await runBioPipeline({
-    query: personBioQuery(lead.full_name, context),
-    instructions: PERSON_BIO_INSTRUCTIONS,
-    buildPrompt: (results) =>
-      buildPersonBioPrompt({
-        fullName: lead.full_name,
-        company: companyContext,
-        domain,
-        results,
-      }),
+  const result = await writePersonBio({
+    fullName: lead.full_name,
+    company: companyContext,
+    domain,
   });
 
   if (result.bio === null) return result;
@@ -214,16 +239,7 @@ async function readOrGenerateCompanyBio(id: string): Promise<BioResult> {
 
   const domain = websiteDomain(company.website);
 
-  const result = await runBioPipeline({
-    query: companyBioQuery(company.name, domain),
-    instructions: COMPANY_BIO_INSTRUCTIONS,
-    buildPrompt: (results) =>
-      buildCompanyBioPrompt({
-        companyName: company.name,
-        website: domain,
-        results,
-      }),
-  });
+  const result = await writeCompanyBio({ name: company.name, domain });
 
   if (result.bio === null) return result;
 

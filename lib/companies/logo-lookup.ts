@@ -144,7 +144,7 @@ async function fetchImage(url: string): Promise<Uint8Array | null> {
  * The site's declared icon, else Google's favicon service (which also covers
  * sites that block the server), else the conventional favicon.
  */
-async function logoForSite(
+export async function logoForSite(
   website: string,
 ): Promise<{ url: string; data: string; background: CompanyLogo["background"] } | null> {
   if (!isSafeLogoSiteUrl(website)) return null;
@@ -182,13 +182,20 @@ export async function lookupCompanyLogo(input: {
   saved: boolean;
   /** Ignores a stored result and finds the logo again. */
   force?: boolean;
+  /** Looks again when the stored result is a miss that was not set by hand. */
+  retryMiss?: boolean;
 }): Promise<CompanyLogo> {
   const key = logoKey(input.name);
   if (key === "") return NO_LOGO;
 
   const own = input.saved && input.website ? input.website : null;
   const stored = (await readRows([key])).get(key);
-  if (!input.force && stored !== undefined && isCurrent(stored, own)) {
+  const retry =
+    input.retryMiss === true &&
+    stored !== undefined &&
+    stored.logo_data === null &&
+    Date.parse(stored.checked_at) < Date.parse(BY_HAND);
+  if (!input.force && !retry && stored !== undefined && isCurrent(stored, own)) {
     return toLogo(stored);
   }
 

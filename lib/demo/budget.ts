@@ -3,6 +3,14 @@ import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
+import {
+  isLocalDemoStore,
+  localCredit,
+  localReserve,
+  localSettle,
+  localTakeSearch,
+} from "./local-store";
+
 /**
  * The demo's own store (supabase-demo/schema.sql): hashed visitor ids and
  * spend counters, never text. It is reached with the `DEMO_` variables only. Every
@@ -75,6 +83,7 @@ const visitorSchema = z.object({ id: z.string() });
  * has spent.
  */
 export async function visitorId(hash: string): Promise<string> {
+  if (isLocalDemoStore()) return hash;
   await ask("add visitor", z.unknown(), (db) =>
     db.from("invites").upsert(
       { code_hash: hash, expires_at: "2100-01-01T00:00:00Z" },
@@ -100,6 +109,7 @@ export async function reserveBudget(
   inviteId: string,
   amountUsd: number,
 ): Promise<Reservation> {
+  if (isLocalDemoStore()) return localReserve(amountUsd);
   return ask("reserve", reservationSchema, (db) =>
     db.rpc("demo_reserve", {
       p_invite: inviteId,
@@ -121,6 +131,7 @@ export async function settleBudget(
   actualUsd: number,
   tokens: TokenCounts,
 ): Promise<void> {
+  if (isLocalDemoStore()) return localSettle(chargeId, actualUsd);
   await ask("settle", z.unknown(), (db) =>
     db.rpc("demo_settle", {
       p_charge: chargeId,
@@ -138,6 +149,7 @@ export async function takeSearch(
   visitorCap: number,
   globalCap: number,
 ): Promise<"ok" | "exhausted"> {
+  if (isLocalDemoStore()) return localTakeSearch(inviteId, visitorCap);
   return ask("take search", z.enum(["ok", "exhausted"]), (db) =>
     db.rpc("demo_take_search", {
       p_invite: inviteId,
@@ -159,6 +171,7 @@ export type Credit = NonNullable<z.infer<typeof creditSchema>>;
 
 /** This invite's credit, or null when the invite is no longer usable. */
 export async function readCredit(inviteId: string): Promise<Credit | null> {
+  if (isLocalDemoStore()) return localCredit();
   return ask("read credit", creditSchema, (db) =>
     db.rpc("demo_credit", {
       p_invite: inviteId,

@@ -15,6 +15,7 @@ import { resultsCorpus, trimResults } from "@/lib/providers/tavily-format";
 import { getCompany, updateCompany } from "@/lib/supabase/companies";
 import { withUsageFeature } from "@/lib/usage/context";
 
+import { readLinkedInSize } from "./linkedin-size";
 import {
   companyLinkedInUrl,
   findCompanySize,
@@ -46,17 +47,21 @@ export async function findCompanyFacts(input: {
   skipSize?: boolean;
   /** The record already has a LinkedIn page. */
   skipLinkedIn?: boolean;
+  /** The owner's tag names, for the research to pick from. */
+  existingTags?: readonly string[];
 }): Promise<{
   location: string | null;
   size: string | null;
   industry: string | null;
   linkedin_url: string | null;
+  tags: string[] | null;
 }> {
   const empty = {
     location: null,
     size: null,
     industry: null,
     linkedin_url: null,
+    tags: null,
   };
   const host = websiteHost(input.website);
   if (host === null || !isTavilyConfigured() || !isDeepseekConfigured()) {
@@ -79,6 +84,7 @@ export async function findCompanyFacts(input: {
         website: host,
         location: null,
         results,
+        existingTags: input.existingTags,
       }),
     });
 
@@ -87,7 +93,8 @@ export async function findCompanyFacts(input: {
       input.skipSize && input.skipLinkedIn
         ? []
         : await searchLinkedInCompany(input.name, input.website);
-    return {
+    const facts = {
+      tags: extraction.tags ?? null,
       linkedin_url: input.skipLinkedIn
         ? null
         : companyLinkedInUrl(
@@ -109,6 +116,8 @@ export async function findCompanyFacts(input: {
             webSize: groundSize(cleanAutoText(extraction.size, 100), corpus),
           }),
     };
+    await fillGaps(facts, input, host);
+    return facts;
   } catch (error) {
     // Only the error's name; no company or search text.
     console.error(
@@ -116,6 +125,85 @@ export async function findCompanyFacts(input: {
       error instanceof Error ? error.name : "unknown_error",
     );
     return empty;
+  }
+}
+
+interface Facts {
+  location: string | null;
+  size: string | null;
+  industry: string | null;
+  linkedin_url: string | null;
+}
+
+/**
+ * A second, differently worded look for what the first one missed. Each part
+ * keeps what it has when its search fails.
+ */
+async function fillGaps(
+  facts: Facts,
+  input: {
+    name: string;
+    website: string;
+    skipSize?: boolean;
+    skipLinkedIn?: boolean;
+  },
+  host: string,
+): Promise<void> {
+  const wantsSize = !input.skipSize && facts.size === null;
+  const wantsLinkedIn = !input.skipLinkedIn && facts.linkedin_url === null;
+  if (wantsSize || wantsLinkedIn) {
+    try {
+      const { results } = await searchTavily({
+        query: `${input.name} ${host} company page followers employees`,
+        maxResults: 10,
+        includeDomains: ["linkedin.com"],
+      });
+      if (wantsLinkedIn) {
+        facts.linkedin_url = companyLinkedInUrl(
+          results,
+          input.name,
+          input.website,
+        );
+      }
+      if (wantsSize) {
+        facts.size = readLinkedInSize(results, input.name, host);
+      }
+    } catch (error) {
+      console.error(
+        "company second linkedin search failed:",
+        error instanceof Error ? error.name : "unknown_error",
+      );
+    }
+  }
+
+  if (facts.location !== null && facts.industry !== null) return;
+  try {
+    const response = await searchTavily({
+      query: `"${input.name}" ${host} headquarters industry about`,
+      maxResults: SEARCH_RESULTS,
+    });
+    const results = trimResults(response.results);
+    if (results.length === 0) return;
+    const extraction = await generateJson({
+      schema: companyAutofillExtractionSchema,
+      instructions: COMPANY_AUTOFILL_INSTRUCTIONS,
+      prompt: buildCompanyAutofillPrompt({
+        companyName: input.name,
+        website: host,
+        location: null,
+        results,
+      }),
+    });
+    facts.location ??= groundLocation(
+      cleanAutoText(extraction.location, 200),
+      resultsCorpus(results),
+    );
+    facts.industry ??= cleanAutoText(extraction.industry ?? null, 100);
+  } catch (error) {
+    console.error(
+      "company second search failed:",
+      error instanceof Error ? error.name : "unknown_error",
+    );
   }
 }
 
