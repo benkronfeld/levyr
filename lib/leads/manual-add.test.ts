@@ -5,13 +5,13 @@ vi.mock("@/lib/bio/service", () => ({
   websiteDomain: (url: string | null) =>
     url === null ? null : new URL(url).hostname,
 }));
-vi.mock("@/lib/companies/ensure", () => ({ prepareCompany: vi.fn() }));
+vi.mock("@/lib/companies/ensure", () => ({
+  CONFIRMED_BY_SEARCH: "confirmed",
+  prepareCompany: vi.fn(),
+  searchWebsite: vi.fn(),
+}));
 vi.mock("@/lib/companies/from-email", () => ({
   companyFromEmail: vi.fn(async () => null),
-}));
-vi.mock("@/lib/providers/tavily", () => ({
-  isTavilyConfigured: () => true,
-  searchTavily: vi.fn(),
 }));
 vi.mock("@/lib/supabase/companies", () => ({ listCompaniesByName: vi.fn() }));
 vi.mock("@/lib/supabase/leads", () => ({
@@ -26,7 +26,7 @@ vi.mock("./add-service", () => ({
   withBio: vi.fn(async (lead) => lead),
 }));
 
-import { searchTavily } from "@/lib/providers/tavily";
+import { prepareCompany, searchWebsite } from "@/lib/companies/ensure";
 import { listCompaniesByName } from "@/lib/supabase/companies";
 
 import { fieldsFromDomain, fieldsFromLinkedIn } from "./add-service";
@@ -54,16 +54,15 @@ const found = {
 };
 const company = (list_ids: string[]) =>
   [{ name: "Apex", website: "https://apex.com", list_ids }] as never;
-const searchFinds = (url: string) =>
-  vi.mocked(searchTavily).mockResolvedValue({
-    results: [{ title: "Apex", url, content: "", score: 1 }],
-  });
+const searchFinds = (website: string, reason = "confirmed") =>
+  vi.mocked(searchWebsite).mockResolvedValue({ website, reason });
 
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(listCompaniesByName).mockResolvedValue(company([]));
   vi.mocked(fieldsFromDomain).mockResolvedValue(found);
   vi.mocked(fieldsFromLinkedIn).mockResolvedValue(found);
+  searchFinds("https://apex.com");
 });
 
 describe("addTypedLead", () => {
@@ -74,9 +73,26 @@ describe("addTypedLead", () => {
     expect(fieldsFromDomain).not.toHaveBeenCalled();
   });
 
-  it("researches the blanks at a confirmed domain", async () => {
-    searchFinds("https://apex.com");
+  it("does not trust a suggested website on a listed company", async () => {
+    vi.mocked(listCompaniesByName).mockResolvedValue(company(["list"]));
+    searchFinds("https://apex.com", "well-known domain, checked");
 
+    await expect(addTypedLead(TYPED)).resolves.toMatchObject({ email: null });
+    expect(fieldsFromDomain).not.toHaveBeenCalled();
+  });
+
+  it("researches a typed profile with no company", async () => {
+    await expect(
+      addTypedLead({
+        ...TYPED,
+        company: null,
+        linkedin_url: "https://www.linkedin.com/in/janedoe",
+      }),
+    ).resolves.toMatchObject({ company: "Apex", email: "jane@apex.com" });
+    expect(prepareCompany).toHaveBeenCalledWith("Apex", expect.anything());
+  });
+
+  it("researches the blanks at a confirmed domain", async () => {
     await expect(addTypedLead(TYPED)).resolves.toMatchObject({
       email: "jane@apex.com",
       job_title: "Engineer",
@@ -84,7 +100,6 @@ describe("addTypedLead", () => {
   });
 
   it("drops an address from another domain", async () => {
-    vi.mocked(listCompaniesByName).mockResolvedValue(company(["list"]));
     vi.mocked(fieldsFromDomain).mockResolvedValue({
       ...found,
       email: "jane@other.com",

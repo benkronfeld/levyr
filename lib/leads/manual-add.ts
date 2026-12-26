@@ -2,12 +2,15 @@ import "server-only";
 
 import { priorityFromJobTitle } from "@/lib/autofill/priority";
 import { websiteDomain } from "@/lib/bio/service";
-import { prepareCompany } from "@/lib/companies/ensure";
+import {
+  CONFIRMED_BY_SEARCH,
+  prepareCompany,
+  searchWebsite,
+  type Person,
+} from "@/lib/companies/ensure";
 import { findCompanyByName } from "@/lib/companies/for-lead";
 import { companyFromEmail } from "@/lib/companies/from-email";
-import { pickOfficialSite } from "@/lib/companies/official-site";
 import { emailDomain } from "@/lib/email/domain";
-import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
 import { listCompaniesByName } from "@/lib/supabase/companies";
 import { createLead } from "@/lib/supabase/leads";
 import { DataError } from "@/lib/supabase/pg-errors";
@@ -24,39 +27,42 @@ import { leadCreateSchema, type LeadCreateInput } from "./schema";
 
 /**
  * The company's domain, only when it is safe to look someone's email up there.
- * A company's stored website may be a suggestion that merely spells its name,
- * which could belong to a namesake; an address found there would be mailed.
- * So it takes the person's own work address, a company the owner listed, or a
- * search that points at the same domain by itself.
+ * A stored website may be a suggestion that merely spells the name, and could
+ * be a namesake's; an address found there would be mailed. So it takes the
+ * person's own work address, or a search confirmed against this person.
  */
 async function trustedDomain(
   company: string,
-  email: string | null,
+  person: Person,
 ): Promise<string | null> {
   const rows = await listCompaniesByName([company]);
-  const row = findCompanyByName(rows, company);
-  const domain = websiteDomain(row?.website ?? null);
-  if (row === null || domain === null) return null;
-  if (emailDomain(email) === domain || row.list_ids.length > 0) return domain;
-  if (!isTavilyConfigured()) return null;
-  const { results } = await searchTavily({
-    query: `${company} official website`,
-    maxResults: 8,
+  const stored = websiteDomain(
+    findCompanyByName(rows, company)?.website ?? null,
+  );
+  if (stored !== null && emailDomain(person.email) === stored) return stored;
+
+  const found = await searchWebsite({
+    name: company,
+    people: [person],
+    row: null,
   });
-  return websiteDomain(pickOfficialSite(company, results)) === domain
-    ? domain
-    : null;
+  if (found.reason !== CONFIRMED_BY_SEARCH) return null;
+  const domain = websiteDomain(found.website);
+  // Two different answers for one name mean neither is certain.
+  return stored === null || stored === domain ? domain : null;
 }
 
 /** What research adds about this person, or null when nothing can be trusted. */
-async function research(input: LeadCreateInput, company: string) {
+async function research(input: LeadCreateInput, company: string | null) {
   const options = { email: !input.email };
   // A typed profile is who they are; no other profile is searched for.
   const typed = classifyIdentifier(input.linkedin_url ?? "");
   if (typed.kind === "linkedin") {
     return fieldsFromLinkedIn(typed.url, input.full_name, options);
   }
-  const domain = await trustedDomain(company, input.email);
+  if (company === null) return null;
+  const { email, job_title, location } = input;
+  const domain = await trustedDomain(company, { email, job_title, location });
   if (domain === null) return null;
   const found = await fieldsFromDomain(input.full_name, domain, options);
   // A profile found by name must not bring an address from somewhere else.
@@ -70,12 +76,15 @@ async function research(input: LeadCreateInput, company: string) {
  * failed lookup changes nothing.
  */
 async function filled(input: LeadCreateInput): Promise<LeadCreateInput> {
-  const company = input.company || (await companyFromEmail(input.email));
-  if (!company) return input;
+  const company =
+    input.company || (await companyFromEmail(input.email)) || null;
   const { email, job_title, location, linkedin_url } = input;
-  await prepareCompany(company, { email, job_title, location });
-  const typed = { ...input, company };
-  if (email && job_title && location && linkedin_url) return typed;
+  const person = { email, job_title, location };
+  if (company !== null) await prepareCompany(company, person);
+  const typed = company === null ? input : { ...input, company };
+  if (typed.company && email && job_title && location && linkedin_url) {
+    return typed;
+  }
 
   try {
     const found = await withUsageFeature("add_lead", () =>
@@ -85,11 +94,21 @@ async function filled(input: LeadCreateInput): Promise<LeadCreateInput> {
     const merged = leadCreateSchema.safeParse({
       ...typed,
       email: typed.email ?? found.email,
+      company: typed.company || found.company,
       job_title: typed.job_title ?? found.job_title,
       location: typed.location ?? found.location,
       linkedin_url: typed.linkedin_url ?? found.linkedin_url,
     });
-    return merged.success ? merged.data : typed;
+    if (!merged.success) return typed;
+    // An employer learned from the profile is built before it shows.
+    if (company === null && merged.data.company) {
+      await prepareCompany(merged.data.company, {
+        email: merged.data.email,
+        job_title: merged.data.job_title,
+        location: merged.data.location,
+      });
+    }
+    return merged.data;
   } catch (error) {
     console.error(
       "add contact research failed:",
