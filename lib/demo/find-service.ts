@@ -57,6 +57,15 @@ export class DemoFindError extends Error {
   }
 }
 
+/** The HTTP status each demo route answers a refusal with. */
+export const DEMO_FIND_STATUS: Record<DemoFindError["code"], number> = {
+  demo_search_unavailable: 503,
+  demo_search_exhausted: 402,
+  demo_credit_exhausted: 402,
+  demo_access_blocked: 403,
+  demo_nothing_found: 422,
+};
+
 export interface FoundLead {
   company: string | null;
   job_title: string | null;

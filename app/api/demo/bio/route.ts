@@ -3,7 +3,10 @@ import { z } from "zod";
 import { apiError, fieldErrors, json } from "@/lib/api/responses";
 import { findDemoBio } from "@/lib/demo/bio-service";
 import { visitorId } from "@/lib/demo/budget";
-import { DemoFindError } from "@/lib/demo/find-service";
+import {
+  DEMO_FIND_STATUS,
+  DemoFindError,
+} from "@/lib/demo/find-service";
 import { isDemo } from "@/lib/demo/mode";
 import { visitorHash } from "@/lib/demo/visitor";
 
@@ -45,13 +48,14 @@ export async function POST(request: Request): Promise<Response> {
       }),
     );
   } catch (error) {
-    // Names only: an error message could echo what was searched.
-    if (!(error instanceof DemoFindError)) {
-      console.error(
-        "POST /api/demo/bio failed:",
-        error instanceof Error ? error.name : "unknown error",
-      );
+    if (error instanceof DemoFindError) {
+      return apiError(error.code, DEMO_FIND_STATUS[error.code]);
     }
+    // Names only: an error message could echo what was searched.
+    console.error(
+      "POST /api/demo/bio failed:",
+      error instanceof Error ? error.name : "unknown error",
+    );
     return apiError("demo_search_unavailable", 503);
   }
 }
