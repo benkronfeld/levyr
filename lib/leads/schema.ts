@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { isForeignNumber } from "@/lib/leads/format-input";
 import { parseLinkedInUrl } from "@/lib/import/linkedin";
 import { LEAD_PRIORITIES } from "@/lib/leads/types";
 import { paginationSchema } from "@/lib/pagination";
@@ -38,7 +39,11 @@ const phoneSchema = z
   .transform((value, context) => {
     if (value === "") return null;
     const digits = value.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
-    if (!/^[\d\s().+-]+$/.test(value) || digits.length !== 10) {
+    if (
+      isForeignNumber(value) ||
+      !/^[\d\s().+-]+$/.test(value) ||
+      digits.length !== 10
+    ) {
       context.addIssue({
         code: "custom",
         message: "Enter a phone number like (555) 123-4567.",

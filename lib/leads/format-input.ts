@@ -3,8 +3,15 @@
  * value cannot be entered. The Zod schemas still validate on save.
  */
 
+/** True for a `+` country code other than the US one. */
+export function isForeignNumber(value: string): boolean {
+  return /^\s*\+\s*(?!1)/.test(value);
+}
+
 /** Digits only, shaped as (123) 456-7890 while typing. */
 export function formatPhoneInput(value: string): string {
+  // Left as typed, so validation rejects it instead of saving other digits.
+  if (isForeignNumber(value)) return value.replace(/^\s+/, "");
   let digits = value.replace(/\D/g, "");
   // A leading country code 1 is dropped; US numbers never start with 1.
   if (digits.startsWith("1")) digits = digits.slice(1);

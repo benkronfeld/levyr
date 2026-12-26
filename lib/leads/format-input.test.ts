@@ -16,6 +16,14 @@ describe("locked input formatting", () => {
     expect(formatPhoneInput("abc")).toBe("");
   });
 
+  it("rejects a foreign number instead of reshaping it", () => {
+    for (const typed of ["+44 20 7946 0958", "+65 9123 4567"]) {
+      expect(formatPhoneInput(typed)).toBe(typed);
+      expect(leadUpdateSchema.safeParse({ phone: typed }).success).toBe(false);
+    }
+    expect(formatPhoneInput("+1 (555) 123-4567")).toBe("(555) 123-4567");
+  });
+
   it("refuses leading spaces, and any space in an email or link", () => {
     expect(sanitizeInput("full_name", "  Jane Doe")).toBe("Jane Doe");
     expect(sanitizeInput("email", " a @b.com ")).toBe("a@b.com");
