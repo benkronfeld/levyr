@@ -6,6 +6,11 @@
 >
 > **Maintenance:** Append a new dated entry (newest first) for every notable change. Update existing entries only to correct facts. Routine refactors that change no behavior can be omitted.
 
+## 2026-12-26 — Emails and details found again (not deployed)
+- **Fixed:** most adds came back without an email: the finder refuses LinkedIn URL lookups on this plan, accented names were rejected, and an extra employment check blocked the lookup. A marketing tagline could be taken as the company name, and an unreadable LinkedIn page returned nothing.
+- **Changed:** the demo looks up verified emails with `DEMO_GENERECT_API_KEY`.
+- **Where:** `lib/finder/generect.ts`, `lib/leads/`, `lib/companies/`, `lib/demo/finder.ts`.
+
 ## 2026-12-26 — Add contact gaps and demo limits (merged, not deployed)
 - **Changed:** loading states say one fixed word. The demo allows 150 web searches per visitor and 750 a month in total (were 50 and 500). Add contact looks up an email only when search results show the person works at that company, and not at all for placeholder employers.
 - **Fixed:** Add contact now says when a found email belongs to another contact; one failed research step no longer loses the other fields, the bio or the logo; the current employer's address is preferred over an old one; more mail providers count as personal. The demo charges for a bio only when the model runs, reports a used-up limit instead of "unavailable", and no longer errors on a contact deleted mid-save.

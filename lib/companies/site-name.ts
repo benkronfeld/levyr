@@ -259,5 +259,12 @@ export function extractSiteName(html: string, domain: string): string | null {
     // Array.prototype.sort is stable, so equal priorities keep document order.
     .sort((left, right) => left.priority - right.priority)[0];
 
-  return chosen.value.replace(/\s+/g, " ").trim();
+  // "Ramp" beats "Spend Management, Corporate Cards & ..." on ramp.com.
+  const own = usable.find(
+    (candidate) => label !== "" && normalizeForMatch(candidate.value) === label,
+  );
+  const tagline =
+    matching.length === 0 && chosen.value.trim().split(/\s+/).length > 4;
+
+  return (tagline && own ? own : chosen).value.replace(/\s+/g, " ").trim();
 }

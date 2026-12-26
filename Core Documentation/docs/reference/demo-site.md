@@ -39,7 +39,7 @@ A new page or API route is unreachable in the demo until it is added to the list
 
 ## Find contact
 
-- `POST /api/demo/find` runs real Tavily searches and a grounded DeepSeek read (`lib/demo/find-service.ts`). No email is looked up or made up, and a searched person's company gets no invented facts.
+- `POST /api/demo/find` runs real Tavily searches and a grounded DeepSeek read (`lib/demo/find-service.ts`). No email is made up, and a searched person's company gets no invented facts. The bio route (`lib/demo/finder.ts`) looks up a verified work email with `DEMO_GENERECT_API_KEY`, counted as one search credit; without the key only an address stated on the web is used.
 - Anyone with the link can search a real person; results stay in their tab.
 - Each search takes one credit before it runs: `DEMO_TAVILY_VISITOR_CREDITS` (default 150) per visitor and `DEMO_TAVILY_GLOBAL_CREDITS` (default 750) for everyone, per calendar month. Each find also holds $0.01 of the visitor's $1.
 - Needs `DEMO_TAVILY_API_KEY` (never `TAVILY_API_KEY`, which stops the demo from starting) and `supabase-demo/search-credits.sql` run once in the demo's store. Without either, a find fails and nothing is searched.
