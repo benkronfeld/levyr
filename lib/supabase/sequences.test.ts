@@ -11,7 +11,7 @@ import {
   type RecordedQuery,
 } from "@/lib/testing/query-recorder";
 
-import { createSequence } from "./sequences";
+import { createSequence, loadAudienceSignals } from "./sequences";
 
 function fake(respond: (query: RecordedQuery) => Answer) {
   const recorder = createRecorder(respond);
@@ -68,5 +68,20 @@ describe("createSequence retry", () => {
     await expect(createSequence(input)).resolves.toMatchObject({
       name: "Old",
     });
+  });
+});
+
+describe("loadAudienceSignals", () => {
+  it("keeps an address blocked after its sequence is deleted", async () => {
+    fake((query) => ({
+      data:
+        query.table === "bounced_addresses"
+          ? [{ email: "Gone@Example.com" }]
+          : [],
+    }));
+
+    const signals = await loadAudienceSignals(["lead-1"], new Date());
+
+    expect([...signals.bouncedEmails]).toEqual(["gone@example.com"]);
   });
 });

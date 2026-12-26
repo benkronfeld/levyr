@@ -135,6 +135,15 @@ describe("proxy outside demo mode", () => {
     vi.unstubAllEnvs();
   });
 
+  it("serves old opt-out links without sign-in", async () => {
+    vi.stubEnv("DEMO_MODE", "");
+    supabase.createServerClient.mockClear();
+    const { passed, location } = await send("/u/some-token");
+    expect(passed).toBe(true);
+    expect(location).toBeNull();
+    expect(supabase.createServerClient).not.toHaveBeenCalled();
+  });
+
   it("passes on the paths only the demo matcher adds", async () => {
     vi.stubEnv("DEMO_MODE", "");
     supabase.createServerClient.mockClear();

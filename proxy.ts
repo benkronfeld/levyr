@@ -41,6 +41,11 @@ function isPublicPage(pathname: string): boolean {
   return PUBLIC_PAGES.has(pathname);
 }
 
+/** Old opt-out links in delivered mail; a static page with no session. */
+function isOptOutPath(pathname: string): boolean {
+  return pathname.startsWith("/u/");
+}
+
 function isApiPath(pathname: string): boolean {
   return pathname === "/api" || pathname.startsWith("/api/");
 }
@@ -142,7 +147,7 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   // Only the demo needs the extra matcher entries; production passes these on.
   if (STATIC_PATH.test(pathname)) return NextResponse.next();
 
-  if (isPublicApiPath(pathname)) {
+  if (isPublicApiPath(pathname) || isOptOutPath(pathname)) {
     return NextResponse.next();
   }
 

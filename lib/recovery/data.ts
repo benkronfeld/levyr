@@ -132,6 +132,13 @@ export async function getAddressHistory(
   const leadIds = new Set(leadId === null ? [] : [leadId]);
 
   for (const address of addresses) {
+    const kept = await db
+      .from("bounced_addresses")
+      .select("email")
+      .eq("email", address.trim().toLowerCase());
+    check("getAddressHistory", kept.error);
+    if ((kept.data ?? []).length > 0) history.bounced = true;
+
     const leads = await db.from("leads").select("id").eq("email", address);
     check("getAddressHistory", leads.error);
     for (const row of (leads.data ?? []) as { id: string }[]) leadIds.add(row.id);

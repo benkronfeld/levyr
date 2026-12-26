@@ -1140,6 +1140,21 @@ export async function loadAudienceSignals(
     if (page.length < PAGE_SIZE) break;
   }
 
+  // Outlives a deleted sequence, which takes the rows above with it.
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await supabaseAdmin()
+      .from("bounced_addresses")
+      .select("email")
+      .order("email", { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+
+    if (error) throw repositoryError("loadAudienceSignals", error.message);
+
+    const page = (data ?? []) as unknown as { email: string }[];
+    for (const row of page) addBounced(row.email);
+    if (page.length < PAGE_SIZE) break;
+  }
+
   const enrollments = await selectInBatches<{
     id: string;
     lead_id: string;

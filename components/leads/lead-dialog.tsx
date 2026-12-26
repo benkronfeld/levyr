@@ -144,7 +144,9 @@ export function LeadDialog({
     const parsed = leadUpdateSchema.safeParse({
       full_name: fullName,
       email,
-      linkedin_url: linkedinUrl,
+      // Sent only when edited, so an older link never blocks other edits.
+      linkedin_url:
+        linkedinUrl === (lead.linkedin_url ?? "") ? undefined : linkedinUrl,
       company,
       job_title: jobTitle,
       location,

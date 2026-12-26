@@ -186,7 +186,7 @@ async function loadSequences(): Promise<SequenceFacts[]> {
 
 /** The same definition of "bounced" the enrollment audience blocks on. */
 async function loadBouncedEmails(): Promise<Set<string>> {
-  const [fromStatus, fromEvents] = await Promise.all([
+  const [fromStatus, fromEvents, kept] = await Promise.all([
     readAll<{ to_email: string | null }>("health bounced", (from, to) =>
       supabaseAdmin()
         .from("messages")
@@ -206,8 +206,16 @@ async function loadBouncedEmails(): Promise<Set<string>> {
           .order("id")
           .range(from, to),
     ),
+    readAll<{ email: string }>("health bounced addresses", (from, to) =>
+      supabaseAdmin()
+        .from("bounced_addresses")
+        .select("email")
+        .order("email")
+        .range(from, to),
+    ),
   ]);
   const addresses = [
+    ...kept.map((row) => row.email),
     ...fromStatus.map((row) => row.to_email),
     ...fromEvents.map((row) => row.messages?.to_email),
   ];

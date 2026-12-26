@@ -20,6 +20,8 @@ const MAX_IMAGE_BYTES = 1024 * 1024;
 const MAX_DATA_URL_LENGTH = 100_000;
 /** A lookup that found nothing is tried again after this long. */
 const MISS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** A date this far ahead marks a logo, or a blank, chosen by hand. */
+const BY_HAND = "2100-01-01T00:00:00.000Z";
 const READ_BATCH = 100;
 const COLUMNS = "name_key,website,logo_url,logo_data,background,checked_at";
 
@@ -252,8 +254,7 @@ export async function storeLogo(
     logo_url: url !== null && url.length <= 500 ? url : null,
     logo_data: logo?.dataUrl ?? null,
     background: logo?.background ?? null,
-    // Dated ahead so a chosen blank is not searched for again.
-    checked_at: url === null ? "2100-01-01T00:00:00.000Z" : new Date().toISOString(),
+    checked_at: BY_HAND,
   });
   return true;
 }
@@ -262,6 +263,10 @@ export async function storeLogo(
 export async function clearStoredLogo(name: string): Promise<void> {
   const key = logoKey(name);
   if (key === "") return;
+  const held = (await readRows([key])).get(key);
+  if (held !== undefined && Date.parse(held.checked_at) >= Date.parse(BY_HAND)) {
+    return;
+  }
   await write({
     name_key: key,
     website: null,

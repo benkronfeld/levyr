@@ -15,7 +15,9 @@ export interface ParsedLinkedInUrl {
   url: string | null;
 }
 
-const SLUG_PATTERN = /^[A-Za-z0-9._~-]+$/;
+// `URL` percent-encodes accented letters as bytes 80-FF. Encoded ASCII, such as
+// a space, is still not part of a slug.
+const SLUG_PATTERN = /^(?:[A-Za-z0-9._~-]|%[89A-Fa-f][0-9A-Fa-f])+$/;
 
 function isLinkedInHost(hostname: string): boolean {
   const host = hostname.toLowerCase();

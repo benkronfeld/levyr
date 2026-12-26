@@ -4,6 +4,7 @@ import type { ZodError } from "zod";
 
 import { companyCreateSchema } from "@/lib/companies/schema";
 import { tagNameKey } from "@/lib/companies/tags";
+import { parseLinkedInUrl } from "@/lib/import/linkedin";
 import type {
   CsvImportError,
   CsvImportSummary,
@@ -132,10 +133,14 @@ async function importLeadRow(
   /** Emails already claimed by an earlier row in this file. */
   seenEmails: Set<string>,
 ): Promise<RowOutcome> {
+  // A link that is not a profile is dropped rather than failing the person.
+  const linkedin = cellAt(row, input.mapping.linkedin_url);
+  const isProfile =
+    linkedin !== null && parseLinkedInUrl(linkedin, "profile").kind === "profile";
   const parsed = leadCreateSchema.safeParse({
     full_name: cellAt(row, input.mapping.full_name) ?? "",
     email: cellAt(row, input.mapping.email),
-    linkedin_url: cellAt(row, input.mapping.linkedin_url),
+    linkedin_url: isProfile ? linkedin : null,
     company: cellAt(row, input.mapping.company),
     job_title: cellAt(row, input.mapping.job_title),
     location: cellAt(row, input.mapping.location),

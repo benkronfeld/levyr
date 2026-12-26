@@ -57,4 +57,11 @@ describe("parseLinkedInUrl", () => {
       parseLinkedInUrl("linkedin.com/in/jane doe", "profile").kind,
     ).toBe("invalid");
   });
+
+  it("accepts an accented slug", () => {
+    expect(parseLinkedInUrl("linkedin.com/in/josé-núñez", "profile")).toEqual({
+      kind: "profile",
+      url: "https://www.linkedin.com/in/jos%C3%A9-n%C3%BA%C3%B1ez",
+    });
+  });
 });

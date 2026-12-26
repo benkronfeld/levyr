@@ -153,6 +153,8 @@ export function knownWebsite(
   return website === null ? null : { website, reason: "work email domain" };
 }
 
+const SEARCH_UNAVAILABLE = "search not configured";
+
 const VERIFY_SCHEMA = z.object({ same_company: z.boolean() });
 
 const VERIFY_INSTRUCTIONS = `You check that a website belongs to the employer of some people.
@@ -167,7 +169,7 @@ async function searchWebsite(
   company: NamedCompany,
 ): Promise<{ website: string | null; reason: string }> {
   if (!isTavilyConfigured() || !isDeepseekConfigured()) {
-    return { website: null, reason: "search not configured" };
+    return { website: null, reason: SEARCH_UNAVAILABLE };
   }
 
   const response = await searchTavily({
@@ -274,7 +276,10 @@ export async function ensureCompany(
 
   // Unsure: no fields, and no logo left over from a looser guess.
   if (website === null) {
-    await clearStoredLogo(company.name);
+    // With no search run, nothing says the stored logo is wrong.
+    if (found.reason !== SEARCH_UNAVAILABLE) {
+      await clearStoredLogo(company.name);
+    }
     return report;
   }
 
