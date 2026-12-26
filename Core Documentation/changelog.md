@@ -6,6 +6,11 @@
 >
 > **Maintenance:** Append a new dated entry (newest first) for every notable change. Update existing entries only to correct facts. Routine refactors that change no behavior can be omitted.
 
+## 2026-12-26 — Add contact gaps and demo limits (merged, not deployed)
+- **Changed:** loading states say one fixed word. The demo allows 150 web searches per visitor and 750 a month in total (were 50 and 500). Add contact looks up an email only when search results show the person works at that company, and not at all for placeholder employers.
+- **Fixed:** Add contact now says when a found email belongs to another contact; one failed research step no longer loses the other fields, the bio or the logo; the current employer's address is preferred over an old one; more mail providers count as personal. The demo charges for a bio only when the model runs, reports a used-up limit instead of "unavailable", and no longer errors on a contact deleted mid-save.
+- **Where:** `lib/leads/`, `lib/companies/ensure.ts`, `lib/bio/service.ts`, `lib/demo/`, `app/api/demo/`, `components/common/`.
+
 ## 2026-12-26 — Companies built before they appear (merged, not deployed)
 - **Changed:** adding a contact now builds their company (website, location, industry, size, LinkedIn, tags, logo) before the contact is saved, so no card or popup shows half built. Add contact reads a blank company from a work email. Add company saves only what was typed and finds the logo and bio.
 - **Demo:** companies are looked up for real through `POST /api/demo/company`, in place of sample values. CSV import is unchanged.
@@ -13,7 +18,7 @@
 - **Bios and completeness:** a new contact and company get a bio before they appear; contacts also get a priority from the job title, Add contact researches its blanks from a typed LinkedIn profile or a confirmed company domain, and company research takes a second pass for gaps. The demo gets an email only when the web states one that spells the name at the company domain (`/api/demo/bio`).
 - **Review fixes:** an email is never looked up at a suggested website, the finder is skipped when the email is already typed, common ISP addresses no longer name an employer, and every visitor-driven company fetch on the demo is metered.
 - **Landing and dashboard:** the hero gained an ASCII wave and a nav bar that splits on scroll (`components/landing/`), and the dashboard an entrance that plays once per session (`components/dashboard/intro.ts`).
-- **Wording:** loading states say a rotating playful word (`components/common/loading-word.tsx`).
+- **Wording:** loading states say a playful word (`components/common/loading-word.tsx`).
 - **Where:** `lib/companies/ensure.ts`, `app/api/{leads,companies}/manual`, `app/api/leads`, `lib/demo/company-service.ts`, `components/leads/lead-columns.tsx`.
 
 ## 2026-12-26 — Real Find contact on the demo (merged, not deployed)
