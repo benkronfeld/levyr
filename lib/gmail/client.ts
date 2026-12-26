@@ -19,6 +19,7 @@ const REQUEST_TIMEOUT_MS = 15_000;
 export const GMAIL_METADATA_HEADERS: readonly string[] = [
   "From",
   "To",
+  "Cc",
   "Reply-To",
   "Subject",
   "Message-ID",
@@ -272,6 +273,47 @@ export async function getProfile(accessToken: string): Promise<GmailProfile> {
     profile.threadsTotal = body.threadsTotal;
   }
   return profile;
+}
+
+const senderNames = new Map<string, string | null>();
+const NAMED_FROM = /^\s*"?([^"<]*?)"?\s*<([^<>]+)>\s*$/;
+
+/**
+ * The display name Gmail web puts in `From` for this address: the send-as
+ * setting, else the name on a recent sent message (the setting is blank when
+ * Gmail uses the Google account's name). Null when neither has one.
+ */
+export async function getSenderName(
+  accessToken: string,
+  address: string,
+): Promise<string | null> {
+  const key = address.toLowerCase();
+  const cached = senderNames.get(key);
+  if (cached !== undefined) return cached;
+
+  const settings = await requestJson<{
+    sendAs?: { sendAsEmail?: unknown; displayName?: unknown }[];
+  }>(accessToken, "/settings/sendAs");
+  const entry = settings.sendAs?.find(
+    (item) => asString(item.sendAsEmail)?.toLowerCase() === key,
+  );
+  let name = asString(entry?.displayName)?.trim() || null;
+
+  if (name === null) {
+    const refs = await listRecentMessageIds(accessToken, `in:sent from:${key}`, 50);
+    for (const ref of refs) {
+      const from = (await getMessageMetadata(accessToken, ref.id)).headers.from;
+      const match = NAMED_FROM.exec(from ?? "");
+      if (match !== null && match[2].toLowerCase() === key && match[1].trim() !== "") {
+        name = match[1].trim();
+        break;
+      }
+    }
+  }
+
+  // A miss is looked up again: a later message may carry the name.
+  if (name !== null) senderNames.set(key, name);
+  return name;
 }
 
 /**

@@ -126,6 +126,10 @@ describe("lookupEmailCached", () => {
         domain: "acme.com",
       });
       expect(result.email).toBe("jane@acme.com");
+      expect(errorSpy).toHaveBeenCalledWith(
+        "lookupEmailCached cache write failed:",
+        "Error",
+      );
     } finally {
       errorSpy.mockRestore();
     }

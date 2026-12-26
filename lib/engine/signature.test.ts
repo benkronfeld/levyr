@@ -29,9 +29,9 @@ describe("appendSignatureHtml", () => {
     expect(appendSignatureHtml("<p>Hi</p>", "<p></p>")).toBe("<p>Hi</p>");
   });
 
-  it("appends the signature inside a separated wrapper", () => {
+  it("appends the signature the way Gmail web does", () => {
     expect(appendSignatureHtml("<p>Hi</p>", "<p>Ben</p>")).toBe(
-      '<p>Hi</p><div style="margin-top:16px"><p>Ben</p></div>',
+      '<p>Hi</p><div><br></div><div dir="ltr" class="gmail_signature" data-smartmail="gmail_signature"><p>Ben</p></div>',
     );
   });
 });

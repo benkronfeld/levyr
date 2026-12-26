@@ -24,6 +24,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { sanitizeInput } from "@/lib/leads/format-input";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
 import { tagNameKey } from "@/lib/companies/tags";
 import type { FolderColorName } from "@/lib/lists/folder-color";
@@ -71,6 +72,18 @@ export function TagsCell({
 
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // The cell stays mounted across refreshes, so drop what it holds locally
+  // once the server sends this row different tags.
+  const serverTags = JSON.stringify(
+    tags.map((tag) => [tag.id, tag.name, tag.color]),
+  );
+  const [seenTags, setSeenTags] = useState(serverTags);
+  if (seenTags !== serverTags) {
+    setSeenTags(serverTags);
+    setApplied(tags);
+    setColorById({});
+  }
 
   const tagsById = useMemo(
     () => new Map(allTags.map((tag) => [tag.id, tag])),
@@ -394,7 +407,7 @@ export function TagsCell({
           <Input
             value={query}
             onChange={(event) => {
-              setQuery(event.target.value);
+              setQuery(sanitizeInput("tags", event.target.value));
               setError(null);
             }}
             onKeyDown={(event) => {
@@ -420,7 +433,7 @@ export function TagsCell({
                     onClick={() => {
                       void handleApply(tag);
                     }}
-                    className="flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-accent disabled:opacity-50"
+                    className="flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-sm text-muted-foreground hover:text-foreground disabled:opacity-50"
                   >
                     <span className="flex min-w-0 items-center gap-2">
                       <span
@@ -447,7 +460,7 @@ export function TagsCell({
                     onClick={() => {
                       void handleCreate();
                     }}
-                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-foreground hover:bg-accent disabled:opacity-50"
+                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-muted-foreground hover:text-foreground disabled:opacity-50"
                   >
                     <PlusIcon
                       aria-hidden="true"

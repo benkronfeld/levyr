@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
+vi.mock("@/lib/health/record", () => ({ recordAppError: vi.fn() }));
 vi.mock("@/lib/spike/access", () => ({
   getMailboxAccess: vi.fn(),
 }));
@@ -10,6 +11,10 @@ vi.mock("@/lib/gmail/client", () => ({
   getThreadMetadata: vi.fn(),
   sendMessage: vi.fn(),
   findMessageByRfc822Id: vi.fn(),
+}));
+vi.mock("@/lib/gmail/sent", () => ({
+  findSentMessage: vi.fn(),
+  readSentMessageId: vi.fn(),
 }));
 vi.mock("@/lib/gmail/mime", () => ({
   buildMessage: vi.fn(),
@@ -21,12 +26,12 @@ vi.mock("@/lib/supabase/inbox", () => ({
   updateManualReply: vi.fn(),
   deleteManualReply: vi.fn(),
 }));
+vi.mock("@/lib/supabase/poll", () => ({
+  stampManualReplyAttempt: vi.fn(),
+}));
 vi.mock("@/lib/supabase/mailboxes", () => ({
   getMailboxAddressSet: vi.fn(),
   setMailboxStatus: vi.fn(),
-}));
-vi.mock("@/lib/supabase/suppression", () => ({
-  isSuppressed: vi.fn(),
 }));
 
 import {
@@ -36,6 +41,7 @@ import {
   sendMessage,
 } from "@/lib/gmail/client";
 import { GmailApiError } from "@/lib/gmail/errors";
+import { findSentMessage } from "@/lib/gmail/sent";
 import { buildMessage } from "@/lib/gmail/mime";
 import { openThread, sendReply } from "@/lib/inbox/reply-service";
 import { getMailboxAccess } from "@/lib/spike/access";
@@ -50,7 +56,6 @@ import {
   getMailboxAddressSet,
   setMailboxStatus,
 } from "@/lib/supabase/mailboxes";
-import { isSuppressed } from "@/lib/supabase/suppression";
 
 const TOKEN = "11111111-1111-4111-8111-111111111111";
 const BODY = "<p>Hello <strong>there</strong></p>";
@@ -154,59 +159,18 @@ beforeEach(() => {
   vi.mocked(getMailboxAddressSet).mockResolvedValue(
     new Set(["me@example.com"]),
   );
-  vi.mocked(isSuppressed).mockResolvedValue(false);
   vi.mocked(sendMessage).mockResolvedValue({ id: "g1", threadId: "t1" });
   vi.mocked(reserveManualReply).mockResolvedValue("row1");
   vi.mocked(updateManualReply).mockResolvedValue(undefined);
   vi.mocked(deleteManualReply).mockResolvedValue(undefined);
   vi.mocked(setMailboxStatus).mockResolvedValue(undefined);
   vi.mocked(findMessageByRfc822Id).mockResolvedValue(null);
+  vi.mocked(findSentMessage).mockResolvedValue(null);
   vi.mocked(getThread).mockResolvedValue({
     id: "t1",
     historyId: null,
     messages: [fullMessage()],
   } as never);
-});
-
-describe("sendReply suppression", () => {
-  it("refuses a suppressed recipient (email and domain) before reserving", async () => {
-    vi.mocked(isSuppressed).mockResolvedValue(true);
-
-    await expect(sendReply("t1", BODY, TOKEN)).rejects.toMatchObject({
-      code: "recipient_suppressed",
-    });
-    expect(isSuppressed).toHaveBeenCalledWith(
-      "lead@example.com",
-      "example.com",
-    );
-    expect(reserveManualReply).not.toHaveBeenCalled();
-    expect(sendMessage).not.toHaveBeenCalled();
-  });
-
-  it("checks the resolved Reply-To address", async () => {
-    vi.mocked(getThreadMetadata).mockResolvedValue(
-      threadMetadata([
-        {
-          id: "m2",
-          threadId: "t1",
-          labelIds: [],
-          snippet: "",
-          headers: {
-            from: "Lead <lead@example.com>",
-            "reply-to": "Assistant <assistant@example.com>",
-            "message-id": "<m2@example.com>",
-          },
-        },
-      ]) as never,
-    );
-    vi.mocked(isSuppressed).mockImplementation(
-      async (email) => email === "assistant@example.com",
-    );
-
-    await expect(sendReply("t1", BODY, TOKEN)).rejects.toMatchObject({
-      code: "recipient_suppressed",
-    });
-  });
 });
 
 describe("sendReply signature", () => {
@@ -226,7 +190,7 @@ describe("sendReply signature", () => {
 
     const built = vi.mocked(buildMessage).mock.calls[0]?.[0];
     expect(built?.body).toContain("Ben Kronfeld");
-    expect(built?.html).toContain('<div style="margin-top:16px">');
+    expect(built?.html).toContain('data-smartmail="gmail_signature"');
     expect(built?.html).toContain("Ben Kronfeld");
   });
 });
@@ -279,6 +243,22 @@ describe("sendReply idempotency", () => {
       "row1",
       expect.objectContaining({ status: "sent", gmailMessageId: "sent1" }),
     );
+  });
+
+  it("finds a retried reply whose Message-ID Gmail replaced", async () => {
+    vi.mocked(findManualReplyByToken).mockResolvedValue(
+      existingRow({ status: "unknown", sentAt: SENT_AT }) as never,
+    );
+    vi.mocked(findSentMessage).mockResolvedValue({ id: "sent3", threadId: "t1" });
+
+    await expect(sendReply("t1", BODY, TOKEN)).resolves.toMatchObject({ id: "sent3" });
+    expect(findSentMessage).toHaveBeenCalledWith(
+      "access-token",
+      expect.objectContaining({
+        to: "lead@example.com", subject: "Re: Hello", around: new Date(SENT_AT),
+      }),
+    );
+    expect(sendMessage).not.toHaveBeenCalled();
   });
 
   it("returns the recorded result for an unknown token found in the thread", async () => {
@@ -352,6 +332,118 @@ describe("sendReply idempotency", () => {
   });
 });
 
+const ASSISTANT = "anna@acme.com";
+
+/** The contact copies in an assistant, naming us and themselves twice over. */
+function withAssistant() {
+  const metadata = threadMetadata();
+  const first = metadata.messages[0] as { headers: object };
+  Object.assign(first.headers, {
+    to: "Me <ME@example.com>",
+    cc: `"Reyes, Anna" <Anna@acme.com>, lead@example.com, me@example.com`,
+  });
+  return metadata;
+}
+
+describe("sendReply recipients", () => {
+  beforeEach(() => {
+    vi.mocked(getThreadMetadata).mockResolvedValue(withAssistant() as never);
+  });
+
+  const sentTo = () => {
+    const input = vi.mocked(buildMessage).mock.calls[0]?.[0];
+    return { to: input?.to, cc: input?.cc };
+  };
+
+  it("sends a plain reply to the sender only", async () => {
+    await sendReply("t1", BODY, TOKEN);
+    expect(sentTo()).toEqual({ to: ["lead@example.com"], cc: [] });
+  });
+
+  it("sends reply all without our own address or duplicates", async () => {
+    await sendReply("t1", BODY, TOKEN, {
+      mode: "reply_all",
+      shown: { to: ["lead@example.com"], cc: [ASSISTANT] },
+    });
+    expect(sentTo()).toEqual({ to: ["lead@example.com"], cc: [ASSISTANT] });
+  });
+
+  it("sends to one chosen participant", async () => {
+    await sendReply("t1", BODY, TOKEN, {
+      mode: "only",
+      email: "Anna@acme.com",
+    });
+    expect(sentTo()).toEqual({ to: [ASSISTANT], cc: [] });
+  });
+
+  it.each(["stranger@evil.com", "me@example.com", "anna@acme.com\r\nBcc: x@y.z"])(
+    "refuses %j, who cannot be replied to",
+    async (email) => {
+      await expect(
+        sendReply("t1", BODY, TOKEN, { mode: "only", email }),
+      ).rejects.toMatchObject({ code: "invalid_reply_recipient" });
+      expect(reserveManualReply).not.toHaveBeenCalled();
+      expect(sendMessage).not.toHaveBeenCalled();
+    },
+  );
+
+  it("sends nothing when the shown recipients are out of date", async () => {
+    await expect(
+      sendReply("t1", BODY, TOKEN, {
+        mode: "reply_all",
+        shown: { to: ["lead@example.com"], cc: [] },
+      }),
+    ).rejects.toMatchObject({ code: "reply_recipients_changed" });
+    expect(reserveManualReply).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("reconciles an ambiguous reply all by Message-ID, without resending", async () => {
+    vi.mocked(sendMessage).mockRejectedValue(
+      new GmailApiError("timeout", { status: 0 }),
+    );
+    vi.mocked(getThreadMetadata)
+      .mockResolvedValueOnce(withAssistant() as never)
+      .mockResolvedValueOnce(threadMetadata([sentMessage]) as never);
+
+    await expect(
+      sendReply("t1", BODY, TOKEN, { mode: "reply_all" }),
+    ).resolves.toMatchObject({ id: "sent1" });
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("never resends an unconfirmed token under a different choice", async () => {
+    vi.mocked(findManualReplyByToken).mockResolvedValue(
+      existingRow({ status: "unknown" }) as never,
+    );
+    await expect(
+      sendReply("t1", BODY, TOKEN, { mode: "only", email: ASSISTANT }),
+    ).rejects.toMatchObject({ code: "reply_unknown" });
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("gives the composer the options the send resolves", async () => {
+    vi.mocked(getThread).mockResolvedValue({
+      id: "t1",
+      historyId: null,
+      messages: [
+        fullMessage({
+          headers: { cc: "Anna <anna@acme.com>, me@example.com" },
+        }),
+      ],
+    } as never);
+
+    const view = await openThread("t1");
+    expect(view.replyOptions?.participants).toEqual([
+      { name: "Jordan Lee", email: "jordan@acme.com" },
+      { name: "Anna", email: ASSISTANT },
+    ]);
+    expect(view.replyOptions?.replyAll.cc).toEqual([
+      { name: "Anna", email: ASSISTANT },
+    ]);
+  });
+});
+
 describe("sendReply failure states", () => {
   it("pauses the mailbox and records a definite failure on auth", async () => {
     vi.mocked(sendMessage).mockRejectedValue(
@@ -378,7 +470,9 @@ describe("sendReply failure states", () => {
     });
     expect(updateManualReply).toHaveBeenCalledWith(
       "row1",
-      expect.objectContaining({ status: "failed", gmailMessageId: null }),
+      expect.objectContaining({
+        status: "failed", gmailMessageId: null, error: "gmail_429",
+      }),
     );
   });
 

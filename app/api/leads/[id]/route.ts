@@ -2,17 +2,20 @@ import { z } from "zod";
 
 import { apiOwnerGate } from "@/lib/api/owner";
 import { apiError, fieldErrors, json, parseJson } from "@/lib/api/responses";
+import { scheduleCompanyEnsure } from "@/lib/bio/schedule";
 import { leadUpdateSchema } from "@/lib/leads/schema";
-import { deleteLead, updateLead } from "@/lib/supabase/leads";
+import { deleteLead, getLead, updateLead } from "@/lib/supabase/leads";
 import { DataError, statusForDataError } from "@/lib/supabase/pg-errors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+/** Room for filling a newly named company after the response. */
+export const maxDuration = 60;
 
 const ID_SCHEMA = z.uuid();
 const DUPLICATE_EMAIL_MESSAGE = "A lead with this email already exists.";
 const LEAD_IN_ENROLLMENTS_MESSAGE =
-  "This lead has already been emailed in a sequence that is still running and cannot be deleted.";
+  "This lead has already been emailed in a signal that is still running and cannot be deleted.";
 
 interface LeadRouteContext {
   params: Promise<{ id: string }>;
@@ -23,6 +26,29 @@ function logFailure(operation: string, error: unknown): void {
     `${operation} failed:`,
     error instanceof Error ? error.name : "unknown_error",
   );
+}
+
+/** GET /api/leads/:id */
+export async function GET(
+  _request: Request,
+  context: LeadRouteContext,
+): Promise<Response> {
+  const gate = await apiOwnerGate();
+  if (gate !== null) return gate;
+
+  const { id } = await context.params;
+  if (!ID_SCHEMA.safeParse(id).success) {
+    return apiError("lead_not_found", 404);
+  }
+
+  try {
+    const lead = await getLead(id);
+    if (lead === null) return apiError("lead_not_found", 404);
+    return json({ lead });
+  } catch (error) {
+    logFailure("GET /api/leads/:id", error);
+    return apiError("internal_error", 500);
+  }
 }
 
 export async function PATCH(
@@ -54,6 +80,9 @@ export async function PATCH(
   try {
     const lead = await updateLead(id, parsed.data);
     if (lead === null) return apiError("lead_not_found", 404);
+    if (parsed.data.company !== undefined && lead.company) {
+      scheduleCompanyEnsure([lead.company]);
+    }
     return json({ lead });
   } catch (error) {
     if (error instanceof DataError) {

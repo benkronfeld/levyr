@@ -11,8 +11,16 @@ import {
   type ReplyDraft,
   type ReplyDraftAction,
 } from "@/lib/inbox/reply-draft";
+import {
+  resolveReplyRecipients,
+  type ReplyChoice,
+  type ReplyOptions,
+  type ReplyRecipient,
+  type ReplyRecipients,
+} from "@/lib/inbox/recipients";
 import { replyHtmlToText } from "@/lib/inbox/reply-text";
 import { hasTemplateBodyContent } from "@/lib/templates/body";
+import { cn } from "@/lib/utils";
 
 const GENERIC_ERROR = "Something went wrong. Try again.";
 
@@ -28,12 +36,16 @@ interface SentMessage {
 export interface SentReplyBody {
   html: string;
   text: string;
+  /** Who it went to; absent when the conversation offered no options. */
+  recipients: ReplyRecipients | null;
 }
 
 interface ReplyComposerProps {
   threadId: string;
   /** The recipient's display name or email, for the label above the field. */
   recipientLabel: string | null;
+  /** Who can be replied to, from the loaded conversation. */
+  replyOptions: ReplyOptions | null;
   onSent: (message: SentMessage, body: SentReplyBody) => void;
   /** A 200 response the client could not parse, or an idempotent replay:
    *  refetch instead of keeping a draft that may already have been sent. */
@@ -61,6 +73,89 @@ function readSentMessage(payload: unknown): SentMessage | null {
   return { id, threadId, date, replayed: payload.message.replayed === true };
 }
 
+function personLabel(person: ReplyRecipient): string {
+  return person.name ?? person.email;
+}
+
+function addressLine(list: readonly ReplyRecipient[]): string {
+  return list
+    .map((person) =>
+      person.name === null ? person.email : `${person.name} <${person.email}>`,
+    )
+    .join(", ");
+}
+
+/**
+ * Reply, Reply all, and one button per other person, then the exact addresses
+ * the chosen one sends to. The buttons appear only when more than one other
+ * person is on the conversation.
+ */
+function RecipientPicker({
+  options,
+  choice,
+  recipients,
+  disabled,
+  onChoose,
+}: {
+  options: ReplyOptions;
+  choice: ReplyChoice;
+  recipients: ReplyRecipients;
+  disabled: boolean;
+  onChoose: (choice: ReplyChoice) => void;
+}) {
+  const sender = options.reply.to.map((person) => person.email);
+  const choices: { key: string; label: string; value: ReplyChoice }[] = [
+    { key: "reply", label: "Reply", value: { mode: "reply" } },
+    { key: "reply_all", label: "Reply all", value: { mode: "reply_all" } },
+    ...options.participants
+      // Reply already is "only the sender".
+      .filter((person) => sender.length > 1 || person.email !== sender[0])
+      .map((person) => ({
+        key: `only:${person.email}`,
+        label: `Only ${personLabel(person)}`,
+        value: { mode: "only" as const, email: person.email },
+      })),
+  ];
+  const selected =
+    choice.mode === "only" ? `only:${choice.email}` : choice.mode;
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      {options.participants.length > 1 ? (
+        <div
+          role="group"
+          aria-label="Reply to"
+          className="equal-row gap-1.5"
+        >
+          {choices.map(({ key, label, value }) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={selected === key}
+              disabled={disabled}
+              onClick={() => onChoose(value)}
+              className={cn(
+                "max-w-full truncate rounded-md border px-2.5 py-1 text-xs transition-colors disabled:opacity-50",
+                selected === key
+                  ? "border-brand/50 bg-brand/15 text-foreground"
+                  : "border-border text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <div aria-live="polite" className="text-xs break-words text-muted-foreground">
+        <p>To: {addressLine(recipients.to)}</p>
+        {recipients.cc.length > 0 ? (
+          <p>Cc: {addressLine(recipients.cc)}</p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 /**
  * A rich reply composer: the same body editor as the template/sequence
  * composer (bold, italic, underline, lists, links, images, uploads), without
@@ -73,6 +168,7 @@ function readSentMessage(payload: unknown): SentMessage | null {
 export function ReplyComposer({
   threadId,
   recipientLabel,
+  replyOptions,
   onSent,
   onSentUnknown,
   onRefresh,
@@ -86,6 +182,16 @@ export function ReplyComposer({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
+
+  const [picked, setPicked] = useState<ReplyChoice>({ mode: "reply" });
+  // A refresh can drop the chosen person; fall back to a plain Reply.
+  const pickedRecipients =
+    replyOptions === null
+      ? null
+      : resolveReplyRecipients(replyOptions, picked);
+  const choice: ReplyChoice =
+    pickedRecipients === null ? { mode: "reply" } : picked;
+  const recipients = pickedRecipients ?? replyOptions?.reply ?? null;
 
   const html = draft.body;
   const canSend = hasTemplateBodyContent(html) && !sending;
@@ -108,12 +214,13 @@ export function ReplyComposer({
     } catch {
       // Keep the fallback copy when the body is not JSON.
     }
-    setErrorCode(
+    const code =
       isRecord(payload) && typeof payload.error === "string"
         ? payload.error
-        : null,
-    );
+        : null;
+    setErrorCode(code);
     setError(friendlyApiErrorPayload(payload));
+    return code;
   }
 
   async function submit() {
@@ -135,12 +242,25 @@ export function ReplyComposer({
           body: JSON.stringify({
             body: html,
             client_token: draft.token,
+            recipients:
+              recipients === null
+                ? undefined
+                : {
+                    ...choice,
+                    shown: {
+                      to: recipients.to.map((person) => person.email),
+                      cc: recipients.cc.map((person) => person.email),
+                    },
+                  },
           }),
         },
       );
 
       if (!response.ok) {
-        await showError(response);
+        // Nothing was sent. Show the new recipients and keep the draft.
+        if ((await showError(response)) === "reply_recipients_changed") {
+          onRefresh();
+        }
         return;
       }
 
@@ -164,13 +284,14 @@ export function ReplyComposer({
       }
 
       dispatch({ type: "sent", token: crypto.randomUUID() });
+      setPicked({ mode: "reply" });
       // An idempotent replay returns an earlier send, which may not match the
       // edited draft; refetch so the pane shows what Gmail actually has.
       if (message.replayed) {
         onSentUnknown();
         return;
       }
-      onSent(message, { html, text: replyHtmlToText(html) });
+      onSent(message, { html, text: replyHtmlToText(html), recipients });
     } catch {
       setError(GENERIC_ERROR);
       setErrorCode(null);
@@ -187,11 +308,21 @@ export function ReplyComposer({
   return (
     <form
       onSubmit={handleSubmit}
-      className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3"
+      className="flex flex-col gap-2"
     >
-      <p className="text-xs text-muted-foreground">
-        {recipientLabel === null ? "Reply" : `Reply to ${recipientLabel}`}
-      </p>
+      {replyOptions === null || recipients === null ? (
+        <p className="text-xs text-muted-foreground">
+          {recipientLabel === null ? "Reply" : `Reply to ${recipientLabel}`}
+        </p>
+      ) : (
+        <RecipientPicker
+          options={replyOptions}
+          choice={choice}
+          recipients={recipients}
+          disabled={sending}
+          onChoose={setPicked}
+        />
+      )}
 
       <TemplateComposer
         key={draft.resetKey}
@@ -212,7 +343,7 @@ export function ReplyComposer({
         </p>
       ) : null}
 
-      <div className="flex justify-end gap-2">
+      <div className="equal-row gap-2 self-end">
         {errorCode === "reply_unknown" ? (
           <Button
             type="button"

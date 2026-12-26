@@ -13,6 +13,11 @@ import { useInboxUnread } from "@/components/app-shell/inbox-unread";
 import { SequenceFilter } from "@/components/sequences/sequence-filter";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
 import type {
+  ReplyOptions,
+  ReplyRecipient,
+  ReplyRecipients,
+} from "@/lib/inbox/recipients";
+import type {
   InboxReplyRow,
   InboxSequenceOption,
   ThreadMessageView,
@@ -62,6 +67,37 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+function readPeople(value: unknown): ReplyRecipient[] | null {
+  if (!Array.isArray(value)) return null;
+
+  const people: ReplyRecipient[] = [];
+  for (const item of value) {
+    if (!isRecord(item) || typeof item.email !== "string") return null;
+    people.push({
+      name: typeof item.name === "string" ? item.name : null,
+      email: item.email,
+    });
+  }
+  return people;
+}
+
+function readRecipients(value: unknown): ReplyRecipients | null {
+  if (!isRecord(value)) return null;
+  const to = readPeople(value.to);
+  const cc = readPeople(value.cc);
+  return to === null || cc === null ? null : { to, cc };
+}
+
+function readReplyOptions(value: unknown): ReplyOptions | null {
+  if (!isRecord(value)) return null;
+  const reply = readRecipients(value.reply);
+  const replyAll = readRecipients(value.replyAll);
+  const participants = readPeople(value.participants);
+  return reply === null || replyAll === null || participants === null
+    ? null
+    : { reply, replyAll, participants };
+}
+
 function readThreadView(value: unknown): ThreadViewData | null {
   if (
     !isRecord(value) ||
@@ -91,6 +127,7 @@ function readThreadView(value: unknown): ThreadViewData | null {
       from: item.from,
       fromEmail: typeof item.fromEmail === "string" ? item.fromEmail : null,
       to: item.to,
+      cc: typeof item.cc === "string" ? item.cc : "",
       subject: item.subject,
       date: item.date,
       text: typeof item.text === "string" ? item.text : null,
@@ -119,6 +156,7 @@ function readThreadView(value: unknown): ThreadViewData | null {
     subject: value.subject,
     mailboxAddress: value.mailboxAddress,
     recipient,
+    replyOptions: readReplyOptions(value.replyOptions),
     messages,
   };
 }
@@ -126,10 +164,6 @@ function readThreadView(value: unknown): ThreadViewData | null {
 /** Drops a leading `Re:`/`Fwd:` chain; may return an empty base subject. */
 function stripReplyPrefix(subject: string): string {
   return subject.replace(/^\s*((re|fwd)\s*:\s*)+/i, "").trim();
-}
-
-function conversationCountLabel(count: number): string {
-  return count === 1 ? "1 conversation" : `${count} conversations`;
 }
 
 export function InboxWorkspace({
@@ -354,7 +388,11 @@ export function InboxWorkspace({
           id: message.id,
           from: view.mailboxAddress,
           fromEmail: view.mailboxAddress,
-          to: view.recipient?.email ?? "",
+          to:
+            body.recipients?.to.map((person) => person.email).join(", ") ??
+            view.recipient?.email ??
+            "",
+          cc: body.recipients?.cc.map((person) => person.email).join(", ") ?? "",
           subject: base === "" ? "Re:" : `Re: ${base}`,
           date: message.date,
           text: body.text,
@@ -377,25 +415,19 @@ export function InboxWorkspace({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border pb-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 min-h-[3.0625rem] border-b border-border pb-3">
         <h1 className="text-lg font-medium tracking-tight text-foreground">Inbox</h1>
-        <span className="text-sm text-muted-foreground">
-          {conversationCountLabel(replies.length)}
-        </span>
         <div className="ml-auto">
           <SequenceFilter
             sequences={sequences}
             value={activeSequenceId}
-            label="Filter by sequence"
+            label="Filter by signal"
           />
         </div>
       </div>
 
       {replies.length === 0 ? (
-        <EmptyState
-          title="No replies yet"
-          description="Replies to your sequences land here within a few minutes."
-        />
+        <EmptyState title="No replies yet" />
       ) : (
         <div className="grid items-start gap-4 md:grid-cols-[22rem_minmax(0,1fr)]">
           <ReplyList
@@ -435,6 +467,7 @@ export function InboxWorkspace({
                     key={threadView.threadId}
                     threadId={threadView.threadId}
                     recipientLabel={recipientLabel}
+                    replyOptions={threadView.replyOptions ?? null}
                     onSent={handleSent}
                     onSentUnknown={handleRetry}
                     onRefresh={handleRefresh}

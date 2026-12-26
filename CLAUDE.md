@@ -7,8 +7,8 @@ Core documentation is organized under `Core Documentation/`:
 | Document | Purpose |
 |---|---|
 | [CLAUDE.md](Core%20Documentation/CLAUDE.md) | Standing instructions for Claude Code sessions |
-| [gatherer-project-spec.md](Core%20Documentation/gatherer-project-spec.md) | Product, schema, API, and scheduling source of truth |
-| [gatherer-setup-checklist.md](Core%20Documentation/gatherer-setup-checklist.md) | One-time infrastructure setup |
+| [Levyr-project-spec.md](Core%20Documentation/Levyr-project-spec.md) | Product, schema, API, and scheduling source of truth |
+| [Levyr-setup-checklist.md](Core%20Documentation/Levyr-setup-checklist.md) | One-time infrastructure setup |
 | [architecture.md](Core%20Documentation/architecture.md) | System design and how components interact |
 | [changelog.md](Core%20Documentation/changelog.md) | Timeline of notable changes |
 | [project_status.md](Core%20Documentation/project_status.md) | Milestones, progress, last stopping point |
@@ -19,7 +19,8 @@ Core documentation is organized under `Core Documentation/`:
 Non-negotiables, also stated in the full file:
 
 - Single user, private app. No signup, teams, billing, or multi-tenancy.
-- Never double-send; never email someone who replied, bounced, or unsubscribed.
+- Never double-send; never email someone who replied or bounced.
+- A sequence is one intro plus at most three follow-ups. There is no unsubscribe or suppression feature.
 - Opens are a soft signal; replies are the real metric.
 - Nothing enters Leads without an explicit click.
 - The finder provider stays swappable.

@@ -1,4 +1,3 @@
-import { isUnsubscribeText } from "@/lib/poll/optout-text";
 
 import type {
   Classification,
@@ -13,7 +12,6 @@ import type {
  * load-bearing:
  *   1. own        — a message we sent (never count it as a reply)
  *   2. bounce     — a delivery failure notice
- *   3. unsubscribe — an opt-out request
  *   4. reply      — a human reply
  *   5. ignore     — anything else
  *
@@ -28,6 +26,10 @@ const BOUNCE_SUBJECT =
   /delivery status notification|undeliverable|delivery (has )?failed|failure notice|returned mail|mail delivery (subsystem|failed)/i;
 
 const MAILER_LOCALS = new Set(["mailer-daemon", "postmaster"]);
+
+/** A "still trying" notice: the message has not failed. */
+const DELAY_SUBJECT =
+  /delivery status notification \(delay\)|^\s*(delivery delayed|delayed mail|warning: .*delayed)|still being retried/i;
 
 const REPLY_SUBJECT = /^\s*re\s*:/i;
 
@@ -87,7 +89,6 @@ export function classifyMessage(input: ClassifyInput): Classification {
   const headers = message.headers ?? {};
   const senderEmail = parseAddress(header(headers, "from"));
   const subject = header(headers, "subject") ?? "";
-  const snippet = message.snippet ?? "";
 
   // 1. own — SENT label, a message id we already recorded, or our own mailbox.
   if ((message.labelIds ?? []).some((label) => label.toUpperCase() === "SENT")) {
@@ -100,14 +101,20 @@ export function classifyMessage(input: ClassifyInput): Classification {
     return result("own", senderEmail, "own.mailbox_address", "Sender is one of our mailboxes");
   }
 
-  // 2. bounce — delivery failure notices, before unsubscribe/reply.
+  // 2. bounce — delivery failure notices, before reply.
   const rawFrom = header(headers, "from") ?? "";
   const fromLower = rawFrom.toLowerCase();
   const senderLocal = senderEmail?.split("@")[0] ?? "";
-  if (
+  const fromDeliveryAgent =
     fromLower.includes("mail delivery subsystem") ||
-    MAILER_LOCALS.has(senderLocal)
+    MAILER_LOCALS.has(senderLocal);
+  if (
+    DELAY_SUBJECT.test(subject) &&
+    (fromDeliveryAgent || present(header(headers, "x-failed-recipients")))
   ) {
+    return result("ignore", senderEmail, "ignore.delay", "Delivery is only delayed");
+  }
+  if (fromDeliveryAgent) {
     return result(
       "bounce",
       senderEmail,
@@ -159,25 +166,6 @@ export function classifyMessage(input: ClassifyInput): Classification {
     );
   }
 
-  // 4. unsubscribe — opt-out language in the subject or snippet. The matcher
-  // lives in `lib/poll/optout-text.ts` so the poll and its tests share it.
-  if (isUnsubscribeText(subject)) {
-    return result(
-      "unsubscribe",
-      senderEmail,
-      "unsubscribe.subject",
-      "Subject asks to opt out",
-    );
-  }
-  if (isUnsubscribeText(snippet)) {
-    return result(
-      "unsubscribe",
-      senderEmail,
-      "unsubscribe.snippet",
-      "Snippet asks to opt out",
-    );
-  }
-
   // 4. reply — threading headers, a Re: subject, or a known thread.
   if (present(header(headers, "in-reply-to")) || present(header(headers, "references"))) {
     return result(
@@ -199,5 +187,5 @@ export function classifyMessage(input: ClassifyInput): Classification {
     );
   }
 
-  return result("ignore", senderEmail, "ignore", "No reply, bounce, or opt-out signal");
+  return result("ignore", senderEmail, "ignore", "No reply or bounce signal");
 }

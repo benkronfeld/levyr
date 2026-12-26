@@ -128,7 +128,6 @@ interface SequenceContext {
   window_days: number[];
   window_start: string;
   window_end: string;
-  include_optout: boolean;
 }
 
 interface StepContext {
@@ -177,25 +176,23 @@ interface RawPollRow {
 }
 
 /**
- * The full claimed-message shape for one RFC 822 Message-ID.
+ * The full claimed-message shape for one message.
  *
  * Reconciliation uses this after finding a message in Gmail: it restores the
  * same context the claim RPC returned, so after-send can run unchanged.
  * Returns null when the row (or its required context) is missing.
  */
-export async function getClaimedMessageByRfc822Id(
-  rfc822MessageId: string,
+export async function getClaimedMessageById(
+  messageId: string,
 ): Promise<ClaimedMessage | null> {
   const { data, error } = await supabaseAdmin()
     .from("messages")
     .select(CLAIMED_COLUMNS)
-    .eq("rfc822_message_id", rfc822MessageId)
-    .order("claimed_at", { ascending: false })
-    .limit(1)
+    .eq("id", messageId)
     .maybeSingle();
 
   if (error) {
-    throw repositoryError("getClaimedMessageByRfc822Id", error.message);
+    throw repositoryError("getClaimedMessageById", error.message);
   }
   if (data === null) return null;
 
@@ -209,7 +206,7 @@ export async function getClaimedMessageByRfc822Id(
 
   if (enrollmentError) {
     throw repositoryError(
-      "getClaimedMessageByRfc822Id",
+      "getClaimedMessageById",
       enrollmentError.message,
     );
   }
@@ -220,7 +217,7 @@ export async function getClaimedMessageByRfc822Id(
     supabaseAdmin()
       .from("sequences")
       .select(
-        "id,mailbox_id,timezone,window_days,window_start,window_end,include_optout",
+        "id,mailbox_id,timezone,window_days,window_start,window_end",
       )
       .eq("id", enrollment.sequence_id)
       .maybeSingle(),
@@ -239,13 +236,13 @@ export async function getClaimedMessageByRfc822Id(
   ]);
 
   if (sequenceResult.error) {
-    throw repositoryError("getClaimedMessageByRfc822Id", sequenceResult.error.message);
+    throw repositoryError("getClaimedMessageById", sequenceResult.error.message);
   }
   if (stepResult.error) {
-    throw repositoryError("getClaimedMessageByRfc822Id", stepResult.error.message);
+    throw repositoryError("getClaimedMessageById", stepResult.error.message);
   }
   if (leadResult.error) {
-    throw repositoryError("getClaimedMessageByRfc822Id", leadResult.error.message);
+    throw repositoryError("getClaimedMessageById", leadResult.error.message);
   }
   if (!sequenceResult.data || !stepResult.data || !leadResult.data) return null;
 
@@ -263,7 +260,7 @@ export async function getClaimedMessageByRfc822Id(
     .maybeSingle();
 
   if (mailboxError) {
-    throw repositoryError("getClaimedMessageByRfc822Id", mailboxError.message);
+    throw repositoryError("getClaimedMessageById", mailboxError.message);
   }
   if (mailboxData === null) return null;
   const mailbox = mailboxData as unknown as MailboxContext;
@@ -279,7 +276,7 @@ export async function getClaimedMessageByRfc822Id(
 
     if (templateError) {
       throw repositoryError(
-        "getClaimedMessageByRfc822Id",
+        "getClaimedMessageById",
         templateError.message,
       );
     }
@@ -309,24 +306,38 @@ export async function getClaimedMessageByRfc822Id(
     templateBody,
     subjectOverride: step.subject_override,
     bodyOverride: step.body_override,
-    includeOptout: sequence.include_optout,
     sequenceTimezone: sequence.timezone,
     windowDays: sequence.window_days,
     windowStart: sequence.window_start,
     windowEnd: sequence.window_end,
     trackingToken: message.tracking_token,
-    rfc822MessageId: message.rfc822_message_id ?? rfc822MessageId,
+    rfc822MessageId: message.rfc822_message_id ?? "",
     attempts: message.attempts,
     claimedAt: message.claimed_at ?? new Date(0).toISOString(),
   };
 }
 
-/** Persists a successful send and its rendered content. */
+/** One message row, or null when the id does not exist. */
+export async function getMessageById(id: string): Promise<MessageRow | null> {
+  const { data, error } = await supabaseAdmin()
+    .from("messages")
+    .select(MESSAGE_COLUMNS)
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) throw repositoryError("getMessageById", error.message);
+  return (data as unknown as MessageRow | null) ?? null;
+}
+
+/**
+ * Persists a successful send and its rendered content. False when the row was
+ * no longer `sending`, so nothing was written.
+ */
 export async function markMessageSent(
   id: string,
   input: MarkMessageSentInput,
-): Promise<void> {
-  const { error } = await supabaseAdmin()
+): Promise<boolean> {
+  const { data, error } = await supabaseAdmin()
     .from("messages")
     .update({
       status: "sent",
@@ -345,14 +356,48 @@ export async function markMessageSent(
     .eq("id", id)
     // Compare-and-set: never overwrite a row another reconcile already
     // resolved (sent or failed).
-    .eq("status", "sending");
+    .eq("status", "sending")
+    .select("id");
 
   if (error) throw repositoryError("markMessageSent", error.message);
+  return (data?.length ?? 0) > 0;
 }
 
 /**
- * Persists the address actually used for a claimed send. The opt-out page
- * suppresses this snapshot while the send reads the live lead email; updating
+ * What a claimed send is about to say, stored before Gmail is called: an
+ * interrupted send is then found by its subject. Only a `sending` row.
+ */
+export async function setMessageContent(
+  id: string,
+  input: Pick<MarkMessageSentInput, "renderedSubject" | "renderedBody" | "renderedBodyText">,
+): Promise<void> {
+  const { error } = await supabaseAdmin()
+    .from("messages")
+    .update({
+      rendered_subject: input.renderedSubject,
+      rendered_body: input.renderedBody,
+      rendered_body_text: input.renderedBodyText,
+    })
+    .eq("id", id)
+    .eq("status", "sending");
+
+  if (error) throw repositoryError("setMessageContent", error.message);
+}
+
+/** Replaces our `Message-ID` with the one Gmail actually put on the email. */
+export async function setMessageRfc822Id(id: string, rfc822MessageId: string): Promise<void> {
+  const { error } = await supabaseAdmin()
+    .from("messages")
+    .update({ rfc822_message_id: rfc822MessageId })
+    .eq("id", id)
+    .eq("status", "sent");
+
+  if (error) throw repositoryError("setMessageRfc822Id", error.message);
+}
+
+/**
+ * Persists the address actually used for a claimed send. Bounce blocking
+ * reads this snapshot while the send reads the live lead email; updating
  * it at claim time keeps the two in agreement when an address changed.
  */
 export async function setMessageRecipient(
@@ -417,10 +462,13 @@ export async function rescheduleMessage(
 }
 
 /**
- * Requeues a claim whose mailbox token was invalid, without consuming an
- * attempt. The mailbox is paused by the caller, so the row waits harmlessly.
+ * Releases a claim without consuming an attempt. `nextAttemptAt` delays the
+ * next claim, so a row that keeps failing does not hold up its mailbox.
  */
-export async function requeueClaimedMessage(id: string): Promise<void> {
+export async function requeueClaimedMessage(
+  id: string,
+  nextAttemptAt: string | null = null,
+): Promise<void> {
   const { data, error } = await supabaseAdmin()
     .from("messages")
     .select("attempts")
@@ -438,12 +486,12 @@ export async function requeueClaimedMessage(id: string): Promise<void> {
       status: "scheduled",
       attempts,
       claimed_at: null,
-      next_attempt_at: null,
+      next_attempt_at: nextAttemptAt,
       error: null,
     })
     .eq("id", id)
     // Compare-and-set: a preflight may already have cancelled this row (reply,
-    // bounce, unsubscribe). Never resurrect it as `scheduled`.
+    // bounce). Never resurrect it as `scheduled`.
     .eq("status", "sending");
 
 
@@ -452,14 +500,16 @@ export async function requeueClaimedMessage(id: string): Promise<void> {
   }
 }
 
-/** Marks a message terminally failed. */
+/**
+ * Marks a message terminally failed. `claimed_at` stays: it records when the
+ * send was attempted, which recovery needs before it may queue the row again.
+ */
 export async function failMessage(id: string, error: string): Promise<void> {
   const { error: updateError } = await supabaseAdmin()
     .from("messages")
     .update({
       status: "failed",
       error,
-      claimed_at: null,
       next_attempt_at: null,
     })
     .eq("id", id)
@@ -633,6 +683,23 @@ export async function getLatestSentMessage(
 
   if (error) throw repositoryError("getLatestSentMessage", error.message);
   return (data as unknown as MessageRow | null) ?? null;
+}
+
+/** The Gmail ids of every sent message of an enrollment (at most one per step). */
+export async function getSentThreadRefs(
+  enrollmentId: string,
+): Promise<Pick<MessageRow, "thread_id" | "gmail_message_id">[]> {
+  const { data, error } = await supabaseAdmin()
+    .from("messages")
+    .select("thread_id,gmail_message_id")
+    .eq("enrollment_id", enrollmentId)
+    .eq("status", "sent");
+
+  if (error) throw repositoryError("getSentThreadRefs", error.message);
+  return (data ?? []) as unknown as Pick<
+    MessageRow,
+    "thread_id" | "gmail_message_id"
+  >[];
 }
 
 /**

@@ -33,6 +33,8 @@ export interface EditableCellProps {
   maxLength?: number;
   emptyLabel?: string;
   inputType?: HTMLInputTypeAttribute;
+  /** Shapes typing; by default a value just cannot start with a space. */
+  format?: (value: string) => string;
   /** Extra classes for the non-empty display text (e.g. font-medium). */
   displayClassName?: string;
   /**
@@ -41,6 +43,8 @@ export interface EditableCellProps {
    * not render it.
    */
   leading?: ReactNode;
+  /** Extra classes around `leading` and a shown value, e.g. a card border. */
+  contentClassName?: string;
   /**
    * Runs on a single click (after a short delay that a double-click cancels).
    * Name cells use it to open the row's edit dialog; other cells omit it.
@@ -69,8 +73,10 @@ export function EditableCell({
   maxLength,
   emptyLabel = DEFAULT_EMPTY_LABEL,
   inputType = "text",
+  format,
   displayClassName,
   leading,
+  contentClassName,
   onActivate,
   notice,
 }: EditableCellProps) {
@@ -81,6 +87,8 @@ export function EditableCell({
   // The last value known to be current, so server refreshes sync the cell but
   // the optimistic value set during a save is never clobbered by the stale prop.
   const knownValueRef = useRef(value);
+  // What the editor opened with, to tell an untouched draft from an edit.
+  const openedWithRef = useRef(value);
 
   const [displayValue, setDisplayValue] = useState(value);
   const [draft, setDraft] = useState(value);
@@ -134,6 +142,7 @@ export function EditableCell({
 
   function startEditing() {
     if (savingRef.current) return;
+    openedWithRef.current = displayValue;
     setDraft(displayValue);
     setError(null);
     setEditing(true);
@@ -151,8 +160,9 @@ export function EditableCell({
 
     const next = draft.trim();
 
-    // Nothing changed: close without a request.
-    if (next === displayValue) {
+    // Nothing changed: close without a request. That includes an untouched
+    // draft whose cell received a newer value while the editor was open.
+    if (next === displayValue || draft === openedWithRef.current) {
       setError(null);
       setEditing(false);
       return;
@@ -220,7 +230,11 @@ export function EditableCell({
             autoComplete="off"
             spellCheck={false}
             onChange={(event) => {
-              setDraft(event.target.value);
+              setDraft(
+                (format ?? ((value: string) => value.replace(/^\s+/, "")))(
+                  event.target.value,
+                ),
+              );
               if (error !== null) setError(null);
             }}
             onKeyDown={handleKeyDown}
@@ -251,11 +265,16 @@ export function EditableCell({
           onDoubleClick={handleDoubleClick}
           aria-label={`Edit ${fieldLabel} for ${rowLabel}`}
           className={cn(
-            "block w-full px-3 py-2.5 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-inset focus-visible:outline-none",
+            "group/cell block w-full px-3 py-2.5 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-inset focus-visible:outline-none",
             onActivate === undefined ? "cursor-default" : "cursor-pointer",
           )}
         >
-          <span className="flex items-center gap-2">
+          <span
+            className={cn(
+              "flex items-center gap-2",
+              displayValue !== "" && !notice && contentClassName,
+            )}
+          >
             {leading !== undefined && leading !== null ? (
               // Negative margins keep the 24px avatar inside the row height
               // the 20px text line already sets.

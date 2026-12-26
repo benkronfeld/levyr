@@ -1,5 +1,7 @@
 import "server-only";
 
+import { setDefaultResultOrder } from "node:dns";
+
 import { createDeepSeek } from "@ai-sdk/deepseek";
 import {
   APICallError,
@@ -8,13 +10,20 @@ import {
   Output,
   TypeValidationError,
   generateText,
+  isStepCount,
+  type LanguageModelUsage,
+  type ModelMessage,
+  type ToolSet,
 } from "ai";
 import type { z } from "zod";
 
 import { env, optionalEnv } from "@/lib/env";
+import { recordUsage } from "@/lib/usage/record";
+import type { UsageOutcome } from "@/lib/usage/types";
 
 export type AiErrorKind =
   | "unavailable"
+  | "network"
   | "rate_limited"
   | "auth"
   | "timeout"
@@ -39,6 +48,13 @@ export class AiProviderError extends Error {
 
 const DEFAULT_TIMEOUT_MS = 20_000;
 
+/*
+ * Some networks reset the TLS handshake on the IPv6 route to DeepSeek's CDN.
+ * Node connects over IPv6 first and does not fall back after a reset, so this
+ * server process tries IPv4 first.
+ */
+setDefaultResultOrder("ipv4first");
+
 /** True when the model id and key are configured. */
 export function isDeepseekConfigured(): boolean {
   return (
@@ -59,6 +75,15 @@ function model(): ReturnType<DeepSeekProvider> {
 function statusOf(error: unknown): number | null {
   if (!APICallError.isInstance(error)) return null;
   return typeof error.statusCode === "number" ? error.statusCode : null;
+}
+
+/** A refused, reset or unresolved connection, as fetch or the SDK reports it. */
+function isConnectionError(error: unknown): boolean {
+  if (APICallError.isInstance(error)) return error.statusCode === undefined;
+  return (
+    error instanceof TypeError &&
+    ["fetch failed", "terminated"].includes(error.message)
+  );
 }
 
 function toAiError(error: unknown, timeoutSignal: AbortSignal): AiProviderError {
@@ -114,8 +139,37 @@ function toAiError(error: unknown, timeoutSignal: AbortSignal): AiProviderError 
     });
   }
 
+  // No HTTP status: the request never got an answer.
+  if (isConnectionError(error)) {
+    return new AiProviderError("network", "Could not connect to DeepSeek", {
+      cause: error,
+    });
+  }
+
   return new AiProviderError("unavailable", "DeepSeek request failed", {
     cause: error,
+  });
+}
+
+/** The token usage a thrown SDK error carries, e.g. an unparseable answer. */
+function usageFromError(error: unknown): LanguageModelUsage | undefined {
+  if (typeof error !== "object" || error === null) return undefined;
+  return (error as { usage?: LanguageModelUsage }).usage;
+}
+
+/** Ledger row for one request that was sent. Token counts only, never text. */
+async function recordRequest(
+  usage: LanguageModelUsage | undefined,
+  outcome: UsageOutcome,
+): Promise<void> {
+  await recordUsage({
+    provider: "deepseek",
+    outcome,
+    model: env.deepseekModel(),
+    // `inputTokens` is the total, cache reads included.
+    inputTokens: usage?.inputTokens ?? 0,
+    cachedInputTokens: usage?.inputTokenDetails?.cacheReadTokens ?? 0,
+    outputTokens: usage?.outputTokens ?? 0,
   });
 }
 
@@ -139,9 +193,15 @@ export async function generateJson<T>(input: {
       ? timeoutSignal
       : AbortSignal.any([input.signal, timeoutSignal]);
 
+  let sent = false;
+  let usage: LanguageModelUsage | undefined;
+  let outcome: UsageOutcome = "error";
+
   try {
+    const languageModel = model();
+    sent = !abortSignal.aborted;
     const result = await generateText({
-      model: model(),
+      model: languageModel,
       instructions: input.instructions,
       prompt: input.prompt,
       output: Output.object({ schema: input.schema }),
@@ -150,9 +210,109 @@ export async function generateJson<T>(input: {
       abortSignal,
     });
 
-    return input.schema.parse(result.output);
+    // Read before `output`, which throws when the answer is unusable.
+    usage = result.usage;
+    const value = input.schema.parse(result.output);
+    outcome = "ok";
+    return value;
+  } catch (error) {
+    usage ??= usageFromError(error);
+    throw toAiError(error, timeoutSignal);
+  } finally {
+    if (sent) await recordRequest(usage, outcome);
+  }
+}
+
+const DEFAULT_MAX_STEPS = 6;
+const DEFAULT_TOOLS_TIMEOUT_MS = 50_000;
+
+/**
+ * Answers a conversation with tool calling. Each model step is one paid request
+ * and gets its own ledger row as it finishes, so a later failure keeps the
+ * earlier ones. The last step may not call tools, so it ends in text.
+ */
+export async function generateWithTools(input: {
+  instructions: string;
+  messages: ModelMessage[];
+  tools: ToolSet;
+  maxSteps?: number;
+  temperature?: number;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+  /** Turns reasoning off, so reasoning tokens cannot use up the output cap. */
+  disableThinking?: boolean;
+  /** Output token ceiling of each step. */
+  maxOutputTokens?: number;
+  /** A step whose instructions and messages are larger is never sent. */
+  maxInputBytes?: number;
+  /** Called with each finished step's token usage. */
+  onUsage?: (usage: LanguageModelUsage) => void;
+}): Promise<string> {
+  const maxSteps = input.maxSteps ?? DEFAULT_MAX_STEPS;
+  const timeoutSignal = AbortSignal.timeout(
+    input.timeoutMs ?? DEFAULT_TOOLS_TIMEOUT_MS,
+  );
+  const abortSignal =
+    input.signal === undefined
+      ? timeoutSignal
+      : AbortSignal.any([input.signal, timeoutSignal]);
+
+  /** A request was sent and its step has not been recorded yet. */
+  let pending = false;
+  let pendingUsage: LanguageModelUsage | undefined;
+
+  try {
+    const result = await generateText({
+      model: model(),
+      instructions: input.instructions,
+      messages: input.messages,
+      tools: input.tools,
+      stopWhen: isStepCount(maxSteps),
+      prepareStep: ({ stepNumber, messages }) => {
+        if (
+          input.maxInputBytes !== undefined &&
+          Buffer.byteLength(input.instructions + JSON.stringify(messages)) >
+            input.maxInputBytes
+        ) {
+          throw new AiProviderError(
+            "invalid_response",
+            "The request grew past its size limit",
+          );
+        }
+        return stepNumber >= maxSteps - 1 ? { toolChoice: "none" } : undefined;
+      },
+      maxOutputTokens: input.maxOutputTokens,
+      providerOptions: input.disableThinking
+        ? { deepseek: { thinking: { type: "disabled" } } }
+        : undefined,
+      temperature: input.temperature ?? 0,
+      maxRetries: 0,
+      abortSignal,
+      onLanguageModelCallStart: () => {
+        pending = !abortSignal.aborted;
+        pendingUsage = undefined;
+      },
+      onLanguageModelCallEnd: (event) => {
+        pendingUsage = event.usage;
+      },
+      onStepEnd: async (step) => {
+        pending = false;
+        input.onUsage?.(step.usage);
+        await recordRequest(step.usage, "ok");
+      },
+    });
+
+    if (result.text.trim() === "") {
+      throw new AiProviderError(
+        "invalid_response",
+        "DeepSeek returned an empty answer",
+      );
+    }
+    return result.text;
   } catch (error) {
     throw toAiError(error, timeoutSignal);
+  } finally {
+    if (pending) await recordRequest(pendingUsage, "error");
   }
 }
 
@@ -172,9 +332,15 @@ export async function generatePlainText(input: {
       ? timeoutSignal
       : AbortSignal.any([input.signal, timeoutSignal]);
 
+  let sent = false;
+  let usage: LanguageModelUsage | undefined;
+  let outcome: UsageOutcome = "error";
+
   try {
+    const languageModel = model();
+    sent = !abortSignal.aborted;
     const result = await generateText({
-      model: model(),
+      model: languageModel,
       instructions: input.instructions,
       prompt: input.prompt,
       temperature: input.temperature ?? 0.4,
@@ -182,8 +348,13 @@ export async function generatePlainText(input: {
       abortSignal,
     });
 
+    usage = result.usage;
+    outcome = "ok";
     return result.text;
   } catch (error) {
+    usage ??= usageFromError(error);
     throw toAiError(error, timeoutSignal);
+  } finally {
+    if (sent) await recordRequest(usage, outcome);
   }
 }

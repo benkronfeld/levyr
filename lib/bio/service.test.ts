@@ -22,6 +22,7 @@ import { generatePlainText, isDeepseekConfigured } from "@/lib/ai/deepseek";
 import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
 import { getCompany, saveCompanyBio } from "@/lib/supabase/companies";
 import { getLead, saveLeadBio } from "@/lib/supabase/leads";
+import { currentUsageFeature } from "@/lib/usage/context";
 import type { CompanyRow } from "@/lib/companies/types";
 import type { LeadRow } from "@/lib/leads/types";
 
@@ -37,10 +38,6 @@ const COMPANY_ID = "22222222-2222-4222-8222-222222222222";
 
 const PERSON_SENTENCES =
   "Jane Doe is the founder of Acme Robotics. Acme Robotics builds warehouse automation for manufacturers. She previously led engineering at Northwind Systems.";
-
-/** The same facts in a different order, so a regenerate is distinguishable. */
-const FRESH_SENTENCES =
-  "Acme Robotics builds warehouse automation for manufacturers. Jane Doe is the founder of Acme Robotics. She previously led engineering at Northwind Systems.";
 
 const RESULTS = [
   {
@@ -60,6 +57,7 @@ function lead(overrides: Partial<LeadRow> = {}): LeadRow {
     company: "Acme Robotics",
     job_title: "Founder",
     location: null,
+    phone: null,
     priority: null,
     created_at: "2026-11-23T12:00:00.000Z",
     bio: null,
@@ -75,6 +73,8 @@ function company(overrides: Partial<CompanyRow> = {}): CompanyRow {
     name: "Acme Robotics",
     website: "https://www.acme.com/about",
     location: "Boston, MA",
+    industry: null,
+    linkedin_url: null,
     size: "10-50",
     created_at: "2026-11-23T12:00:00.000Z",
     bio: null,
@@ -128,37 +128,6 @@ describe("generateLeadBio", () => {
     });
     expect(searchTavily).not.toHaveBeenCalled();
     expect(generatePlainText).not.toHaveBeenCalled();
-  });
-
-  it("regenerates a stored bio when asked", async () => {
-    vi.mocked(getLead).mockResolvedValue(lead({ bio: "Cached bio." }));
-    vi.mocked(generatePlainText).mockResolvedValue(FRESH_SENTENCES);
-
-    await expect(
-      generateLeadBio(LEAD_ID, { regenerate: true }),
-    ).resolves.toEqual({
-      bio: FRESH_SENTENCES,
-      sources: ["https://acme.com/jane"],
-      reason: null,
-    });
-    expect(searchTavily).toHaveBeenCalledOnce();
-    expect(saveLeadBio).toHaveBeenCalledWith(LEAD_ID, FRESH_SENTENCES, [
-      "https://acme.com/jane",
-    ]);
-  });
-
-  it("leaves a stored bio in place when a regeneration fails", async () => {
-    vi.mocked(getLead).mockResolvedValue(lead({ bio: "Cached bio." }));
-    vi.mocked(searchTavily).mockRejectedValue(new Error("down"));
-
-    await expect(
-      generateLeadBio(LEAD_ID, { regenerate: true }),
-    ).resolves.toEqual({
-      bio: null,
-      sources: [],
-      reason: "search_failed",
-    });
-    expect(saveLeadBio).not.toHaveBeenCalled();
   });
 
   it("searches with the company, generates, and caches the bio", async () => {
@@ -321,19 +290,6 @@ describe("generateCompanyBio", () => {
     expect(searchTavily).not.toHaveBeenCalled();
   });
 
-  it("regenerates a stored company bio when asked", async () => {
-    vi.mocked(getCompany).mockResolvedValue(
-      company({ bio: "Cached company bio." }),
-    );
-    vi.mocked(generatePlainText).mockResolvedValue(FRESH_SENTENCES);
-
-    await expect(
-      generateCompanyBio(COMPANY_ID, { regenerate: true }),
-    ).resolves.toMatchObject({ bio: FRESH_SENTENCES });
-    expect(searchTavily).toHaveBeenCalledOnce();
-    expect(saveCompanyBio).toHaveBeenCalledOnce();
-  });
-
   it("returns the bio even when the cache write fails", async () => {
     vi.mocked(getCompany).mockResolvedValue(company());
     vi.mocked(saveCompanyBio).mockRejectedValue(new Error("db down"));
@@ -358,4 +314,36 @@ describe("generateCompanyBio", () => {
       code: "company_not_found",
     });
   });
+});
+
+describe("bio usage attribution", () => {
+  it.each([
+    ["lead_bio", () => generateLeadBio(LEAD_ID)],
+    ["company_bio", () => generateCompanyBio(COMPANY_ID)],
+  ])(
+    "attributes the search, the bio, and the shorten call to %s",
+    async (feature, generate) => {
+      const seen: string[] = [];
+      // Over the length limit, so the shorten call in adjust.ts runs too.
+      const long = PERSON_SENTENCES.replace(
+        "Northwind Systems.",
+        `Northwind Systems ${"and Northwind Systems ".repeat(15)}.`,
+      );
+      vi.mocked(getLead).mockResolvedValue(lead());
+      vi.mocked(getCompany).mockResolvedValue(company());
+      vi.mocked(searchTavily).mockImplementation(async () => {
+        seen.push(currentUsageFeature());
+        return { results: [{ ...RESULTS[0], content: long }] };
+      });
+      vi.mocked(generatePlainText).mockImplementation(async () => {
+        seen.push(currentUsageFeature());
+        return long;
+      });
+
+      await generate();
+
+      expect(generatePlainText).toHaveBeenCalledTimes(2);
+      expect(seen).toEqual([feature, feature, feature]);
+    },
+  );
 });

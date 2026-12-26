@@ -274,14 +274,14 @@ describe("validateSteps", () => {
     }
   });
 
-  it("rejects more than 20 steps", () => {
-    const steps = Array.from({ length: 21 }, (_, index) =>
+  it("rejects more than one intro and three follow-ups", () => {
+    const steps = Array.from({ length: 5 }, (_, index) =>
       templateStep(index),
     );
     const result = validateSteps(steps);
 
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.errors).toContain("Use 20 steps or fewer.");
+    if (!result.ok) expect(result.errors).toContain("Use one intro and up to 3 follow-ups.");
   });
 
   it("normalizes the successful result", () => {

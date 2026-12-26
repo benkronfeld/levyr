@@ -33,7 +33,7 @@ export async function GET(): Promise<Response> {
 
 /**
  * POST /api/sequences — creates a draft. The settings schema defaults the
- * mailbox, window, timezone, and opt-out flag, so `{ name }` is a valid body
+ * mailbox, window, and timezone, so `{ name }` is a valid body
  * for the wizard's first stage.
  */
 export async function POST(request: Request): Promise<Response> {

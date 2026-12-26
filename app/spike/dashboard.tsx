@@ -236,8 +236,6 @@ function kindBadgeClass(kind: string): string {
       return `${base} bg-emerald-200 text-black`;
     case "bounce":
       return `${base} bg-red-200 text-black`;
-    case "unsubscribe":
-      return `${base} bg-amber-200 text-black`;
     default:
       return `${base} bg-muted text-foreground`;
   }

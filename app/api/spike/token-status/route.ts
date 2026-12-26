@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { apiOwnerGate } from "@/lib/api/owner";
 import { TokenCipherError } from "@/lib/crypto/token-cipher";
 import { isInvalidGrant } from "@/lib/gmail/errors";
 import { forceMailboxRefresh } from "@/lib/spike/access";
@@ -19,6 +20,9 @@ function tokenAgeDays(issuedAt: string, now: number): number {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const denied = await apiOwnerGate();
+  if (denied !== null) return denied;
+
   if (!(await isSpikeUnlocked())) return lockedResponse();
 
   const url = new URL(request.url);

@@ -78,7 +78,10 @@ describe("matchEnrollment", () => {
 
   it("matches when the snippet contains the lead email", () => {
     const hit = matchEnrollment(
-      input({ snippet: "Your message to lead@example.com could not be delivered" }),
+      input({
+        kind: "bounce",
+        snippet: "Your message to lead@example.com could not be delivered",
+      }),
       [candidate()],
     );
     expect(hit?.messageId).toBe("message-1");
@@ -90,6 +93,28 @@ describe("matchEnrollment", () => {
       [candidate({ renderedSubject: "Quick question" })],
     );
     expect(hit?.messageId).toBe("message-1");
+  });
+
+  it("never guesses a replying contact from the snippet or a bare subject", () => {
+    const hit = matchEnrollment(
+      input({
+        senderEmail: "someone@elsewhere.test",
+        snippet: "Have you tried lead@example.com?",
+        subject: "Re: Quick question",
+      }),
+      [candidate()],
+    );
+    expect(hit).toBeNull();
+  });
+
+  it("needs one lead with that subject at the sender's domain", () => {
+    const colleagues = [candidate(), candidate({ leadEmail: "other@example.com" })];
+    expect(matchEnrollment(input({ subject: "Re: Quick question" }), colleagues)).toBeNull();
+    expect(
+      matchEnrollment(input({ senderEmail: "x@gmail.com", subject: "Re: Quick question" }), [
+        candidate({ leadEmail: "lead@gmail.com" }),
+      ]),
+    ).toBeNull();
   });
 
   it("prefers the newest sentAt within a rule", () => {

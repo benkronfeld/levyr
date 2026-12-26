@@ -21,7 +21,6 @@ import type { UnresolvedAttribute } from "@/lib/templates/types";
 
 import { readJson, readSequencePreview, stepLabel } from "./wizard-utils";
 
-
 const GENERIC_ERROR = "Something went wrong. Try again.";
 
 /** How long typing must pause before a per-recipient edit is saved. */
@@ -149,7 +148,7 @@ export function PreviewStage({ sequenceId, leadIds }: PreviewStageProps) {
       {state.status === "loading" ? (
         <div
           role="status"
-          className="flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-6 text-sm text-muted-foreground"
+          className="flex items-center gap-2 py-6 text-sm text-muted-foreground"
         >
           <Loader2Icon aria-hidden="true" className="size-4 animate-spin" />
           Rendering previews…
@@ -197,9 +196,8 @@ export function PreviewStage({ sequenceId, leadIds }: PreviewStageProps) {
           ) : null}
 
           {leads.length === 0 ? (
-            <p className="rounded-lg border border-border bg-card px-4 py-6 text-sm text-muted-foreground">
-              No previews were rendered. Check that the sequence has steps and
-              the audience has selected leads.
+            <p className="py-6 text-sm text-muted-foreground">
+              No previews were rendered.
             </p>
           ) : (
             <>
@@ -218,8 +216,8 @@ export function PreviewStage({ sequenceId, leadIds }: PreviewStageProps) {
                       onClick={() => setActiveLeadId(lead.id)}
                       className={
                         isActive
-                          ? "shrink-0 rounded-sm border border-brand bg-brand-soft px-3 py-1.5 text-left text-sm text-black"
-                          : "shrink-0 rounded-sm border border-border bg-card px-3 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent"
+                          ? "w-48 shrink-0 rounded-sm border border-brand px-3 py-1.5 text-left text-sm text-foreground"
+                          : "w-48 shrink-0 rounded-sm border border-border bg-card px-3 py-1.5 text-left text-sm text-muted-foreground hover:text-foreground"
                       }
                     >
                       <span className="block max-w-48 truncate font-medium">
@@ -236,7 +234,7 @@ export function PreviewStage({ sequenceId, leadIds }: PreviewStageProps) {
               {activeLead !== null ? (
                 <div className="flex flex-col gap-4">
                   {steps.length === 0 ? (
-                    <p className="rounded-lg border border-border bg-card px-4 py-6 text-sm text-muted-foreground">
+                    <p className="py-6 text-sm text-muted-foreground">
                       No steps saved yet.
                     </p>
                   ) : (

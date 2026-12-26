@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { apiOwnerGate } from "@/lib/api/owner";
 import { GmailApiError } from "@/lib/gmail/errors";
 import { checkMailbox, MailboxCheckError } from "@/lib/spike/check-mailbox";
 import { isSpikeUnlocked, lockedResponse } from "@/lib/spike/guard";
@@ -16,6 +17,9 @@ const NO_STORE = { "cache-control": "no-store" } as const;
  */
 export async function GET(request: Request): Promise<Response> {
   try {
+    const denied = await apiOwnerGate();
+    if (denied !== null) return denied;
+
     if (!(await isSpikeUnlocked())) return lockedResponse();
 
     const parsed = mailboxIdSchema.safeParse({

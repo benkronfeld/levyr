@@ -111,6 +111,7 @@ describe("suggestCsvMapping", () => {
       company: 3,
       job_title: 4,
       location: null,
+      phone: null,
     });
   });
 
@@ -127,6 +128,7 @@ describe("suggestCsvMapping", () => {
       company: 3,
       job_title: 4,
       location: null,
+      phone: null,
     });
   });
 
@@ -140,6 +142,7 @@ describe("suggestCsvMapping", () => {
       company: null,
       job_title: null,
       location: 1,
+      phone: null,
     });
   });
 
@@ -153,6 +156,8 @@ describe("suggestCsvMapping", () => {
       name: 0,
       website: 1,
       location: 2,
+      industry: null,
+      linkedin_url: null,
       size: 3,
       tags: 4,
     });
@@ -166,6 +171,7 @@ describe("suggestCsvMapping", () => {
       company: null,
       job_title: null,
       location: null,
+      phone: null,
     });
   });
 

@@ -2,6 +2,8 @@ import "server-only";
 
 import { env } from "@/lib/env";
 import { ProviderError, requestJson } from "@/lib/providers/http";
+import { recordUsage } from "@/lib/usage/record";
+import type { UsageOutcome } from "@/lib/usage/types";
 
 import type {
   EmailFinderInput,
@@ -143,31 +145,43 @@ export const generectEmailFinder: EmailFinderProvider = {
       );
     }
 
-    const response = await requestJson<unknown>({
-      provider: "generect",
-      url: GENERECT_FIND_URL,
-      method: "POST",
-      headers: { authorization: `Token ${generectKey()}` },
-      body,
-      timeoutMs: GENERECT_TIMEOUT_MS,
-      classifyStatus: (status) =>
-        status === 402 ? "insufficient_funds" : null,
-      errorDetail: (parsed) => generectErrorDetail(parsed),
-    });
+    // Read before the request: a missing key sends nothing and records nothing.
+    const key = generectKey();
+    let outcome: UsageOutcome = "error";
 
-    const metaError = generectMetaError(response);
-    if (metaError !== null) {
-      throw new ProviderError(
-        "generect",
-        "unavailable",
-        "Generect returned an error result",
-        { detail: metaError },
-      );
+    try {
+      const response = await requestJson<unknown>({
+        provider: "generect",
+        url: GENERECT_FIND_URL,
+        method: "POST",
+        headers: { authorization: `Token ${key}` },
+        body,
+        timeoutMs: GENERECT_TIMEOUT_MS,
+        classifyStatus: (status) =>
+          status === 402 ? "insufficient_funds" : null,
+        errorDetail: (parsed) => generectErrorDetail(parsed),
+      });
+
+      const metaError = generectMetaError(response);
+      if (metaError !== null) {
+        throw new ProviderError(
+          "generect",
+          "unavailable",
+          "Generect returned an error result",
+          { detail: metaError },
+        );
+      }
+
+      const found = parseGenerectFinderResponse(response);
+      outcome = found.email === null ? "not_found" : "ok";
+      return { ...found, domain: input.domain ?? null };
+    } catch (error) {
+      if (error instanceof ProviderError && error.kind === "no_result") {
+        outcome = "not_found";
+      }
+      throw error;
+    } finally {
+      await recordUsage({ provider: "generect", outcome });
     }
-
-    return {
-      ...parseGenerectFinderResponse(response),
-      domain: input.domain ?? null,
-    };
   },
 };

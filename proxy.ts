@@ -6,6 +6,8 @@ import {
 } from "next/server";
 
 import { isOwnerEmail } from "@/lib/auth/owner";
+import { isSessionExpired } from "@/lib/auth/session";
+import { isDemo } from "@/lib/demo/mode";
 import { env } from "@/lib/env";
 import { supabaseCookieOptions } from "@/lib/supabase/cookie-options";
 
@@ -22,7 +24,7 @@ const PUBLIC_PAGES = new Set(["/login", "/login/"]);
 // Endpoints that authenticate with their own mechanism (CRON_SECRET, OAuth
 // state, or signed tracking tokens) and must not touch SSR auth cookies.
 const PUBLIC_API_EXACT = new Set(["/api/mailboxes/callback"]);
-const PUBLIC_API_PREFIXES = ["/api/cron", "/api/t/o", "/u"];
+const PUBLIC_API_PREFIXES = ["/api/cron", "/api/t/o"];
 
 function isPathOrChild(pathname: string, base: string): boolean {
   return pathname === base || pathname.startsWith(`${base}/`);
@@ -39,6 +41,11 @@ function isPublicPage(pathname: string): boolean {
   return PUBLIC_PAGES.has(pathname);
 }
 
+/** Old opt-out links in delivered mail; a static page with no session. */
+function isOptOutPath(pathname: string): boolean {
+  return pathname.startsWith("/u/");
+}
+
 function isApiPath(pathname: string): boolean {
   return pathname === "/api" || pathname.startsWith("/api/");
 }
@@ -50,6 +57,65 @@ function configuredOwnerEmail(): string | null {
     console.error("proxy: OWNER_EMAIL is not configured; denying access.");
     return null;
   }
+}
+
+// Public demo (M13): deny by default. Only what is listed here is reachable.
+const DEMO_APP_PAGES = [
+  /^\/(?:dashboard|leads|leads\/companies)$/,
+  // Also covers /sequences/new, inbox, queue and templates.
+  /^\/sequences(?:\/[^/]+(?:\/(?:edit|performance|engagement))?)?$/,
+  /^\/sequences\/templates\/[^/]+$/,
+  /^\/settings(?:\/(?:defaults|usage))?$/,
+];
+const DEMO_API = new Map([
+  ["/api/demo/credit", "GET"],
+  ["/api/demo/chat", "POST"],
+]);
+
+/** Paths the first matcher entry skips; see `config` below. */
+const STATIC_PATH =
+  /\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|txt|xml|woff|woff2|ttf|otf)$/i;
+
+function demoRedirect(request: NextRequest, path: string): NextResponse {
+  const redirect = NextResponse.redirect(new URL(path, request.url), 307);
+  redirect.headers.set("cache-control", "no-store");
+  return redirect;
+}
+
+function demoRefusal(status: number, error: string): NextResponse {
+  return NextResponse.json(
+    { error },
+    { status, headers: { "cache-control": "no-store" } },
+  );
+}
+
+/** Never touches Supabase: the demo has no access to production. */
+function demoProxy(request: NextRequest): NextResponse {
+  const { pathname } = request.nextUrl;
+  const { method } = request;
+  const isRead = method === "GET" || method === "HEAD";
+
+  if (isApiPath(pathname)) {
+    if (DEMO_API.get(pathname) !== method) {
+      return demoRefusal(403, "demo_unavailable");
+    }
+    return NextResponse.next();
+  }
+
+  // Non-GET page requests are Server Actions, which write to production.
+  if (isRead) {
+    if (["/", "/login", "/demo"].includes(pathname)) {
+      return demoRedirect(request, "/dashboard");
+    }
+    if (DEMO_APP_PAGES.some((page) => page.test(pathname))) {
+      return NextResponse.next();
+    }
+  }
+
+  return new NextResponse("Not found", {
+    status: 404,
+    headers: { "cache-control": "no-store" },
+  });
 }
 
 /**
@@ -76,7 +142,12 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
 
   const { pathname, search } = request.nextUrl;
 
-  if (isPublicApiPath(pathname)) {
+  if (isDemo()) return demoProxy(request);
+
+  // Only the demo needs the extra matcher entries; production passes these on.
+  if (STATIC_PATH.test(pathname)) return NextResponse.next();
+
+  if (isPublicApiPath(pathname) || isOptOutPath(pathname)) {
     return NextResponse.next();
   }
 
@@ -116,7 +187,21 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     // getUser() validates the token with the Auth server; never rely on the
     // unverified cookie contents here.
     const { data, error } = await supabase.auth.getUser();
-    if (error === null) email = data.user?.email ?? null;
+    if (error === null && data.user !== null) {
+      // Read only the access token; `getUser()` above already validated it.
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+
+      if (!isSessionExpired(accessToken, Date.now())) {
+        email = data.user.email ?? null;
+      } else if (!isPublicPage(pathname) || request.method === "GET") {
+        // Older than 12 hours: `email` stays null, so access is denied even if
+        // this fails. `signOut` rebuilds `response` through `setAll` with the
+        // cookie removals. A sign-in POST is skipped because these removals
+        // would override the new cookies set by the Server Action.
+        await supabase.auth.signOut({ scope: "local" });
+      }
+    }
   } catch (error) {
     console.error(
       "proxy: Supabase auth check failed:",
@@ -160,5 +245,9 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
 export const config = {
   matcher: [
     "/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|txt|xml|woff|woff2|ttf|otf)$).*)",
+    // For the demo: an id ending in ".png" must not slip past its allowlist.
+    "/api/:path*",
+    "/u/:path*",
+    { source: "/:path*", has: [{ type: "header", key: "next-action" }] },
   ],
 };

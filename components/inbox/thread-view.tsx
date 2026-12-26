@@ -5,13 +5,13 @@ import { formatMessageDate } from "@/lib/format/relative-time";
 import type { ThreadMessageView, ThreadView as ThreadViewData } from "@/lib/inbox/types";
 import { cn } from "@/lib/utils";
 
-import { EmailBody, OWN_MESSAGE_BACKGROUND } from "@/components/common/email-body";
+import { EmailBody } from "@/components/common/email-body";
 
 function ThreadSkeleton() {
   return (
     <div
       role="status"
-      className="rounded-lg border border-border bg-card p-4"
+      className="py-1"
     >
       <span className="sr-only">Loading conversation</span>
       <div className="h-4 w-1/2 animate-pulse rounded bg-secondary" />
@@ -36,14 +36,13 @@ function ThreadMessage({
 
   return (
     <li
+      // Same fill for both sides; the outline's shade tells them apart.
       className={cn(
-        "rounded-lg border px-4 py-4",
-        message.isOwn
-          ? "border-brand/25 bg-brand/5"
-          : "border-border bg-card",
+        "rounded-lg border bg-card px-4 py-4",
+        message.isOwn ? "border-brand/50" : "border-border",
       )}
     >
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <p className="min-w-0 truncate text-sm font-medium text-foreground">
           {message.from}
         </p>
@@ -55,11 +54,11 @@ function ThreadMessage({
           {dateLabel}
         </time>
       </div>
-      <EmailBody
-        html={message.html}
-        text={message.text}
-        background={message.isOwn ? OWN_MESSAGE_BACKGROUND : undefined}
-      />
+      <p className="mt-0.5 mb-3 text-xs break-words text-muted-foreground">
+        {message.to !== "" ? `to ${message.to}` : null}
+        {message.cc ? ` · cc ${message.cc}` : null}
+      </p>
+      <EmailBody html={message.html} text={message.text} />
     </li>
   );
 }
@@ -110,8 +109,8 @@ export function ThreadView({
       : (view.recipient.name ?? view.recipient.email);
 
   return (
-    <section className="overflow-hidden rounded-lg border border-border bg-card">
-      <header className="border-b border-border px-4 py-3">
+    <section>
+      <header className="border-b border-border pb-3">
         <h2 className="text-base font-medium text-foreground">{view.subject}</h2>
         <p className="mt-1 text-xs text-muted-foreground">
           {recipientLabel !== null ? `to ${recipientLabel} from ` : "from "}
@@ -119,7 +118,7 @@ export function ThreadView({
         </p>
       </header>
 
-      <ol className="flex flex-col gap-3 p-3">
+      <ol className="flex flex-col gap-3 pt-3">
         {view.messages.map((message) => (
           <ThreadMessage key={message.id} message={message} timeZone={timeZone} />
         ))}

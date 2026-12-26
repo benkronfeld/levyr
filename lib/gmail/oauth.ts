@@ -12,6 +12,12 @@ export const GMAIL_SCOPES: readonly string[] = Object.freeze([
   "https://www.googleapis.com/auth/gmail.readonly",
 ]);
 
+/**
+ * Requested for the account photo only. Not part of `GMAIL_SCOPES`, so a grant
+ * without it still connects the mailbox.
+ */
+export const PROFILE_SCOPE = "https://www.googleapis.com/auth/userinfo.profile";
+
 const AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -43,7 +49,7 @@ export function buildAuthUrl(input: {
   params.set("client_id", input.clientId);
   params.set("redirect_uri", input.redirectUri);
   params.set("response_type", "code");
-  params.set("scope", GMAIL_SCOPES.join(" "));
+  params.set("scope", [...GMAIL_SCOPES, PROFILE_SCOPE].join(" "));
   params.set("access_type", "offline");
   params.set("prompt", "consent select_account");
   params.set("include_granted_scopes", "true");

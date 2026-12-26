@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { apiOwnerGate } from "@/lib/api/owner";
 import {
   issueGateToken,
   secretsEqual,
@@ -62,6 +63,9 @@ async function attachGateCookie(response: NextResponse): Promise<NextResponse> {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const denied = await apiOwnerGate();
+  if (denied !== null) return denied;
+
   const ip = clientIp(request);
   if (rateLimited(ip)) {
     return NextResponse.json({ error: "rate_limited" }, { status: 429, headers: NO_STORE });

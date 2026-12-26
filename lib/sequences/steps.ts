@@ -7,6 +7,10 @@
  * per-step override, which the send renderer prefers over the template.
  */
 
+import {
+  FOLLOW_UP_LIMIT_MESSAGE,
+  SEQUENCE_MAX_STEPS,
+} from "@/lib/sequences/schema";
 import { hasTemplateBodyContent } from "@/lib/templates/body";
 
 export interface StepEditorValue {
@@ -87,12 +91,11 @@ export type StepsValidationResult =
   | { ok: true; steps: StepEditorValue[] }
   | { ok: false; errors: string[] };
 
-const MAX_STEPS = 20;
 const MAX_DAYS = 365;
 
 /**
  * Validates the editor's steps with the same rules as `sequenceStepsSchema`:
- * 1-20 steps, positions contiguous from 0, opener days 0, non-negative whole
+ * 1-4 steps, positions contiguous from 0, opener days 0, non-negative whole
  * days, and either a template id or a custom body with content. The opener
  * also needs a subject; a follow-up may leave it blank to reply in the
  * previous thread.
@@ -108,7 +111,7 @@ export function validateSteps(
   const errors: string[] = [];
 
   if (steps.length === 0) errors.push("Add at least one step.");
-  if (steps.length > MAX_STEPS) errors.push(`Use ${MAX_STEPS} steps or fewer.`);
+  if (steps.length > SEQUENCE_MAX_STEPS) errors.push(FOLLOW_UP_LIMIT_MESSAGE);
 
   steps.forEach((step, index) => {
     const label = `Step ${index + 1}`;

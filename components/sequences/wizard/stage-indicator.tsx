@@ -22,7 +22,7 @@ export function StageIndicator({ stage, onSelect }: StageIndicatorProps) {
 
   return (
     <nav
-      aria-label="Sequence wizard stages"
+      aria-label="Signal wizard stages"
       className="border-b border-border pb-3"
     >
       <ol className="flex items-center gap-1 overflow-x-auto pb-1">
@@ -48,7 +48,7 @@ export function StageIndicator({ stage, onSelect }: StageIndicatorProps) {
                   "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
                   isFuture
                     ? "cursor-not-allowed text-muted-foreground/80"
-                    : "text-muted-foreground hover:bg-accent",
+                    : "text-muted-foreground hover:text-foreground",
                   isCurrent && "text-foreground",
                 )}
               >

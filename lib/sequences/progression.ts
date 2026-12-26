@@ -8,7 +8,7 @@ import type { SequenceProgression } from "./types";
  * Fill percentage for each step segment of the progression bar.
  *
  * A finished sequence fills every segment. That matters for a run that ended
- * early: when every contact replied, bounced, or unsubscribed, the remaining
+ * early: when every contact replied or bounced, the remaining
  * steps' messages are cancelled and never counted, so the trailing segments
  * would otherwise stay empty and the bar would stop in the middle even though
  * nothing is left to send and the row reads Finished.

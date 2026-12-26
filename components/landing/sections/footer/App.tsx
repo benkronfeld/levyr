@@ -1,10 +1,10 @@
 import Image from "next/image";
 
+import { DEMO_URL } from "@/lib/landing/demo-url";
+
 const FOOTER_LINKS = [
-  { href: "#inside", label: "What it does" },
-  { href: "#how", label: "How it works" },
-  { href: "#stack", label: "Stack" },
   { href: "/login", label: "Sign in" },
+  ...(DEMO_URL ? [{ href: DEMO_URL, label: "Demo" }] : []),
 ];
 
 export default function Footer() {
@@ -30,7 +30,7 @@ export default function Footer() {
           </nav>
         </div>
         <div className="footer-bottom">
-          <p className="footer-copy">&copy; 2026 Levyr. Private outreach, in the open.</p>
+          <p className="footer-copy">&copy; 2026 Levyr. A private, single-user outreach tool.</p>
           <p className="footer-meta">Next.js, Supabase, and the Gmail API.</p>
         </div>
       </div>

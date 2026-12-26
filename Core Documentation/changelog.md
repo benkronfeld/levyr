@@ -6,6 +6,96 @@
 >
 > **Maintenance:** Append a new dated entry (newest first) for every notable change. Update existing entries only to correct facts. Routine refactors that change no behavior can be omitted.
 
+## 2026-12-26 — Review fixes: bounce block, opt-out links, LinkedIn links, logos
+- **Fixed:** a bounced address stays blocked after its signal is deleted (`bounced_addresses`, migration `20261226190000`); old `/u/...` links show a static page instead of the sign-in screen (nothing is recorded); accented LinkedIn profile links are accepted, an unchanged link no longer blocks editing a contact, and CSV import drops a bad link instead of the row; a company logo is kept when website search is not configured or the logo was chosen by hand.
+- **Note:** apply the migration before deploying this code.
+- **Where:** `lib/supabase/`, `lib/recovery/`, `app/u/`, `proxy.ts`, `lib/import/`, `components/leads/`, `lib/companies/`.
+
+## 2026-12-26 — Health page removed from the demo
+- **Changed:** the public demo has no Health page, link or banner; the real app is unchanged.
+- **Where:** `proxy.ts`, `components/app-shell/`, `app/(app)/`, `lib/demo/`.
+
+## 2026-12-26 — Layout pass on the signed-in app
+- **Changed:** Contacts and Companies loading placeholders match the loaded pages; signal detail has its back arrow beside the title; the mailbox button shortens to “Connect” on phones; slim dark scrollbars; long error text wraps.
+- **Where:** `app/(app)/leads/`, `components/{sequences,settings,common}/`, `app/globals.css`.
+
+## 2026-12-26 — M17 reliability and a full bug check (not deployed)
+- **Added:** tick/poll heartbeats, Settings → Health and a warning banner (demo included), invariant checks, email alerts, Gmail-checked recovery actions, fault-injection tests, and the reliability runbook.
+- **Fixed (sending and replies):** later and preflight-detected replies are recorded; a reply ends the lead's other active sequence; preflight checks every thread and holds the send when one cannot be read; the expired-cursor sweep covers 60 days; delay notices are not bounces; looser reply matching can no longer stop the wrong contact; in-flight sends count against the daily cap; a reply or bounce is no longer overwritten by `stopped`; long subjects fold.
+- **Fixed (security):** the Gmail OAuth callback requires the owner; the chatbox changes nothing in a message where it has read replies; website and logo fetches refuse private addresses on every hop; spike routes check the owner.
+- **Fixed (app):** manual row order in a list survives a reload; table edits survive background refreshes; the Add contact dialog no longer sticks; list move and rename are atomic; day start is correct where DST skips midnight.
+- **Migrations:** `20261226160000`, `20261226170000`, `20261226180000`, applied to the linked project on 2026-12-26.
+- **Where:** `lib/{health,recovery,engine,poll,spike,gmail,companies,supabase}`, `app/api/health`, `components/settings`.
+
+## 2026-12-26 — Layout consistency pass
+- **Changed:** Usage, template editor and greeting headers line up with other pages; back arrows sit on the content edge; template rows align with table cells and hide the date on phones; suggested questions and weekday boxes wrap evenly on phones; the Add dialog's footer and select match the rest. App and demo share these.
+- **Where:** `components/{settings,templates,dashboard,common,sequences,demo}/`, dashboard page and loading skeletons.
+
+## 2026-12-26 — Chat box and sidebar polish (not deployed)
+- **Changed:** the cycling placeholder alternates a request and a question, both before a chat and in its three follow-ups; saved chat names run to the sidebar's right margin, shortening only for the delete icon on hover.
+- **Fixed:** a scrollbar no longer flashes beside the suggested questions as they load. The demo gets the same.
+- **Where:** `components/dashboard/{chatbox,chat-list}.tsx`, `lib/chat/suggestions.ts`.
+
+## 2026-12-26 — Company LinkedIn; Autofill covers all fields but phone (not deployed)
+- **Added:** company LinkedIn page link (table, forms, popup, CSV, research, demo). Autofill now also sets contact priority (local rule from job title), company tags (existing tags only, when a source states them) and queues missing bios.
+- **Needs:** migration `20261226150000_company_linkedin_url.sql`, applied 2026-12-26. **Where:** `components/{companies,common,profile}`, `lib/{autofill,companies,supabase,demo}`.
+
+## 2026-12-26 — Larger email text in the app
+- **Changed:** the email editor and previews show 14px instead of 13px. Outgoing mail is unchanged and still carries no font size. The demo gets the same.
+- **Where:** `components/templates/template-composer.tsx`, `components/common/email-body.tsx`.
+
+## 2026-12-26 — Blank lines in saved email bodies
+- **Fixed:** the composer saves a blank line as `<div><br></div>` rather than an empty `<div>`, which has no height when shown or sent unformatted.
+- **Where:** `lib/email/gmail.ts`, `components/templates/template-composer.tsx`.
+
+## 2026-12-26 — No leading spaces in any contact or company box (not deployed)
+- **Fixed:** email and LinkedIn boxes are now text inputs, since the browser kept leading spaces on screen in email and url inputs; the company tag box follows the same rule.
+- **Where:** `components/{common,leads,tags}`.
+
+## 2026-12-26 — Bold in the email editor
+- **Fixed:** bold did not show in the composer: the app's body weight of 300 made `bolder` resolve to Arial's regular face. Editor lists and quotes now use Gmail's indents. The demo gets the same.
+- **Where:** `components/templates/template-composer.tsx`, `components/common/email-body.tsx`.
+
+## 2026-12-26 — Launch button rocket blast-off
+- **Changed:** on a successful launch the rocket rumbles, blasts out of its own slot and returns to the same spot; the button keeps one width so nothing shifts. No animation under reduced motion. The demo gets the same.
+- **Where:** `app/globals.css`, `components/sequences/wizard/settings-stage.tsx`.
+
+## 2026-12-26 — Company industry (not deployed)
+- **Added:** Industry on the Companies table (between Location and Size), in Add and Edit company, the company popup, CSV import and the demo. Find company, the records made for people's companies, autofill and a blank Add company research it. No backfill was run.
+- **Needs:** migration `20261226140000_company_industry.sql`, applied 2026-12-26. **Where:** `components/{companies,profile}`, `lib/{companies,autofill,supabase,demo}`.
+
+## 2026-12-26 — Popup headers (not deployed)
+- **Changed:** person and company popup avatars are as tall as the text beside them; priority sits before sending status; the company website is under its name. Sending status and Bio generated left the details.
+- **Where:** `components/{common/contact-profile-dialog,profile}`.
+
+## 2026-12-26 — Contact field order and locked formatting (not deployed)
+- **Changed:** contact fields run name, email, phone, company, job title, location, LinkedIn, priority. Fields cannot start with a space; phone is shaped as (123) 456-7890; LinkedIn must be a profile link; a website needs a domain ending. CSV rows that break these now fail.
+- **Where:** `lib/leads/{schema,format-input}.ts`, `lib/companies/schema.ts`, `components/{common,leads,companies,profile}`.
+
+## 2026-12-26 — Find and Add buttons; boxed CSV upload (not deployed)
+- **Changed:** Add lead/Add company are now Find contact/Find company; new hand-filled Add contact/Add company with Import CSV at the bottom; the header Import CSV button is gone; the CSV popup has a drop box and imports phone numbers. Demo included.
+- **Where:** `components/{common,leads,companies,import}`, `app/api/{leads,companies}/manual`, `lib/{leads,companies,import,demo}`.
+
+## 2026-12-26 — Contact phone number (not deployed)
+- **Added:** a hand-typed Phone Number on the People table (before LinkedIn), in Edit lead and in the person popup, whose left column is slightly tighter. Demo fixtures carry fictional numbers.
+- **Migration:** `20261226130000_lead_phone.sql`, applied 2026-12-26. **Where:** `components/{leads,profile}`, `lib/{leads,supabase,demo}`.
+
+## 2026-12-26 — Gmail's Message-ID is stored; interrupted sends are found (not deployed)
+- **Fixed:** Gmail replaces the `Message-ID` Levyr sets, so searching for it never found a sent email, and follow-ups referenced an id the recipient did not have. After a send Gmail's own id is read and stored; an interrupted send is found in Sent by recipient, subject, and time. Nothing is ever resent on a failed lookup. Rows sent earlier keep the old id.
+- **Where:** `lib/gmail/sent.ts`, `lib/engine/{send,reconcile}.ts`, `lib/inbox/reply-service.ts`, `lib/supabase/{messages,inbox}.ts`.
+
+## 2026-12-26 — Checked against a real Gmail message (not deployed)
+- **Changed:** a new email's header order matches one sent from Gmail; the sender-name lookup reads 50 recent sent messages and no longer remembers a miss.
+- **Where:** `lib/gmail/{mime,client}.ts`.
+
+## 2026-12-26 — Chat box safeguards
+- **Changed:** the chat answers only about saved data, keeps to professional information and declines harmful requests; the plainest cases are refused before any model call; emails, phone numbers and street addresses are removed from contact web research. The `create_company` chat tool was removed, since it searched the web for an unsaved company. The demo gets the same limits.
+- **Where:** `lib/chat/{safety,prompts,service,tools,actions}.ts`, `lib/demo/chat-service.ts`.
+
+## 2026-12-26 — Lead goal removed (not deployed)
+- **Removed:** the Goal field from Add lead, Edit lead, the person popup, the chatbox tools and the demo. The `leads.goal` column and its values remain, unused.
+- **Why:** a shorter popup left column. **Where:** `components/{leads,profile}`, `lib/{leads,chat,demo,supabase}`.
+
 ## Format
 
 ```
@@ -16,6 +106,161 @@
 ```
 
 ---
+
+## 2026-12-26 — Outgoing mail formatted like Gmail web (not deployed)
+- **Changed:** the Arial 14px wrapper is gone. Messages are `<div dir="ltr">` with one `<div>` per line, Gmail's signature and quote blocks, Gmail-style plain text, quoted-printable or unencoded parts, Gmail's header order, boundary, and local-time `Date`, and the display name in `From`. Follow-ups and Inbox replies quote the previous message; follow-up subjects start `Re:`. The composer and previews use Gmail's face and line spacing. Older `<p>` templates keep their blank lines.
+- **Why:** formatting that differs from Gmail marks a message as software-sent.
+- **Not verified:** no message has been sent or compared with a "Show original" from the owner's mailbox.
+- **Where:** `lib/email/`, `lib/engine/{send,render,signature}.ts`, `lib/gmail/{mime,client}.ts`, `lib/inbox/reply-service.ts`, `components/templates/template-composer.tsx`, [`docs/reference/gmail-format.md`](docs/reference/gmail-format.md). No migration.
+
+## 2026-12-26 — Inbox: Reply, Reply all, or one person (not deployed)
+- **Added:** when more than one other person is on a conversation, the composer offers Reply, Reply all, and each person alone, lists the exact To and Cc before sending, and each thread message shows its recipients. The server resolves the choice against the live thread and refuses if the recipients changed since they were shown. The demo gets the same, with an assistant on its newest reply.
+- **Why:** a contact's assistant was added to a thread and there was no way to choose who to answer.
+- **Where:** `lib/inbox/{recipients,reply-service,schema}.ts`, `components/inbox/`, `lib/gmail/{client,mime}.ts` (Cc), `lib/demo/`. No migration.
+
+## 2026-12-26 — No unsubscribe or suppressions; three follow-up limit (not deployed)
+- **Removed:** the opt-out link and `/u/<token>` page, unsubscribe reply detection, the suppression list and its API. An “unsubscribe” reply now counts as an ordinary reply and stops the sequence.
+- **Changed:** a sequence is one intro plus at most three follow-ups. Bounced addresses are blocked at audience and launch from send history. Settings has Sign out beside Connect mailbox.
+- **Why:** Ben does not send mass email.
+- **Where:** `lib/{engine,poll,sequences,gmail}`, settings UI, migration `20261226120000_follow_up_limit.sql` (applied to production 2026-12-26; code not yet deployed). The `suppression` and `optout_tokens` tables and `include_optout` column remain, unused.
+
+## 2026-12-25 — Chat follow-up suggestions, spacing, punctuation
+- **Changed:** once a conversation starts, the placeholder cycles three follow-ups for that chat (from the answering model call, with a local fallback); the space between a question and its answer (and between messages) doubled; chat answers carry no em dashes; “New chat” has no border. The demo gets the same.
+- **Where:** `components/dashboard/{chatbox,chat-list}.tsx`, `lib/chat/{suggestions,punctuation,prompts,service,schema}.ts`, `lib/demo/`.
+
+## 2026-12-25 — Sequences are now called Signals (not deployed)
+- **Changed:** every visible “sequence” now reads “signal”, and the All sequences page is titled Signals. The demo and chatbox get the same. Web addresses, code names, and database tables keep “sequence”.
+- **Where:** `app/`, `components/`, `lib/` wording only.
+
+## 2026-12-25 — Taller sequence chart (not deployed)
+- **Changed:** the All sequences chart is taller and sits further above the table. The demo gets the same.
+- **Where:** `components/sequences/{trend-chart,stats-panel}.tsx`, `app/(app)/sequences/loading.tsx`.
+
+## 2026-12-25 — Hover one bar at a time (not deployed)
+- **Changed:** hovering a bar on the All sequences chart shows that bar's number and dims the others, with no background highlight. Keyboard focus still reads all three. The demo gets the same.
+- **Where:** `components/sequences/trend-chart.tsx`.
+
+## 2026-12-25 — Figures and chart tied together (not deployed)
+- **Changed:** the All sequences chart adds an Opened bar (dark gray sent, light gray opened, white replied), and the figures carry the same colors. Contacts added is off the page, the figures spread across the left half, and the statistics have no box. The demo gets the same.
+- **Where:** `lib/dashboard/{types,stats}.ts`, `components/sequences/{trend-chart,stats-panel}.tsx`, `app/(app)/sequences/loading.tsx`.
+
+## 2026-12-25 — Animated trend chart and tighter figures (not deployed)
+- **Changed:** the All sequences chart animates between Week, Month, and Year, its “Sent and replied” heading is gone (the key stays), and the figures sit close together on the left. The demo gets the same.
+- **Where:** `components/sequences/{trend-chart,stats-panel}.tsx`, `app/(app)/sequences/loading.tsx`.
+
+## 2026-12-25 — Sliding period toggle (not deployed)
+- **Changed:** Week, Month, and Year on All sequences use the same sliding white rectangle as People and Companies. The demo gets the same.
+- **Where:** `lib/use-sliding-pill.ts`, `components/dashboard/period-controls.tsx`, `components/app-shell/sub-nav.tsx`.
+
+## 2026-12-25 — All sequences page sizes (not deployed)
+- **Changed:** the All sequences table offers 5, 10, or 20 per page (default 5) and remembers that choice separately. Other tables keep 25/50/100. The demo gets the same.
+- **Where:** `lib/pagination.ts`, `lib/pagination-preference-client.ts`, `components/common/`, `components/sequences/sequences-workspace.tsx`.
+
+## 2026-12-25 — Statistics open on Week (not deployed)
+- **Changed:** the All sequences statistics now open on Week instead of Month when the address names no period. The demo gets the same.
+- **Where:** `app/(app)/sequences/page.tsx`, `components/demo/outreach/sequences-page.tsx`.
+
+## 2026-12-25 — Chat box placeholders and thinking animation
+- **Changed:** the chat box placeholder cycles through six suggestions, sliding bottom to top; the first suggested question reads “Find founder contacts New York”; the thinking state is “Thinking...” under one gradient, without the separate bouncing dots. The demo gets the same.
+- **Where:** `components/dashboard/chatbox.tsx`, `app/globals.css`, `lib/demo/fixtures/chats.ts`.
+
+## 2026-12-25 — Demo reframed as a student's job search (not deployed)
+- **Changed:** the public demo's contacts, companies, lists, tags, goals, bios, templates, sequences, replies, and signature now tell one story: Ben Kronfeld, a Lehigh sophomore studying computer science and looking for startup internships, with contacts (all made up) at real startups. The conference list, investors, and investment firms are gone.
+- **Removed:** the demo's notice box and its Reset button.
+- **Added:** saved Dashboard chats in the demo, seeded with five sample conversations; new questions are kept until the page is reloaded.
+- **Changed:** reloading the demo now resets it; nothing is kept in browser storage.
+- **Where:** `lib/demo/fixtures/`, `lib/demo/handlers/chat.ts`, `components/demo/dashboard/`.
+
+## 2026-12-25 — Popup email history and automatic bios (not deployed)
+
+- **Changed:** People and Companies popups show email history on the right, and a company's contacts by company name. The manual company link and outreach totals are gone.
+- **Changed:** Bios are generated automatically on add and can no longer be regenerated. `scripts/backfill-bios.mjs` fills records without one.
+- **Where:** `components/profile/`, `lib/profile/`, `lib/bio/`, the add services and CSV import.
+
+## 2026-12-25 — Saved Dashboard chats
+- **Added:** A sidebar on the Dashboard listing saved chats, with new, reopen, and delete. Table `chats` and `GET /api/chats`, `GET|DELETE /api/chats/:id`.
+- **Changed:** Every section sidebar is now the same width (12.6rem); Settings was wider. Reverses the spec rule that chat history is not saved, at Ben’s request.
+- **Status:** Typecheck, lint, 1,686 tests, and build pass. Migration `20261225150000_chats.sql` is not applied; not browser-checked, deployed, or production-verified.
+- **Where:** `components/dashboard/{chatbox,chat-list}.tsx`, `components/app-shell/sub-nav.tsx`, `lib/chat/history.ts`, `lib/supabase/chats.ts`, `app/api/chats/`.
+
+## 2026-12-25 — Rolling stat periods, one-line stats, chatbox heading
+- **Changed:** the statistics periods are now Week (past 7 days), Month (past 30 days, default) and Year (this month and the 11 before), replacing calendar day/week/month; totals and chart cover the same window. The nine figures sit in one row. The chatbox has a “How can I help?” heading until a conversation starts.
+- **Where:** `lib/dashboard/`, `components/sequences/{stats-panel,trend-chart}.tsx`, `components/dashboard/{chatbox,period-controls}.tsx`, `lib/chat/tools.ts`.
+
+## 2026-12-25 — Outreach stats moved from the Dashboard to All sequences
+- **Changed:** the Dashboard is now the greeting and the chatbox, centered until a conversation starts. All sequences has one statistics panel: Day/Week/Month and mailbox filter, contacts added, sent, opened, replied, open and reply rate, active sequences, scheduled, sent today, and the trend chart. It opens on Month. The public demo matches.
+- **Removed:** the all-time Sent, Open rate and Reply rate totals above the table (per-sequence figures remain in the table).
+- **Why:** Ben's request; the stats above the chatbox looked cluttered. This differs from spec §1.5, which puts the stats on the Dashboard.
+- **Where:** `components/sequences/{stats-panel,trend-chart}.tsx`, `app/(app)/{dashboard,sequences}/`, `components/demo/`.
+
+## 2026-12-25 — Landing page reduced to nav, hero, and footer (not deployed)
+
+- **Removed:** every other section and the screenshots, by request.
+- **Changed:** **Demo** links to `https://demo.levyr.network` by default; `NEXT_PUBLIC_DEMO_URL` overrides it.
+- **Where:** `components/landing/`, `lib/landing/demo-url.ts`.
+
+## 2026-12-25 — M14 landing page built (not deployed)
+
+- **Changed:** The landing page describes the Version 1 features. The open-source, self-hosting, and "No dashboard" claims are gone.
+- **Added:** A **Demo** link beside every sign-in link, shown only when `NEXT_PUBLIC_DEMO_URL` is set at build time, and a screenshot section using the demo's fictional data. The screenshots are static and need retaking when those screens change.
+- **Status:** Lint, typecheck, 1,665 tests, and build pass; checked locally at desktop and phone widths.
+- **Where:** `components/landing/`, `lib/landing/demo-url.ts`, `public/landing/screens/`, `app/page.tsx`, `.env.example`.
+
+## 2026-12-25 — M13 public demo built (not deployed)
+
+- **Added:** `DEMO_MODE` build of the app with fictional data kept in the browser, simulated sending, $1 of AI credit per visitor under a global cap, and a read-only chat.
+- **Why:** friends and recruiters can try Levyr without any path to real data, mailboxes, or secrets.
+- **Status:** Typecheck, lint, 1,665 tests, and a demo-mode build pass; pages and actions checked locally. The demo store SQL has not been run, so credit and chat are untested.
+- **Where:** `lib/demo/`, `components/demo/`, `app/demo/`, `app/api/demo/`, `proxy.ts`, `supabase-demo/`, `scripts/demo/`, `docs/reference/demo-site.md`.
+
+## 2026-12-25 — M16 company links and larger profile popups built (migration not applied)
+
+- **Added:** A person can be linked to a company record; the company popup lists linked people. A name match is suggested and linked only on a click. The People and Companies popups are larger and show lists, record details, and outreach history.
+- **Unchanged:** The free-text `leads.company` is never written by linking.
+- **Status:** Typecheck, lint, and 1,665 tests pass. Migration not applied; not browser-checked, deployed, or production-verified.
+- **Where:** `supabase/migrations/20261225140000_lead_company_link.sql`, `lib/profile/`, `lib/supabase/profile.ts`, `app/api/{leads,companies}/[id]/`, `app/api/companies/options/`, `components/profile/`, spec §1.6 M16.
+
+## 2026-12-25 — Chatbox lead finder removed
+- **Removed:** finding and adding new leads from the chat (`find_leads`, `propose_leads`, the Confirm card).
+- **Changed:** requests for people are answered from saved contacts only. The one web search, `research_contact`, takes a saved contact's id and builds the query from that record.
+
+## 2026-12-25 — M15 agentic chatbox, merged into the Dashboard chat
+- **Changed:** The Dashboard chat now acts as well as answers: creates lists, adds or moves contacts, sets priority or goal, tags and adds companies, saves email drafts as templates, pauses a sequence, and searches the web for new leads. Proposed leads are added only on Confirm, through `POST /api/leads`. It has no send, launch, resume or delete tool. Compact input with thinking and typing animations.
+- **Why:** Ben's choice (2026-12-25): low-risk changes happen right away, risky ones need a click.
+- **Not done from the spec:** no undo, no saved history, no command shortcut.
+- **Where:** `lib/chat/actions.ts`, `components/dashboard/chatbox.tsx`. Built and tested locally; no live model run.
+
+## 2026-12-25 — M12 Dashboard and chatbox built
+- **Added:** `/dashboard`, the new post-sign-in home: today / this week / this month stats with a sent and replied trend, filterable by mailbox, and a read-only chatbox (`POST /api/chat`, DeepSeek tool calling over select-only queries). Opened, replied, and both rates describe the emails sent in the period.
+- **Status:** Typecheck, lint, 1,483 tests, and build pass. Stat queries matched independent counts and every chat tool read the real database. No live chat answer (api.deepseek.com resets the connection from this machine), not browser-checked, deployed, or production-verified.
+- **Where:** `app/(app)/dashboard/`, `components/dashboard/`, `lib/dashboard/`, `lib/chat/`, `lib/supabase/{dashboard,chat}.ts`, `app/api/chat/`, `generateWithTools` in `lib/ai/deepseek.ts`. No migration.
+
+## 2026-12-25 — M11 API usage built
+- **Added:** An `api_usage` ledger of every paid request (DeepSeek, Tavily, Generect, Hunter) with provider, feature, counts, and list price, and a read-only Settings > Usage page: month spend against $49, and by provider. There is no history or by-feature section; the feature is recorded in the ledger only. Tavily's 1,000 free monthly credits are subtracted when the figures are read. No prompt, name, address, or email content is stored.
+- **Status:** Typecheck, lint, tests, and build pass locally. Migration applied to the linked project; not browser-checked, deployed, or production-verified.
+- **Where:** `lib/usage/`, `lib/supabase/api-usage.ts`, the DeepSeek, Tavily, Generect, and Hunter adapters, `app/(app)/settings/usage/`, `components/settings/usage-workspace.tsx`, migration `20261225130000_api_usage.sql`
+
+## 2026-12-25 — M10 Queue and sequence totals built
+
+- **Added:** A read-only Queue page (`/sequences/queue`) listing every unsent message with why it has not sent, and totals above the All sequences table. No migration, API route, or scheduling change.
+- **Status:** Lint, typecheck, 1,397 tests, and build pass. Not browser-checked, deployed, or production-verified.
+- **Where:** `app/(app)/sequences/`, `components/sequences/`, `lib/sequences/queue*.ts`, `lib/supabase/{queue,sequence-stats}.ts`, `lib/engine/time-window.ts`, spec §1.6 M10.
+
+## 2026-12-25 — M8 branding, sign-in redesign, and 12-hour sessions built
+
+- **Added:** A session older than 12 hours must sign in again. The sign-in time is read from the access token's `amr` claim (`lib/auth/session.ts`), checked by `proxy.ts` and `getOwner()`; a missing claim counts as expired. An open tab shows a **Session ended** banner instead of redirecting, so a draft is not lost. A branded 404 page.
+- **Changed:** The sign-in page is a bare centered form. The opt-out page carries the Levyr mark. The browser theme color is `#121212`. The MIME boundary prefix and fallback Message-ID domain in the app code are now `levyr` (the SQL claim function's fallback is unchanged).
+- **Removed:** The landing page's school-logo marquee and its images, the unused iridescent border component, the direct `framer-motion` dependency, and unused announcement CSS.
+- **Limit:** The 12-hour rule is enforced by the app, not by Postgres RLS.
+- **Status:** Lint, typecheck, 1,370 tests, and build pass. Not deployed or production-verified, and the expiry has not been exercised with a real sign-in.
+- **Where:** `lib/auth/`, `proxy.ts`, `app/(auth)/`, `app/not-found.tsx`, `components/app-shell/inbox-unread.tsx`, `components/landing/`, spec §1.6 M8.
+
+## 2026-12-25 — M9 lead goal built (migration applied)
+
+- **Added:** An optional goal on a lead (for example: intern at a company, mentor, referral): an input in the Add lead dialog, editable in the Edit lead form, and a **Goal** row on the person profile card. It is a single line of at most 200 characters; blank is stored as null. `POST /api/leads` and `PATCH /api/leads/:id` accept an optional `goal`, and orphan adoption overwrites it.
+- **Scope:** The goal is not a People-table column and is not part of search, CSV import, autofill, or bio prompts. It is never sent to Tavily, DeepSeek, or Generect.
+- **Status:** Built and migration `20261225120000_lead_goal.sql` applied to the linked project (2026-12-25); the feature is **not production-verified**. Next: merge and deploy, then run production verification.
+- **Where:** `supabase/migrations/20261225120000_lead_goal.sql` (`leads.goal`), the lead schema, APIs, and dialogs, the contact profile card, spec §1.5, §1.6 M9, and §2.3.
 
 ## 2026-12-19 — Landing page hero refresh, school logo conveyor, and open-source date removed
 

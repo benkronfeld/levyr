@@ -6,19 +6,19 @@ import { Button } from "@/components/ui/button";
 interface TablePaginationProps {
   page: number;
   pageCount: number;
-  total: number;
   pageSize: number;
   onPageChange: (page: number) => void;
   onPageSizeChange: (pageSize: number) => void;
+  pageSizeOptions?: readonly number[];
 }
 
 export function TablePagination({
   page,
   pageCount,
-  total,
   pageSize,
   onPageChange,
   onPageSizeChange,
+  pageSizeOptions,
 }: TablePaginationProps) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
@@ -26,12 +26,13 @@ export function TablePagination({
         <PageSizeSelect
           pageSize={pageSize}
           onPageSizeChange={onPageSizeChange}
+          options={pageSizeOptions}
         />
         <p aria-live="polite" aria-atomic="true" className="tabular-nums">
-          Page {page} of {pageCount}, {total} total
+          Page {page} of {pageCount}
         </p>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="equal-row ml-auto items-center gap-2">
         <Button
           type="button"
           variant="outline"

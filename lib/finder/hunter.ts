@@ -2,6 +2,8 @@ import "server-only";
 
 import { env } from "@/lib/env";
 import { ProviderError, requestJson } from "@/lib/providers/http";
+import { recordUsage } from "@/lib/usage/record";
+import type { UsageOutcome } from "@/lib/usage/types";
 
 import type {
   EmailFinderInput,
@@ -125,21 +127,36 @@ export const hunterEmailFinder: EmailFinderProvider = {
         "A name, LinkedIn handle, or company is required",
       );
     }
-    const body = await requestJson<unknown>({
-      provider: "hunter",
-      url: `${HUNTER_FINDER_URL}?${params.toString()}`,
-      headers: { "x-api-key": hunterKey() },
-      timeoutMs: HUNTER_TIMEOUT_MS,
-      classifyStatus: (status, parsed) => {
-        if (status === 451) return "invalid_request";
-        if (status === 400 && hunterErrorId(parsed) === "invalid_domain") {
-          return "invalid_request";
-        }
-        return null;
-      },
-      errorDetail: (parsed) => hunterErrorId(parsed),
-    });
+    // Read before the request: a missing key sends nothing and records nothing.
+    const key = hunterKey();
+    let outcome: UsageOutcome = "error";
 
-    return parseHunterFinderResponse(body);
+    try {
+      const body = await requestJson<unknown>({
+        provider: "hunter",
+        url: `${HUNTER_FINDER_URL}?${params.toString()}`,
+        headers: { "x-api-key": key },
+        timeoutMs: HUNTER_TIMEOUT_MS,
+        classifyStatus: (status, parsed) => {
+          if (status === 451) return "invalid_request";
+          if (status === 400 && hunterErrorId(parsed) === "invalid_domain") {
+            return "invalid_request";
+          }
+          return null;
+        },
+        errorDetail: (parsed) => hunterErrorId(parsed),
+      });
+
+      const found = parseHunterFinderResponse(body);
+      outcome = found.email === null ? "not_found" : "ok";
+      return found;
+    } catch (error) {
+      if (error instanceof ProviderError && error.kind === "no_result") {
+        outcome = "not_found";
+      }
+      throw error;
+    } finally {
+      await recordUsage({ provider: "hunter", outcome });
+    }
   },
 };

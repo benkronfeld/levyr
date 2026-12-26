@@ -10,6 +10,7 @@ import {
   companyAutofillQuery,
   groundCompanyDomain,
   groundLinkedInUrl,
+  groundTags,
   groundLocation,
   groundSize,
   groundWebsite,
@@ -66,8 +67,16 @@ describe("missing fields", () => {
         location: null,
         email: null,
         linkedin_url: null,
+        priority: null,
       }),
-    ).toEqual(["job_title", "company", "location", "email", "linkedin_url"]);
+    ).toEqual([
+      "job_title",
+      "company",
+      "location",
+      "email",
+      "linkedin_url",
+      "priority",
+    ]);
   });
 
   it("keeps only the empty lead fields and treats blanks as empty", () => {
@@ -78,21 +87,59 @@ describe("missing fields", () => {
         location: "Boston, MA",
         email: "jane@acme.com",
         linkedin_url: null,
+        priority: "low",
       }),
     ).toEqual(["company", "linkedin_url"]);
   });
 
   it("lists every empty company field in display order", () => {
     expect(
-      missingCompanyFields({ website: null, location: "", size: null }),
-    ).toEqual(["website", "location", "size"]);
+      missingCompanyFields({
+        website: null,
+        location: "",
+        industry: null,
+        size: null,
+        linkedin_url: null,
+        tags: [],
+      }),
+    ).toEqual([
+      "website",
+      "location",
+      "industry",
+      "size",
+      "linkedin_url",
+      "tags",
+    ]);
     expect(
       missingCompanyFields({
         website: "https://acme.com",
         location: "Boston, MA",
+        industry: "Fintech",
         size: "51-200",
+        linkedin_url: "https://www.linkedin.com/company/acme",
+        tags: [{}],
       }),
     ).toEqual([]);
+  });
+});
+
+describe("groundTags", () => {
+  const tags = [{ name: "Robotics" }, { name: "Fintech" }];
+
+  it("keeps only existing tags the results state for this company", () => {
+    expect(
+      groundTags(
+        ["robotics", "Fintech", "Invented"],
+        tags,
+        RESULTS,
+        "Acme Robotics",
+      ),
+    ).toEqual([{ name: "Robotics" }]);
+  });
+
+  it("ignores a result that does not name the company", () => {
+    expect(groundTags(["Robotics"], tags, RESULTS, "Globex")).toEqual([]);
+    expect(groundTags(null, tags, RESULTS, "Acme Robotics")).toEqual([]);
   });
 });
 

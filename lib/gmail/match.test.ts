@@ -113,7 +113,7 @@ describe("matchSpike", () => {
   });
 
   it("ignores non reply/bounce kinds", () => {
-    expect(matchSpike(input({ kind: "unsubscribe", threadId: "thread-1" }), [spike()])).toBeNull();
+    expect(matchSpike(input({ kind: "ignore", threadId: "thread-1" }), [spike()])).toBeNull();
     expect(matchSpike(input({ kind: "own", threadId: "thread-1" }), [spike()])).toBeNull();
     expect(matchSpike(input({ kind: "ignore", threadId: "thread-1" }), [spike()])).toBeNull();
   });

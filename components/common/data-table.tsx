@@ -10,6 +10,8 @@ import {
   getCoreRowModel,
   useReactTable,
   type ColumnDef,
+  type RowData,
+  type TableMeta,
 } from "@tanstack/react-table";
 import { TablePagination } from "@/components/common/table-pagination";
 import { useRowReorder } from "@/components/common/use-row-reorder";
@@ -79,8 +81,78 @@ const SELECT_COLUMN_WIDTH = "3rem";
  */
 const FROZEN_EDGE_CLASS = "shadow-[inset_-1px_0_0_var(--border)]";
 
+declare module "@tanstack/react-table" {
+  interface TableMeta<TData extends RowData> {
+    selection?: DataTableSelection<TData>;
+  }
+}
+
+/** The leading checkbox column; its state comes from table meta. */
+function selectColumn<TData>(): ColumnDef<TData, unknown> {
+  const isSelectable = (
+    selection: DataTableSelection<TData>,
+    row: TData,
+  ) => selection.isRowSelectable?.(row) !== false;
+
+  return {
+    id: "__select",
+    enableSorting: false,
+    header: ({ table }) => {
+      const selection = table.options.meta?.selection;
+      if (selection === undefined) return null;
+      const rows = table
+        .getRowModel()
+        .rows.filter((row) => isSelectable(selection, row.original));
+      const selectedCount = rows.filter((row) =>
+        selection.selected.has(row.id),
+      ).length;
+      const allSelected = rows.length > 0 && selectedCount === rows.length;
+
+      return (
+        <Checkbox
+          aria-label="Select all rows on this page"
+          checked={
+            allSelected ? true : selectedCount > 0 ? "indeterminate" : false
+          }
+          disabled={rows.length === 0}
+          onCheckedChange={(checked) => {
+            const next = new Set(selection.selected);
+            for (const row of rows) {
+              if (checked === true) next.add(row.id);
+              else next.delete(row.id);
+            }
+            selection.onChange(next);
+          }}
+        />
+      );
+    },
+    cell: ({ row, table }) => {
+      const selection = table.options.meta?.selection;
+      if (selection === undefined) return null;
+      return (
+        <Checkbox
+          aria-label={`Select ${selection.getRowLabel(row.original)}`}
+          checked={selection.selected.has(row.id)}
+          disabled={!isSelectable(selection, row.original)}
+          onCheckedChange={(checked) => {
+            const next = new Set(selection.selected);
+            if (checked === true) next.add(row.id);
+            else next.delete(row.id);
+            selection.onChange(next);
+          }}
+        />
+      );
+    },
+  };
+}
+
 interface DataTableProps<TData> {
   columns: ColumnDef<TData, unknown>[];
+  /**
+   * What the cells need beyond their row (handlers, lookups). Cells read it
+   * from `table.options.meta`, which lets `columns` stay constant.
+   */
+  meta?: TableMeta<TData>;
   data: TData[];
   page: number;
   pageSize: number;
@@ -88,6 +160,8 @@ interface DataTableProps<TData> {
   onPageChange: (page: number) => void;
   /** Applies a new page size from the footer picker. */
   onPageSizeChange: (pageSize: number) => void;
+  /** Replaces the footer picker's shared sizes. */
+  pageSizeOptions?: readonly number[];
   emptyMessage: string;
   getRowId?: (row: TData) => string;
   /** When present, a leading checkbox column selects rows on this page. */
@@ -108,12 +182,14 @@ interface DataTableProps<TData> {
 
 export function DataTable<TData>({
   columns,
+  meta,
   data,
   page,
   pageSize,
   total,
   onPageChange,
   onPageSizeChange,
+  pageSizeOptions,
   emptyMessage,
   getRowId,
   selection,
@@ -137,66 +213,14 @@ export function DataTable<TData>({
     if (page > pageCount) onPageChange(pageCount);
   }, [page, pageCount, onPageChange]);
 
-  const allColumns = useMemo<ColumnDef<TData, unknown>[]>(() => {
-    const leading: ColumnDef<TData, unknown>[] = [];
-
-    if (selection !== undefined) {
-      const isSelectable = (row: TData) =>
-        selection.isRowSelectable?.(row) !== false;
-
-      const selectColumn: ColumnDef<TData, unknown> = {
-        id: "__select",
-        enableSorting: false,
-        header: ({ table }) => {
-          const rows = table
-            .getRowModel()
-            .rows.filter((row) => isSelectable(row.original));
-          const selectedCount = rows.filter((row) =>
-            selection.selected.has(row.id),
-          ).length;
-          const allSelected = rows.length > 0 && selectedCount === rows.length;
-
-          return (
-            <Checkbox
-              aria-label="Select all rows on this page"
-              checked={
-                allSelected ? true : selectedCount > 0 ? "indeterminate" : false
-              }
-              disabled={rows.length === 0}
-              onCheckedChange={(checked) => {
-                const next = new Set(selection.selected);
-                for (const row of rows) {
-                  if (checked === true) next.add(row.id);
-                  else next.delete(row.id);
-                }
-                selection.onChange(next);
-              }}
-            />
-          );
-        },
-        cell: ({ row }) => {
-          const selectable = isSelectable(row.original);
-          return (
-            <Checkbox
-              aria-label={`Select ${selection.getRowLabel(row.original)}`}
-              checked={selection.selected.has(row.id)}
-              disabled={!selectable}
-              onCheckedChange={(checked) => {
-                const next = new Set(selection.selected);
-                if (checked === true) next.add(row.id);
-                else next.delete(row.id);
-                selection.onChange(next);
-              }}
-            />
-          );
-        },
-      };
-
-      leading.push(selectColumn);
-    }
-
-    return leading.length === 0 ? columns : [...leading, ...columns];
-  }, [columns, selection]);
+  // Each cell function is rendered as a component type, so a column rebuilt on
+  // re-render remounts its cells. The selection object changes every render and
+  // is therefore read from table meta, not closed over here.
+  const hasSelection = selection !== undefined;
+  const allColumns = useMemo<ColumnDef<TData, unknown>[]>(
+    () => (hasSelection ? [selectColumn<TData>(), ...columns] : columns),
+    [columns, hasSelection],
+  );
 
   function isFrozenColumn(columnId: string): boolean {
     if (frozenColumn === undefined) return false;
@@ -266,6 +290,7 @@ export function DataTable<TData>({
     enableSorting: false,
     pageCount,
     state: { pagination },
+    meta: { ...meta, selection },
     getRowId: getRowId ? (row) => getRowId(row) : undefined,
   });
 
@@ -348,10 +373,10 @@ export function DataTable<TData>({
       <TablePagination
         page={currentPage}
         pageCount={pageCount}
-        total={total}
         pageSize={pageSize}
         onPageChange={onPageChange}
         onPageSizeChange={onPageSizeChange}
+        pageSizeOptions={pageSizeOptions}
       />
     </div>
   );

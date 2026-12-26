@@ -9,13 +9,22 @@
  *   2. In-Reply-To / References contains the sent RFC 822 Message-ID
  *   3. sender email equals the lead email
  *   4. any X-Failed-Recipients address equals the lead email
- *   5. the snippet contains the lead email
- *   6. normalized subject equality
+ *   5. bounces only: the snippet contains the lead email
+ *   6. normalized subject equality; for a reply, also the lead's company domain
+ *      and only one lead there with that subject
  */
 
+import { emailDomain } from "@/lib/email/domain";
 import { normalizeSubject } from "@/lib/gmail/match";
 
 import type { EnrollmentCandidate, MatchEnrollmentInput } from "./types";
+
+/** Domains shared by strangers, so sharing one says nothing about the sender. */
+export const PUBLIC_MAIL_DOMAINS: ReadonlySet<string> = new Set([
+  "gmail.com", "googlemail.com", "yahoo.com", "ymail.com", "outlook.com",
+  "hotmail.com", "live.com", "msn.com", "icloud.com", "me.com", "mac.com",
+  "proton.me", "protonmail.com", "aol.com", "gmx.com", "mail.com", "yandex.com",
+]);
 
 const EMAIL_TOKEN =
   /[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
@@ -63,8 +72,7 @@ export function matchEnrollment(
   // Only signals that can stop a sequence are matched.
   if (
     input.kind !== "reply" &&
-    input.kind !== "bounce" &&
-    input.kind !== "unsubscribe"
+    input.kind !== "bounce"
   ) {
     return null;
   }
@@ -107,6 +115,26 @@ export function matchEnrollment(
     if (hit) return hit;
   }
 
+  const subject = normalizeSubject(input.subject ?? "").toLowerCase();
+  const sameSubject = (candidate: EnrollmentCandidate) =>
+    subject !== "" &&
+    candidate.renderedSubject !== null &&
+    normalizeSubject(candidate.renderedSubject).toLowerCase() === subject;
+
+  // A guess from the text can stop the wrong contact, so a reply with no
+  // threading or address evidence needs the lead's own company domain and a
+  // subject only one lead there was sent.
+  if (input.kind === "reply") {
+    const domain = emailDomain(sender);
+    if (domain === null || PUBLIC_MAIL_DOMAINS.has(domain)) return null;
+    const hits = ordered.filter(
+      (candidate) =>
+        sameSubject(candidate) && emailDomain(candidate.leadEmail) === domain,
+    );
+    const leads = new Set(hits.map((candidate) => lower(candidate.leadEmail)));
+    return leads.size === 1 ? hits[0]! : null;
+  }
+
   // 5. The snippet quotes the address we wrote to.
   const snippet = (input.snippet ?? "").toLowerCase();
   if (snippet.trim() !== "") {
@@ -118,15 +146,5 @@ export function matchEnrollment(
   }
 
   // 6. Same normalized subject as a message we sent (case-insensitive).
-  const subject = normalizeSubject(input.subject ?? "").toLowerCase();
-  if (subject !== "") {
-    const hit = ordered.find(
-      (candidate) =>
-        candidate.renderedSubject !== null &&
-        normalizeSubject(candidate.renderedSubject).toLowerCase() === subject,
-    );
-    if (hit) return hit;
-  }
-
-  return null;
+  return ordered.find(sameSubject) ?? null;
 }

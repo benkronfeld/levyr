@@ -4,7 +4,7 @@
  *
  * Precedence, highest first:
  *   1. no usable email address                  -> `blocked` (excluded)
- *   2. suppressed email or exact suppressed domain -> `suppressed` (excluded)
+ *   2. address that has bounced before         -> `blocked` (excluded)
  *   3. lead already active in another sequence   -> `blocked`
  *   4. emailed in the last 30 days               -> `warned` (still selectable)
  *   5. otherwise                                 -> `included`
@@ -108,16 +108,8 @@ function classifyLead(
     return { bucket: "blocked", reason: "no_email" };
   }
 
-  if (signals.suppressedEmails.has(email)) {
-    return { bucket: "suppressed", reason: "suppressed_email" };
-  }
-
-  const domain = emailDomain(email);
-  if (
-    domain !== null &&
-    signals.suppressedDomains.has(domain.toLowerCase())
-  ) {
-    return { bucket: "suppressed", reason: "suppressed_domain" };
+  if (signals.bouncedEmails.has(email)) {
+    return { bucket: "blocked", reason: "bounced" };
   }
 
   // One active sequence per contact: a lead already being sequenced is not
@@ -140,8 +132,8 @@ function classifyLead(
 }
 
 /**
- * Classifies every candidate into exactly one bucket. Suppressed leads never
- * appear in `included` or `warned`; the four buckets partition the deduped
+ * Classifies every candidate into exactly one bucket. Bounced addresses never
+ * appear in `included` or `warned`; the three buckets partition the deduped
  * audience.
  */
 export function classifyAudience(
@@ -156,7 +148,6 @@ export function classifyAudience(
     included: [],
     warned: [],
     blocked: [],
-    suppressed: [],
   };
   const entries: AudienceEntry[] = [];
 
@@ -174,7 +165,6 @@ export function classifyAudience(
       included: buckets.included.length,
       warned: buckets.warned.length,
       blocked: buckets.blocked.length,
-      suppressed: buckets.suppressed.length,
     },
   };
 }

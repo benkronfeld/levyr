@@ -153,10 +153,10 @@ export function AudienceStage({
     <div className="flex flex-col gap-4">
       <section
         aria-labelledby="audience-leads-heading"
-        className="rounded-lg border border-border bg-card p-5"
+        className="py-1"
         aria-busy={classificationLoading}
       >
-        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div className="min-w-0">
             <h2
               id="audience-leads-heading"
@@ -193,7 +193,7 @@ export function AudienceStage({
           lists.length === 0 ? (
             <p className="mt-4 text-sm text-muted-foreground">
               <Link href="/leads" className="text-brand underline">
-                Create a list from People
+                Create a list from Contacts
               </Link>{" "}
               first.
             </p>
@@ -204,7 +204,7 @@ export function AudienceStage({
             className="mt-4 flex items-center gap-2 text-sm text-muted-foreground"
           >
             <Loader2Icon aria-hidden="true" className="size-4 animate-spin" />
-            Loading people…
+            Loading contacts…
           </div>
         ) : classificationError !== null ? (
           <div
@@ -229,13 +229,13 @@ export function AudienceStage({
                   value={query}
                   onCommit={handleQuery}
                   placeholder="Search name, email, or company"
-                  label="Search people"
+                  label="Search contacts"
                   hideLabel
                 />
               </div>
               {counts !== null ? (
                 <p className="text-xs text-muted-foreground">
-                  {(["included", "warned", "blocked", "suppressed"] as const)
+                  {(["included", "warned", "blocked"] as const)
                     .map(
                       (bucket) =>
                         `${counts[bucket]} ${AUDIENCE_BUCKET_LABEL[
@@ -258,8 +258,8 @@ export function AudienceStage({
                 onPageSizeChange={handlePageSizeChange}
                 emptyMessage={
                   query.trim() === ""
-                    ? "This list has no people."
-                    : `No people match “${query.trim()}”.`
+                    ? "This list has no contacts."
+                    : `No contacts match “${query.trim()}”.`
                 }
                 getRowId={(entry) => entry.lead.id}
                 selection={selection}

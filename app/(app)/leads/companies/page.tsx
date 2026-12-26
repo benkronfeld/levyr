@@ -4,14 +4,18 @@ import { SidebarSlot } from "@/components/app-shell/sidebar-slot";
 import { CompaniesWorkspace } from "@/components/companies/companies-workspace";
 import { CanonicalListUrl } from "@/components/common/canonical-list-url";
 import { EmptyState } from "@/components/common/empty-state";
+import { DemoCompaniesPage } from "@/components/demo/network/demo-companies-page";
 import { ListPanel } from "@/components/lists/list-panel";
 import { requireOwner } from "@/lib/auth/current-user";
+import { readStoredLogos } from "@/lib/companies/logo-lookup";
 import { companyListQuerySchema } from "@/lib/companies/schema";
+import { isDemo } from "@/lib/demo/mode";
 import { resolveSelectedList } from "@/lib/lists/tree";
 import { resolvePageSize } from "@/lib/pagination";
 import { readPreferredPageSize } from "@/lib/pagination-preference";
 import { listCompanies } from "@/lib/supabase/companies";
 import { getListTree } from "@/lib/supabase/lists";
+import { readPopupData } from "@/lib/supabase/popup-data";
 import { listTags } from "@/lib/supabase/tags";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +33,7 @@ export default async function CompaniesPage({
 }: {
   searchParams: SearchParams;
 }) {
+  if (isDemo()) return <DemoCompaniesPage />;
   await requireOwner();
   const [params, preferredPageSize] = await Promise.all([
     searchParams,
@@ -54,10 +59,7 @@ export default async function CompaniesPage({
           <h1 className="border-b border-border pb-3 text-2xl font-medium tracking-tight text-foreground">
             Companies
           </h1>
-          <EmptyState
-            title="No companies lists yet"
-            description="Create a list in the sidebar to start adding companies."
-          />
+          <EmptyState title="No companies lists yet" />
         </div>
       </>
     );
@@ -95,7 +97,11 @@ export default async function CompaniesPage({
         key={`${selectedList.id}:${q}:${data.page}:${data.page_size}`}
         tree={tree}
         selectedList={selectedList}
-        data={data}
+        data={{
+          ...data,
+          logos: await readStoredLogos(data.companies),
+          popups: await readPopupData([], data.companies),
+        }}
         allTags={allTags}
         q={q}
         pageSize={pageSize}

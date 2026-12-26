@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
 
 import { CanonicalListUrl } from "@/components/common/canonical-list-url";
+import { DemoLeadsPage } from "@/components/demo/network/demo-leads-page";
 import { LeadsWorkspace } from "@/components/leads/leads-workspace";
 import { requireOwner } from "@/lib/auth/current-user";
+import { findCompanyByName } from "@/lib/companies/for-lead";
+import { readStoredLogos } from "@/lib/companies/logo-lookup";
+import { isDemo } from "@/lib/demo/mode";
 import { leadListQuerySchema } from "@/lib/leads/schema";
 import type { LeadPage } from "@/lib/leads/types";
 import { sanitizeSearchTerm } from "@/lib/lists/search";
@@ -13,12 +17,15 @@ import {
   type PageSizeOption,
 } from "@/lib/pagination";
 import { readPreferredPageSize } from "@/lib/pagination-preference";
+import { companiesOfLeads } from "@/lib/profile/popup";
+import { listCompaniesByName } from "@/lib/supabase/companies";
 import { listLeads } from "@/lib/supabase/leads";
 import { getListTree } from "@/lib/supabase/lists";
+import { readPopupData } from "@/lib/supabase/popup-data";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: "People" };
+export const metadata: Metadata = { title: "Contacts" };
 
 type LeadsPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -92,6 +99,7 @@ function emptyPage(query: LeadsQuery): LeadPage {
 }
 
 export default async function LeadsPage({ searchParams }: LeadsPageProps) {
+  if (isDemo()) return <DemoLeadsPage />;
   await requireOwner();
 
   const [params, preferredPageSize] = await Promise.all([
@@ -127,6 +135,17 @@ export default async function LeadsPage({ searchParams }: LeadsPageProps) {
     pageSize: query.pageSize,
   });
 
+  const companies = await listCompaniesByName(
+    data.leads.flatMap((lead) => lead.company ?? []),
+  );
+  const logos = await readStoredLogos(
+    data.leads.flatMap((lead) => {
+      if (!lead.company) return [];
+      const saved = findCompanyByName(companies, lead.company);
+      return [{ name: lead.company, website: saved?.website ?? null }];
+    }),
+  );
+
   return (
     <>
       <CanonicalListUrl listId={selected.id} />
@@ -134,7 +153,15 @@ export default async function LeadsPage({ searchParams }: LeadsPageProps) {
         key={`${selected.id}:${query.q}:${data.page}:${query.pageSize}`}
         tree={tree}
         selectedList={selected}
-        data={data}
+        data={{
+          ...data,
+          companies,
+          logos,
+          popups: await readPopupData(
+            data.leads,
+            companiesOfLeads(data.leads, companies),
+          ),
+        }}
         q={query.q}
         pageSize={query.pageSize}
       />

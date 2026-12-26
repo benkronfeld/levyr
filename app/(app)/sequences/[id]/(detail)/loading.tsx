@@ -1,11 +1,11 @@
 export default function SequenceDetailLoading() {
   return (
     <div role="status" aria-label="Loading" className="flex flex-col gap-4">
-      <span className="sr-only">Loading sequence</span>
+      <span className="sr-only">Loading signal</span>
 
       <div
         aria-hidden="true"
-        className="rounded-lg border border-border bg-card p-4"
+        className="py-1"
       >
         <div className="grid gap-4 sm:grid-cols-2">
           {Array.from({ length: 6 }, (_, index) => (

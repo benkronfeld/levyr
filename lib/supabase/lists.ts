@@ -68,34 +68,45 @@ async function listIdsInContainer(
   return ((data ?? []) as unknown as { id: string }[]).map((row) => row.id);
 }
 
+export type MoveListResult =
+  | "moved"
+  | "list_missing"
+  | "folder_mismatch"
+  | "sibling_mismatch";
+
+const MOVE_FAILURES: readonly (readonly [string, MoveListResult])[] = [
+  ["nav_list_missing", "list_missing"],
+  ["nav_folder_mismatch", "folder_mismatch"],
+  ["nav_reorder_mismatch", "sibling_mismatch"],
+];
+
 /**
  * Refiles one list and persists the target container's complete order (which
  * includes the moved list) in one transaction; the source container is
- * renumbered in its existing order. Returns false when the ids are not exactly
- * the target set or the folder does not belong to the list's type.
+ * renumbered in its existing order. A `name` renames the list in the same
+ * transaction. `sibling_mismatch` means the ids are not exactly the target set.
  */
 export async function moveList(input: {
   listId: string;
   folderId: string | null;
   ids: readonly string[];
-}): Promise<boolean> {
+  name?: string;
+}): Promise<MoveListResult> {
   const { error } = await supabaseAdmin().rpc("move_list", {
     p_list_id: input.listId,
     p_folder_id: input.folderId,
     p_ids: input.ids,
+    // Sent only for a rename, so a plain move also matches the older function.
+    ...(input.name === undefined ? {} : { p_name: input.name }),
   });
 
   if (error) {
-    if (
-      error.message.includes("nav_reorder_mismatch") ||
-      error.message.includes("nav_folder_mismatch") ||
-      error.message.includes("nav_list_missing")
-    ) {
-      return false;
+    for (const [raised, result] of MOVE_FAILURES) {
+      if (error.message.includes(raised)) return result;
     }
     throw new Error(`moveList failed: ${error.message}`);
   }
-  return true;
+  return "moved";
 }
 
 export async function getList(id: string): Promise<AudienceList | null> {
@@ -224,7 +235,8 @@ export async function createList(input: {
 /**
  * Renames and/or refiles a list; null when the id does not exist. `folder_id:
  * null` unfiles the list; omitting it leaves the folder unchanged. A folder
- * change goes through `move_list`, so both containers keep a clean order.
+ * change goes through `move_list`, so both containers keep a clean order and a
+ * rename in the same request is applied with it or not at all.
  */
 export async function updateList(
   id: string,
@@ -237,30 +249,37 @@ export async function updateList(
     await assertFolderMatches(input.folder_id, existing.type);
   }
 
-  const folderChanged =
-    input.folder_id !== undefined && input.folder_id !== existing.folder_id;
+  if (
+    input.folder_id !== undefined &&
+    input.folder_id !== existing.folder_id
+  ) {
+    const name = input.name === existing.name ? undefined : input.name;
 
-  if (folderChanged) {
-    const targetIds = await listIdsInContainer(existing.type, input.folder_id ?? null);
-    const moved = await moveList({
-      listId: id,
-      folderId: input.folder_id ?? null,
-      ids: [...targetIds, id],
-    });
-    if (!moved) throw new DataError("invalid_folder");
+    // A sibling added or removed between the read and the write is retried once.
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const siblings = await listIdsInContainer(existing.type, input.folder_id);
+      const result = await moveList({
+        listId: id,
+        folderId: input.folder_id,
+        ids: [...siblings.filter((sibling) => sibling !== id), id],
+        name,
+      });
+      if (result === "moved") return getList(id);
+      if (result === "list_missing") return null;
+      if (result === "folder_mismatch") throw new DataError("invalid_folder");
+    }
+    throw new DataError("list_order_conflict");
   }
 
-  if (input.name !== undefined) {
-    const { error } = await supabaseAdmin()
-      .from("lists")
-      .update({ name: input.name })
-      .eq("id", id);
+  if (input.name === undefined) return existing;
 
-    if (error) throw new Error(`updateList failed: ${error.message}`);
-  }
+  const { error } = await supabaseAdmin()
+    .from("lists")
+    .update({ name: input.name })
+    .eq("id", id);
 
-  if (folderChanged || input.name !== undefined) return getList(id);
-  return existing;
+  if (error) throw new Error(`updateList failed: ${error.message}`);
+  return getList(id);
 }
 
 /** Deletes a list; false when the id does not exist. Memberships cascade. */

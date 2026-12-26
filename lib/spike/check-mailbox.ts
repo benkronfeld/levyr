@@ -21,18 +21,27 @@ import type {
 } from "@/lib/gmail/types";
 import type { EnrollmentStatus } from "@/lib/leads/status";
 import { decidePollAction } from "@/lib/poll/decide";
-import { matchEnrollment } from "@/lib/poll/match";
+import { matchEnrollment, PUBLIC_MAIL_DOMAINS } from "@/lib/poll/match";
+import { recordMailboxPaused } from "@/lib/health/failures";
 import { getMailboxAccess } from "@/lib/spike/access";
 import {
   getMailbox,
   getMailboxAddressSet,
+  setMailboxStatus,
   updateHistoryIdIfCurrent,
 } from "@/lib/supabase/mailboxes";
-import { applyPollAction, getPollContext } from "@/lib/supabase/poll";
+import {
+  applyPollAction,
+  endActiveEnrollmentsOnReply,
+  getPollContext,
+} from "@/lib/supabase/poll";
 import { recordSpikeBounce, recordSpikeReply } from "@/lib/supabase/spike-sends";
 
 const MAX_PAGES = 20;
 const MAX_REFS = 500;
+/** An expired cursor is recovered over the whole reply-match window. */
+const SWEEP_DAYS = 60;
+const SWEEP_SENDERS_PER_QUERY = 30;
 const SNIPPET_LIMIT = 300;
 
 /** Gmail's internalDate (epoch milliseconds as a string) as ISO, or null. */
@@ -70,7 +79,6 @@ export interface CheckMailboxResult {
   messages: CheckedMessage[];
   replied: number;
   bounced: number;
-  stopped: number;
   applied: number;
 }
 
@@ -102,6 +110,37 @@ function headerValue(headers: Record<string, string> | undefined, name: string):
   return key === undefined ? "" : (headers[key] ?? "");
 }
 
+/**
+ * The searches that recover what an expired cursor missed. There is no record
+ * of the last successful poll, so they cover the whole window, narrowed to mail
+ * that could be a reply or bounce to us.
+ */
+function sweepQueries(
+  recipients: string[],
+  knownThreadIds: ReadonlySet<string>,
+): { query: string; keep?: (ref: GmailMessageRef) => boolean }[] {
+  const after = `after:${Math.floor(Date.now() / 1000) - SWEEP_DAYS * 86_400}`;
+  const senders = new Set<string>();
+  for (const recipient of recipients) {
+    const email = recipient.trim().toLowerCase();
+    if (!/^[^\s"(){}]+@[^\s"(){}]+$/.test(email)) continue;
+    const domain = email.slice(email.lastIndexOf("@") + 1);
+    senders.add(PUBLIC_MAIL_DOMAINS.has(domain) ? email : domain);
+  }
+
+  const list = [...senders];
+  const queries: ReturnType<typeof sweepQueries> = [
+    // The listing carries thread ids, so other mail costs no metadata read.
+    { query: `in:anywhere -from:me ${after}`, keep: (ref) => knownThreadIds.has(ref.threadId) },
+    { query: `in:anywhere from:(mailer-daemon OR postmaster) ${after}` },
+  ];
+  for (let from = 0; from < list.length; from += SWEEP_SENDERS_PER_QUERY) {
+    const group = list.slice(from, from + SWEEP_SENDERS_PER_QUERY).join(" OR ");
+    queries.push({ query: `in:anywhere -from:me from:(${group}) ${after}` });
+  }
+  return queries;
+}
+
 function isSent(ref: { labelIds?: string[] }): boolean {
   return (ref.labelIds ?? []).some((label) => label.toUpperCase() === "SENT");
 }
@@ -109,7 +148,7 @@ function isSent(ref: { labelIds?: string[] }): boolean {
 /**
  * One mailbox poll: `history.list` from the stored cursor, classify new mail,
  * match replies/bounces to spike sends and sequence enrollments, persist the
- * evidence (spike timestamps, events, enrollment status, suppression,
+ * evidence (spike timestamps, events, enrollment status,
  * cancellations), and advance the cursor to the last history record fully
  * inspected.
  *
@@ -120,6 +159,25 @@ function isSent(ref: { labelIds?: string[] }): boolean {
 export async function checkMailbox(
   mailboxId: string,
   options: { maxMessages?: number } = {},
+): Promise<CheckMailboxResult> {
+  try {
+    return await runCheck(mailboxId, options);
+  } catch (error) {
+    // Access can be revoked after the token was issued.
+    if (!(error instanceof GmailApiError && isInvalidGrant(error))) throw error;
+    try {
+      await setMailboxStatus(mailboxId, "paused");
+    } catch {
+      // Best effort: the auth error is the one worth surfacing.
+    }
+    await recordMailboxPaused(mailboxId);
+    throw new MailboxCheckError("invalid_grant", { paused: true });
+  }
+}
+
+async function runCheck(
+  mailboxId: string,
+  options: { maxMessages?: number },
 ): Promise<CheckMailboxResult> {
   const maxMessages = options.maxMessages ?? 100;
 
@@ -200,7 +258,7 @@ export async function checkMailbox(
       }
     }
 
-    // M4: apply the signal to enrollments, events, suppression, and the
+    // M4: apply the signal to enrollments, events, and the
     // remaining queue. Metadata is already fetched, so this adds no Gmail calls.
     let enrollmentId: string | null = null;
     let eventApplied = false;
@@ -208,9 +266,14 @@ export async function checkMailbox(
 
     if (
       classification.kind === "reply" ||
-      classification.kind === "bounce" ||
-      classification.kind === "unsubscribe"
+      classification.kind === "bounce"
     ) {
+      // The reply's arrival time, not the poll's detection time, so opening
+      // a thread after the reply arrived marks it read.
+      const occurredAt = internalDateToIso(meta.internalDate);
+      // A message cannot answer a send made after it arrived.
+      const latestSend = occurredAt === null ? null : Date.parse(occurredAt) + 60_000;
+
       const matched = matchEnrollment(
         {
           kind: classification.kind,
@@ -220,7 +283,11 @@ export async function checkMailbox(
           snippet: meta.snippet ?? "",
           subject: headerValue(meta.headers, "subject"),
         },
-        enrollmentCandidates,
+        latestSend === null
+          ? enrollmentCandidates
+          : enrollmentCandidates.filter(
+              (candidate) => !(Date.parse(candidate.sentAt) > latestSend),
+            ),
       );
 
       const action = decidePollAction({
@@ -230,19 +297,24 @@ export async function checkMailbox(
           ? (statusOverrides.get(matched.enrollmentId) ??
             matched.enrollmentStatus)
           : null,
-        senderEmail: classification.senderEmail,
       });
 
       const applied = await applyPollAction(action, matched, {
         sourceMessageId: meta.id,
         snippet: meta.snippet ?? "",
-        // The reply's arrival time, not the poll's detection time, so opening
-        // a thread after the reply arrived marks it read.
-        occurredAt: internalDateToIso(meta.internalDate),
+        occurredAt,
       });
 
       if (matched !== null && action.enrollment !== null) {
         statusOverrides.set(matched.enrollmentId, action.enrollment);
+      }
+
+      if (classification.kind === "reply") {
+        const ended = await endActiveEnrollmentsOnReply(
+          [matched?.leadEmail, classification.senderEmail],
+          occurredAt,
+        );
+        for (const id of ended) statusOverrides.set(id, "replied");
       }
 
       enrollmentId = matched?.enrollmentId ?? null;
@@ -333,35 +405,31 @@ export async function checkMailbox(
     } catch (error) {
       if (!isExpiredHistoryError(error)) throw error;
 
-      // The cursor expired: take a fresh one and sweep recent messages. The
-      // cursor is persisted only after the sweep completes, so a failed or
+      // The cursor expired: take a fresh one and sweep for what was missed.
+      // The cursor is persisted only after the sweep completes, so a failed or
       // truncated sweep leaves the old cursor in place for the next poll.
       expired = true;
       const profile = await getProfile(accessToken);
-      const sweep: GmailMessageRef[] = [];
-      let sweepComplete = false;
-      let sweepPages = 0;
-      let sweepToken: string | undefined;
+      const queries = sweepQueries(
+        [
+          ...enrollmentCandidates.map((candidate) => candidate.leadEmail),
+          ...candidates.map((spike) => spike.to_email),
+        ],
+        knownThreadIds,
+      );
+      let sweepComplete = true;
 
-      while (sweepPages < MAX_PAGES && sweep.length < MAX_REFS) {
-        const remaining = Math.min(MAX_REFS - sweep.length, 500);
-        const page = await listRecentMessageRefs(
-          accessToken,
-          "in:anywhere newer_than:2d",
-          remaining,
-          sweepToken,
-        );
-        sweepPages += 1;
-        sweep.push(...page.messages);
-
-        if (!page.nextPageToken) {
-          sweepComplete = true;
-          break;
-        }
-        sweepToken = page.nextPageToken;
+      for (const { query, keep } of queries) {
+        let sweepPages = 0;
+        let sweepToken: string | undefined;
+        do {
+          const page = await listRecentMessageRefs(accessToken, query, 500, sweepToken);
+          sweepPages += 1;
+          await processRefs(keep ? page.messages.filter(keep) : page.messages);
+          sweepToken = page.nextPageToken;
+        } while (sweepToken && sweepPages < MAX_PAGES);
+        if (sweepToken) sweepComplete = false;
       }
-
-      await processRefs(sweep.slice(0, MAX_REFS));
 
       truncated = !sweepComplete;
       if (!truncated) {
@@ -425,9 +493,6 @@ export async function checkMailbox(
   const bounced = messages.filter(
     (message) => message.kind === "bounce" && message.event_applied,
   ).length;
-  const stopped = messages.filter(
-    (message) => message.kind === "unsubscribe" && message.event_applied,
-  ).length;
   const applied = messages.filter((message) => message.event_applied).length;
 
   return {
@@ -439,7 +504,6 @@ export async function checkMailbox(
     messages,
     replied,
     bounced,
-    stopped,
     applied,
   };
 }

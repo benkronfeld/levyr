@@ -7,8 +7,8 @@
  * then CR/LF-stripped, whitespace-collapsed, trimmed, and capped.
  */
 
-import { emailHtmlToText } from "@/lib/email/text";
-import { appendSignatureHtml, signatureText } from "@/lib/engine/signature";
+import { formatEmailText } from "@/lib/email/html";
+import { appendSignatureHtml } from "@/lib/engine/signature";
 import { hasTemplateBodyContent } from "@/lib/templates/body";
 import { renderTemplateText, resolveAttributes } from "@/lib/templates/render";
 import type {
@@ -43,8 +43,6 @@ export interface RenderEmailInput {
   bodyOverride?: string | null;
   /** Absolute pixel URL; no image is appended when absent. */
   pixelUrl?: string | null;
-  /** Absolute opt-out URL; no unsubscribe line is appended when absent. */
-  optOutUrl?: string | null;
   /** The sending mailbox's HTML signature; nothing is appended when absent. */
   signatureHtml?: string | null;
 }
@@ -97,27 +95,6 @@ function cleanSubject(value: string): string {
 
 function pixelTag(pixelUrl: string): string {
   return `<img src="${pixelUrl}" width="1" height="1" alt="" style="display:none" />`;
-}
-
-const OPT_OUT_LEAD = "Don't want these emails?";
-
-/**
- * The unsubscribe footer appended to the HTML body when a sequence turns the
- * opt-out line on. Muted and small so it never competes with the message; the
- * link is escaped because it is interpolated into an attribute.
- */
-function optOutHtml(optOutUrl: string): string {
-  const href = escapeHtml(optOutUrl);
-  return (
-    `<p style="margin-top:24px;font-size:12px;color:#6b7280">` +
-    `${OPT_OUT_LEAD} <a href="${href}" style="color:#6b7280">Unsubscribe</a>.` +
-    `</p>`
-  );
-}
-
-/** The matching plain-text footer; carries the URL so it survives text clients. */
-function optOutText(optOutUrl: string): string {
-  return `${OPT_OUT_LEAD} Unsubscribe: ${optOutUrl}`;
 }
 
 /**
@@ -176,38 +153,21 @@ export function renderEmail(input: RenderEmailInput): RenderedEmail {
     throw new RenderError("empty_body", "The body renders empty.");
   }
 
-  // Plain text comes from the rendered HTML, before the tracking pixel exists.
-  // It keeps paragraph and list breaks so a text-only client still sees the
-  // message's shape. The HTML itself stays a bare fragment here: the wizard
-  // preview edits it and the send path adds the email document styling.
-  const text = emailHtmlToText(bodyHtml);
-
-  // The mailbox signature sits after the message and before the opt-out
-  // footer; both parts carry it so a text-only client sees it too.
+  // The mailbox signature sits after the message. The plain-text part is
+  // derived from both, before the tracking pixel exists. The HTML itself stays
+  // a bare fragment here: the wizard preview edits it and the send path adds
+  // Gmail's markup.
   const htmlWithSignature = appendSignatureHtml(bodyHtml, input.signatureHtml);
-  const plainSignature = signatureText(input.signatureHtml);
-  const textWithSignature =
-    plainSignature === null ? text : `${text}\n\n${plainSignature}`;
-
-  // The opt-out footer goes last in both parts; the pixel stays after it.
-  const optOut = nonBlank(input.optOutUrl);
-  const htmlWithOptOut =
-    optOut === null
-      ? htmlWithSignature
-      : `${htmlWithSignature}${optOutHtml(optOut)}`;
-  const textWithOptOut =
-    optOut === null
-      ? textWithSignature
-      : `${textWithSignature}\n\n${optOutText(optOut)}`;
+  const text = formatEmailText(htmlWithSignature);
 
   const pixel = nonBlank(input.pixelUrl);
   const html =
-    pixel === null ? htmlWithOptOut : `${htmlWithOptOut}${pixelTag(pixel)}`;
+    pixel === null ? htmlWithSignature : `${htmlWithSignature}${pixelTag(pixel)}`;
 
   return {
     subject,
     html,
-    text: textWithOptOut,
+    text,
     unresolved: [...renderedSubject.unresolved, ...renderedBody.unresolved],
   };
 }

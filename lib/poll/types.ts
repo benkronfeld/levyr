@@ -27,9 +27,8 @@ export interface EnrollmentCandidate {
 
 /** The outcome of classifying one inspected message for an enrollment. */
 export interface PollAction {
-  event: "reply" | "bounce" | "unsubscribe" | null;
-  enrollment: "replied" | "bounced" | "stopped" | null;
-  suppress: { email: string; reason: "unsubscribe" | "bounce" } | null;
+  event: "reply" | "bounce" | null;
+  enrollment: "replied" | "bounced" | null;
   cancelRemaining: boolean;
 }
 

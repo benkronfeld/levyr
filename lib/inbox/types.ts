@@ -4,6 +4,8 @@
  * workspace.
  */
 
+import type { ReplyOptions } from "@/lib/inbox/recipients";
+
 /** One inbound conversation, as listed in the Inbox. */
 export interface InboxReplyRow {
   /** `events.id` of the thread's latest reply, the row key. */
@@ -38,6 +40,8 @@ export interface ThreadMessageView {
   from: string;
   fromEmail: string | null;
   to: string;
+  /** Raw Cc header, when the message had one. */
+  cc?: string;
   subject: string;
   /** ISO timestamp. */
   date: string;
@@ -60,5 +64,7 @@ export interface ThreadView {
   /** The connected mailbox address that owns this thread. */
   mailboxAddress: string;
   recipient: ThreadRecipient | null;
+  /** Reply, Reply all, and each person who can be replied to alone. */
+  replyOptions?: ReplyOptions | null;
   messages: ThreadMessageView[];
 }

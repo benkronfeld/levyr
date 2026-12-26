@@ -1,60 +1,65 @@
-# Public demo site (planned — final MVP step)
+# Public demo site (M13)
 
-> **Purpose:** Define the shareable demo of the finished app for friends and recruiters: what it must do, what it must never touch, and the recommended way to build it without exposing the real product.
+> **Purpose:** How the shareable demo works, what it must never touch, and how to run it.
 >
-> **Scope:** Requirements and architecture plan only. The demo is built **after** M0–M9 and MVP acceptance. Nothing here changes the production app, schema, or deployment.
->
-> **Status:** Planned; not implemented. Source of truth for the requirement is spec §1.6 (final step); milestones live in `project_status.md`.
+> **Status:** Built, not deployed or production-verified. The demo store SQL has never been run, so credit and demo chat are untested. Requirements: spec §1.5, Public demo (it wins over anything here).
 
-## Hard constraints
+## Rules
 
-1. **Separate deployment.** The demo has its own Vercel project and hostname. It is never the production deployment and never shares production environment variables.
-2. **No production data.** It never connects to the production Supabase project and contains no real leads, companies, templates, mailboxes, or email content. All fixtures are fictional.
-3. **No production secrets.** The demo project has no `SUPABASE_SERVICE_ROLE_KEY`, Gmail/OAuth secrets, `TOKEN_ENCRYPTION_KEY`, `CRON_SECRET`, Generect/Hunter/Tavily/DeepSeek keys, or mailbox tokens. The build and runtime fail closed if a production secret is present.
-4. **No sending.** Gmail send, mailboxes, `/api/cron/tick`, `/api/cron/poll`, the open pixel, and opt-out routes are disabled or absent. Sending-related UI is hidden or clearly marked “disabled in the demo.”
-5. **No storage of visitor input.** Nothing a visitor enters is written to a server database, a shared store, or logs. Demo state is per-browser and resets on reload or an explicit **Reset demo** control.
-6. **No interference.** Taking the demo down, breaking it, or wiping it cannot affect the production app or database. The reverse is also true.
-7. **Fictional data only.** Names, emails, companies, and sequences are made up; no production record may be copied into fixtures.
-8. **Shareable and decommissionable.** The link works without an owner login, is `noindex`, shows a short “Demo — nothing is saved or sent” banner, and can be removed by deleting the demo deployment.
+- A second Vercel project built from this repository with `DEMO_MODE=1`. Production never sets it.
+- No production database, data, or secrets. No Gmail, sending, cron, pixel, opt-out, or Generect.
+- Companies are real (Ben, 2026-12-25). People, emails, replies and profiles are made up, and addresses use `example.com`. No fictional founders or executives at real companies, and nothing claims a role is open.
+- Every company a person names has a record. The sample people's are the listed sample companies; a company a visitor names (add lead, CSV import, editing or autofilling a person's company) gets an unlisted record with a placeholder website (`*.example.com`), location, size and bio, shown in its popup but not in Companies or the chatbox. Adding that company later reuses the record. Nothing is searched for, and cards show initials.
+- The data is framed as a student looking for a startup role (Ben, 2026-12-25): the persona is Ben Kronfeld, a Lehigh sophomore studying computer science who is looking for startup internships. Nothing about fundraising or investors. The demo has no notice box or reset button (Ben, 2026-12-25). Keep new fixtures in that frame.
+- Edits stay in the visitor's browser. The only server-side records are hashed visitor ids and spend counters.
 
-## Recommended architecture
+## How it works
 
-- **Build flag:** a `DEMO_MODE` environment variable set only on the demo Vercel project. Production never has it.
-- **Access:** a demo-only auth branch (or a separate `(demo)` route group) bypasses the owner login. The real auth code remains the only path when `DEMO_MODE` is off.
-- **Data seam:** keep the repository boundary (`lib/supabase/**` callers) behind a small data interface so a demo adapter can serve fixtures. Server components read fixtures; client mutations update a per-tab browser store (memory + `sessionStorage`) and re-render. A reset restores the seeded fixtures. No server write path exists in demo mode.
-- **Stubs:** Finder and template preview return pre-written fixture results. No Generect, Tavily, or DeepSeek calls.
-- **Disabled routes:** mailbox, send, cron, pixel, and opt-out handlers return a demo read-only response (or are not registered) under `DEMO_MODE`.
-- **Deployment:** one extra Vercel project built from the same repository with only demo-safe env values. A dedicated project (rather than a path on production) keeps the URL, env, and blast radius separate.
-
-## Options considered
-
-| Option | Verdict |
+| Part | Behaviour |
 |---|---|
-| Per-visitor browser session store on fixture data | **Recommended** — full UI exploration, no server persistence, no database to maintain. Requires the data seam. |
-| Read-only fixture pages with mutations disabled | Acceptable fallback if the seam is too costly; interactions like add/edit would not persist even for the session. |
-| A separate ephemeral Supabase demo project with a nightly reset | **Rejected under the no-storage constraint.** It is isolated, but it stores visitor input and adds a database to operate. Reconsider only if Ben relaxes the constraint. |
-| Demo path inside the production deployment | **Rejected** — shares env, secrets, and blast radius with production. |
+| Pages | Each page under `app/(app)/` returns a demo component (`components/demo/`) before the owner check, rendering the same workspace components as production. |
+| Data | `lib/demo/fixtures/` seeds an in-memory store (`lib/demo/store.ts`), with dates relative to today. **Reloading the page resets the demo** (Ben, 2026-12-25): never persist demo data in browser storage. Saved Dashboard chats are hand-written in `fixtures/chats.ts` and must agree with the other fixtures; new questions are kept in the same store until a reload. |
+| `/api/*` | A `window.fetch` shim (`lib/demo/router.ts`, `lib/demo/handlers/`) answers from the store. An unknown path returns `demo_unavailable`. Only chat and credit reach the server. |
+| Sending and lookups | Launch, pause, resume, and Inbox replies are simulated. Add lead, Add company, bios, and Autofill return sample results. Mailbox connect and uploads are disabled. |
+| Proxy | Deny by default: the listed app pages, `GET /api/demo/credit`, and `POST /api/demo/chat`. Server Actions and every other route are refused. `/`, `/login`, and `/demo` redirect to `/dashboard`. |
+| Fail closed | `assertDemoEnv()` (`lib/demo/mode.ts`) runs at build and startup and throws if a production variable is set. |
+| Indexing | Every response is `noindex`. |
 
-## Work breakdown (when the demo is built)
+A new page or API route is unreachable in the demo until it is added to the lists in `proxy.ts` (and `lib/demo/proxy.test.ts`). A new `fetch("/api/…")` in a component needs a demo handler.
 
-1. Introduce the data seam and a demo adapter; seed fictional folders, lists, leads, companies, tags, templates, and sequences.
-2. Add the `DEMO_MODE` guards: auth bypass, disabled sending/mailbox/cron/pixel/opt-out routes, and a startup assertion that production secrets are absent.
-3. Add the demo banner, reset control, and per-tab store for mutations.
-4. Create the separate Vercel project/domain with demo-only env; set `noindex`.
-5. Run the isolation checklist below before sharing the link.
+## AI credit
 
-## Isolation checklist
+- There are no invite links or sign-in: anyone can open `/demo`. Ben chose this over the invite links in spec §1.5.
+- Each visitor gets $1, counted against a keyed hash of their IP address (`lib/demo/visitor.ts`; an IPv6 address counts by its /64). The address is not stored. People on one network share the $1, and someone who changes address gets another.
+- `DEMO_GLOBAL_CAP_USD` (default 20) is the real spending limit across everyone. Once it is used up, chat stops for all visitors.
+- The store is its own Supabase project, set up with `supabase-demo/schema.sql`. Keep that file out of `supabase/migrations/`, which pushes to production. Its `invites` table holds one row per visitor; setting `disabled` blocks that visitor.
+- `demo_reserve()` holds the most a question can cost ($0.08736) before the model call, and `demo_settle()` replaces the hold with the real cost. A failed call keeps the hold, so about the last $0.09 cannot be spent.
+- If the store is unreachable, no model call is made.
+- Demo chat requires `DEEPSEEK_MODEL=deepseek-flash`, has the read tools only, and allows 4 steps of 1,200 output tokens. The question and a snapshot of the visitor's data go to DeepSeek and are not stored.
 
-- [ ] Production Supabase host, Gmail, and AI vendor hosts are absent from the demo’s network traffic.
-- [ ] The demo project has none of the production secrets; the startup assertion passes.
-- [ ] No send, mailbox, cron, pixel, or opt-out route performs work in demo mode.
-- [ ] Creating/editing/deleting in the demo changes only the current browser tab’s store; reload and Reset restore fixtures.
-- [ ] No visitor input appears in server logs, cookies, or any database.
-- [ ] The link is `noindex`, requires no owner login, and shows the demo banner.
-- [ ] The production app, database, and mailboxes are unchanged after using and deleting the demo.
+## Running locally
 
-## Open decisions (resolve at build time)
+`npm run dev` serves the landing page, sign-in, and the real app on port 3000. `npm run dev:demo`, in a second terminal, serves the demo on port 3001 with production variables blanked and its own `.next-demo` build folder. In development the landing page's Demo links go there. Demo chat answers only if the demo store variables are set.
 
-- Whether editing should persist for the tab session (recommended) or the demo should be strictly read-only.
-- Whether the demo includes the Sequences/Finder/Engagement screens as fixtures or only Leads, Companies, and Templates.
-- The demo hostname (`demo.` subdomain or a Vercel URL) and whether the link is permanent or taken down after sharing.
+## Deploying
+
+1. Create a Supabase project for the demo only and run `supabase-demo/schema.sql` in its SQL editor.
+2. Create the Vercel project with **only** `DEMO_MODE=1`, `DEMO_SUPABASE_URL`, `DEMO_SUPABASE_SERVICE_ROLE_KEY`, `DEMO_COOKIE_SECRET` (32+ characters; it keys the IP hash, and changing it resets everyone's credit), `DEMO_GLOBAL_CAP_USD=20`, `DEEPSEEK_API_KEY`, and `DEEPSEEK_MODEL`.
+3. Share `https://<demo-host>/demo`.
+4. Set `NEXT_PUBLIC_DEMO_URL` on **production** to the demo host and redeploy it. The landing page then links to the demo, and `/demo` on production redirects there. It must not be the production host, which would redirect to itself.
+
+## Checks before sharing a link
+
+- [ ] No production Supabase, Gmail, or Generect host appears in the demo's network traffic.
+- [ ] The demo project has no production variables.
+- [ ] Edits affect only the current tab; they survive moving between pages, and a reload restores the fixtures.
+- [ ] Server logs hold no visitor text.
+- [ ] `/demo` opens without a login, and is `noindex`.
+- [ ] Chat answers about a lead just added, refuses to send email, and stops when the global cap is set very low.
+- [ ] Production is unchanged.
+
+## Removing it
+
+Delete the demo Vercel project and the demo Supabase project. Production is unaffected.
+
+The sample companies are real, and their logos are stored inline in `lib/demo/fixtures/logos.ts` (rendered with the app's rules, shown on first paint, no request). A company a visitor names shows initials. Their sizes and locations are approximate sample values.

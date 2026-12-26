@@ -66,9 +66,11 @@ async function listMembershipIds(
       .from(table)
       .select(`${memberColumn},${memberTable}!inner(id,created_at)`)
       .eq("list_id", listId)
-      .order("position", { ascending: true })
-      .order("created_at", { referencedTable: memberTable, ascending: false })
-      .order("id", { referencedTable: memberTable, ascending: false })
+      .order("position", { ascending: true, nullsFirst: false })
+      // `table(column)` sorts the membership rows by the parent's column;
+      // `referencedTable` would only sort inside the embed.
+      .order(`${memberTable}(created_at)`, { ascending: false })
+      .order(`${memberTable}(id)`, { ascending: false })
       .range(offset, offset + MEMBER_PAGE_SIZE - 1);
 
     if (error) {

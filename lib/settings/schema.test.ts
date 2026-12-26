@@ -4,10 +4,7 @@ import {
   isValidTimezone,
   mailboxCapSchema,
   mailboxUpdateSchema,
-  normalizeSuppressionDomain,
   settingsUpdateSchema,
-  suppressionCreateSchema,
-  suppressionQuerySchema,
   timezoneSchema,
 } from "./schema";
 
@@ -185,103 +182,3 @@ describe("mailboxUpdateSchema", () => {
   });
 });
 
-describe("normalizeSuppressionDomain", () => {
-  it("strips scheme, path, leading @, port, and trailing dots", () => {
-    expect(normalizeSuppressionDomain("https://Example.com/path?q=1")).toBe(
-      "example.com",
-    );
-    expect(normalizeSuppressionDomain("@example.com")).toBe("example.com");
-    expect(normalizeSuppressionDomain("https://@Example.com/")).toBe(
-      "example.com",
-    );
-    expect(normalizeSuppressionDomain("example.com:8080")).toBe("example.com");
-    expect(normalizeSuppressionDomain("Example.COM.")).toBe("example.com");
-    expect(normalizeSuppressionDomain("//example.com/a/b")).toBe("example.com");
-  });
-});
-
-describe("suppressionCreateSchema", () => {
-  it("normalizes an email and defaults the reason to manual", () => {
-    const result = suppressionCreateSchema.safeParse({
-      email: " Ben@Example.COM ",
-    });
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data).toEqual({
-        email: "ben@example.com",
-        reason: "manual",
-      });
-    }
-  });
-
-  it("normalizes a domain and keeps an explicit reason", () => {
-    const result = suppressionCreateSchema.safeParse({
-      domain: "https://Example.com/path",
-      reason: "bounce",
-    });
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data).toEqual({
-        domain: "example.com",
-        reason: "bounce",
-      });
-    }
-  });
-
-  it("requires exactly one of email or domain", () => {
-    expect(
-      suppressionCreateSchema.safeParse({ email: "a@example.com" }).success,
-    ).toBe(true);
-    expect(
-      suppressionCreateSchema.safeParse({ domain: "example.com" }).success,
-    ).toBe(true);
-    expect(suppressionCreateSchema.safeParse({}).success).toBe(false);
-    expect(
-      suppressionCreateSchema.safeParse({
-        email: "a@example.com",
-        domain: "example.com",
-      }).success,
-    ).toBe(false);
-  });
-
-  it("rejects an invalid email", () => {
-    expect(suppressionCreateSchema.safeParse({ email: "not-an-email" }).success).toBe(
-      false,
-    );
-  });
-
-  it("rejects a multiline or malformed domain", () => {
-    expect(
-      suppressionCreateSchema.safeParse({ domain: "example.com\n.evil" }).success,
-    ).toBe(false);
-    expect(
-      suppressionCreateSchema.safeParse({ domain: "not a domain" }).success,
-    ).toBe(false);
-    expect(suppressionCreateSchema.safeParse({ domain: "" }).success).toBe(
-      false,
-    );
-  });
-});
-
-describe("suppressionQuerySchema", () => {
-  it("defaults pagination and accepts a search term", () => {
-    const result = suppressionQuerySchema.safeParse({});
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data).toEqual({ page: 1, page_size: 50 });
-    }
-
-    const searched = suppressionQuerySchema.safeParse({ q: "example.com" });
-    expect(searched.success).toBe(true);
-    if (searched.success) expect(searched.data.q).toBe("example.com");
-  });
-
-  it("caps the search term at 100 characters and page size at 100", () => {
-    expect(suppressionQuerySchema.safeParse({ q: "x".repeat(101) }).success).toBe(
-      false,
-    );
-    expect(
-      suppressionQuerySchema.safeParse({ page_size: 101 }).success,
-    ).toBe(false);
-  });
-});

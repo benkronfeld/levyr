@@ -18,7 +18,6 @@ const AUDIENCE_STYLE: Record<AudienceEntry["bucket"], string> = {
   included: "text-muted-foreground",
   warned: "text-amber-300",
   blocked: "text-muted-foreground",
-  suppressed: "text-muted-foreground",
 };
 
 /** Read-only People-style columns for choosing the sequence audience. */

@@ -6,7 +6,10 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type DragEvent,
 } from "react";
+
+import { UploadIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -16,9 +19,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
+import { queueBios } from "@/lib/bio/client-queue";
 import {
   CsvParseError,
   MAX_IMPORT_BYTES,
@@ -152,8 +155,17 @@ export function CsvImportDialog({
     };
   }, []);
 
-  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const selected = event.target.files?.[0];
+  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    void readFile(event.target.files?.[0]);
+  }
+
+  function handleDrop(event: DragEvent<HTMLLabelElement>) {
+    event.preventDefault();
+    if (pending || finishing) return;
+    void readFile(event.dataTransfer.files[0]);
+  }
+
+  async function readFile(selected: File | undefined) {
     const generation = (parseGenerationRef.current += 1);
 
     setServerError(null);
@@ -255,6 +267,8 @@ export function CsvImportDialog({
         if (!controller.signal.aborted) setServerError(GENERIC_ERROR);
         return;
       }
+      // Queued even if the dialog was closed: the records exist.
+      queueBios(kind, payload.created_ids ?? []);
       if (controller.signal.aborted) return;
 
       onImported(payload);
@@ -298,7 +312,7 @@ export function CsvImportDialog({
         <DialogHeader>
           <DialogTitle>
             {kind === "leads"
-              ? "Import people from CSV"
+              ? "Import contacts from CSV"
               : "Import companies from CSV"}
           </DialogTitle>
         </DialogHeader>
@@ -337,15 +351,34 @@ export function CsvImportDialog({
         ) : (
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor={fileInputId}>CSV file</Label>
-              <Input
-                key={inputKey}
-                id={fileInputId}
-                type="file"
-                accept=".csv,text/csv"
-                onChange={handleFileChange}
-                disabled={pending || finishing}
-              />
+              <label
+                htmlFor={fileInputId}
+                onDragOver={(event) => event.preventDefault()}
+                onDrop={handleDrop}
+                className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-white/25 px-4 py-8 text-center hover:border-white/50 has-focus-visible:border-white/70"
+              >
+                <UploadIcon
+                  aria-hidden="true"
+                  className="size-6 text-muted-foreground"
+                />
+                <span className="max-w-full truncate text-sm font-medium">
+                  {file === null ? "Upload a CSV file" : file.name}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {file === null
+                    ? "Drag it here or click to choose. Up to 2 MB and 1,000 rows."
+                    : `${rows.length} ${rows.length === 1 ? "row" : "rows"}. Click to choose another file.`}
+                </span>
+                <input
+                  key={inputKey}
+                  id={fileInputId}
+                  type="file"
+                  accept=".csv,text/csv"
+                  onChange={handleFileChange}
+                  disabled={pending || finishing}
+                  className="sr-only"
+                />
+              </label>
               {fileError !== null ? (
                 <p role="alert" className="text-xs text-destructive">
                   {fileError}
@@ -355,13 +388,6 @@ export function CsvImportDialog({
 
             {file !== null ? (
               <>
-                <div className="flex items-center justify-between gap-3 text-sm">
-                  <span className="truncate">{file.name}</span>
-                  <span className="shrink-0 text-muted-foreground">
-                    {rows.length} {rows.length === 1 ? "row" : "rows"}
-                  </span>
-                </div>
-
                 <div className="space-y-2">
                   {fields.map((field) => {
                     const selectId = `${selectIdBase}-${field.key}`;

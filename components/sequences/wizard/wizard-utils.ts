@@ -34,14 +34,12 @@ export const AUDIENCE_BUCKET_ORDER: readonly AudienceBucket[] = [
   "included",
   "warned",
   "blocked",
-  "suppressed",
 ];
 
 export const AUDIENCE_BUCKET_LABEL: Record<AudienceBucket, string> = {
   included: "Included",
   warned: "Warned",
   blocked: "Blocked",
-  suppressed: "Suppressed",
 };
 
 /** ISO weekday display order, Monday first. */
@@ -88,13 +86,11 @@ export function readReasonLabel(entry: AudienceEntry): string {
     case "emailed_recently":
       return "Emailed in the last 30 days";
     case "active_enrollment":
-      return "Already in an active sequence";
+      return "Already in an active signal";
     case "no_email":
       return "No email address";
-    case "suppressed_email":
-      return "Suppressed email";
-    case "suppressed_domain":
-      return "Suppressed domain";
+    case "bounced":
+      return "This address bounced";
     case "included":
       return "Ready to enroll";
   }

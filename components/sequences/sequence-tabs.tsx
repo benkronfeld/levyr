@@ -31,7 +31,7 @@ export function SequenceTabs({ sequenceId }: { sequenceId: string }) {
   const base = `/sequences/${sequenceId}`;
 
   return (
-    <nav aria-label="Sequence sections" className="-mt-1 border-b border-border">
+    <nav aria-label="Signal sections" className="-mt-1 border-b border-border">
       <ul className="flex flex-wrap gap-1">
         {TABS.map((tab) => {
           const href = tab.segment === "" ? base : `${base}/${tab.segment}`;

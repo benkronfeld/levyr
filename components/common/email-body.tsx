@@ -5,11 +5,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 const MAX_FRAME_HEIGHT = 900;
 /** The card surface an email frame blends into by default (`--card`). */
 const DEFAULT_BACKGROUND = "#1a1a1a";
-/**
- * Our own messages sit on the `bg-brand/5` tint over the card; this is that
- * tint flattened, so their email frames blend into the same card.
- */
-export const OWN_MESSAGE_BACKGROUND = "#252525";
 
 /**
  * The frame renders every email inside the app's dark surface. Authored colors
@@ -22,8 +17,10 @@ function bodyStyles(background: string): string {
     // `flow-root` keeps the last block's margins inside the body box, so the
     // measured height matches what is actually drawn.
     `html,body{background:${background};color:#e7e7e7;color-scheme:dark}`,
-    "body{display:flow-root;margin:0;font:14px/1.6 -apple-system,BlinkMacSystemFont,'Instrument Sans',sans-serif;word-break:break-word}",
+    // Gmail's reading view: 14px Arial, normal line height, no added spacing.
+    "body{display:flow-root;margin:0;font:14px/1.5 Arial,Helvetica,sans-serif;word-break:break-word}",
     "body *{color:#e7e7e7 !important;background-color:transparent !important;border-color:#3a3a3a !important}",
+    "b,strong{font-weight:700}",
     "img{max-width:100%;height:auto}",
     "table{max-width:100%}",
     "a,a *{color:#ffffff !important;text-decoration:underline}",

@@ -30,9 +30,24 @@ function encodedWordBody(value: string): string | null {
   return match ? Buffer.from(match[1], "base64").toString("utf8") : null;
 }
 
-function messageBody(mime: string): string {
-  const separator = mime.indexOf("\r\n\r\n");
-  return mime.slice(separator + 4).replace(/\r\n/g, "");
+/** Decodes a part by its declared Content-Transfer-Encoding. */
+function decodeBody(encoding: string | undefined, body: string): string {
+  if (encoding === "base64") {
+    return Buffer.from(body.replace(/\r\n/g, ""), "base64").toString("utf8");
+  }
+  if (encoding === "quoted-printable") {
+    const joined = body.replace(/=\r\n/g, "");
+    const bytes = joined.replace(/=([0-9A-F]{2})/g, (_, hex: string) =>
+      String.fromCharCode(Number.parseInt(hex, 16)),
+    );
+    return Buffer.from(bytes, "latin1").toString("utf8");
+  }
+  return body;
+}
+
+function textOnlyBody(mime: string): string {
+  const body = mime.slice(mime.indexOf("\r\n\r\n") + 4).replace(/\r\n$/, "");
+  return decodeBody(headerValue(mime, "Content-Transfer-Encoding"), body).replace(/\r\n/g, "\n");
 }
 
 function multipartBoundary(mime: string): string {
@@ -44,6 +59,7 @@ function multipartBoundary(mime: string): string {
 
 interface MimePart {
   contentType: string;
+  encoding: string | undefined;
   body: string;
 }
 
@@ -65,14 +81,18 @@ function multipartParts(mime: string): MimePart[] {
       contentTypeLine === undefined
         ? ""
         : contentTypeLine.slice(contentTypeLine.indexOf(":") + 1).trim();
-    parts.push({ contentType, body: partBody });
+    const encoding = headerBlock
+      .split("\r\n")
+      .find((line) => line.startsWith("Content-Transfer-Encoding: "))
+      ?.split(": ")[1];
+    parts.push({ contentType, encoding, body: partBody });
   }
 
   return parts;
 }
 
 function decodePart(part: MimePart): string {
-  return Buffer.from(part.body.replace(/\r\n/g, ""), "base64").toString("utf8");
+  return decodeBody(part.encoding, part.body).replace(/\r\n/g, "\n");
 }
 
 describe("createMessageId", () => {
@@ -90,8 +110,8 @@ describe("createMessageId", () => {
     );
   });
 
-  it("falls back to gatherer.local when there is no domain", () => {
-    expect(createMessageId("not-an-address")).toMatch(/@gatherer\.local>$/);
+  it("falls back to levyr.local when there is no domain", () => {
+    expect(createMessageId("not-an-address")).toMatch(/@levyr\.local>$/);
   });
 });
 
@@ -111,13 +131,13 @@ describe("buildMessage", () => {
     expect(headerValue(mime, "From")).toBe("ben@example.com");
     expect(headerValue(mime, "To")).toBe("jane@example.com");
     expect(headerValue(mime, "Subject")).toBe("Coffee next week?");
-    expect(headerValue(mime, "Date")).toBe(FIXED_DATE.toUTCString());
+    expect(headerValue(mime, "Date")).toBe("Sun, 15 Nov 2026 12:34:56 +0000");
     expect(headerValue(mime, "Message-ID")).toMatch(/^<.+@example\.com>$/);
     expect(headerValue(mime, "MIME-Version")).toBe("1.0");
     expect(headerValue(mime, "Content-Type")).toBe(
       'text/plain; charset="UTF-8"',
     );
-    expect(headerValue(mime, "Content-Transfer-Encoding")).toBe("base64");
+    expect(headerValue(mime, "Content-Transfer-Encoding")).toBe("quoted-printable");
   });
 
   it("uses CRLF line endings only and ends with a final CRLF", () => {
@@ -129,12 +149,11 @@ describe("buildMessage", () => {
     expect(mime.endsWith("\r\n")).toBe(true);
   });
 
-  it("base64-encodes the body so it decodes back to the exact UTF-8 text", () => {
+  it("encodes the body so it decodes back to the exact UTF-8 text", () => {
     const body = "Héllo — こんにちは\n\nLine two ✓";
     const { mime } = buildMessage({ ...baseInput, body });
 
-    const decoded = Buffer.from(messageBody(mime), "base64").toString("utf8");
-    expect(decoded).toBe(body);
+    expect(textOnlyBody(mime)).toBe(body);
   });
 
   it("encodes a non-ASCII subject as an RFC 2047 encoded word", () => {
@@ -152,7 +171,7 @@ describe("buildMessage", () => {
     expect(headerValue(mime, "Subject")).toBe("Plain subject");
   });
 
-  it("wraps the base64 body at 76 characters per line", () => {
+  it("wraps the encoded body at 76 characters per line", () => {
     const body = "x".repeat(300) + "é".repeat(30);
     const { mime } = buildMessage({ ...baseInput, body });
 
@@ -165,7 +184,7 @@ describe("buildMessage", () => {
     for (const line of lines) {
       expect(line.length).toBeLessThanOrEqual(76);
     }
-    expect(Buffer.from(lines.join(""), "base64").toString("utf8")).toBe(body);
+    expect(textOnlyBody(mime)).toBe(body);
   });
 
   it("returns raw as base64url of the MIME message", () => {
@@ -186,7 +205,7 @@ describe("buildMessage", () => {
     expect(headerValue(mime, "Message-ID")).toBe(messageId);
   });
 
-  it("includes In-Reply-To and space-joined References when supplied", () => {
+  it("includes In-Reply-To and folds References one per line", () => {
     const { mime } = buildMessage({
       ...baseInput,
       inReplyTo: "<first@example.com>",
@@ -194,8 +213,8 @@ describe("buildMessage", () => {
     });
 
     expect(headerValue(mime, "In-Reply-To")).toBe("<first@example.com>");
-    expect(headerValue(mime, "References")).toBe(
-      "<first@example.com> <second@example.com>",
+    expect(mime).toContain(
+      "References: <first@example.com>\r\n <second@example.com>\r\n",
     );
   });
 
@@ -255,7 +274,7 @@ describe("buildMessage multipart/alternative", () => {
   const textBody = "Hi Jane & Ben";
   const htmlBody = "<p>Hi <strong>Jane</strong> &amp; Ben</p>";
 
-  it("uses a gatherer-prefixed boundary and one terminator", () => {
+  it("uses a Gmail-shaped boundary and one terminator", () => {
     const { mime } = buildMessage({
       ...baseInput,
       text: textBody,
@@ -263,7 +282,7 @@ describe("buildMessage multipart/alternative", () => {
     });
 
     expect(headerValue(mime, "Content-Type")).toMatch(
-      /^multipart\/alternative; boundary="gatherer-[0-9a-f-]{36}"$/i,
+      /^multipart\/alternative; boundary="000000000000[0-9a-f]{16}"$/,
     );
 
     const boundary = multipartBoundary(mime);
@@ -294,7 +313,7 @@ describe("buildMessage multipart/alternative", () => {
     expect(decodePart(parts[0] as MimePart)).toBe(baseInput.body);
   });
 
-  it("wraps each base64 part at 76 characters", () => {
+  it("wraps each encoded part at 76 characters", () => {
     const long = "x".repeat(300) + "é".repeat(20);
     const { mime } = buildMessage({
       ...baseInput,
@@ -316,9 +335,7 @@ describe("buildMessage multipart/alternative", () => {
       'text/plain; charset="UTF-8"',
     );
     expect(mime).not.toContain("multipart/alternative");
-    expect(Buffer.from(messageBody(mime), "base64").toString("utf8")).toBe(
-      baseInput.body,
-    );
+    expect(textOnlyBody(mime)).toBe(baseInput.body);
   });
 
   it("keeps the RFC 2047 subject and injection checks", () => {
@@ -352,5 +369,36 @@ describe("buildMessage multipart/alternative", () => {
     });
 
     expect(Buffer.from(raw, "base64url").toString("utf8")).toBe(mime);
+  });
+});
+
+describe("long subjects", () => {
+  const subjectLines = (subject: string) => {
+    const { mime } = buildMessage({ ...baseInput, subject });
+    const lines = mime.split("\r\n");
+    const start = lines.findIndex((line) => line.startsWith("Subject: "));
+    let end = start + 1;
+    while (lines[end]?.startsWith(" ")) end += 1;
+    return lines.slice(start, end);
+  };
+
+  it("folds ASCII at spaces and unfolds to the same text", () => {
+    const subject = `${"a quick question about  your team ".repeat(5)}today`;
+    const lines = subjectLines(subject);
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.every((line) => line.length <= 76)).toBe(true);
+    expect(lines.join("")).toBe(`Subject: ${subject}`);
+  });
+
+  it("splits non-ASCII into short words on character boundaries", () => {
+    const subject = "R\u00e9union \u{1F600} demain ".repeat(8).trim();
+    const words = subjectLines(subject).map((line) => line.replace(/^(Subject:)? /, ""));
+    expect(words.length).toBeGreaterThan(1);
+    expect(words.every((word) => word.length <= 75)).toBe(true);
+    const decoded = words.map((word) =>
+      Buffer.from(word.slice("=?UTF-8?B?".length, -2), "base64").toString("utf8"),
+    );
+    expect(decoded.join("")).toBe(subject);
+    expect(decoded.join("")).not.toContain("\uFFFD");
   });
 });

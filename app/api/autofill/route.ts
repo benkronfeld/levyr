@@ -11,6 +11,7 @@ import {
   autofillCompanies,
   autofillLeads,
 } from "@/lib/autofill/service";
+import { scheduleCompanyEnsure } from "@/lib/bio/schedule";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,6 +35,11 @@ export async function POST(request: Request): Promise<Response> {
         ? await autofillLeads(parsed.data.ids)
         : await autofillCompanies(parsed.data.ids);
 
+    if (parsed.data.kind === "leads") {
+      scheduleCompanyEnsure(
+        results.flatMap((result) => result.values.company ?? []),
+      );
+    }
     return json({ results });
   } catch (error) {
     if (error instanceof AutofillUnavailableError) {

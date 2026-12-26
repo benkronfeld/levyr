@@ -9,7 +9,7 @@ describe("deleteSequenceDescription", () => {
 
   it("says an active sequence is paused and its remaining emails cancelled", () => {
     const copy = deleteSequenceDescription("active");
-    expect(copy).toContain("pauses the sequence");
+    expect(copy).toContain("pauses the signal");
     expect(copy).toContain("cancels its remaining emails");
     expect(copy).toContain("message history");
   });

@@ -1,8 +1,17 @@
 import "server-only";
 
-import { formatEmailHtml } from "@/lib/email/html";
+import { buildQuote } from "@/lib/email/gmail";
+import { formatEmailHtml, formatEmailText } from "@/lib/email/html";
+import {
+  formatFrom,
+  loadQuotedMessage,
+  loadSenderName,
+  loadTimeZone,
+} from "@/lib/email/sender";
 import { appendSignatureHtml } from "@/lib/engine/signature";
 import { classifySendError } from "@/lib/engine/retry";
+import { recordAppError } from "@/lib/health/record";
+import { errorCode, recordMailboxPaused } from "@/lib/health/failures";
 import { extractBodies } from "@/lib/gmail/body";
 import { parseAddress } from "@/lib/gmail/classify";
 import {
@@ -11,6 +20,7 @@ import {
   getThreadMetadata,
   sendMessage,
 } from "@/lib/gmail/client";
+import { findSentMessage, readSentMessageId } from "@/lib/gmail/sent";
 import { GmailApiError, isInvalidGrant } from "@/lib/gmail/errors";
 import { buildMessage } from "@/lib/gmail/mime";
 import type {
@@ -20,13 +30,12 @@ import type {
 } from "@/lib/gmail/types";
 import { stripQuotedReplyHtml, stripQuotedReplyText } from "@/lib/inbox/quoted-reply";
 import {
-  buildReplyPlan,
-  fallbackReplyRecipient,
-  isAutoReplyMessage,
-  isNonHumanReplySender,
-  type ReplyThreadMessage,
-} from "@/lib/inbox/reply";
-import { replyHtmlToText } from "@/lib/inbox/reply-text";
+  buildReplyOptions,
+  matchesShownRecipients,
+  resolveReplyRecipients,
+} from "@/lib/inbox/recipients";
+import { buildReplyPlan, type ReplyThreadMessage } from "@/lib/inbox/reply";
+import type { ReplyRecipientsInput } from "@/lib/inbox/schema";
 import type {
   ThreadMessageView,
   ThreadRecipient,
@@ -46,7 +55,7 @@ import {
   setMailboxStatus,
 } from "@/lib/supabase/mailboxes";
 import { DataError } from "@/lib/supabase/pg-errors";
-import { isSuppressed } from "@/lib/supabase/suppression";
+import { stampManualReplyAttempt } from "@/lib/supabase/poll";
 
 /** Error logs carry the error name only, never tokens or message bodies. */
 function logFailure(operation: string, error: unknown): void {
@@ -54,6 +63,21 @@ function logFailure(operation: string, error: unknown): void {
     `${operation} failed:`,
     error instanceof Error ? error.name : "unknown_error",
   );
+}
+
+/** One row per mailbox and code. Never throws. */
+async function recordReplyError(
+  mailboxId: string | null,
+  code: string,
+  message: string,
+): Promise<void> {
+  await recordAppError({
+    scope: "inbox",
+    code,
+    message,
+    context: { mailbox_id: mailboxId },
+    dedupeKey: `inbox:${code}:${mailboxId}`,
+  });
 }
 
 /** A revoked/invalid token, or an encrypted token that cannot be decrypted. */
@@ -69,14 +93,7 @@ async function pauseMailboxBestEffort(mailboxId: string): Promise<void> {
   } catch (error) {
     logFailure("reply.pauseMailbox", error);
   }
-}
-
-/** Lowercased domain of an address, or null when there isn't a usable one. */
-function domainOf(email: string): string | null {
-  const at = email.lastIndexOf("@");
-  if (at === -1) return null;
-  const domain = email.slice(at + 1).trim().toLowerCase();
-  return domain === "" ? null : domain;
+  await recordMailboxPaused(mailboxId);
 }
 
 /** Compare RFC 822 Message-IDs without their angle brackets or whitespace. */
@@ -133,6 +150,64 @@ async function reconcileSentMessage(
   return { kind: "unknown" };
 }
 
+/** Best effort: without it a retry can only search by Message-ID. */
+async function stampAttempt(id: string, at: Date): Promise<void> {
+  try {
+    await stampManualReplyAttempt(id, at);
+  } catch (error) {
+    logFailure("reply.stampAttempt", error);
+  }
+}
+
+/** Looks for the reply by what Gmail keeps of it: who, what subject, when. */
+async function findAttemptedReply(
+  accessToken: string,
+  existing: ExistingManualReply,
+  choice: ReplyRecipientsInput,
+): Promise<GmailMessageRef | null> {
+  const attemptedAt = Date.parse(existing.sentAt ?? "");
+  if (Number.isNaN(attemptedAt)) return null;
+
+  try {
+    const context = await getThreadContext(existing.threadId);
+    if (context === null) return null;
+    const metadata = await getThreadMetadata(accessToken, existing.threadId);
+    const ownAddresses = await getMailboxAddressSet();
+    const messages = metadata.messages.map((message) =>
+      toReplyThreadMessage(message, ownAddresses),
+    );
+    const options = buildReplyOptions({
+      messages,
+      ownAddresses,
+      fallbackTo: context.fallbackTo,
+    });
+    const plan = buildReplyPlan({
+      messages,
+      fallbackTo: context.fallbackTo,
+      fallbackSubject:
+        metadata.messages[0]?.headers.subject?.trim() || context.fallbackSubject,
+    });
+    if (options === null || plan === null) return null;
+    const to = resolveReplyRecipients(options, choice)?.to[0]?.email;
+    if (to === undefined) return null;
+
+    // Anything dated well before the attempt is an earlier message.
+    const earlier = metadata.messages.filter(
+      (message) => Date.parse(message.headers.date ?? "") < attemptedAt - 30_000,
+    );
+    const ref = await findSentMessage(accessToken, {
+      to,
+      subject: plan.subject,
+      around: new Date(attemptedAt),
+      exclude: new Set(earlier.map((message) => message.id)),
+    });
+    return ref?.threadId === existing.threadId ? ref : null;
+  } catch (error) {
+    logFailure("reply.reconcileSent", error);
+    return null;
+  }
+}
+
 /**
  * Reconciles a `pending` or `unknown` token on a retry. It returns the sent
  * result when the message is found, otherwise null so the caller can refuse
@@ -141,6 +216,7 @@ async function reconcileSentMessage(
 async function reconcileExistingReply(
   existing: ExistingManualReply,
   requestThreadId: string,
+  choice: ReplyRecipientsInput,
 ): Promise<{
   id: string;
   threadId: string;
@@ -162,17 +238,23 @@ async function reconcileExistingReply(
     return null;
   }
 
-  const outcome = await reconcileSentMessage(
+  let outcome = await reconcileSentMessage(
     access.accessToken,
     existing.threadId,
     existing.rfc822MessageId,
   );
-  if (outcome.kind !== "sent") return null;
+  if (outcome.kind !== "sent") {
+    const ref = await findAttemptedReply(access.accessToken, existing, choice);
+    if (ref === null) return null;
+    outcome = { kind: "sent", ref };
+  }
 
   try {
+    const rfc822MessageId = await readSentMessageId(access.accessToken, outcome.ref.id);
     await updateManualReply(existing.id, {
       gmailMessageId: outcome.ref.id,
       threadId: outcome.ref.threadId,
+      ...(rfc822MessageId === null ? {} : { rfc822MessageId }),
       status: "sent",
       error: null,
     });
@@ -199,16 +281,28 @@ function isOwnMessage(
   return fromEmail !== null && ownAddresses.has(fromEmail);
 }
 
-/** Display name before the angle bracket, with surrounding quotes removed. */
-function displayName(fromHeader: string): string | null {
-  const angle = fromHeader.indexOf("<");
-  if (angle === -1) return null;
-
-  let name = fromHeader.slice(0, angle).trim();
-  if (name.startsWith('"') && name.endsWith('"')) {
-    name = name.slice(1, -1).trim();
-  }
-  return name === "" ? null : name;
+/** The headers the reply planner and recipient options read. */
+function toReplyThreadMessage(
+  message: {
+    id: string;
+    labelIds: readonly string[];
+    headers: Record<string, string>;
+  },
+  ownAddresses: Set<string>,
+): ReplyThreadMessage {
+  const fromEmail = parseAddress(message.headers.from ?? null);
+  return {
+    id: message.id,
+    from: message.headers.from ?? "",
+    to: message.headers.to ?? null,
+    cc: message.headers.cc ?? null,
+    replyTo: message.headers["reply-to"] ?? null,
+    autoSubmitted: message.headers["auto-submitted"] ?? null,
+    messageId: message.headers["message-id"] ?? null,
+    inReplyTo: message.headers["in-reply-to"] ?? null,
+    references: message.headers.references ?? null,
+    isOwn: isOwnMessage(message, fromEmail, ownAddresses),
+  };
 }
 
 function toThreadMessageView(
@@ -231,6 +325,7 @@ function toThreadMessageView(
     from,
     fromEmail,
     to: message.headers.to ?? "",
+    cc: message.headers.cc ?? "",
     subject: message.headers.subject ?? "",
     date: Number.isFinite(parsedDate) ? new Date(parsedDate).toISOString() : "",
     // A reply carries the message it answers; the conversation already shows
@@ -294,45 +389,16 @@ export async function openThread(threadId: string): Promise<ThreadView> {
     toThreadMessageView(message, ownAddresses, index > 0),
   );
 
-  // Match the send's anchor rules so the composer label names the address the
-  // reply will actually go to: skip machine/auto messages, prefer Reply-To,
-  // then fall back to the stored recipient exactly as `buildReplyPlan` does.
-  let recipient: ThreadRecipient | null = null;
-  let anchor: { from: string; replyTo: string | null } | null = null;
-
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index];
-    const raw = thread.messages[index];
-    if (message === undefined || raw === undefined || message.isOwn) continue;
-
-    const rawFrom = raw.headers.from ?? message.from;
-    const replyTo = raw.headers["reply-to"] ?? null;
-    const autoSubmitted = raw.headers["auto-submitted"] ?? null;
-    if (
-      isNonHumanReplySender({ from: rawFrom }) ||
-      isAutoReplyMessage({ autoSubmitted })
-    ) {
-      continue;
-    }
-
-    anchor = { from: rawFrom, replyTo };
-    break;
-  }
-
-  const recipientEmail =
-    anchor === null
-      ? fallbackReplyRecipient(context.fallbackTo)
-      : (parseAddress(anchor.replyTo) ??
-        parseAddress(anchor.from) ??
-        fallbackReplyRecipient(context.fallbackTo));
-
-  if (recipientEmail !== null) {
-    const nameHeader =
-      anchor !== null && parseAddress(anchor.replyTo) !== null
-        ? (anchor.replyTo ?? "")
-        : (anchor?.from ?? "");
-    recipient = { name: displayName(nameHeader), email: recipientEmail };
-  }
+  // The same options the send resolves, so the composer names the addresses
+  // the reply will actually go to.
+  const replyOptions = buildReplyOptions({
+    messages: thread.messages.map((message) =>
+      toReplyThreadMessage(message, ownAddresses),
+    ),
+    ownAddresses: [...ownAddresses, mailbox.address],
+    fallbackTo: context.fallbackTo,
+  });
+  const recipient: ThreadRecipient | null = replyOptions?.reply.to[0] ?? null;
 
   const firstSubject = thread.messages[0]?.headers.subject ?? null;
   const subject =
@@ -345,6 +411,7 @@ export async function openThread(threadId: string): Promise<ThreadView> {
     subject,
     mailboxAddress: mailbox.address,
     recipient,
+    replyOptions,
     messages,
   };
 }
@@ -352,10 +419,10 @@ export async function openThread(threadId: string): Promise<ThreadView> {
 /**
  * Sends an HTML reply in an existing thread and records its plain text in
  * `manual_replies`. The reply reuses the thread's `In-Reply-To` and
- * `References` chain; it adds no pixel, no opt-out footer, and no daily-cap
- * contribution. The HTML part is the authored composer body; the plain-text
- * alternative keeps its paragraph/list breaks, link targets, and image URLs.
- * Suppression is checked immediately before the send. A browser `client_token`
+ * `References` chain; it adds no pixel, no daily-cap
+ * contribution. Both MIME parts are shaped like a Gmail web reply, with the
+ * answered message quoted under the authored body.
+ * A browser `client_token`
  * is reserved before the send and completed with the Gmail outcome, so a
  * repeated POST returns the recorded result instead of resending; an ambiguous
  * Gmail failure is reconciled from the thread and then the RFC 822 search.
@@ -364,6 +431,7 @@ export async function sendReply(
   threadId: string,
   body: string,
   clientToken: string,
+  choice: ReplyRecipientsInput = { mode: "reply" },
 ): Promise<{ id: string; threadId: string; date: string; replayed?: boolean }> {
   // Idempotency first. `sent` returns the recorded message; `failed` is a
   // definite pre-accept failure, so the token is released for this retry;
@@ -393,7 +461,7 @@ export async function sendReply(
         throw new DataError("reply_send_failed");
       }
     } else {
-      const reconciled = await reconcileExistingReply(existing, threadId);
+      const reconciled = await reconcileExistingReply(existing, threadId, choice);
       if (reconciled !== null) return reconciled;
       throw new DataError("reply_unknown");
     }
@@ -413,6 +481,7 @@ export async function sendReply(
       throw new DataError("mailbox_not_active");
     }
     logFailure("sendReply.access", error);
+    await recordReplyError(context.mailboxId, "reply_access_failed", "A reply was not sent because the mailbox could not be reached.");
     throw new DataError("reply_send_failed");
   }
   const { mailbox, accessToken } = access;
@@ -435,24 +504,13 @@ export async function sendReply(
       throw new DataError("thread_not_found");
     }
     logFailure("sendReply.metadata", error);
+    await recordReplyError(context.mailboxId, "reply_thread_failed", "A reply was not sent because its thread could not be read.");
     throw new DataError("reply_send_failed");
   }
   const ownAddresses = await getMailboxAddressSet();
 
-  const threadMessages: ReplyThreadMessage[] = metadata.messages.map(
-    (message) => {
-      const fromEmail = parseAddress(message.headers.from ?? null);
-      return {
-        id: message.id,
-        from: message.headers.from ?? "",
-        replyTo: message.headers["reply-to"] ?? null,
-        autoSubmitted: message.headers["auto-submitted"] ?? null,
-        messageId: message.headers["message-id"] ?? null,
-        inReplyTo: message.headers["in-reply-to"] ?? null,
-        references: message.headers.references ?? null,
-        isOwn: isOwnMessage(message, fromEmail, ownAddresses),
-      };
-    },
+  const threadMessages = metadata.messages.map((message) =>
+    toReplyThreadMessage(message, ownAddresses),
   );
 
   // Prefer the live thread's own subject over the stored rendered one: a reply
@@ -466,25 +524,45 @@ export async function sendReply(
         ? threadSubject
         : context.fallbackSubject,
   });
-  if (plan === null) throw new DataError("thread_not_found");
-
-  // Replying to a replied contact is the point of the Inbox, but an address
-  // that unsubscribed or bounced must never be emailed again.
-  if (await isSuppressed(plan.to, domainOf(plan.to))) {
-    throw new DataError("recipient_suppressed");
+  const options = buildReplyOptions({
+    messages: threadMessages,
+    ownAddresses: [...ownAddresses, mailbox.address],
+    fallbackTo: context.fallbackTo,
+  });
+  if (plan === null || options === null) {
+    throw new DataError("thread_not_found");
   }
 
-  // The mailbox's signature closes the reply, before the document wrap.
+  // Both checks come before the token is reserved: nothing has been sent.
+  const recipients = resolveReplyRecipients(options, choice);
+  if (recipients === null) throw new DataError("invalid_reply_recipient");
+  if (
+    choice.shown !== undefined &&
+    !matchesShownRecipients(recipients, choice.shown)
+  ) {
+    throw new DataError("reply_recipients_changed");
+  }
+
+  // As Gmail web does: the signature closes the reply, and the message being
+  // answered is quoted under it.
+  const [quoted, senderName, timeZone] = await Promise.all([
+    loadQuotedMessage(accessToken, threadId, plan.inReplyTo),
+    loadSenderName(accessToken, mailbox.address),
+    loadTimeZone(),
+  ]);
+  const quote = quoted === null ? null : buildQuote({ ...quoted, timeZone });
   const html = appendSignatureHtml(body, mailbox.signature);
-  const text = replyHtmlToText(html);
+  // The stored record keeps only what was written; the sent part adds the quote.
+  const text = formatEmailText(html);
+  const wireText = formatEmailText(html, quote);
   const built = buildMessage({
-    from: mailbox.address,
-    to: plan.to,
+    from: formatFrom(senderName, mailbox.address),
+    to: recipients.to.map((entry) => entry.email),
+    cc: recipients.cc.map((entry) => entry.email),
     subject: plan.subject,
-    body: text,
-    // Same email document styling as a sequence send, so a reply composed in
-    // Levyr looks like any other email once it reaches the thread.
-    html: formatEmailHtml(html),
+    body: wireText,
+    html: formatEmailHtml(html, quote),
+    timeZone,
     inReplyTo: plan.inReplyTo ?? undefined,
     references: plan.references,
   });
@@ -520,14 +598,17 @@ export async function sendReply(
           replayed: true,
         };
       }
-      const reconciled = await reconcileExistingReply(raced, threadId);
+      const reconciled = await reconcileExistingReply(raced, threadId, choice);
       if (reconciled !== null) return reconciled;
       throw new DataError("reply_unknown");
     }
     logFailure("sendReply.reserve", reserveError);
+    await recordReplyError(context.mailboxId, "reply_reserve_failed", "A reply was not sent because it could not be saved first.");
     throw new DataError("reply_send_failed");
   }
 
+  const attemptedAt = new Date();
+  await stampAttempt(reservedId, attemptedAt);
   let sent: { id: string; threadId: string };
   try {
     sent = await sendMessage(accessToken, built.raw, { threadId });
@@ -553,22 +634,40 @@ export async function sendReply(
     }
 
     if (kind === "ambiguous") {
-      const outcome = await reconcileSentMessage(
+      let outcome = await reconcileSentMessage(
         accessToken,
         threadId,
         built.rfc822MessageId,
       );
+      if (outcome.kind !== "sent") {
+        // Gmail replaces our Message-ID, so look for what it keeps. Messages
+        // already in the thread cannot be this reply.
+        try {
+          const ref = await findSentMessage(accessToken, {
+            to: recipients.to[0]?.email ?? "",
+            subject: plan.subject,
+            around: attemptedAt,
+            exclude: new Set(metadata.messages.map((message) => message.id)),
+          });
+          if (ref !== null) outcome = { kind: "sent", ref };
+        } catch (error) {
+          logFailure("sendReply.findSent", error);
+        }
+      }
 
       if (outcome.kind === "sent") {
         try {
+          const rfc822MessageId = await readSentMessageId(accessToken, outcome.ref.id);
           await updateManualReply(reservedId, {
             gmailMessageId: outcome.ref.id,
             threadId: outcome.ref.threadId,
+            ...(rfc822MessageId === null ? {} : { rfc822MessageId }),
             status: "sent",
             error: null,
           });
         } catch (recordError) {
           logFailure("sendReply.record", recordError);
+          await recordReplyError(context.mailboxId, "reply_not_recorded", "A reply was sent but could not be saved.");
         }
 
         return {
@@ -589,6 +688,9 @@ export async function sendReply(
       } catch (recordError) {
         logFailure("sendReply.record", recordError);
       }
+      // The update above clears `sent_at`.
+      await stampAttempt(reservedId, attemptedAt);
+      await recordReplyError(context.mailboxId, "reply_unconfirmed", "A reply may or may not have been sent; check Gmail.");
       throw new DataError("reply_unknown");
     }
 
@@ -598,11 +700,16 @@ export async function sendReply(
       await updateManualReply(reservedId, {
         gmailMessageId: null,
         status: "failed",
-        error: error instanceof Error ? error.message : "unknown_error",
+        error: errorCode(error),
       });
     } catch {
       // Best effort: the send failure is the error worth surfacing.
     }
+    await recordReplyError(
+      context.mailboxId,
+      errorCode(error),
+      "Gmail refused a reply.",
+    );
 
     throw new DataError("reply_send_failed");
   }
@@ -611,13 +718,16 @@ export async function sendReply(
   // send failure: the composer keeps its draft on an error, and the user would
   // send the same reply twice.
   try {
+    const rfc822MessageId = await readSentMessageId(accessToken, sent.id);
     await updateManualReply(reservedId, {
       gmailMessageId: sent.id,
+      ...(rfc822MessageId === null ? {} : { rfc822MessageId }),
       status: "sent",
       error: null,
     });
   } catch (error) {
     logFailure("sendReply.record", error);
+    await recordReplyError(context.mailboxId, "reply_not_recorded", "A reply was sent but could not be saved.");
   }
 
   return {

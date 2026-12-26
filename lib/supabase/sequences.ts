@@ -35,7 +35,7 @@ import {
 
 const SEQUENCE_COLUMNS =
   "id,name,status,mailbox_id,window_days,window_start,window_end," +
-  "timezone,include_optout,audience_list_ids,audience_lead_ids," +
+  "timezone,audience_list_ids,audience_lead_ids," +
   "launched_at,paused_at,created_at";
 
 const STEP_COLUMNS =
@@ -74,11 +74,6 @@ function emptyProgression(): SequenceProgression {
   return { steps: [], sent_messages: 0, total_messages: 0, complete: false };
 }
 
-/**
- * Runs one `.in()` query per batch of ids and pages each batch so the response
- * cap cannot silently drop rows. Duplicated from the templates repository so
- * this module does not grow a shared helper dependency.
- */
 interface EnrollmentRecord {
   id: string;
   sequence_id: string;
@@ -531,7 +526,6 @@ export async function getSequenceRuntimeState(id: string): Promise<{
   } | null) ?? null;
 }
 
-/** Inserts a draft with every settings default applied. */
 /** Finds the draft a retried create already made, by its idempotency token. */
 async function getSequenceByClientToken(
   token: string,
@@ -546,10 +540,24 @@ async function getSequenceByClientToken(
   return (data as unknown as SequenceRow | null) ?? null;
 }
 
+/** The name and audience may have been edited between the create and retry. */
+async function applyRetriedCreate(
+  existing: SequenceRow,
+  input: SequenceCreateInput,
+): Promise<SequenceRow> {
+  if (existing.status !== "draft") return existing;
+  const updated = await updateSequenceDraft(existing.id, {
+    name: input.name,
+    audience_list_ids: input.audience_list_ids,
+    audience_lead_ids: input.audience_lead_ids,
+  });
+  return updated ?? existing;
+}
+
 /**
  * Creates a draft. When the request carries a `client_token`, a repeat after a
  * lost response returns the row the first attempt committed instead of leaving
- * a second empty draft.
+ * a second empty draft, with the retry's name and audience applied to it.
  */
 export async function createSequence(
   input: SequenceCreateInput,
@@ -563,7 +571,6 @@ export async function createSequence(
       window_start: input.window_start,
       window_end: input.window_end,
       timezone: input.timezone,
-      include_optout: input.include_optout,
       audience_list_ids: input.audience_list_ids ?? [],
       audience_lead_ids: input.audience_lead_ids ?? [],
       client_token: input.client_token ?? null,
@@ -574,7 +581,7 @@ export async function createSequence(
   if (error) {
     if (input.client_token !== undefined && isUniqueViolation(error)) {
       const existing = await getSequenceByClientToken(input.client_token);
-      if (existing !== null) return existing;
+      if (existing !== null) return applyRetriedCreate(existing, input);
     }
     throw repositoryError("createSequence", error.message);
   }
@@ -598,9 +605,6 @@ export async function updateSequenceDraft(
   if (input.window_start !== undefined) patch.window_start = input.window_start;
   if (input.window_end !== undefined) patch.window_end = input.window_end;
   if (input.timezone !== undefined) patch.timezone = input.timezone;
-  if (input.include_optout !== undefined) {
-    patch.include_optout = input.include_optout;
-  }
   if (input.audience_list_ids !== undefined) {
     patch.audience_list_ids = input.audience_list_ids;
   }
@@ -1073,7 +1077,7 @@ export async function loadAudienceByLeadIds(
 }
 
 /**
- * Loads the signals `classifyAudience` needs: suppressed email/domain sets,
+ * Loads the signals `classifyAudience` needs: bounced addresses,
  * lead ids with an active enrollment, and each lead's latest sent timestamp
  * inside the warning window. All reads batch and page.
  */
@@ -1083,43 +1087,71 @@ export async function loadAudienceSignals(
   warningDays = 30,
 ): Promise<AudienceSignals> {
   const ids = unique(leadIds);
-  const suppressedEmails = new Set<string>();
-  const suppressedDomains = new Set<string>();
+  const bouncedEmails = new Set<string>();
   const activeEnrollmentLeadIds = new Set<string>();
   const lastSentAtByLeadId = new Map<string, string>();
 
   if (ids.length === 0) {
     return {
-      suppressedEmails,
-      suppressedDomains,
+      bouncedEmails,
       activeEnrollmentLeadIds,
       lastSentAtByLeadId,
       warningDays,
     };
   }
 
+  // Bounces are read across every lead, so a re-added contact stays blocked.
+  // The poll records a bounce event; the pre-send check only sets the status.
+  const addBounced = (address: string | null | undefined) => {
+    const email = (address ?? "").trim().toLowerCase();
+    if (email !== "") bouncedEmails.add(email);
+  };
+
   for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await supabaseAdmin()
-      .from("suppression")
-      .select("email,domain")
+      .from("messages")
+      .select("id,to_email,enrollments!inner(status)")
+      .eq("status", "sent")
+      .eq("enrollments.status", "bounced")
+      .order("id", { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+
+    if (error) throw repositoryError("loadAudienceSignals", error.message);
+
+    const page = (data ?? []) as unknown as { to_email: string | null }[];
+    for (const row of page) addBounced(row.to_email);
+    if (page.length < PAGE_SIZE) break;
+  }
+
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await supabaseAdmin()
+      .from("events")
+      .select("id,messages!inner(to_email)")
+      .eq("type", "bounce")
       .order("id", { ascending: true })
       .range(from, from + PAGE_SIZE - 1);
 
     if (error) throw repositoryError("loadAudienceSignals", error.message);
 
     const page = (data ?? []) as unknown as {
-      email: string | null;
-      domain: string | null;
+      messages: { to_email: string | null } | null;
     }[];
+    for (const row of page) addBounced(row.messages?.to_email);
+    if (page.length < PAGE_SIZE) break;
+  }
 
-    for (const row of page) {
-      if (row.email !== null) {
-        suppressedEmails.add(row.email.trim().toLowerCase());
-      }
-      if (row.domain !== null) {
-        suppressedDomains.add(row.domain.trim().toLowerCase());
-      }
-    }
+  // Outlives a deleted sequence, which takes the rows above with it.
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await supabaseAdmin()
+      .from("bounced_addresses")
+      .select("email")
+      .order("email", { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+
+    if (error) throw repositoryError("loadAudienceSignals", error.message);
+
+    const page = (data ?? []) as unknown as { email: string }[];
+    for (const row of page) addBounced(row.email);
     if (page.length < PAGE_SIZE) break;
   }
 
@@ -1180,8 +1212,7 @@ export async function loadAudienceSignals(
   }
 
   return {
-    suppressedEmails,
-    suppressedDomains,
+    bouncedEmails,
     activeEnrollmentLeadIds,
     lastSentAtByLeadId,
     warningDays,

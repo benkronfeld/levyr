@@ -1,48 +1,10 @@
 import "server-only";
 
-import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
-import {
-  buildCompanyAutofillPrompt,
-  cleanAutoText,
-  COMPANY_AUTOFILL_INSTRUCTIONS,
-  companyAutofillQuery,
-  groundLocation,
-  groundSize,
-} from "@/lib/autofill/prompts";
-import { companyAutofillExtractionSchema } from "@/lib/autofill/schema";
-import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
-import { resultsCorpus, trimResults } from "@/lib/providers/tavily-format";
+import { findCompanyFacts } from "@/lib/companies/enrich";
+import { scheduleCompanyBio, scheduleCompanyLogo } from "@/lib/bio/schedule";
 import { createCompany } from "@/lib/supabase/companies";
+import { withUsageFeature } from "@/lib/usage/context";
 import type { CompanyRow } from "@/lib/companies/types";
-
-/** One search per add; the same breadth the table autofill uses. */
-const SEARCH_RESULTS = 6;
-
-function providerFailureLabel(error: unknown): string {
-  if (error instanceof Error) {
-    const kind = (error as { kind?: unknown }).kind;
-    if (typeof kind === "string" && kind !== "") return kind;
-    return error.name;
-  }
-  return "unknown_error";
-}
-
-/** Logs only the operation and a provider kind; no company or search text. */
-function logFailure(operation: string, error: unknown): void {
-  console.error(
-    `add company ${operation} failed: ${providerFailureLabel(error)}`,
-  );
-}
-
-/** The host a stored website URL points at, without `www.`. */
-function websiteHost(website: string): string | null {
-  try {
-    const host = new URL(website).hostname.toLowerCase().replace(/^www\./, "");
-    return host === "" ? null : host;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Adds one company from a name and its website. The website is the identity the
@@ -57,52 +19,29 @@ export async function addCompanyFromWebsite(input: {
   website: string;
   list_id: string;
 }): Promise<CompanyRow> {
-  let location: string | null = null;
-  let size: string | null = null;
+  return withUsageFeature("add_company", () => enrichAndCreateCompany(input));
+}
 
-  const host = websiteHost(input.website);
+async function enrichAndCreateCompany(
+  input: Parameters<typeof addCompanyFromWebsite>[0],
+): Promise<CompanyRow> {
+  const { location, industry, size, linkedin_url } =
+    await findCompanyFacts(input);
 
-  if (host !== null && isTavilyConfigured() && isDeepseekConfigured()) {
-    try {
-      const response = await searchTavily({
-        query: companyAutofillQuery({
-          name: input.name,
-          website: input.website,
-          location: null,
-        }),
-        maxResults: SEARCH_RESULTS,
-      });
-      const results = trimResults(response.results);
-
-      if (results.length > 0) {
-        const extraction = await generateJson({
-          schema: companyAutofillExtractionSchema,
-          instructions: COMPANY_AUTOFILL_INSTRUCTIONS,
-          prompt: buildCompanyAutofillPrompt({
-            companyName: input.name,
-            website: host,
-            location: null,
-            results,
-          }),
-        });
-
-        const corpus = resultsCorpus(results);
-        location = groundLocation(
-          cleanAutoText(extraction.location, 200),
-          corpus,
-        );
-        size = groundSize(cleanAutoText(extraction.size, 100), corpus);
-      }
-    } catch (error) {
-      logFailure("enrichment", error);
-    }
-  }
-
-  return createCompany({
+  const company = await createCompany({
     name: input.name,
     website: input.website,
     location,
+    industry,
     size,
+    linkedin_url,
     list_id: input.list_id,
   });
+  scheduleCompanyBio(company.id);
+  scheduleCompanyLogo({
+    name: company.name,
+    website: company.website,
+    saved: true,
+  });
+  return company;
 }

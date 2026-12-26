@@ -1,5 +1,5 @@
 /** Where to send the user when no safe destination was supplied. */
-export const DEFAULT_NEXT_PATH = "/leads";
+export const DEFAULT_NEXT_PATH = "/dashboard";
 
 const MAX_PATH_LENGTH = 2048;
 

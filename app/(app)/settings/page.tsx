@@ -1,18 +1,16 @@
 import type { Metadata } from "next";
 
+import { DemoMailboxesPage } from "@/components/demo/settings/demo-mailboxes";
 import { MailboxesWorkspace } from "@/components/settings/mailboxes-workspace";
+import { Button } from "@/components/ui/button";
 import { signOut } from "@/lib/auth/actions";
 import { requireOwner } from "@/lib/auth/current-user";
+import { isDemo } from "@/lib/demo/mode";
 import { listMailboxes } from "@/lib/supabase/mailboxes";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Mailboxes" };
-
-const SIGN_OUT_BUTTON =
-  "inline-flex items-center justify-center rounded border border-border bg-card px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1";
-
-const SECTION_CARD = "rounded-lg border border-border bg-card p-6";
 
 type SettingsPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -22,6 +20,28 @@ function firstParam(value: string | string[] | undefined): string | undefined {
   const first = Array.isArray(value) ? value[0] : value;
   const trimmed = first?.trim();
   return trimmed ? trimmed : undefined;
+}
+
+/** The account's Google photo, over its initial in case there is none. */
+function AccountPhoto({ email, url }: { email: string; url: string | null }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="relative flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-secondary text-xs text-secondary-foreground"
+    >
+      {email.charAt(0).toUpperCase()}
+      {url === null ? null : (
+        // A plain img: it must send no referrer and needs no optimizer.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={url}
+          alt=""
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 size-full object-cover"
+        />
+      )}
+    </span>
+  );
 }
 
 /**
@@ -34,7 +54,9 @@ async function loadSettingsPageData() {
 }
 
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
-  await requireOwner();
+  if (isDemo()) return <DemoMailboxesPage />;
+
+  const owner = await requireOwner();
 
   const params = await searchParams;
   const connected = firstParam(params.connected) ?? null;
@@ -49,22 +71,21 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         connected={connected}
         errorCode={errorCode}
         referenceNow={referenceNow}
+        headerAction={
+          <form action={signOut}>
+            <Button
+              type="submit"
+              variant="outline"
+              className="pl-1.5"
+              aria-label={`Sign out (signed in as ${owner.email})`}
+              title={`Signed in as ${owner.email}`}
+            >
+              <AccountPhoto email={owner.email} url={owner.avatarUrl ?? null} />
+              Sign out
+            </Button>
+          </form>
+        }
       />
-
-      <section aria-labelledby="settings-account-heading" className={SECTION_CARD}>
-        <h2 id="settings-account-heading" className="text-sm font-medium text-foreground">
-          Account
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Signing out ends the session in this browser. You can sign back in with your
-          owner email and password.
-        </p>
-        <form action={signOut} className="mt-4">
-          <button type="submit" className={SIGN_OUT_BUTTON}>
-            Sign out
-          </button>
-        </form>
-      </section>
     </div>
   );
 }

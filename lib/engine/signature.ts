@@ -18,15 +18,16 @@ export function hasSignatureContent(
 }
 
 /**
- * Appends a signature to an HTML body, separated by a margin-only wrapper.
- * Returns the body unchanged when there is no signature to add.
+ * Appends a signature the way Gmail web does: a blank line, then the signature
+ * in its `gmail_signature` block (no "-- " line). Returns the body unchanged
+ * when there is no signature to add.
  */
 export function appendSignatureHtml(
   bodyHtml: string,
   signatureHtml: string | null | undefined,
 ): string {
   if (!hasSignatureContent(signatureHtml)) return bodyHtml;
-  return `${bodyHtml}<div style="margin-top:16px">${signatureHtml}</div>`;
+  return `${bodyHtml}<div><br></div><div dir="ltr" class="gmail_signature" data-smartmail="gmail_signature">${signatureHtml}</div>`;
 }
 
 /**

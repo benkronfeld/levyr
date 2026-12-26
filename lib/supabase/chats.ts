@@ -1,0 +1,99 @@
+import "server-only";
+
+import {
+  appendExchange,
+  CHAT_LIST_LIMIT,
+  chatTitle,
+  cleanTurns,
+  type ChatSummary,
+  type StoredTurn,
+} from "@/lib/chat/history";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+
+function chatError(operation: string, message: string): Error {
+  return new Error(`${operation} failed: ${message}`);
+}
+
+const SAVE_ATTEMPTS = 3;
+
+/** Saved chats, most recently used first. */
+export async function listChats(): Promise<ChatSummary[]> {
+  const { data, error } = await supabaseAdmin()
+    .from("chats")
+    .select("id,title")
+    .order("updated_at", { ascending: false })
+    .limit(CHAT_LIST_LIMIT);
+
+  if (error) throw chatError("listChats", error.message);
+  return (data ?? []) as ChatSummary[];
+}
+
+export async function getChatTurns(id: string): Promise<StoredTurn[] | null> {
+  const { data, error } = await supabaseAdmin()
+    .from("chats")
+    .select("turns")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) throw chatError("getChatTurns", error.message);
+  return data === null ? null : cleanTurns(data.turns as StoredTurn[]);
+}
+
+/**
+ * Saves one answered question, starting a chat when `chatId` is null. Returns
+ * null when the chat was deleted meanwhile, so it is not brought back.
+ */
+export async function saveExchange(input: {
+  chatId: string | null;
+  question: string;
+  answer: string;
+  actions: readonly string[];
+}): Promise<ChatSummary | null> {
+  const { chatId, question, answer, actions } = input;
+
+  if (chatId === null) {
+    const { data, error } = await supabaseAdmin()
+      .from("chats")
+      .insert({
+        title: chatTitle(question),
+        turns: appendExchange([], question, answer, actions),
+      })
+      .select("id,title")
+      .single();
+    if (error) throw chatError("saveExchange", error.message);
+    return data as ChatSummary;
+  }
+
+  // The turns are appended by read then write, so the write only applies to
+  // the row version that was read; another tab's answer means reading again.
+  for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt += 1) {
+    const read = await supabaseAdmin()
+      .from("chats")
+      .select("turns,updated_at")
+      .eq("id", chatId)
+      .maybeSingle();
+    if (read.error) throw chatError("saveExchange", read.error.message);
+    if (read.data === null) return null;
+
+    const turns = cleanTurns(read.data.turns as StoredTurn[]);
+    const { data, error } = await supabaseAdmin()
+      .from("chats")
+      .update({
+        turns: appendExchange(turns, question, answer, actions),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", chatId)
+      .eq("updated_at", read.data.updated_at as string)
+      .select("id,title")
+      .maybeSingle();
+    if (error) throw chatError("saveExchange", error.message);
+    if (data !== null) return data as ChatSummary;
+  }
+
+  throw chatError("saveExchange", "the chat kept changing");
+}
+
+export async function deleteChat(id: string): Promise<void> {
+  const { error } = await supabaseAdmin().from("chats").delete().eq("id", id);
+  if (error) throw chatError("deleteChat", error.message);
+}

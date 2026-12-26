@@ -4,14 +4,17 @@ import type { SpikeCandidate } from "@/lib/gmail/types";
 import type { EnrollmentStatus } from "@/lib/leads/status";
 import type { EnrollmentCandidate, PollAction } from "@/lib/poll/types";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { setEnrollmentStatus } from "@/lib/supabase/enrollments";
+import {
+  endEnrollmentIfActive,
+  getActiveEnrollmentForLeadEmail,
+} from "@/lib/supabase/enrollments";
 import {
   cancelRemainingMessages,
   getSentMessagesForPoll,
+  type PollSentMessage,
 } from "@/lib/supabase/messages";
 import { isUniqueViolation } from "@/lib/supabase/pg-errors";
 import { listSpikeSends } from "@/lib/supabase/spike-sends";
-import { addSuppression } from "@/lib/supabase/suppression";
 
 const POLL_WINDOW_DAYS = 60;
 const SPIKE_LIMIT = 200;
@@ -19,7 +22,7 @@ const ENROLLMENT_CHUNK = 200;
 /** PostgREST caps a response at 1,000 rows; the inbox-id read pages past it. */
 const MANUAL_REPLY_PAGE_SIZE = 1_000;
 
-export type PollEventType = "reply" | "bounce" | "unsubscribe";
+export type PollEventType = "reply" | "bounce";
 
 /** Everything one mailbox poll needs to classify and match new messages. */
 export interface PollContext {
@@ -64,16 +67,21 @@ function repositoryError(operation: string, message: string): Error {
 }
 
 /**
- * Loads the sent messages for one mailbox (60 days) plus the newest spike
+ * Loads the sent messages for one mailbox (60 days, and any age while the
+ * enrollment is active) plus the newest spike
  * sends, then hydrates the enrollment status the sent-message query does not
  * carry. The sets feed `classifyMessage` so our own mail is never a reply.
  */
 export async function getPollContext(mailboxId: string): Promise<PollContext> {
-  const [sent, spikes, manualReplyIds] = await Promise.all([
+  const [recent, active, spikes, manualReplyIds] = await Promise.all([
     getSentMessagesForPoll(mailboxId, POLL_WINDOW_DAYS),
+    getSentMessagesOfActiveEnrollments(mailboxId),
     listSpikeSends(undefined, SPIKE_LIMIT),
     getManualReplyMessageIds(mailboxId),
   ]);
+  const sent = [
+    ...new Map([...recent, ...active].map((message) => [message.id, message])).values(),
+  ];
 
   const statuses = await getEnrollmentStatuses(
     [...new Set(sent.map((message) => message.enrollment_id))],
@@ -127,6 +135,113 @@ export async function getPollContext(mailboxId: string): Promise<PollContext> {
   }
 
   return { candidates, spikeCandidates, ownMessageIds, knownThreadIds };
+}
+
+/** Sent messages of every active enrollment, however old the send is. */
+async function getSentMessagesOfActiveEnrollments(
+  mailboxId: string,
+): Promise<PollSentMessage[]> {
+  const ids: string[] = [];
+  for (let from = 0; ; from += MANUAL_REPLY_PAGE_SIZE) {
+    const { data, error } = await supabaseAdmin()
+      .from("enrollments")
+      .select("id")
+      .eq("status", "active")
+      .order("id", { ascending: true })
+      .range(from, from + MANUAL_REPLY_PAGE_SIZE - 1);
+
+    if (error) throw repositoryError("getPollContext", error.message);
+
+    const page = (data ?? []) as unknown as { id: string }[];
+    ids.push(...page.map((row) => row.id));
+    if (page.length < MANUAL_REPLY_PAGE_SIZE) break;
+  }
+
+  const messages: PollSentMessage[] = [];
+  for (let start = 0; start < ids.length; start += ENROLLMENT_CHUNK) {
+    const chunk = ids.slice(start, start + ENROLLMENT_CHUNK);
+    for (let from = 0; ; from += MANUAL_REPLY_PAGE_SIZE) {
+      const { data, error } = await supabaseAdmin()
+        .from("messages")
+        .select(
+          "id,enrollment_id,thread_id,gmail_message_id,rfc822_message_id," +
+            "rendered_subject,to_email,sent_at," +
+            "enrollments!inner(sequence_id,lead_id,leads!inner(full_name,email))",
+        )
+        .eq("mailbox_id", mailboxId)
+        .eq("status", "sent")
+        .in("enrollment_id", chunk)
+        .order("id", { ascending: true })
+        .range(from, from + MANUAL_REPLY_PAGE_SIZE - 1);
+
+      if (error) throw repositoryError("getPollContext", error.message);
+
+      const page = (data ?? []) as unknown as (Omit<
+        PollSentMessage,
+        "sequence_id" | "lead_id" | "lead_email" | "lead_full_name"
+      > & {
+        enrollments: {
+          sequence_id: string;
+          lead_id: string;
+          leads: { full_name: string; email: string | null } | null;
+        } | null;
+      })[];
+      for (const { enrollments, ...row } of page) {
+        if (!enrollments?.leads) continue;
+        messages.push({
+          ...row,
+          sequence_id: enrollments.sequence_id,
+          lead_id: enrollments.lead_id,
+          lead_email: enrollments.leads.email ?? "",
+          lead_full_name: enrollments.leads.full_name,
+        });
+      }
+      if (page.length < MANUAL_REPLY_PAGE_SIZE) break;
+    }
+  }
+
+  return messages;
+}
+
+/**
+ * A human reply stops all outreach to that person, not only the sequence it
+ * answers. Returns the enrollments ended. An enrollment started after the reply
+ * arrived is left alone: it was a deliberate new start.
+ */
+export async function endActiveEnrollmentsOnReply(
+  emails: (string | null | undefined)[],
+  repliedAt: string | null,
+): Promise<string[]> {
+  const ended: string[] = [];
+  const unique = new Set(
+    emails.flatMap((email) => (email ? [email.trim().toLowerCase()] : [])),
+  );
+  for (const email of unique) {
+    const enrollment = await getActiveEnrollmentForLeadEmail(email);
+    if (enrollment === null) continue;
+    if (Date.parse(repliedAt ?? "") < Date.parse(enrollment.created_at ?? "")) {
+      continue;
+    }
+    await cancelRemainingMessages(enrollment.id, "reply");
+    await endEnrollmentIfActive(enrollment.id, "replied");
+    ended.push(enrollment.id);
+  }
+  return ended;
+}
+
+/**
+ * Keeps the time an unconfirmed Inbox reply was attempted in `sent_at`, so a
+ * retry can look for it in Gmail. Only rows with a Gmail id or `sent` status
+ * are read as sent mail.
+ */
+export async function stampManualReplyAttempt(id: string, at: Date): Promise<void> {
+  const { error } = await supabaseAdmin()
+    .from("manual_replies")
+    .update({ sent_at: at.toISOString() })
+    .eq("id", id)
+    .neq("status", "sent");
+
+  if (error) throw repositoryError("stampManualReplyAttempt", error.message);
 }
 
 /**
@@ -239,7 +354,7 @@ export async function insertEvent(input: InsertEventInput): Promise<boolean> {
 
 /**
  * Applies a decided action idempotently: insert the event (skip a duplicate),
- * set the enrollment status, upsert suppression, and cancel scheduled steps.
+ * cancel scheduled steps, and end the enrollment while it is still active.
  * Every step is safe to repeat, so a retried poll cannot double-write.
  */
 export async function applyPollAction(
@@ -260,26 +375,17 @@ export async function applyPollAction(
     });
   }
 
-  // Suppress before changing the enrollment status: if the status write then
-  // fails, a re-poll still sees the enrollment active and retries the
-  // (idempotent) suppression rather than treating a terminal status as a no-op.
-  if (action.suppress !== null) {
-    await addSuppression({
-      email: action.suppress.email,
-      reason: action.suppress.reason,
-    });
-  }
-
-  if (action.enrollment !== null && matched !== null) {
-    await setEnrollmentStatus(matched.enrollmentId, action.enrollment);
-  }
-
   let cancelled = 0;
   if (action.cancelRemaining && matched !== null) {
     cancelled = await cancelRemainingMessages(
       matched.enrollmentId,
       action.event ?? undefined,
     );
+  }
+
+  // Never relabels an enrollment stopped or finished since the poll began.
+  if (action.enrollment !== null && matched !== null) {
+    await endEnrollmentIfActive(matched.enrollmentId, action.enrollment);
   }
 
   return {

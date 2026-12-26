@@ -16,10 +16,10 @@ Single-clicking the name cell on the People or Companies table opens a profile c
 
 ## Bio generation and cache
 
-`POST /api/leads/:id/bio` and `POST /api/companies/:id/bio` take an optional `{ regenerate: boolean }` body and return `{ bio, sources }`:
+`POST /api/leads/:id/bio` and `POST /api/companies/:id/bio` take no body and return `{ bio, sources, reason }`. The same pipeline runs automatically when a person or company is added (see Automatic generation):
 
 1. Load the record. Missing → `404 lead_not_found` / `company_not_found`.
-2. If the stored `bio` is non-blank and `regenerate` is not true, return it and make no external call.
+2. If the stored `bio` is non-blank, return it and make no external call. A stored bio is never replaced.
 3. Build one Tavily query:
    - person: `"<full name>" <company>`; when no company, a non-personal email domain (`jane@acme.com`); when neither, just `"<full name>"`. Public mail hosts (gmail, yahoo, outlook, icloud, proton, …) are ignored as employer context.
    - company: `"<name>" <website host>`; when no website, `"<name>" company`.
@@ -27,7 +27,11 @@ Single-clicking the name cell on the People or Companies table opens a profile c
 5. Split and ground the text with `lib/bio/text.ts`: strip markdown/bullets/labels/quotes, protect abbreviations, drop a sentence sharing fewer than two content tokens with the search corpus, dedupe, and keep the first three. Fewer than three → no bio.
 6. Save `bio`, `bio_sources`, and `bio_generated_at` on the record, then return the bio.
 
-Any missing key, provider failure, empty search, or ungrounded answer returns `{ bio: null, sources: [], reason }` and **saves nothing**, so the card offers Generate again. `reason` is `not_configured`, `search_failed`, `empty_results`, `model_failed`, or `ungrounded`; the card turns it into specific copy, and the service logs the reason plus the provider kind (never names, emails, or search text). Failures are never cached; a successful bio is stored once per record and is replaced only when the request sets `{ regenerate: true }` (the card's Regenerate action), which skips the cache and writes the fresh text. The cache write itself is best-effort: if the update fails, the generated bio is still returned and shown (with the write error logged), so a storage problem never turns a successful generation into an error.
+Any missing key, provider failure, empty search, or ungrounded answer returns `{ bio: null, sources: [], reason }` and **saves nothing**. `reason` is `not_configured`, `search_failed`, `empty_results`, `model_failed`, or `ungrounded`; the card turns it into specific copy, and the service logs the reason plus the provider kind (never names, emails, or search text). Failures are never cached; a successful bio is stored once per record. The cache write itself is best-effort: if the update fails, the generated bio is still returned and shown (with the write error logged), so a storage problem never turns a successful generation into an error.
+
+## Automatic generation
+
+Adding a lead or company (Add dialogs, orphan adoption) schedules one generation with Next's `after()` (`lib/bio/schedule.ts`), so the add never waits on or fails because of it. A CSV import returns `created_ids`, and the browser requests one bio per record, two at a time (`lib/bio/client-queue.ts`), stopping after five consecutive provider failures; closing or reloading the tab drops the rest. The demo writes sample bios. Nothing retries a failed paid lookup. `node scripts/backfill-bios.mjs [--dry-run]` fills every record that has no bio.
 
 ## Relevance
 

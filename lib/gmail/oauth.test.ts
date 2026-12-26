@@ -6,6 +6,7 @@ import {
   createStateNonce,
   exchangeCode,
   GMAIL_SCOPES,
+  PROFILE_SCOPE,
   refreshAccessToken,
 } from "./oauth";
 
@@ -21,7 +22,7 @@ afterEach(() => {
 });
 
 describe("GMAIL_SCOPES", () => {
-  it("requests exactly gmail.send and gmail.readonly", () => {
+  it("requires exactly gmail.send and gmail.readonly", () => {
     expect(GMAIL_SCOPES).toEqual([
       "https://www.googleapis.com/auth/gmail.send",
       "https://www.googleapis.com/auth/gmail.readonly",
@@ -41,7 +42,7 @@ describe("createStateNonce", () => {
 });
 
 describe("buildAuthUrl", () => {
-  it("builds a consent URL with both scopes and offline access", () => {
+  it("builds a consent URL with every scope and offline access", () => {
     const authUrl = buildAuthUrl({
       clientId: "client-id",
       redirectUri: "http://localhost:3000/api/gmail/callback",
@@ -57,7 +58,9 @@ describe("buildAuthUrl", () => {
       "http://localhost:3000/api/gmail/callback",
     );
     expect(url.searchParams.get("response_type")).toBe("code");
-    expect(url.searchParams.get("scope")).toBe(GMAIL_SCOPES.join(" "));
+    expect(url.searchParams.get("scope")).toBe(
+      [...GMAIL_SCOPES, PROFILE_SCOPE].join(" "),
+    );
     expect(url.searchParams.get("access_type")).toBe("offline");
     expect(url.searchParams.get("prompt")).toBe("consent select_account");
     expect(url.searchParams.get("include_granted_scopes")).toBe("true");

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CloseIcon, MenuIcon } from "./icons";
+import { HealthBanner } from "./health-banner";
 import { InboxUnreadProvider } from "./inbox-unread";
 import { LeftNav } from "./left-nav";
 import { Logo } from "./logo";
@@ -10,12 +11,14 @@ import { SubNav } from "./sub-nav";
 
 interface AppShellProps {
   children: ReactNode;
+  /** The public demo has no Health page or banner. */
+  demo?: boolean;
 }
 
 const MOBILE_ICON_BUTTON =
-  "inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1";
+  "inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1";
 
-export function AppShell({ children }: AppShellProps) {
+export function AppShell({ children, demo = false }: AppShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
@@ -85,8 +88,8 @@ export function AppShell({ children }: AppShellProps) {
           <MenuIcon />
         </button>
         <Link
-          href="/leads"
-          aria-label="Levyr — People"
+          href="/dashboard"
+          aria-label="Levyr — Dashboard"
           className="flex items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
         >
           <Logo expanded priority />
@@ -95,11 +98,12 @@ export function AppShell({ children }: AppShellProps) {
 
       <div className="md:pl-16">
         <div className="md:flex md:min-h-screen">
-          <SubNav />
+          <SubNav demo={demo} />
           <main
             id="main-content"
             className="min-w-0 flex-1 px-4 py-6 md:px-8 md:py-10"
           >
+            {demo ? null : <HealthBanner />}
             {children}
           </main>
         </div>

@@ -1,7 +1,7 @@
 /**
  * The host part of an email address, lowercased; null when the address has no
  * `@` or an empty host. Pure and client-safe, shared by the audience
- * classifier, the opt-out flow, and the bio pipeline.
+ * classifier and the bio pipeline.
  */
 export function emailDomain(
   email: string | null | undefined,

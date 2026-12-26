@@ -154,6 +154,12 @@ export const LEAD_CSV_FIELDS: readonly CsvField[] = [
     required: false,
     aliases: ["location", "city", "city state", "based in", "address"],
   },
+  {
+    key: "phone",
+    label: "Phone number",
+    required: false,
+    aliases: ["phone", "phone number", "mobile", "cell", "telephone"],
+  },
 ];
 
 export const COMPANY_CSV_FIELDS: readonly CsvField[] = [
@@ -176,10 +182,28 @@ export const COMPANY_CSV_FIELDS: readonly CsvField[] = [
     aliases: ["location", "city", "headquarters", "hq", "address"],
   },
   {
+    key: "industry",
+    label: "Industry",
+    required: false,
+    aliases: ["industry", "sector", "vertical"],
+  },
+  {
     key: "size",
     label: "Size",
     required: false,
     aliases: ["size", "company size", "employees", "headcount"],
+  },
+  {
+    key: "linkedin_url",
+    label: "LinkedIn",
+    required: false,
+    aliases: [
+      "linkedin",
+      "linkedin url",
+      "linkedin page",
+      "company linkedin",
+      "company linkedin url",
+    ],
   },
   {
     key: "tags",
@@ -244,4 +268,6 @@ export interface CsvImportSummary {
   skipped: number;
   failed: number;
   errors: CsvImportError[];
+  /** Records created, so the browser can generate their bios. */
+  created_ids?: string[];
 }

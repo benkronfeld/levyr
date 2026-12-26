@@ -105,8 +105,8 @@ export function SequencePerformance({
   totalEnrollments,
 }: SequencePerformanceProps) {
   return (
-    <section className="rounded-lg border border-border bg-card p-4">
-      <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
+    <section>
+      <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
         <Stat label="Scheduled" value={String(metrics.scheduled)} hint={SCHEDULED_HINT} />
         <Stat label="Sent" value={String(metrics.sent)} hint={SENT_HINT} />
         <Stat label="Opened" value={String(metrics.opened)} hint={OPENED_HINT} />

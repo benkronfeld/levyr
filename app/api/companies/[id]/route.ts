@@ -2,12 +2,15 @@ import { z } from "zod";
 
 import { apiOwnerGate } from "@/lib/api/owner";
 import { apiError, fieldErrors, json, parseJson } from "@/lib/api/responses";
+import { scheduleCompanyEnsure } from "@/lib/bio/schedule";
 import { companyUpdateSchema } from "@/lib/companies/schema";
 import { deleteCompany, updateCompany } from "@/lib/supabase/companies";
 import { DataError, statusForDataError } from "@/lib/supabase/pg-errors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+/** Room for filling a newly named company after the response. */
+export const maxDuration = 60;
 
 const uuidSchema = z.uuid();
 
@@ -53,6 +56,12 @@ export async function PATCH(
   try {
     const company = await updateCompany(id, parsed.data);
     if (company === null) return apiError("company_not_found", 404);
+    // A website the owner just cleared is not searched for again.
+    const renamed = parsed.data.name !== undefined;
+    const sited = parsed.data.website !== undefined;
+    if ((renamed || sited) && !(sited && !company.website)) {
+      scheduleCompanyEnsure([company.name]);
+    }
     return json({ company });
   } catch (error) {
     if (error instanceof DataError) {

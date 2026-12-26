@@ -17,10 +17,10 @@ export function RouteError({ error, reset }: RouteErrorProps) {
   return (
     <div
       role="alert"
-      className="mx-auto w-full max-w-lg rounded-lg border border-border bg-card p-6"
+      className="mx-auto w-full max-w-lg py-6"
     >
       <h2 className="text-base font-medium text-foreground">Something went wrong</h2>
-      <p className="mt-1 text-sm text-muted-foreground">
+      <p className="mt-1 text-sm break-words text-muted-foreground">
         {error.message || "An unexpected error occurred."}
       </p>
       {error.digest ? (

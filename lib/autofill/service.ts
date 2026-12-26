@@ -2,6 +2,11 @@ import "server-only";
 
 import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
 import { companyUpdateSchema } from "@/lib/companies/schema";
+import {
+  companyLinkedInUrl,
+  findCompanySize,
+  searchLinkedInCompany,
+} from "@/lib/companies/size";
 import type { CompanyRow } from "@/lib/companies/types";
 import { lookupEmailCached } from "@/lib/finder/service";
 import { isDisplayableStatus } from "@/lib/finder/types";
@@ -19,10 +24,18 @@ import {
   trimResults,
   type TavilyResult,
 } from "@/lib/providers/tavily-format";
-import { getCompany, updateCompany } from "@/lib/supabase/companies";
+import {
+  addCompanyTag,
+  getCompany,
+  updateCompany,
+} from "@/lib/supabase/companies";
 import { getLead, updateLead } from "@/lib/supabase/leads";
 import { DataError } from "@/lib/supabase/pg-errors";
+import { listTags } from "@/lib/supabase/tags";
+import type { Tag } from "@/lib/tags/types";
+import { withUsageFeature } from "@/lib/usage/context";
 
+import { priorityFromJobTitle } from "./priority";
 import {
   buildCompanyAutofillPrompt,
   buildLeadAutofillPrompt,
@@ -32,6 +45,7 @@ import {
   groundLinkedInUrl,
   groundLocation,
   groundSize,
+  groundTags,
   groundWebsite,
   leadAutofillQuery,
   missingCompanyFields,
@@ -59,6 +73,11 @@ export class AutofillUnavailableError extends Error {
   }
 }
 
+/** Fields filled by a provider; priority is a local rule. */
+function paidLeadFields(lead: LeadRow): LeadAutofillField[] {
+  return missingLeadFields(lead).filter((field) => field !== "priority");
+}
+
 /** One search per row; enough breadth without a large prompt. */
 const SEARCH_RESULTS = 6;
 
@@ -71,12 +90,15 @@ type LeadPatch = {
   location?: string;
   email?: string;
   linkedin_url?: string;
+  priority?: string;
 };
 
 type CompanyPatch = {
   website?: string;
   location?: string;
+  industry?: string;
   size?: string;
+  linkedin_url?: string;
 };
 
 function emptyResult(id: string): AutofillRowResult {
@@ -171,6 +193,7 @@ function canonicalCompanyValue(
 
   if (field === "website") return parsed.data.website ?? null;
   if (field === "location") return parsed.data.location ?? null;
+  if (field === "linkedin_url") return parsed.data.linkedin_url ?? null;
   return parsed.data.size ?? null;
 }
 
@@ -277,7 +300,7 @@ async function autofillLeadRow(lead: LeadRow): Promise<AutofillRowResult> {
   if (missing.length === 0) return emptyResult(lead.id);
 
   const aiFields = missing.filter(
-    (field): field is Exclude<LeadAutofillField, "email"> => field !== "email",
+    (field) => field !== "email" && field !== "priority",
   );
   const notFound = new Set<LeadAutofillField>(missing);
   const accepted: LeadPatch = {};
@@ -292,7 +315,8 @@ async function autofillLeadRow(lead: LeadRow): Promise<AutofillRowResult> {
   // backup. When location is the only missing field and LinkedIn supplied it,
   // the search would add nothing.
   const needsGeneralSearch =
-    missing.some((field) => field !== "location") || linkedinLocation === null;
+    missing.some((field) => field !== "location" && field !== "priority") ||
+    (locationMissing && linkedinLocation === null);
 
   let results: TavilyResult[] = [];
   let corpus = "";
@@ -393,6 +417,11 @@ async function autofillLeadRow(lead: LeadRow): Promise<AutofillRowResult> {
     if (email !== null) accepted.email = email;
   }
 
+  if (missing.includes("priority")) {
+    const priority = priorityFromJobTitle(accepted.job_title ?? lead.job_title);
+    if (priority !== null) accepted.priority = priority;
+  }
+
   // Accepted fields are no longer "not found"; a failed save adds them back.
   for (const field of Object.keys(accepted) as LeadAutofillField[]) {
     notFound.delete(field);
@@ -408,15 +437,22 @@ async function autofillLeadRow(lead: LeadRow): Promise<AutofillRowResult> {
   return {
     id: lead.id,
     values,
-    not_found: missing.filter((field) => notFound.has(field)),
+    // Priority is derived, not looked up, so it is never "Not found".
+    not_found: missing.filter(
+      (field) => field !== "priority" && notFound.has(field),
+    ),
   };
 }
 
 /** Fills one company's missing fields; every failure degrades to not_found. */
 async function autofillCompanyRow(
   company: CompanyRow,
+  tags: readonly Tag[],
 ): Promise<AutofillRowResult> {
-  const missing = missingCompanyFields(company);
+  // With no tags of the owner's to choose from, there is nothing to pick.
+  const missing = missingCompanyFields(company).filter(
+    (field) => field !== "tags" || tags.length > 0,
+  );
   if (missing.length === 0) return emptyResult(company.id);
 
   const notFound = new Set<CompanyAutofillField>(missing);
@@ -446,6 +482,9 @@ async function autofillCompanyRow(
           website: company.website,
           location: company.location,
           results,
+          existingTags: missing.includes("tags")
+            ? tags.map((tag) => tag.name)
+            : [],
         }),
       });
     } catch (error) {
@@ -476,14 +515,46 @@ async function autofillCompanyRow(
       if (value !== null) accepted.location = value;
     }
 
-    if (missing.includes("size")) {
-      const value = canonicalCompanyValue(
-        "size",
-        groundSize(extraction.size, corpus),
-      );
-      if (value !== null) accepted.size = value;
+    if (missing.includes("industry")) {
+      const value = cleanAutoText(extraction.industry ?? null, 100);
+      if (value !== null) accepted.industry = value;
     }
   }
+
+  // One linkedin.com search serves both the company's page address and its
+  // size, which the page states far more often than a general search does, so
+  // it is asked even when that search found nothing.
+  const site = company.website ?? accepted.website ?? null;
+  const linkedin =
+    missing.includes("size") || missing.includes("linkedin_url")
+      ? await searchLinkedInCompany(company.name, site)
+      : [];
+
+  if (missing.includes("linkedin_url")) {
+    const value = canonicalCompanyValue(
+      "linkedin_url",
+      companyLinkedInUrl([...linkedin, ...results], company.name, site),
+    );
+    if (value !== null) accepted.linkedin_url = value;
+  }
+
+  if (missing.includes("size")) {
+    const value = canonicalCompanyValue(
+      "size",
+      await findCompanySize({
+        name: company.name,
+        website: site,
+        linkedin,
+        webSize:
+          extraction === null ? null : groundSize(extraction.size, corpus),
+      }),
+    );
+    if (value !== null) accepted.size = value;
+  }
+
+  const pickedTags = missing.includes("tags")
+    ? groundTags(extraction?.tags ?? null, tags, results, company.name)
+    : [];
 
   for (const field of Object.keys(accepted) as CompanyAutofillField[]) {
     notFound.delete(field);
@@ -515,6 +586,20 @@ async function autofillCompanyRow(
     }
   }
 
+  const addedTags: string[] = [];
+  for (const tag of pickedTags) {
+    try {
+      await addCompanyTag(company.id, tag.id);
+      addedTags.push(tag.name);
+    } catch (error) {
+      logFailure("save_failed", ["tags"], error);
+    }
+  }
+  if (addedTags.length > 0) {
+    values.tags = addedTags.join(", ");
+    notFound.delete("tags");
+  }
+
   return {
     id: company.id,
     values,
@@ -530,6 +615,12 @@ async function autofillCompanyRow(
 export async function autofillLeads(
   ids: readonly string[],
 ): Promise<AutofillRowResult[]> {
+  return withUsageFeature("autofill", () => fillLeads(ids));
+}
+
+async function fillLeads(
+  ids: readonly string[],
+): Promise<AutofillRowResult[]> {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return [];
 
@@ -537,7 +628,7 @@ export async function autofillLeads(
     unique.map(async (id) => ({ id, lead: await getLead(id) })),
   );
 
-  if (rows.some(({ lead }) => lead !== null && missingLeadFields(lead).length > 0)) {
+  if (rows.some(({ lead }) => lead !== null && paidLeadFields(lead).length > 0)) {
     ensureAutofillConfigured();
   }
 
@@ -553,6 +644,12 @@ export async function autofillLeads(
 export async function autofillCompanies(
   ids: readonly string[],
 ): Promise<AutofillRowResult[]> {
+  return withUsageFeature("autofill", () => fillCompanies(ids));
+}
+
+async function fillCompanies(
+  ids: readonly string[],
+): Promise<AutofillRowResult[]> {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return [];
 
@@ -560,16 +657,24 @@ export async function autofillCompanies(
     unique.map(async (id) => ({ id, company: await getCompany(id) })),
   );
 
+  const untagged = rows.some(
+    ({ company }) => company !== null && company.tags.length === 0,
+  );
+  const tags = untagged ? await listTags() : [];
+
   if (
     rows.some(
       ({ company }) =>
-        company !== null && missingCompanyFields(company).length > 0,
+        company !== null &&
+        missingCompanyFields(company).some(
+          (field) => field !== "tags" || tags.length > 0,
+        ),
     )
   ) {
     ensureAutofillConfigured();
   }
 
   return mapWithConcurrency(rows, ROW_CONCURRENCY, async ({ id, company }) =>
-    company === null ? emptyResult(id) : autofillCompanyRow(company),
+    company === null ? emptyResult(id) : autofillCompanyRow(company, tags),
   );
 }

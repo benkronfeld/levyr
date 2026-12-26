@@ -18,7 +18,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -293,8 +292,8 @@ function FolderPicker({
                 className={cn(
                   "flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm",
                   isActive
-                    ? "bg-accent text-accent-foreground"
-                    : "text-foreground",
+                    ? "text-foreground"
+                    : "text-muted-foreground",
                 )}
               >
                 {optionIcon(option)}
@@ -314,11 +313,9 @@ function FolderPicker({
             </li>
           ) : null}
         </ul>
-        {query.trim() === "" ? (
+        {query.trim() === "" && allFolders.length === 0 ? (
           <p className="border-t border-border px-3 py-2 text-xs text-muted-foreground">
-            {allFolders.length === 0
-              ? "No folders yet. Type a name to create one."
-              : "Type a name to create a new folder."}
+            No folders yet.
           </p>
         ) : null}
         {createError ? (
@@ -439,16 +436,11 @@ export function ListDialog({
 }: ListDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>
             {mode === "create" ? "New list" : "Rename list"}
           </DialogTitle>
-          <DialogDescription>
-            {mode === "create"
-              ? "Add a list. Search for a folder, create one here, or leave it unfiled."
-              : "Change the name, or move the list to another or a new folder."}
-          </DialogDescription>
         </DialogHeader>
         <ListDialogForm
           mode={mode}

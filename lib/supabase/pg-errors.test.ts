@@ -66,7 +66,6 @@ describe("statusForDataError", () => {
     "sequence_not_draft",
     "sequence_not_active",
     "sequence_send_in_flight",
-    "recipient_suppressed",
     "reply_unknown",
   ];
   const missing: DataErrorCode[] = [
@@ -77,7 +76,6 @@ describe("statusForDataError", () => {
     "tag_not_found",
     "member_not_found",
     "template_not_found",
-    "suppression_not_found",
     "mailbox_not_found",
     "sequence_not_found",
     "thread_not_found",

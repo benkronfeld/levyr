@@ -139,7 +139,7 @@ describe("renderEmail pixel and text", () => {
       lead,
     });
 
-    expect(result.text).toBe("Hello Jane\n\nSee you soon.");
+    expect(result.text).toBe("Hello *Jane*\n\nSee you soon.");
   });
 
   it("leaves the HTML a bare fragment for the preview editors", () => {
@@ -153,102 +153,22 @@ describe("renderEmail pixel and text", () => {
   });
 });
 
-describe("renderEmail opt-out line", () => {
-  it("appends the unsubscribe footer to both HTML and text", () => {
-    const optOutUrl = "https://app.example.com/u/abc123";
-    const result = renderEmail({
-      subject: "Hi",
-      bodyHtml: "<p>Body</p>",
-      lead,
-      optOutUrl,
-    });
-
-    expect(result.html).toContain("Don't want these emails?");
-    expect(result.html).toContain(`href="${optOutUrl}"`);
-    expect(result.html).toContain("Unsubscribe</a>");
-    expect(result.html.startsWith("<p>Body</p>")).toBe(true);
-    expect(result.text).toBe(
-      `Body\n\nDon't want these emails? Unsubscribe: ${optOutUrl}`,
-    );
-  });
-
-  it("omits the footer when no URL is supplied or it is blank", () => {
-    const absent = renderEmail({
-      subject: "Hi",
-      bodyHtml: "<p>Body</p>",
-      lead,
-    });
-    const blank = renderEmail({
-      subject: "Hi",
-      bodyHtml: "<p>Body</p>",
-      lead,
-      optOutUrl: "   ",
-    });
-
-    expect(absent.html).toBe("<p>Body</p>");
-    expect(absent.text).toBe("Body");
-    expect(blank.html).toBe("<p>Body</p>");
-    expect(blank.text).toBe("Body");
-  });
-
-  it("escapes the URL inside the href attribute", () => {
-    const result = renderEmail({
-      subject: "Hi",
-      bodyHtml: "<p>Body</p>",
-      lead,
-      optOutUrl: "https://app.example.com/u/abc?x=1&y=2",
-    });
-
-    expect(result.html).toContain(
-      'href="https://app.example.com/u/abc?x=1&amp;y=2"',
-    );
-    expect(result.text).toContain(
-      "https://app.example.com/u/abc?x=1&y=2",
-    );
-  });
-
-  it("keeps the tracking pixel after the opt-out footer", () => {
-    const optOutUrl = "https://app.example.com/u/abc123";
-    const pixelUrl = "https://app.example.com/api/t/o/abc123.png";
-    const result = renderEmail({
-      subject: "Hi",
-      bodyHtml: "<p>Body</p>",
-      lead,
-      optOutUrl,
-      pixelUrl,
-    });
-
-    expect(result.html.indexOf("Unsubscribe</a>")).toBeLessThan(
-      result.html.indexOf("<img"),
-    );
-  });
-});
-
 describe("renderEmail signature", () => {
-  it("appends the signature before the opt-out line and pixel", () => {
-    const optOutUrl = "https://app.example.com/u/abc123";
+  it("appends the signature before the pixel", () => {
     const pixelUrl = "https://app.example.com/api/t/o/abc123.png";
     const result = renderEmail({
       subject: "Hi",
       bodyHtml: "<p>Body</p>",
       lead,
       signatureHtml: "<p>Ben<br>Gatherer</p>",
-      optOutUrl,
       pixelUrl,
     });
 
     expect(result.html).toContain(
-      '<p>Body</p><div style="margin-top:16px"><p>Ben<br>Gatherer</p></div>',
+      '<p>Body</p><div><br></div><div dir="ltr" class="gmail_signature" data-smartmail="gmail_signature"><p>Ben<br>Gatherer</p></div>',
     );
-    expect(result.html.indexOf("Ben")).toBeLessThan(
-      result.html.indexOf("Don't want these emails?"),
-    );
-    expect(result.html.indexOf("Unsubscribe</a>")).toBeLessThan(
-      result.html.indexOf("<img"),
-    );
-    expect(result.text).toBe(
-      `Body\n\nBen\nGatherer\n\nDon't want these emails? Unsubscribe: ${optOutUrl}`,
-    );
+    expect(result.html.indexOf("Ben")).toBeLessThan(result.html.indexOf("<img"));
+    expect(result.text).toContain("Ben");
   });
 
   it("adds nothing when the signature is empty", () => {

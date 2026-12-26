@@ -20,7 +20,7 @@ function logFailure(operation: string, error: unknown): void {
 
 /**
  * POST /api/sequences/audience — classifies every lead in the selected lists
- * into included / warned / blocked / suppressed. Used by the wizard's first
+ * into included / warned / blocked. Used by the wizard's first
  * stage before a draft exists, so it is stateless.
  */
 export async function POST(request: Request): Promise<Response> {

@@ -1,13 +1,6 @@
 import Image from "next/image";
 
-import { REPO_URL } from "../../repo";
-
-const NAV_LINKS = [
-  { href: "#inside", label: "What it does" },
-  { href: "#how", label: "How it works" },
-  { href: "#stack", label: "Stack" },
-  ...(REPO_URL ? [{ href: REPO_URL, label: "Source" }] : []),
-];
+import { DEMO_URL } from "@/lib/landing/demo-url";
 
 export default function AnnouncementAndNavigation() {
   return (
@@ -24,15 +17,12 @@ export default function AnnouncementAndNavigation() {
           />
         </a>
 
-        <nav className="ann-links" aria-label="Landing page sections">
-          {NAV_LINKS.map((link) => (
-            <a key={link.href} href={link.href} className="ann-link">
-              {link.label}
-            </a>
-          ))}
-        </nav>
-
         <div className="ann-actions">
+          {DEMO_URL ? (
+            <a className="ann-demo" href={DEMO_URL}>
+              Demo
+            </a>
+          ) : null}
           <a className="ann-signin" href="/login">
             Sign in
           </a>

@@ -8,7 +8,6 @@ import type { ZodError } from "zod";
 
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { TemplateComposer } from "@/components/templates/template-composer";
-import { WritingCheck } from "@/components/writing/writing-check";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -177,13 +176,13 @@ export function TemplateEditor({ mode, template }: TemplateEditorProps) {
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+      <div className="flex min-h-[3.0625rem] flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
         <div className="flex min-w-0 items-center gap-3">
           <Link
             href={TEMPLATES_PATH}
             aria-label="Back to templates"
-            className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="-ml-1.5 inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
           >
             <ArrowLeftIcon className="size-4" aria-hidden="true" />
           </Link>
@@ -191,7 +190,7 @@ export function TemplateEditor({ mode, template }: TemplateEditorProps) {
             {mode === "create" ? "New template" : "Edit template"}
           </h1>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="equal-row items-center gap-2">
           {mode === "edit" && editId !== undefined ? (
             <Button
               type="button"
@@ -216,10 +215,10 @@ export function TemplateEditor({ mode, template }: TemplateEditorProps) {
       <form
         id="template-editor-form"
         onSubmit={handleSubmit}
-        className="flex w-full max-w-3xl flex-col gap-4"
+        className="flex flex-col gap-4"
         noValidate
       >
-        <div className="space-y-1.5">
+        <div className="space-y-3">
           <Label htmlFor={nameId}>Template name</Label>
           <Input
             id={nameId}
@@ -243,22 +242,6 @@ export function TemplateEditor({ mode, template }: TemplateEditorProps) {
             </p>
           ) : null}
         </div>
-
-        <WritingCheck
-          subject={subject}
-          body={body}
-          disabled={pending}
-          onApply={(patch) => {
-            if (patch.subject !== undefined) {
-              setSubject(patch.subject);
-              clearFieldError("subject");
-            }
-            if (patch.body !== undefined) {
-              setBody(patch.body);
-              clearFieldError("body");
-            }
-          }}
-        />
 
         <TemplateComposer
           subject={subject}
@@ -296,7 +279,7 @@ export function TemplateEditor({ mode, template }: TemplateEditorProps) {
         title={`Delete "${name}"?`}
         description={
           deleteError ??
-          "This permanently removes the template. Templates used by a sequence step cannot be deleted."
+          "This permanently removes the template. Templates used by a signal step cannot be deleted."
         }
         confirmLabel="Delete"
         onConfirm={() => {

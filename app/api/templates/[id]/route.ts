@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 
 const ID_SCHEMA = z.uuid();
 const TEMPLATE_IN_USE_MESSAGE =
-  "This template is used by a sequence step and cannot be deleted.";
+  "This template is used by a signal step and cannot be deleted.";
 
 interface RouteContext {
   params: Promise<{ id: string }>;

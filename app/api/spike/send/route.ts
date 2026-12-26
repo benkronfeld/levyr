@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 
+import { apiOwnerGate } from "@/lib/api/owner";
 import { findMessageByRfc822Id, sendMessage } from "@/lib/gmail/client";
 import { GmailApiError, isInvalidGrant } from "@/lib/gmail/errors";
+import { formatEmailHtml, formatEmailText } from "@/lib/email/html";
 import { buildMessage } from "@/lib/gmail/mime";
 import type { SpikeSend } from "@/lib/gmail/types";
 import { getMailboxAccess } from "@/lib/spike/access";
@@ -45,6 +47,9 @@ function internalError(): Response {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const denied = await apiOwnerGate();
+  if (denied !== null) return denied;
+
   if (!(await isSpikeUnlocked())) return lockedResponse();
 
   let body: unknown;
@@ -79,7 +84,18 @@ export async function POST(request: Request): Promise<Response> {
 
   let built: ReturnType<typeof buildMessage>;
   try {
-    built = buildMessage({ from: mailbox.address, to, subject, body: text });
+    // The same two parts a real send carries; the typed text is one div per line.
+    const lines = text
+      .split(/\r?\n/)
+      .map((line) => `<div>${line.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</div>`)
+      .join("");
+    built = buildMessage({
+      from: mailbox.address,
+      to,
+      subject,
+      body: formatEmailText(lines),
+      html: formatEmailHtml(lines),
+    });
   } catch {
     return NextResponse.json({ error: "invalid_message" }, { status: 400, headers: NO_STORE });
   }

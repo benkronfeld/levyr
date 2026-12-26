@@ -11,7 +11,7 @@ export function deleteSequenceDescription(status: SequenceStatus): string {
     return "This permanently deletes the draft and its steps. This cannot be undone.";
   }
   if (status === "active") {
-    return "This pauses the sequence, cancels its remaining emails, and permanently deletes it with its enrollments and message history. This cannot be undone.";
+    return "This pauses the signal, cancels its remaining emails, and permanently deletes it with its enrollments and message history. This cannot be undone.";
   }
-  return "This permanently deletes the sequence and its message history. This cannot be undone.";
+  return "This permanently deletes the signal and its message history. This cannot be undone.";
 }

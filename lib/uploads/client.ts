@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
+import { friendlyApiErrorPayload } from "@/lib/api/error-copy";
 import {
   isUploadMimeType,
   MAX_UPLOAD_BYTES,
@@ -66,6 +67,10 @@ async function readUploadError(response: Response): Promise<string> {
 
   if (body?.error === "unauthorized") {
     return "Your session expired. Sign in again.";
+  }
+
+  if (body?.error === "demo_unavailable") {
+    return friendlyApiErrorPayload(body);
   }
 
   const fieldMessage =

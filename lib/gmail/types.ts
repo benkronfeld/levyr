@@ -133,7 +133,7 @@ export interface HistoryListPage {
   records?: HistoryRecord[];
 }
 
-export type ClassifiedKind = "own" | "bounce" | "unsubscribe" | "reply" | "ignore";
+export type ClassifiedKind = "own" | "bounce" | "reply" | "ignore";
 
 export interface Classification {
   kind: ClassifiedKind;

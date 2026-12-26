@@ -69,7 +69,26 @@ describe("importCsvRows", () => {
     expect(createLead).toHaveBeenCalledTimes(2);
   });
 
+  it("drops a link that is not a profile and keeps the person", async () => {
+    const summary = await importCsvRows({
+      ...INPUT,
+      headers: ["Name", "Email", "LinkedIn"],
+      mapping: { full_name: 0, email: 1, linkedin_url: 2 },
+      rows: [["Jane Doe", "jane@example.com", "https://janedoe.dev"]],
+    });
+
+    expect(summary).toMatchObject({ imported: 1, failed: 0 });
+    expect(createLead).toHaveBeenCalledWith(
+      expect.objectContaining({ linkedin_url: null }),
+      { skipListCheck: true },
+    );
+  });
+
   it("imports distinct emails", async () => {
+    vi.mocked(createLead).mockResolvedValue({ id: "new-id" } as Awaited<
+      ReturnType<typeof createLead>
+    >);
+
     const summary = await importCsvRows({
       ...INPUT,
       rows: [
@@ -79,6 +98,7 @@ describe("importCsvRows", () => {
     });
 
     expect(summary).toMatchObject({ imported: 2, skipped: 0, failed: 0 });
+    expect(summary.created_ids).toEqual(["new-id", "new-id"]);
     expect(createLead).toHaveBeenCalledTimes(2);
     expect(createLead).toHaveBeenCalledWith(expect.anything(), {
       skipListCheck: true,

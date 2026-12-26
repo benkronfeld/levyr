@@ -1,8 +1,10 @@
 import { z } from "zod";
 
+import { isForeignNumber } from "@/lib/leads/format-input";
+import { parseLinkedInUrl } from "@/lib/import/linkedin";
 import { LEAD_PRIORITIES } from "@/lib/leads/types";
 import { paginationSchema } from "@/lib/pagination";
-import { optionalHttpUrlSchema } from "@/lib/validation/url";
+import { normalizeOptionalHttpUrl } from "@/lib/validation/url";
 
 const singleLine = (value: string) => !/[\r\n]/.test(value);
 
@@ -30,6 +32,48 @@ const emailSchema = z
   )
   .transform((value) => (value === "" ? null : value));
 
+/** Any usual way of writing a US number, stored as (123) 456-7890. */
+const phoneSchema = z
+  .string()
+  .trim()
+  .transform((value, context) => {
+    if (value === "") return null;
+    const digits = value.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+    if (
+      isForeignNumber(value) ||
+      !/^[\d\s().+-]+$/.test(value) ||
+      digits.length !== 10
+    ) {
+      context.addIssue({
+        code: "custom",
+        message: "Enter a phone number like (555) 123-4567.",
+      });
+      return z.NEVER;
+    }
+    return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+  })
+  .nullable()
+  .optional();
+
+/** A LinkedIn profile link; blank stores nothing. */
+const linkedinSchema = z
+  .string()
+  .trim()
+  .transform((value, context) => {
+    if (value === "") return null;
+    const isProfile = parseLinkedInUrl(value, "profile").kind === "profile";
+    if (!isProfile) {
+      context.addIssue({
+        code: "custom",
+        message: "Enter a LinkedIn profile link like linkedin.com/in/name.",
+      });
+      return z.NEVER;
+    }
+    return normalizeOptionalHttpUrl(value);
+  })
+  .nullable()
+  .optional();
+
 /**
  * Optional text. Omitted stays undefined (PATCH leaves it untouched); null or
  * an empty string become null (create stores NULL).
@@ -44,8 +88,6 @@ const nullableText = (max: number) =>
     .optional()
     .transform((value) => (value === "" ? null : value));
 
-const optionalWebsite = optionalHttpUrlSchema.nullable().optional();
-
 /** Null clears the ranking; omitted leaves it untouched. */
 const prioritySchema = z.enum(LEAD_PRIORITIES).nullable();
 
@@ -58,10 +100,11 @@ export const listIdsSchema = z
 export const leadCreateSchema = z.object({
   full_name: fullNameSchema,
   email: emailSchema.nullable().optional().default(null),
-  linkedin_url: optionalWebsite.transform((value) => value ?? null),
+  linkedin_url: linkedinSchema.transform((value) => value ?? null),
   company: nullableText(200).transform((value) => value ?? null),
   job_title: nullableText(200).transform((value) => value ?? null),
   location: nullableText(200).transform((value) => value ?? null),
+  phone: phoneSchema.transform((value) => value ?? null),
   priority: prioritySchema.optional().default(null),
   list_ids: listIdsSchema,
 });
@@ -70,10 +113,11 @@ export const leadCreateSchema = z.object({
 export const leadUpdateSchema = z.object({
   full_name: fullNameSchema.optional(),
   email: emailSchema.nullable().optional(),
-  linkedin_url: optionalWebsite,
+  linkedin_url: linkedinSchema,
   company: nullableText(200),
   job_title: nullableText(200),
   location: nullableText(200),
+  phone: phoneSchema,
   priority: prioritySchema.optional(),
   list_ids: listIdsSchema.optional(),
 });

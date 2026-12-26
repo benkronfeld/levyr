@@ -26,7 +26,6 @@ export interface ClaimedMessage {
   templateBody: string | null;
   subjectOverride: string | null;
   bodyOverride: string | null;
-  includeOptout: boolean;
   sequenceTimezone: string;
   /** ISO weekdays (1 = Monday) from the sequence. */
   windowDays: number[];
@@ -62,7 +61,6 @@ export interface ClaimedMessageRow {
   template_body: string | null;
   subject_override: string | null;
   body_override: string | null;
-  include_optout: boolean;
   sequence_timezone: string;
   window_days: number[];
   window_start: string;
@@ -92,7 +90,6 @@ export function toClaimedMessage(row: ClaimedMessageRow): ClaimedMessage {
     templateBody: row.template_body,
     subjectOverride: row.subject_override,
     bodyOverride: row.body_override,
-    includeOptout: row.include_optout,
     sequenceTimezone: row.sequence_timezone,
     windowDays: row.window_days,
     windowStart: row.window_start,

@@ -235,73 +235,6 @@ describe("classifyMessage bounces", () => {
   });
 });
 
-describe("classifyMessage unsubscribes", () => {
-  it.each(["unsubscribe", "opt-out", "opt out", "remove me", "do not email", "take me off"])(
-    "detects the opt-out keyword %s in the subject",
-    (keyword) => {
-      const result = classify({ headers: { from: OTHER, subject: `Please ${keyword}` } });
-      expect(result.kind).toBe("unsubscribe");
-      expect(result.matchedRule).toBe("unsubscribe.subject");
-    },
-  );
-
-  it("matches opt-out keywords case-insensitively", () => {
-    const result = classify({ headers: { from: OTHER, subject: "UNSUBSCRIBE" } });
-    expect(result.kind).toBe("unsubscribe");
-  });
-
-  it("detects opt-out language in the snippet", () => {
-    const result = classify({
-      headers: { from: OTHER, subject: "Thanks" },
-      snippet: "Sure, please remove me from your list.",
-    });
-    expect(result.kind).toBe("unsubscribe");
-    expect(result.matchedRule).toBe("unsubscribe.snippet");
-  });
-
-  it("treats a bare 'stop' as an opt-out", () => {
-    const result = classify({ headers: { from: OTHER, subject: "stop" } });
-    expect(result.kind).toBe("unsubscribe");
-    expect(result.matchedRule).toBe("unsubscribe.subject");
-  });
-
-  it("treats 'please stop emailing me' as an opt-out", () => {
-    const result = classify({
-      headers: { from: OTHER, subject: "Re: hello" },
-      snippet: "please stop emailing me",
-    });
-    expect(result.kind).toBe("unsubscribe");
-    expect(result.matchedRule).toBe("unsubscribe.snippet");
-  });
-
-  it("does not treat 'stop by the office' as an opt-out", () => {
-    const result = classify({
-      headers: { from: OTHER, subject: "I'll stop by the office" },
-    });
-    expect(result.kind).toBe("ignore");
-  });
-
-  it.each(["nonstop", "unstoppable"])(
-    "does not treat the %s substring as an opt-out",
-    (word) => {
-      const result = classify({ headers: { from: OTHER, subject: word } });
-      expect(result.kind).toBe("ignore");
-    },
-  );
-
-  it("keeps Auto-Submitted ahead of a stop keyword", () => {
-    const result = classify({
-      headers: {
-        from: OTHER,
-        subject: "stop",
-        "auto-submitted": "auto-replied",
-      },
-    });
-    expect(result.kind).toBe("ignore");
-    expect(result.matchedRule).toBe("auto.auto_submitted");
-  });
-});
-
 describe("classifyMessage replies", () => {
   it("detects threading headers", () => {
     const result = classify({
@@ -352,5 +285,27 @@ describe("classifyMessage replies", () => {
       headers: { From: OTHER, Subject: "Re: hello" },
     });
     expect(result.kind).toBe("reply");
+  });
+});
+
+describe("delay notices", () => {
+  const headers = {
+    from: "Mail Delivery Subsystem <mailer-daemon@googlemail.com>",
+    subject: "Delivery Status Notification (Delay)",
+    "x-failed-recipients": "jane@acme.test",
+    "content-type": 'multipart/report; report-type=delivery-status; boundary="x"',
+  };
+
+  it("ignores a delivery that is only delayed, even in our thread", () => {
+    expect(classify({ headers }, { knownThreadIds: ["thread-1"] }).kind).toBe("ignore");
+  });
+
+  it("keeps a failure as a bounce and a person's mail about delays as a reply", () => {
+    expect(
+      classify({ headers: { ...headers, subject: "Delivery Status Notification (Failure)" } }).kind,
+    ).toBe("bounce");
+    expect(
+      classify({ headers: { from: OTHER, subject: "Re: delivery delayed" } }).kind,
+    ).toBe("reply");
   });
 });

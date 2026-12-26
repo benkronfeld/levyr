@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { sanitizeInput } from "@/lib/leads/format-input";
 import { friendlyApiErrorPayload } from "@/lib/api/error-copy";
 import { leadAutoCreateSchema } from "@/lib/leads/auto-create";
 
@@ -171,19 +172,20 @@ export function AddLeadDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-lg" aria-describedby={undefined}>
+      <DialogContent className="gap-6 p-8 sm:max-w-xl" aria-describedby={undefined}>
         <DialogHeader>
-          <DialogTitle>Add lead</DialogTitle>
+          <DialogTitle>Find contact</DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-          <div className="space-y-1.5">
+        <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+          <div className="space-y-2.5">
             <Label htmlFor={nameId}>Full name</Label>
             <Input
+              className="h-11"
               id={nameId}
               value={fullName}
               onChange={(event) => {
-                setFullName(event.target.value);
+                setFullName(sanitizeInput("text", event.target.value));
                 clearFieldError("full_name");
               }}
               maxLength={200}
@@ -202,13 +204,14 @@ export function AddLeadDialog({
             ) : null}
           </div>
 
-          <div className="space-y-1.5">
+          <div className="space-y-2.5">
             <Label htmlFor={identifierId}>Company domain or LinkedIn URL</Label>
             <Input
+              className="h-11"
               id={identifierId}
               value={identifier}
               onChange={(event) => {
-                setIdentifier(event.target.value);
+                setIdentifier(sanitizeInput("identifier", event.target.value));
                 clearFieldError("identifier");
               }}
               maxLength={500}
@@ -265,7 +268,7 @@ export function AddLeadDialog({
                 identifier.trim() === ""
               }
             >
-              {pending ? "Adding…" : "Add lead"}
+              {pending ? "Finding…" : "Find contact"}
             </Button>
           </DialogFooter>
         </form>
