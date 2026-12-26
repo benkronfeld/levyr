@@ -5,7 +5,7 @@
 
 /** True for a `+` country code other than the US one. */
 export function isForeignNumber(value: string): boolean {
-  return /^\s*\+\s*(?!1)/.test(value);
+  return /^[\s(]*\+(?!\s*\(?\s*1)/.test(value);
 }
 
 /** Digits only, shaped as (123) 456-7890 while typing. */

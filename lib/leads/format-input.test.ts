@@ -17,11 +17,14 @@ describe("locked input formatting", () => {
   });
 
   it("rejects a foreign number instead of reshaping it", () => {
-    for (const typed of ["+44 20 7946 0958", "+65 9123 4567"]) {
+    for (const typed of ["+44 20 7946 0958", "+65 9123 4567", "(+65) 9123 4567"]) {
       expect(formatPhoneInput(typed)).toBe(typed);
       expect(leadUpdateSchema.safeParse({ phone: typed }).success).toBe(false);
     }
-    expect(formatPhoneInput("+1 (555) 123-4567")).toBe("(555) 123-4567");
+    for (const us of ["+1 (555) 123-4567", "+ 1 555-123-4567", "+(1) 5551234567"]) {
+      expect(formatPhoneInput(us)).toBe("(555) 123-4567");
+      expect(leadUpdateSchema.parse({ phone: us }).phone).toBe("(555) 123-4567");
+    }
   });
 
   it("refuses leading spaces, and any space in an email or link", () => {
