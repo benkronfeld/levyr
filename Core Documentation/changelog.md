@@ -6,8 +6,8 @@
 >
 > **Maintenance:** Append a new dated entry (newest first) for every notable change. Update existing entries only to correct facts. Routine refactors that change no behavior can be omitted.
 
-## 2026-12-26 — Real Find contact on the demo (not deployed)
-- **Fixed:** the demo's Find contact filled in sample details. It now searches the web, limited to 50 credits per visitor and 500 in total per month.
+## 2026-12-26 — Real Find contact on the demo (merged, not deployed)
+- **Fixed:** the demo's Find contact filled in sample details. It now searches the web, limited to 50 credits per visitor and 500 in total per month. A find that never reaches the model gets its AI credit back, and a later failed step keeps what was found.
 - **Needs:** `DEMO_TAVILY_API_KEY` and `supabase-demo/search-credits.sql`. **Where:** `lib/demo/`, `app/api/demo/find`, `lib/providers/tavily.ts`, `proxy.ts`.
 
 ## 2026-12-26 — Find company removed
