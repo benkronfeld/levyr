@@ -132,6 +132,21 @@ export async function settleBudget(
   );
 }
 
+/** Counts one web search against the visitor and the shared monthly limit. */
+export async function takeSearch(
+  inviteId: string,
+  visitorCap: number,
+  globalCap: number,
+): Promise<"ok" | "exhausted"> {
+  return ask("take search", z.enum(["ok", "exhausted"]), (db) =>
+    db.rpc("demo_take_search", {
+      p_invite: inviteId,
+      p_visitor_cap: visitorCap,
+      p_global_cap: globalCap,
+    }),
+  );
+}
+
 const creditSchema = z
   .object({
     limit_usd: z.coerce.number(),

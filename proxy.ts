@@ -70,6 +70,7 @@ const DEMO_APP_PAGES = [
 const DEMO_API = new Map([
   ["/api/demo/credit", "GET"],
   ["/api/demo/chat", "POST"],
+  ["/api/demo/find", "POST"],
 ]);
 
 /** Paths the first matcher entry skips; see `config` below. */

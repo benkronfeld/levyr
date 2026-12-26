@@ -98,24 +98,39 @@ describe("network fixtures", () => {
 });
 
 describe("leads", () => {
-  it("adds a sample lead and refuses the same address twice", async () => {
-    const body = {
-      full_name: "Test Person",
-      identifier: "acme.com",
-      list_ids: [leadList()],
-    };
-    const added = await call("POST", "/api/leads", body);
+  const found = {
+    company: "Acme",
+    job_title: "Engineer",
+    location: "Boston, MA",
+    linkedin_url: null,
+  };
+  const body = () => ({
+    full_name: "Test Person",
+    identifier: "acme.com",
+    list_ids: [leadList()],
+  });
+
+  it("adds what the server's search found, with no made-up email", async () => {
+    serverFetch.mockResolvedValueOnce(Response.json(found));
+
+    const added = await call("POST", "/api/leads", body());
+
     expect(added.status).toBe(201);
-    expect(added.body.lead).toMatchObject({
-      email: "test.person@acme.example.com",
-      company: "Sample Company",
-      sending_status: "not_enrolled",
-    });
+    expect(added.body.lead).toMatchObject({ ...found, email: null });
     expect(state().leads[0].id).toBe(added.body.lead.id);
-    expect((await call("POST", "/api/leads", body)).body.error).toBe(
-      "duplicate_email",
+    expect(serverFetch.mock.calls[0][0]).toBe("/api/demo/find");
+  });
+
+  it("adds nothing when the search is refused", async () => {
+    serverFetch.mockResolvedValueOnce(
+      Response.json({ error: "demo_search_exhausted" }, { status: 402 }),
     );
-    expect(serverFetch).not.toHaveBeenCalled();
+    const before = state().leads.length;
+
+    const refused = await call("POST", "/api/leads", body());
+
+    expect(refused.body.error).toBe("demo_search_exhausted");
+    expect(state().leads).toHaveLength(before);
   });
 
   it("pages, searches, edits, and reorders a list", async () => {
@@ -192,7 +207,7 @@ describe("leads", () => {
 
 describe("companies, lists, and templates", () => {
   it("adds a sample company, bio, and tag", async () => {
-    const added = await call("POST", "/api/companies", {
+    const added = await call("POST", "/api/companies/manual", {
       name: "New Co",
       website: "newco.com",
       list_id: companyList(),
@@ -263,7 +278,7 @@ describe("demo profiles", () => {
     expect(record.website).toBe("https://acme-labs.example.com/");
 
     const list = state().lists.find((row) => row.type === "companies")!;
-    const added = await call("POST", "/api/companies", {
+    const added = await call("POST", "/api/companies/manual", {
       name: "Acme Labs, Inc.",
       website: "https://acme.example.com",
       list_id: list.id,

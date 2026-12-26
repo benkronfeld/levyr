@@ -11,7 +11,6 @@ import { autofillBodySchema } from "@/lib/autofill/schema";
 import { priorityFromJobTitle } from "@/lib/autofill/priority";
 import { missingCompanyFields, missingLeadFields } from "@/lib/autofill/prompts";
 import {
-  companyAutoCreateSchema,
   companyCreateSchema,
   companyManualSchema,
   companyListQuerySchema,
@@ -28,6 +27,7 @@ import {
   type CsvImportError,
 } from "@/lib/import/csv";
 import { classifyIdentifier, leadAutoCreateSchema } from "@/lib/leads/auto-create";
+import type { FoundLead } from "../find-service";
 import {
   leadCreateSchema,
   leadListQuerySchema,
@@ -469,10 +469,14 @@ function getLeads(request: DemoRequest): Response {
 
 /**
  * Gives a company a person names its own record, on no list, so its popup is
- * filled and Companies does not show it. Sample values: the demo looks nothing
- * up for an add.
+ * filled and Companies does not show it. A typed contact's company gets sample
+ * values; `blank` leaves a searched one empty, so nothing is made up about it.
  */
-function ensureCompany(draft: DemoState, name: string | null | undefined): void {
+function ensureCompany(
+  draft: DemoState,
+  name: string | null | undefined,
+  blank = false,
+): void {
   const wanted = name?.trim();
   if (!wanted || normalizeCompanyName(wanted) === "") return;
   if (findCompanyByName(draft.companies, wanted) !== null) return;
@@ -490,6 +494,29 @@ function ensureCompany(draft: DemoState, name: string | null | undefined): void 
     created_at: new Date().toISOString(),
     tags: [],
     list_ids: [],
+    ...(blank
+      ? {
+          website: null,
+          location: null,
+          industry: null,
+          size: null,
+          linkedin_url: null,
+          bio: null,
+        }
+      : {}),
+  });
+}
+
+/** One real search on the server, within the demo's limits. */
+function findOnServer(
+  { serverFetch, signal }: DemoRequest,
+  body: unknown,
+): Promise<Response> {
+  return serverFetch("/api/demo/find", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
   });
 }
 
@@ -505,57 +532,53 @@ function takeUnlisted(draft: DemoState, name: string): CompanyRow | null {
   return found;
 }
 
-function addLead(request: DemoRequest): Response {
-  return withBody(leadAutoCreateSchema, request, (input) => {
-    const identifier = classifyIdentifier(input.identifier);
-    if (
-      identifier.kind === "invalid_linkedin" ||
-      identifier.kind === "invalid_domain"
-    ) {
-      return demoError("invalid_request", 400, {
-        field_errors: {
-          identifier:
-            identifier.kind === "invalid_linkedin"
-              ? "Paste a LinkedIn profile URL."
-              : "Enter a company domain like acme.com.",
-        },
-      });
-    }
+async function addLead(request: DemoRequest): Promise<Response> {
+  const input = leadAutoCreateSchema.safeParse(request.body);
+  if (!input.success) return invalid(input.error);
+  const { full_name, identifier, list_ids } = input.data;
 
-    const state = getDemoState();
-    if (!allListsOfType(state, input.list_ids, "leads")) {
-      return demoError("invalid_list", 400);
-    }
-
-    const email = sampleEmail(
-      input.full_name,
-      identifier.kind === "domain" ? identifier.domain : undefined,
-    );
-    if (emailTaken(state, email)) return DUPLICATE_EMAIL();
-
-    const lead: DemoLead = {
-      id: newId(),
-      full_name: input.full_name,
-      email,
-      linkedin_url:
-        identifier.kind === "linkedin"
-          ? identifier.url
-          : sampleLinkedIn(input.full_name),
-      company: SAMPLE_COMPANY,
-      job_title: SAMPLE_JOB_TITLE,
-      location: SAMPLE_LOCATION,
-      phone: null,
-      priority: null,
-      bio: sampleBio(input.full_name, "person"),
-      created_at: new Date().toISOString(),
-      list_ids: [...input.list_ids].sort(),
-    };
-
-    return updateDemoState((draft) => {
-      draft.leads.unshift(lead);
-      ensureCompany(draft, lead.company);
-      return demoJson({ lead: leadView(draft, lead) }, 201);
+  const kind = classifyIdentifier(identifier).kind;
+  if (kind === "invalid_linkedin" || kind === "invalid_domain") {
+    return demoError("invalid_request", 400, {
+      field_errors: {
+        identifier:
+          kind === "invalid_linkedin"
+            ? "Paste a LinkedIn profile URL."
+            : "Enter a company domain like acme.com.",
+      },
     });
+  }
+  if (!allListsOfType(getDemoState(), list_ids, "leads")) {
+    return demoError("invalid_list", 400);
+  }
+
+  const response = await findOnServer(request, {
+    full_name,
+    identifier,
+  });
+  if (!response.ok) return response;
+  const found = (await response.json()) as FoundLead;
+
+  const lead: DemoLead = {
+    id: newId(),
+    full_name,
+    // The demo has no email finder, so none is made up.
+    email: null,
+    linkedin_url: found.linkedin_url,
+    company: found.company,
+    job_title: found.job_title,
+    location: found.location,
+    phone: null,
+    priority: null,
+    bio: null,
+    created_at: new Date().toISOString(),
+    list_ids: [...list_ids].sort(),
+  };
+
+  return updateDemoState((draft) => {
+    draft.leads.unshift(lead);
+    ensureCompany(draft, lead.company, true);
+    return demoJson({ lead: leadView(draft, lead) }, 201);
   });
 }
 
@@ -848,39 +871,6 @@ function getCompanies(request: DemoRequest): Response {
       pageSize: parsed.data.page_size,
     }),
   );
-}
-
-function addCompany(request: DemoRequest): Response {
-  return withBody(companyAutoCreateSchema, request, (input) => {
-    const list = findList(getDemoState(), input.list_id);
-    if (list === undefined) return demoError("list_not_found", 404);
-    if (list.type !== "companies") return demoError("invalid_list", 400);
-
-    const company: CompanyRow = {
-      id: newId(),
-      name: input.name,
-      website: input.website,
-      location: SAMPLE_LOCATION,
-      industry: SAMPLE_INDUSTRY,
-      size: SAMPLE_SIZE,
-      linkedin_url: sampleCompanyLinkedIn(input.name),
-      bio: sampleBio(input.name, "company"),
-      logo_url: NO_LOGO,
-      created_at: new Date().toISOString(),
-      tags: [],
-      list_ids: [input.list_id],
-    };
-
-    updateDemoState((draft) => {
-      const unlisted = takeUnlisted(draft, company.name);
-      if (unlisted !== null) {
-        company.id = unlisted.id;
-        company.bio = unlisted.bio;
-      }
-      draft.companies.unshift(company);
-    });
-    return demoJson({ company }, 201);
-  });
 }
 
 /** Add contact: saves what was typed. */
@@ -1629,10 +1619,9 @@ export const networkRoutes: DemoRoute[] = [
   route("DELETE", `leads/${ID}`, removeLead),
 
   route("GET", "companies", getCompanies),
-  route("POST", "companies", addCompany),
   route("POST", "companies/manual", addTypedCompany),
   route("POST", "companies/bulk", bulkCompanies),
-  // The demo never searches; its cards keep what the sample records have.
+  // Logos are not searched for; cards keep what the records have.
   route("POST", "companies/logo", () => demoJson({ logo: { src: null, background: null } })),
   route("GET", "companies/profile", unsavedCompanyProfile),
   route("GET", `companies/${ID}/profile`, companyProfile),

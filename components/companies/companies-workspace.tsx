@@ -8,7 +8,6 @@ import {
   ListChecksIcon,
   PencilIcon,
   PlusIcon,
-  SearchIcon,
   SparklesIcon,
   Trash2Icon,
 } from "lucide-react";
@@ -20,7 +19,6 @@ import {
   type CompanyInlineField,
 } from "@/components/companies/company-columns";
 import { CompanyDialog } from "@/components/companies/company-dialog";
-import { AddCompanyDialog } from "@/components/companies/add-company-dialog";
 import { CsvImportDialog } from "@/components/import/csv-import-dialog";
 import { ManualAddDialog } from "@/components/common/manual-add-dialog";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
@@ -90,7 +88,6 @@ export function CompaniesWorkspace({
   const clearAutofillRow = autofill.clearRow;
   const [isPending, startTransition] = useTransition();
   const [editCompany, setEditCompany] = useState<CompanyRow | null>(null);
-  const [addOpen, setAddOpen] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
   const [profileCompany, setProfileCompany] = useState<CompanyRow | null>(null);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
@@ -365,28 +362,16 @@ export function CompaniesWorkspace({
                 />
               </div>
             )}
-            <div className="equal-row shrink-0 gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setAddOpen(true)}
-                disabled={selectedList === null}
-                className="h-9 shrink-0"
-              >
-                <SearchIcon aria-hidden="true" />
-                Find company
-              </Button>
-              <Button
-                type="button"
-                variant="brand"
-                onClick={() => setManualOpen(true)}
-                disabled={selectedList === null}
-                className="h-9 shrink-0"
-              >
-                <PlusIcon aria-hidden="true" />
-                Add company
-              </Button>
-            </div>
+            <Button
+              type="button"
+              variant="brand"
+              onClick={() => setManualOpen(true)}
+              disabled={selectedList === null}
+              className="h-9 shrink-0"
+            >
+              <PlusIcon aria-hidden="true" />
+              Add company
+            </Button>
           </div>
         </div>
 
@@ -521,16 +506,6 @@ export function CompaniesWorkspace({
           listId={selectedList?.id ?? ""}
           onAdded={() => router.refresh()}
           onImportCsv={() => setCsvOpen(true)}
-        />
-
-        <AddCompanyDialog
-          open={addOpen}
-          onOpenChange={setAddOpen}
-          listId={selectedList?.id ?? ""}
-          onAdded={() => {
-            setAddOpen(false);
-            router.refresh();
-          }}
         />
 
         {editCompany !== null ? (
