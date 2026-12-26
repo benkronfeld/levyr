@@ -6,11 +6,13 @@
 >
 > **Maintenance:** Append a new dated entry (newest first) for every notable change. Update existing entries only to correct facts. Routine refactors that change no behavior can be omitted.
 
-## 2026-12-26 — Companies built before they appear (not deployed)
+## 2026-12-26 — Companies built before they appear (merged, not deployed)
 - **Changed:** adding a contact now builds their company (website, location, industry, size, LinkedIn, tags, logo) before the contact is saved, so no card or popup shows half built. Add contact reads a blank company from a work email. Add company saves only what was typed and finds the logo and bio.
 - **Demo:** companies are looked up for real through `POST /api/demo/company`, in place of sample values. CSV import is unchanged.
 - **Fixed:** Find contact failed on the local demo, which now runs without a demo database (development only; counts in memory, `lib/demo/local-store.ts`) and reads `DEMO_TAVILY_API_KEY` from `.env`. LinkedIn pages listed under several addresses no longer blank the link and size. A well-known company a search misses gets a proposed domain, accepted only if it spells the name and the site loads.
-- **Bios and completeness:** a new contact and company get a bio before they appear; contacts also get a priority from the job title, Add contact researches its blanks from the company domain, and company research takes a second pass for gaps. The demo gets an email only when the web states one that spells the name at the company domain (`/api/demo/bio`).
+- **Bios and completeness:** a new contact and company get a bio before they appear; contacts also get a priority from the job title, Add contact researches its blanks from a typed LinkedIn profile or a confirmed company domain, and company research takes a second pass for gaps. The demo gets an email only when the web states one that spells the name at the company domain (`/api/demo/bio`).
+- **Review fixes:** an email is never looked up at a suggested website, the finder is skipped when the email is already typed, common ISP addresses no longer name an employer, and every visitor-driven company fetch on the demo is metered.
+- **Landing and dashboard:** the hero gained an ASCII wave and a nav bar that splits on scroll (`components/landing/`), and the dashboard an entrance that plays once per session (`components/dashboard/intro.ts`).
 - **Wording:** loading states say a rotating playful word (`components/common/loading-word.tsx`).
 - **Where:** `lib/companies/ensure.ts`, `app/api/{leads,companies}/manual`, `app/api/leads`, `lib/demo/company-service.ts`, `components/leads/lead-columns.tsx`.
 
