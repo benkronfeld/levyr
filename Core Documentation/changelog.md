@@ -11,12 +11,13 @@
 - **Fixed:** a reply draft could never be saved: asked to save it, the chat read the reply again and was blocked again. It now saves first.
 - **Fixed:** Find contact now says when it found nothing, in place of saving a blank contact silently (app and demo); the demo uses the app's own LinkedIn profile search, which finds pages its old query missed.
 - **Fixed:** finds came back half blank. The finder can take over 80 seconds and was abandoned at 45 (now 150); a homepage slogan could become the company name; a headline could become the job title; a blank title, city or profile link is now searched for again, and a company saved with blanks is researched again. App and demo.
+- **Fixed (review before merge):** slow finder lookups could outlast the route and lose the contact; one deadline now covers each add and autofill, autofill takes 3 rows a request, removed company tags stay removed, and a demo email summary is bought once.
 
 ## 2026-12-27 — Fuller, faster contact and company search (not deployed)
 
 - The email is looked up first; names with titles, middle names or credentials are sent correctly; a "not found" is no longer cached.
 - Company size, headquarters, industry and LinkedIn page come from Generect's company record for the exact domain, beside the web read.
-- A LinkedIn contact's email is found at the domain on the employer's LinkedIn page; the profile link is no longer sent to the finder.
+- A LinkedIn contact's email is found by name and domain, safest domain first (the person's proven domain, the saved website, the employer's LinkedIn page, a website search); the profile link is no longer sent to the finder.
 - Independent lookups run side by side. Demo included; needs a redeploy.
 
 ## 2026-12-27 — Demo does what the app does (not deployed)
