@@ -1,5 +1,6 @@
 import "server-only";
 
+import { remainingMs } from "@/lib/finder/deadline";
 import { after } from "next/server";
 import { z } from "zod";
 
@@ -387,7 +388,8 @@ export async function ensureCompany(
         if (await fillEmpty(row.id, column, value)) report.filled.push(column);
       }
     }
-    if (tagged === 0) {
+    // Tags are set on the first build only, so removed ones stay removed.
+    if (tagged === 0 && !row.bio?.trim()) {
       const tags = autoTags(facts.tags, existing, row.industry ?? facts.industry);
       if (tags.length > 0) {
         await applyCompanyTags(row.id, tags.join(", "));
@@ -456,7 +458,9 @@ export async function prepareCompany(
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<boolean>((resolve) => {
-    timer = setTimeout(() => resolve(true), budgetMs);
+    // Never so long that the request cannot still save the person.
+    const wait = Math.max(0, Math.min(budgetMs, remainingMs() - 25_000));
+    timer = setTimeout(() => resolve(true), wait);
   });
   const overran = await Promise.race([work.then(() => false), late]);
   clearTimeout(timer);

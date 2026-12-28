@@ -182,7 +182,7 @@ export const generectEmailFinder: EmailFinderProvider = {
         method: "POST",
         headers: { authorization: `Token ${key}` },
         body,
-        timeoutMs: GENERECT_TIMEOUT_MS,
+        timeoutMs: input.timeoutMs ?? GENERECT_TIMEOUT_MS,
         classifyStatus: (status) =>
           status === 402 ? "insufficient_funds" : null,
         errorDetail: (parsed) => generectErrorDetail(parsed),

@@ -2,6 +2,7 @@ import "server-only";
 
 import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
 import { fetchCompanyName } from "@/lib/companies/site-name-service";
+import { withRequestDeadline } from "@/lib/finder/deadline";
 import { hasDisplayableEmail, lookupEmailCached } from "@/lib/finder/service";
 import {
   buildLeadExtractionPrompt,
@@ -541,7 +542,9 @@ export async function addLeadFromIdentifier(input: {
 }): Promise<LeadRow> {
   const feature =
     input.identifier.kind === "linkedin" ? "linkedin_import" : "add_lead";
-  return withUsageFeature(feature, () => enrichAndCreateLead(input));
+  return withRequestDeadline(() =>
+    withUsageFeature(feature, () => enrichAndCreateLead(input)),
+  );
 }
 
 async function enrichAndCreateLead(

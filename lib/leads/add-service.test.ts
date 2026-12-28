@@ -7,6 +7,7 @@ vi.mock("@/lib/leads/employer-domain", () => ({
 }));
 vi.mock("@/lib/leads/work-email", () => ({
   companyDomain: vi.fn(async () => null),
+  savedDomain: vi.fn(async () => null),
   workEmail: vi.fn(async () => null),
 }));
 vi.mock("@/lib/ai/deepseek", () => ({

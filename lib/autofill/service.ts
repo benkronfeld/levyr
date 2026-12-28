@@ -8,6 +8,7 @@ import {
   searchLinkedInCompany,
 } from "@/lib/companies/size";
 import type { CompanyRow } from "@/lib/companies/types";
+import { withRequestDeadline } from "@/lib/finder/deadline";
 import { lookupEmailCached } from "@/lib/finder/service";
 import { isDisplayableStatus } from "@/lib/finder/types";
 import {
@@ -614,7 +615,9 @@ async function autofillCompanyRow(
 export async function autofillLeads(
   ids: readonly string[],
 ): Promise<AutofillRowResult[]> {
-  return withUsageFeature("autofill", () => fillLeads(ids));
+  return withRequestDeadline(() =>
+    withUsageFeature("autofill", () => fillLeads(ids)),
+  );
 }
 
 async function fillLeads(

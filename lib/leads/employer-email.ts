@@ -8,7 +8,7 @@ import {
 import { ProviderError } from "@/lib/providers/http";
 
 import { linkedInCompanyDomain } from "./employer-domain";
-import { companyDomain } from "./work-email";
+import { companyDomain, savedDomain } from "./work-email";
 
 export interface EmployerEmail {
   /** The lookup that found an address, else the last answer; null if none. */
@@ -19,8 +19,10 @@ export interface EmployerEmail {
 
 /**
  * A LinkedIn contact's work email. The finder is asked by name and domain,
- * never by profile link: first at the domain the employer's LinkedIn page
- * states, then at a domain already read, then at the company's website.
+ * never by profile link, safest domain first: one search results tie to this
+ * person, then the saved company's website, then the domain the employer's
+ * LinkedIn page states, then a website search. Each later one is tried only
+ * when those before it gave no address.
  */
 export async function findEmployerEmail(input: {
   fullName: string;
@@ -35,10 +37,10 @@ export async function findEmployerEmail(input: {
     job_title: input.job_title ?? null,
     location: input.location ?? null,
   };
-  // Each is only looked up when the ones before it gave no address.
   const sources = [
-    async () => (company ? linkedInCompanyDomain(company) : null),
     async () => input.knownDomain ?? null,
+    async () => (company ? savedDomain(company) : null),
+    async () => (company ? linkedInCompanyDomain(company) : null),
     async () => (company ? companyDomain(company, person) : null),
   ];
 
@@ -47,7 +49,7 @@ export async function findEmployerEmail(input: {
   for (const source of sources) {
     try {
       const domain = await source();
-      if (domain === null || asked.has(domain)) continue;
+      if (!domain || asked.has(domain)) continue;
       asked.add(domain);
       const lookup = await lookupEmailCached({ fullName, domain, company });
       answer.lookup = lookup;

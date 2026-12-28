@@ -7,6 +7,21 @@ import { findCompanyByName } from "@/lib/companies/for-lead";
 import { hasDisplayableEmail, lookupEmailCached } from "@/lib/finder/service";
 import { listCompaniesByName } from "@/lib/supabase/companies";
 
+/** The domain of the saved company of this name. Never throws. */
+export async function savedDomain(company: string): Promise<string | null> {
+  try {
+    const rows = await listCompaniesByName([company]);
+    const saved = findCompanyByName(rows, company)?.website;
+    return saved ? websiteDomain(saved) : null;
+  } catch (error) {
+    console.error(
+      "saved company domain failed:",
+      error instanceof Error ? error.name : "unknown_error",
+    );
+    return null;
+  }
+}
+
 /**
  * Where the person's employer takes mail: their own work address, the saved
  * company's website, else a website search. Null when none is known.

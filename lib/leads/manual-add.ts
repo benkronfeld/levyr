@@ -1,3 +1,4 @@
+import { withRequestDeadline } from "@/lib/finder/deadline";
 import "server-only";
 
 import { priorityFromJobTitle } from "@/lib/autofill/priority";
@@ -122,7 +123,13 @@ export interface TypedLeadResult {
 }
 
 /** Add contact: everything findable is filled in before it is saved. */
-export async function addTypedLead(
+export function addTypedLead(
+  input: LeadCreateInput,
+): Promise<TypedLeadResult> {
+  return withRequestDeadline(() => researchAndCreate(input));
+}
+
+async function researchAndCreate(
   input: LeadCreateInput,
 ): Promise<TypedLeadResult> {
   const draft = (who: LeadCreateInput) =>

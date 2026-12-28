@@ -778,7 +778,16 @@ async function addLead(request: DemoRequest): Promise<Response> {
     job_title: found.job_title,
     location: found.location,
   });
-  const person = await (early ?? lookUpPerson(company.domain));
+  let person = await (early ?? lookUpPerson(company.domain));
+  if (
+    early !== null &&
+    !person.email &&
+    company.domain !== null &&
+    company.domain !== known
+  ) {
+    const other = await lookUpPerson(company.domain);
+    person = { ...person, email: other.email };
+  }
 
   const lead: DemoLead = {
     id: newId(),

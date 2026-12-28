@@ -67,6 +67,11 @@ export function demoSummary(email: { subject: string; text: string }): string {
 
 /** The model's summaries of this visit, by what was summarized. */
 const written = new Map<string, string>();
+/** Requests under way, and emails a request returned nothing for. */
+const pending = new Map<string, Promise<void>>();
+const unanswered = new Set<string>();
+
+const keyOf = (entry: ConversationEntry) => JSON.stringify(asked(entry));
 
 function asked(entry: ConversationEntry): DemoSummaryEmail {
   return {
@@ -85,7 +90,8 @@ export function unsummarized(
       (entry) =>
         entry.text.trim() !== "" &&
         sampleSummary(entry.text) === null &&
-        !written.has(JSON.stringify(asked(entry))),
+        !written.has(keyOf(entry)) &&
+        !unanswered.has(keyOf(entry)),
     )
     .slice(-SUMMARY_BATCH);
 }
@@ -106,22 +112,38 @@ export async function fetchDemoSummaries(
   serverFetch: typeof fetch,
 ): Promise<void> {
   const missing = unsummarized(history);
-  if (missing.length === 0) return;
+  const fresh = missing.filter((entry) => !pending.has(keyOf(entry)));
+  if (fresh.length > 0) {
+    const request = requestSummaries(fresh, serverFetch).finally(() => {
+      for (const entry of fresh) pending.delete(keyOf(entry));
+    });
+    for (const entry of fresh) pending.set(keyOf(entry), request);
+  }
+  await Promise.all(missing.map((entry) => pending.get(keyOf(entry))));
+}
+
+async function requestSummaries(
+  entries: readonly ConversationEntry[],
+  serverFetch: typeof fetch,
+): Promise<void> {
+  let summaries: (string | null)[] = [];
   try {
     const response = await serverFetch("/api/demo/summary", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ emails: missing.map(asked) }),
+      body: JSON.stringify({ emails: entries.map(asked) }),
     });
-    if (!response.ok) return;
-    const { summaries } = (await response.json()) as {
-      summaries: (string | null)[];
-    };
-    missing.forEach((entry, index) => {
-      const summary = summaries[index];
-      if (summary) written.set(JSON.stringify(asked(entry)), summary);
-    });
+    if (response.ok) {
+      ({ summaries } = (await response.json()) as {
+        summaries: (string | null)[];
+      });
+    }
   } catch {
     // The stand-ins stay.
   }
+  entries.forEach((entry, index) => {
+    const summary = summaries[index];
+    if (summary) written.set(keyOf(entry), summary);
+    else unanswered.add(keyOf(entry));
+  });
 }

@@ -24,8 +24,8 @@ export interface CompanyData {
 }
 
 const SOURCES = [
-  { path: "database", credits: 1, timeoutMs: 20_000 },
-  { path: "realtime", credits: 2, timeoutMs: 45_000 },
+  { path: "database", credits: 1, timeoutMs: 8_000 },
+  { path: "realtime", credits: 2, timeoutMs: 15_000 },
 ] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {

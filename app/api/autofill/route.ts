@@ -15,7 +15,7 @@ import { scheduleCompanyEnsure } from "@/lib/bio/schedule";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 /** POST /api/autofill { kind, ids } */
 export async function POST(request: Request): Promise<Response> {
