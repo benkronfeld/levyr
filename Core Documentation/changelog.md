@@ -6,6 +6,12 @@
 >
 > **Maintenance:** Append a new dated entry (newest first) for every notable change. Update existing entries only to correct facts. Routine refactors that change no behavior can be omitted.
 
+## 2026-12-27 — won.dev replaces Generect (not deployed)
+- **Changed:** person and company enrichment is won.dev, in the app and the demo. One lookup returns the verified work email, title, employer, location and LinkedIn page; an answer still `processing` is asked for again.
+- **Fixed:** a lookup by company domain shows that domain’s company, never a former employer; a contact who moved is not searched for at the old one; one demo question runs at most six paid research searches.
+- **Why:** Ben switched finder providers.
+- **Where:** `lib/finder/wondev*.ts`, `lib/companies/domain-company.ts`, `lib/leads/employer-email.ts`; env `WONDEV_API_KEY`; migration `20261227120000_api_usage_wondev.sql` (applied).
+
 ## 2026-12-27 — Accurate API usage, app and demo (not deployed)
 - **Changed:** the demo’s Usage page shows the visitor’s real DeepSeek, Tavily and won.dev costs, starting at $0.00 of $1.00; the sample figures are gone. All three now count against the $1 (before, only DeepSeek did, and a Find contact was a flat $0.01). The demo store needs `supabase-demo/usage.sql` run once.
 - **Fixed:** the app’s Usage page called every won.dev request that returned data an “email found”; a stored won.dev answer given again is recorded as free.
