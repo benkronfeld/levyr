@@ -1,6 +1,5 @@
 "use client";
 
-import { LoadingWord } from "@/components/common/loading-word";
 import {
   useCallback,
   useEffect,
@@ -487,7 +486,7 @@ function Thinking() {
       {/* One gradient runs from the T through the last dot. */}
       <p className="leading-relaxed">
         <span className="chat-shimmer">
-          <LoadingWord />
+          Thinking…
         </span>
       </p>
     </div>

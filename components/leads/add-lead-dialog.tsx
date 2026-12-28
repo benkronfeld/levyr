@@ -25,12 +25,23 @@ interface AddLeadDialogProps {
   listId: string;
   /** Refreshes the table after the lead was created. */
   onAdded: () => void;
+  /** Saved blank: refresh the list, leaving the dialog open to say so. */
+  onNothingFound: () => void;
 }
 
 const GENERIC_ERROR = "Something went wrong. Try again.";
+const NOTHING_FOUND =
+  "The contact was added, but nothing was found about them. Check the spelling of the name and the domain.";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+/** Whether the saved contact came back with no email, company or job title. */
+function foundNothing(payload: unknown): boolean {
+  if (!isRecord(payload) || !isRecord(payload.lead)) return false;
+  const { email, company, job_title } = payload.lead;
+  return !email && !company && !job_title;
 }
 
 function readFieldErrors(payload: unknown): Record<string, string> {
@@ -53,6 +64,7 @@ export function AddLeadDialog({
   onOpenChange,
   listId,
   onAdded,
+  onNothingFound,
 }: AddLeadDialogProps) {
   const nameId = useId();
   const identifierId = useId();
@@ -64,6 +76,7 @@ export function AddLeadDialog({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [added, setAdded] = useState(false);
 
   const requestAbort = useRef<AbortController | null>(null);
 
@@ -79,6 +92,7 @@ export function AddLeadDialog({
     setFieldErrors({});
     setFormError(null);
     setPending(false);
+    setAdded(false);
   }
 
   function handleOpenChange(next: boolean) {
@@ -100,7 +114,7 @@ export function AddLeadDialog({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || listId === "") return;
+    if (pending || added || listId === "") return;
 
     const parsed = leadAutoCreateSchema.safeParse({
       full_name: fullName,
@@ -159,7 +173,15 @@ export function AddLeadDialog({
         return;
       }
 
+      const created: unknown = await response.json().catch(() => null);
       if (requestAbort.current !== controller) return;
+      if (foundNothing(created)) {
+        setAdded(true);
+        setPending(false);
+        onNothingFound();
+        setFormError(NOTHING_FOUND);
+        return;
+      }
       onAdded();
       // The request is finished, so the close guard must not block the reset.
       setPending(false);
@@ -257,13 +279,14 @@ export function AddLeadDialog({
               onClick={() => handleOpenChange(false)}
               disabled={pending}
             >
-              Cancel
+              {added ? "Close" : "Cancel"}
             </Button>
             <Button
               type="submit"
               variant="brand"
               disabled={
                 pending ||
+                added ||
                 listId === "" ||
                 fullName.trim() === "" ||
                 identifier.trim() === ""

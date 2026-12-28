@@ -4,6 +4,11 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/bio/service", () => ({
   websiteDomain: (url: string | null) =>
     url === null ? null : new URL(url).hostname,
+  employerDomain: () => null,
+}));
+vi.mock("./person-bio", () => ({
+  draftBio: vi.fn(async () => null),
+  withBio: vi.fn(async (lead) => lead),
 }));
 vi.mock("@/lib/companies/ensure", () => ({
   isCompanyName: (name: string) => name !== "Stealth",
@@ -26,7 +31,6 @@ vi.mock("@/lib/usage/context", () => ({
 vi.mock("./add-service", () => ({
   fieldsFromDomain: vi.fn(),
   fieldsFromLinkedIn: vi.fn(),
-  withBio: vi.fn(async (lead) => lead),
 }));
 
 import { createLead } from "@/lib/supabase/leads";

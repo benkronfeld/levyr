@@ -37,5 +37,9 @@ export interface AutofillResponse {
   results: AutofillRowResult[];
 }
 
-/** The most ids one request may carry; the client chunks larger selections. */
-export const AUTOFILL_MAX_IDS = 10;
+/**
+ * The most ids one request may carry; the client chunks larger selections.
+ * It is the number of rows worked at once, so every row in a request has the
+ * whole request's time for its email lookup.
+ */
+export const AUTOFILL_MAX_IDS = 3;

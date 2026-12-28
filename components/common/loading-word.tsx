@@ -1,4 +1,4 @@
-/** What every wait says: one word, so the layout never shifts. */
+/** What every wait says, except the chat waiting on an AI answer ("Thinking…"). */
 export function LoadingWord() {
-  return "Canoodling…";
+  return "Loading…";
 }

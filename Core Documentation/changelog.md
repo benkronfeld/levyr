@@ -6,6 +6,25 @@
 >
 > **Maintenance:** Append a new dated entry (newest first) for every notable change. Update existing entries only to correct facts. Routine refactors that change no behavior can be omitted.
 
+## 2026-12-27 — Chat can draft when there are no replies (not deployed)
+- **Fixed:** asked to draft a follow-up, the chat checked for replies, found none, and then refused to save the draft. The reply guard now blocks changes only once a reply was actually read. App and demo.
+- **Fixed:** a reply draft could never be saved: asked to save it, the chat read the reply again and was blocked again. It now saves first.
+- **Fixed:** Find contact now says when it found nothing, in place of saving a blank contact silently (app and demo); the demo uses the app's own LinkedIn profile search, which finds pages its old query missed.
+- **Fixed:** finds came back half blank. The finder can take over 80 seconds and was abandoned at 45 (now 150); a homepage slogan could become the company name; a headline could become the job title; a blank title, city or profile link is now searched for again, and a company saved with blanks is researched again. App and demo.
+
+## 2026-12-27 — Fuller, faster contact and company search (not deployed)
+
+- The email is looked up first; names with titles, middle names or credentials are sent correctly; a "not found" is no longer cached.
+- Company size, headquarters, industry and LinkedIn page come from Generect's company record for the exact domain, beside the web read.
+- A LinkedIn contact's email is found at the domain on the employer's LinkedIn page; the profile link is no longer sent to the finder.
+- Independent lookups run side by side. Demo included; needs a redeploy.
+
+## 2026-12-27 — Demo does what the app does (not deployed)
+- **Fixed:** the demo's timeline showed the first words of each subject, so follow-ups repeated one line. The demo chat could not draft emails or change anything. In the app, `tag_companies` could not work because company search returned no ids.
+- **Changed:** the demo chat has the app's own tools: lists, moving and prioritising contacts, tags, drafts, pausing a signal and web research. It still cannot send. Sample emails have written 4–7 word summaries; a visitor's own emails are summarised by the model from their credit. A demo question now holds $0.138 (6 steps).
+- **Persona:** the demo's owner is now Alex, a Lehigh University student, with no last name (greeting, mailboxes, signature, drafts).
+- **Where:** `lib/demo/{chat-service,chat-actions,email-summaries,summary-service}.ts`, `lib/demo/handlers/chat-ops.ts`, `app/api/demo/summary/`, `lib/chat/{actions,prompts}.ts`.
+
 ## 2026-12-26 — Emails and details found again (not deployed)
 - **Fixed:** most adds came back without an email: the finder refuses LinkedIn URL lookups on this plan, accented names were rejected, and an extra employment check blocked the lookup. A marketing tagline could be taken as the company name, and an unreadable LinkedIn page returned nothing.
 - **Changed:** the demo looks up verified emails with `DEMO_GENERECT_API_KEY`.

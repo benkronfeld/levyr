@@ -184,6 +184,7 @@ export async function generateJson<T>(input: {
   temperature?: number;
   timeoutMs?: number;
   signal?: AbortSignal;
+  onUsage?: (usage: LanguageModelUsage) => void;
 }): Promise<T> {
   const timeoutSignal = AbortSignal.timeout(
     input.timeoutMs ?? DEFAULT_TIMEOUT_MS,
@@ -212,6 +213,7 @@ export async function generateJson<T>(input: {
 
     // Read before `output`, which throws when the answer is unusable.
     usage = result.usage;
+    input.onUsage?.(usage);
     const value = input.schema.parse(result.output);
     outcome = "ok";
     return value;

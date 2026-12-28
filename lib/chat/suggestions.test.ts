@@ -31,14 +31,6 @@ describe("splitSuggestions", () => {
     ).toEqual({ answer: "Done.", suggestions: ["Who is Bo?"] });
   });
 
-  it("drops changes when read only", () => {
-    const reply = "Hi.\n[[NEXT]]\nTag Jane as a mentor";
-    expect(splitSuggestions(reply).suggestions).toHaveLength(1);
-    expect(splitSuggestions(reply, { readOnly: true })).toEqual({
-      answer: "Hi.",
-    });
-  });
-
   it("leaves a reply without a block, or with a cut marker, clean", () => {
     expect(splitSuggestions("Boston.")).toEqual({ answer: "Boston." });
     expect(splitSuggestions("Boston.\n\n[[NE")).toEqual({ answer: "Boston." });

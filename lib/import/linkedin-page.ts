@@ -61,10 +61,32 @@ export async function findLinkedInProfileUrl(input: {
       maxResults: LINKEDIN_SEARCH_RESULTS,
     });
 
-    return selectLinkedInProfileUrl(results, {
+    const evidence = {
       fullName: input.fullName,
       companies: [input.company],
+    };
+    // The address that is just the person's name is theirs before a numbered
+    // one, which is often a namesake's.
+    const plain = (text: string) => text.toLowerCase().replace(/[^a-z]/g, "");
+    const own = (result: TavilyResult) =>
+      plain(result.url.split("/in/")[1] ?? "") === plain(input.fullName) &&
+      !/\d/.test(result.url);
+    const found = selectLinkedInProfileUrl(results, evidence);
+    // Without a known employer nothing can be accepted, so nothing is asked.
+    if (!input.company?.trim()) return found;
+    if (found !== null && own({ url: found } as TavilyResult)) return found;
+
+    // A general search can miss a profile that a LinkedIn-only one returns.
+    const profiles = await searchTavily({
+      query: input.fullName,
+      includeDomains: ["linkedin.com"],
+      maxResults: LINKEDIN_SEARCH_RESULTS,
     });
+    return (
+      selectLinkedInProfileUrl(profiles.results.filter(own), evidence) ??
+      found ??
+      selectLinkedInProfileUrl(profiles.results, evidence)
+    );
   } catch (error) {
     console.error(
       "LinkedIn profile discovery failed:",

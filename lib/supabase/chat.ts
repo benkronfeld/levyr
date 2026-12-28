@@ -54,6 +54,7 @@ export interface ChatContact {
 }
 
 export interface ChatCompany {
+  id: string;
   name: string;
   website: string | null;
   location: string | null;
@@ -76,7 +77,7 @@ const CONTACT_COLUMNS =
 const COMPANY_COLUMNS = "id,name,website,location,size,bio,created_at";
 
 type ContactBase = Omit<ChatContact, "lists" | "sending_status">;
-type CompanyBase = Omit<ChatCompany, "lists" | "tags"> & { id: string };
+type CompanyBase = Omit<ChatCompany, "lists" | "tags">;
 
 function failure(operation: string, message: string): Error {
   return new Error(`${operation} failed: ${message}`);
@@ -315,6 +316,7 @@ export async function searchChatCompanies(
   return {
     total: count ?? found.length,
     rows: found.map((row) => ({
+      id: row.id,
       name: row.name,
       website: row.website,
       location: row.location,

@@ -1,6 +1,8 @@
+import { withRequestDeadline } from "@/lib/finder/deadline";
 import "server-only";
 
 import { priorityFromJobTitle } from "@/lib/autofill/priority";
+import { employerDomain } from "@/lib/bio/service";
 import {
   isCompanyName,
   prepareCompany,
@@ -11,13 +13,10 @@ import { DataError } from "@/lib/supabase/pg-errors";
 import { withUsageFeature } from "@/lib/usage/context";
 import type { LeadRow } from "@/lib/leads/types";
 
-import {
-  fieldsFromDomain,
-  fieldsFromLinkedIn,
-  withBio,
-} from "./add-service";
+import { fieldsFromDomain, fieldsFromLinkedIn } from "./add-service";
 import { classifyIdentifier } from "./auto-create";
 import { duplicateEmailNotice } from "./notices";
+import { draftBio, withBio } from "./person-bio";
 import { leadCreateSchema, type LeadCreateInput } from "./schema";
 import { companyDomain, workEmail } from "./work-email";
 
@@ -124,19 +123,34 @@ export interface TypedLeadResult {
 }
 
 /** Add contact: everything findable is filled in before it is saved. */
-export async function addTypedLead(
+export function addTypedLead(
   input: LeadCreateInput,
 ): Promise<TypedLeadResult> {
+  return withRequestDeadline(() => researchAndCreate(input));
+}
+
+async function researchAndCreate(
+  input: LeadCreateInput,
+): Promise<TypedLeadResult> {
+  const draft = (who: LeadCreateInput) =>
+    draftBio({
+      fullName: who.full_name,
+      company: who.company,
+      domain: employerDomain(who.email),
+    });
+  // With the company typed, the bio need not wait for the research.
+  const early = input.company ? draft(input) : null;
   const data = await filled(input);
+  const bio = early ?? draft(data);
   data.priority ??= priorityFromJobTitle(data.job_title);
   try {
-    return { lead: await withBio(await createLead(data)), notice: null };
+    return { lead: await withBio(await createLead(data), bio), notice: null };
   } catch (error) {
     // A researched address that another contact holds is dropped, and said so.
     const duplicate =
       error instanceof DataError && error.code === "duplicate_email";
     if (!duplicate || input.email || !data.email) throw error;
-    const lead = await withBio(await createLead({ ...data, email: null }));
+    const lead = await withBio(await createLead({ ...data, email: null }), bio);
     return { lead, notice: duplicateEmailNotice(data.email) };
   }
 }

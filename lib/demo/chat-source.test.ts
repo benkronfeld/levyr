@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
+import type { DemoChatOp } from "./types";
+
 import {
   demoTools,
   HISTORY_BYTES,
@@ -166,16 +168,34 @@ describe("snapshot data source", () => {
 });
 
 describe("demo tools", () => {
-  it("offers only read tools, without web search", () => {
+  it("offers the app's own tools", () => {
     expect(Object.keys(demoTools(snapshot())).sort()).toEqual([
+      "create_list",
+      "create_template",
       "get_queue",
       "get_stats",
       "list_lists",
       "list_replies",
       "list_sequences",
+      "organize_contacts",
+      "pause_sequence",
+      "research_contact",
       "search_companies",
       "search_contacts",
+      "tag_companies",
     ]);
+  });
+
+  it("changes nothing once replies were read", async () => {
+    const ops: DemoChatOp[] = [];
+    const tools = demoTools(snapshot(), { actions: [] }, ops);
+    await tools.list_replies.execute!({}, OPTIONS);
+    const result = await tools.create_list.execute!(
+      { name: "New", type: "contacts" },
+      OPTIONS,
+    );
+    expect(result).toHaveProperty("error");
+    expect(ops).toEqual([]);
   });
 
   it("keeps the tool definitions within their allowance", async () => {

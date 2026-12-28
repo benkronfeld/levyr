@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   readLinkedInCompanyUrl,
   readLinkedInSize,
+  readNamedLinkedInPage,
 } from "@/lib/companies/linkedin-size";
 import { companyUpdateSchema } from "@/lib/companies/schema";
 
@@ -136,5 +137,42 @@ describe("a page listed under several addresses", () => {
     expect(readLinkedInSize(results, "Stripe", "stripe.com")).toBe(
       "5,001-10,000",
     );
+  });
+});
+
+describe("readNamedLinkedInPage", () => {
+  const titled = (slug: string, title: string) => page(slug, "Page", title);
+
+  it("takes the page addressed by the company's name", () => {
+    expect(
+      readNamedLinkedInPage(
+        [
+          titled("microsoft-learning", "Microsoft Learn"),
+          titled("microsoft", "Microsoft | LinkedIn"),
+        ],
+        "Microsoft",
+      ),
+    ).toContain("/company/microsoft");
+  });
+
+  it("takes the one page titled with the name", () => {
+    expect(
+      readNamedLinkedInPage(
+        [titled("acmehq", "Acme Labs | LinkedIn")],
+        "Acme Labs, Inc.",
+      ),
+    ).toContain("/company/acmehq");
+  });
+
+  it("chooses none of two namesakes, or another company", () => {
+    expect(
+      readNamedLinkedInPage(
+        [titled("sway-io", "Sway | LinkedIn"), titled("swayco", "Sway | LinkedIn")],
+        "Sway",
+      ),
+    ).toBeNull();
+    expect(
+      readNamedLinkedInPage([titled("other", "Other | LinkedIn")], "Sway"),
+    ).toBeNull();
   });
 });

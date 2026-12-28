@@ -1,7 +1,6 @@
 import "server-only";
 
 import { AiProviderError, generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
-import { lookupEmailCached } from "@/lib/finder/service";
 import { isDisplayableStatus } from "@/lib/finder/types";
 import {
   LEAD_EXTRACTION_INSTRUCTIONS,
@@ -14,6 +13,7 @@ import { parseLinkedInUrl } from "@/lib/import/linkedin";
 import { searchLinkedInProfilePage } from "@/lib/import/linkedin-page";
 import { extractLeadFromSnippet, linkedInPath } from "@/lib/import/profile";
 import type { ImportNotice, LeadImportResult } from "@/lib/import/types";
+import { findEmployerEmail } from "@/lib/leads/employer-email";
 import { findWebLocation } from "@/lib/leads/location-service";
 import { ProviderError } from "@/lib/providers/http";
 import type { TavilyResult } from "@/lib/providers/tavily-format";
@@ -94,8 +94,8 @@ function cleanProviderText(value: string | null | undefined): string | null {
  * Import lead: one Tavily search for the exact profile page, then a grounded
  * DeepSeek extraction when the model is configured, falling back to the page's
  * own snippet. When the profile states no location, one general web search is
- * used as a backup. The email comes from the finder vendor by LinkedIn profile
- * URL. `fallbackName` fills the name only when the page states none. Saves no
+ * used as a backup. The email comes from the finder by name and the employer's
+ * domain, never by profile link. `fallbackName` fills the name only when the page states none. Saves no
  * lead.
  */
 export async function importLeadFromLinkedIn(
@@ -124,7 +124,7 @@ export async function importLeadFromLinkedIn(
     ai?.full_name ??
     snippet.full_name ??
     cleanProviderText(fallbackName ?? undefined);
-  let company = ai?.company ?? snippet.company;
+  const company = ai?.company ?? snippet.company;
   let jobTitle = ai?.job_title ?? snippet.job_title;
   let location = ai?.location ?? snippet.location;
   const companyDomain = ai?.company_domain ?? null;
@@ -137,37 +137,39 @@ export async function importLeadFromLinkedIn(
   let email: string | null = null;
   let emailStatus: "valid" | "accept_all" | null = null;
 
-  if (options.email !== false) try {
-    const lookup = await lookupEmailCached({
-      fullName,
-      linkedinHandle: slug,
-      domain: companyDomain,
-      company,
-    });
+  // Looked for beside the email when the employer to search with is known.
+  const locating =
+    location === null && company !== null
+      ? findWebLocation({ fullName, company, email: null })
+      : null;
 
-    if (isDisplayableStatus(lookup.status) && lookup.email !== null) {
+  if (options.email !== false && fullName !== null) {
+    const { lookup, failed } = await findEmployerEmail({
+      fullName,
+      company,
+      knownDomain: companyDomain,
+      job_title: jobTitle,
+      location,
+    });
+    if (
+      lookup !== null &&
+      isDisplayableStatus(lookup.status) &&
+      lookup.email !== null
+    ) {
       email = lookup.email;
       emailStatus = lookup.status;
     } else {
-      notices.push("email_not_found");
+      notices.push(failed ? "email_lookup_failed" : "email_not_found");
     }
-
-    // A vendor may resolve the employer and position from the profile itself;
-    // it is the better source when the page snippet does not state them.
-    company = company ?? cleanProviderText(lookup.company);
-    jobTitle = jobTitle ?? cleanProviderText(lookup.position);
-  } catch (error) {
-    notices.push(
-      error instanceof ProviderError && error.kind === "no_result"
-        ? "email_not_found"
-        : "email_lookup_failed",
-    );
+    // Some vendors name the position beside the address.
+    jobTitle = jobTitle ?? cleanProviderText(lookup?.position);
   }
 
   // The profile is the primary source; the web is a backup only when the
   // profile states no location.
   if (location === null) {
-    location = await findWebLocation({ fullName, company, email });
+    location = await (locating ??
+      findWebLocation({ fullName, company, email }));
   }
 
   return {

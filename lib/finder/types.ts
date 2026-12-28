@@ -15,6 +15,8 @@ export interface EmailFinderInput {
   company?: string | null;
   /** The LinkedIn profile slug; the most precise identifier the vendor accepts. */
   linkedinHandle?: string | null;
+  /** How long this lookup may take, when the request is short of time. */
+  timeoutMs?: number;
 }
 
 export interface EmailFinderResult {

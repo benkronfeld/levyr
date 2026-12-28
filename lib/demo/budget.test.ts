@@ -48,7 +48,7 @@ describe("demo budget", () => {
   });
 
   it("holds the peak-price ceiling of a question", () => {
-    expect(RESERVE_USD).toBeCloseTo(0.08736, 8);
+    expect(RESERVE_USD).toBeCloseTo(0.13824, 8);
   });
 
   it("makes no model call when the store fails", async () => {

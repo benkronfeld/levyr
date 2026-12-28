@@ -2,6 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
+vi.mock("@/lib/leads/employer-domain", () => ({
+  linkedInCompanyDomain: vi.fn(async () => null),
+}));
+vi.mock("@/lib/leads/work-email", () => ({
+  companyDomain: vi.fn(async () => null),
+  savedDomain: vi.fn(async () => null),
+}));
 vi.mock("@/lib/ai/deepseek", () => ({
   AiProviderError: class AiProviderError extends Error {},
   generateJson: vi.fn(),
@@ -28,6 +35,7 @@ vi.mock("@/lib/leads/location-service", () => ({
 
 import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
 import { lookupEmailCached } from "@/lib/finder/service";
+import { linkedInCompanyDomain } from "@/lib/leads/employer-domain";
 import { findLinkedInProfileLocation } from "@/lib/leads/location-service";
 import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
 import type { TavilyResult } from "@/lib/providers/tavily-format";
@@ -120,6 +128,7 @@ beforeEach(() => {
   // Failure paths log a reason; keep the test output clean.
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 
+  vi.mocked(linkedInCompanyDomain).mockResolvedValue(null);
   vi.mocked(isTavilyConfigured).mockReturnValue(true);
   vi.mocked(isDeepseekConfigured).mockReturnValue(true);
   vi.mocked(searchTavily).mockResolvedValue({ results: RESULTS });
@@ -403,7 +412,6 @@ describe("autofillLeads", () => {
       fullName: "Jane Doe",
       domain: "acme.com",
       company: "Acme Robotics",
-      linkedinHandle: "jane-doe",
     });
     expect(updateLead).toHaveBeenCalledWith(LEAD_ID, {
       job_title: "Chief Technology Officer",
@@ -520,7 +528,8 @@ describe("autofillLeads", () => {
     });
   });
 
-  it("still resolves an email from an existing LinkedIn handle when the search fails", async () => {
+  it("still resolves an email for a LinkedIn contact when the search fails", async () => {
+    vi.mocked(linkedInCompanyDomain).mockResolvedValue("acme.com");
     vi.mocked(getLead).mockResolvedValue(
       lead({
         company: "Acme Robotics",
@@ -541,9 +550,8 @@ describe("autofillLeads", () => {
     expect(generateJson).not.toHaveBeenCalled();
     expect(lookupEmailCached).toHaveBeenCalledWith({
       fullName: "Jane Doe",
-      domain: null,
+      domain: "acme.com",
       company: "Acme Robotics",
-      linkedinHandle: "jane-doe",
     });
     expect(result).toEqual({
       id: LEAD_ID,
@@ -553,6 +561,7 @@ describe("autofillLeads", () => {
   });
 
   it("does not use another company's domain when the name is shared", async () => {
+    vi.mocked(linkedInCompanyDomain).mockResolvedValue("trysway.co");
     vi.mocked(getLead).mockResolvedValue(
       lead({
         full_name: "Adam Goldstein",
@@ -596,13 +605,12 @@ describe("autofillLeads", () => {
     const [result] = await autofillLeads([LEAD_ID]);
 
     // "sway.com" is a real domain that shares the name but no result ties it
-    // to Adam Goldstein, so it is dropped and the profile URL drives the
-    // lookup instead.
+    // to Adam Goldstein, so it is dropped and the employer's LinkedIn page
+    // gives the domain instead.
     expect(lookupEmailCached).toHaveBeenCalledWith({
       fullName: "Adam Goldstein",
-      domain: null,
+      domain: "trysway.co",
       company: "Sway",
-      linkedinHandle: "goldsteinadamm",
     });
     expect(result.values).toEqual({ email: "adam@trysway.co" });
   });
@@ -647,7 +655,6 @@ describe("autofillLeads", () => {
       fullName: "Adam Goldstein",
       domain: "trysway.co",
       company: "Sway",
-      linkedinHandle: null,
     });
     expect(result.values).toEqual({ email: "adam@trysway.co" });
   });

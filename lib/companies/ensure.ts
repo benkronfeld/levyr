@@ -1,5 +1,6 @@
 import "server-only";
 
+import { remainingMs } from "@/lib/finder/deadline";
 import { after } from "next/server";
 import { z } from "zod";
 
@@ -355,18 +356,18 @@ export async function ensureCompany(
     force: options.forceLogo,
   });
 
-  const research = withUsageFeature("add_company", async () => {
+  // The bio reads the saved website, so that is written first.
+  try {
     if (!row.website && (await fillEmpty(row.id, "website", website))) {
       report.filled.push("website");
     }
-    // A row with a bio has been looked up before; most sites never state a
-    // size, so asking again for every new person would pay for nothing.
-    if (
-      (row.location && row.size && row.industry && row.linkedin_url) ||
-      (company.row && row.bio?.trim())
-    ) {
-      return;
-    }
+  } catch (error) {
+    logStep("website", error);
+  }
+
+  const research = withUsageFeature("add_company", async () => {
+    // Only a full record is left alone; one with a blank is asked about again.
+    if (row.location && row.size && row.industry && row.linkedin_url) return;
     const tagged = (await getCompany(row.id))?.tags.length ?? 0;
     const existing = tagged > 0 ? [] : (await listTags()).map((t) => t.name);
     const facts = await findCompanyFacts({
@@ -387,7 +388,8 @@ export async function ensureCompany(
         if (await fillEmpty(row.id, column, value)) report.filled.push(column);
       }
     }
-    if (tagged === 0) {
+    // Tags are set on the first build only, so removed ones stay removed.
+    if (tagged === 0 && !row.bio?.trim()) {
       const tags = autoTags(facts.tags, existing, row.industry ?? facts.industry);
       if (tags.length > 0) {
         await applyCompanyTags(row.id, tags.join(", "));
@@ -395,17 +397,16 @@ export async function ensureCompany(
       }
     }
   });
+  const bio = async () => {
+    if (row.bio?.trim()) return;
+    const result = await generateCompanyBio(row.id);
+    if (result.bio !== null) report.filled.push("bio");
+  };
   // Each step stands alone, so one failure does not cost the bio or the logo.
-  await research.catch((error) => logStep("research", error));
-
-  if (!row.bio?.trim()) {
-    try {
-      const result = await generateCompanyBio(row.id);
-      if (result.bio !== null) report.filled.push("bio");
-    } catch (error) {
-      logStep("bio", error);
-    }
-  }
+  await Promise.all([
+    research.catch((error) => logStep("research", error)),
+    bio().catch((error) => logStep("bio", error)),
+  ]);
 
   const logo = await logoLookup;
   report.logo = logo.src !== null;
@@ -442,7 +443,7 @@ function fill(key: string, work: () => Promise<unknown>): Promise<void> {
 export async function prepareCompany(
   name: string,
   person: Person,
-  budgetMs = 60_000,
+  budgetMs = 180_000,
 ): Promise<void> {
   const key = normalizeCompanyName(name);
   if (key === "") return;
@@ -457,7 +458,9 @@ export async function prepareCompany(
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<boolean>((resolve) => {
-    timer = setTimeout(() => resolve(true), budgetMs);
+    // Never so long that the request cannot still save the person.
+    const wait = Math.max(0, Math.min(budgetMs, remainingMs() - 25_000));
+    timer = setTimeout(() => resolve(true), wait);
   });
   const overran = await Promise.race([work.then(() => false), late]);
   clearTimeout(timer);

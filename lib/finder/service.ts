@@ -8,6 +8,7 @@ import {
   type FoundEmailRow,
 } from "@/lib/supabase/found-emails";
 
+import { remainingMs, requestMisses } from "./deadline";
 import { emailFinderProvider } from "./provider";
 import {
   isDisplayableStatus,
@@ -15,6 +16,11 @@ import {
   type EmailFinderResult,
   type FinderStatus,
 } from "./types";
+
+/** Kept back from the finder for the research and the save that follow. */
+const RESERVE_MS = 70_000;
+/** With less than this, a lookup would not finish. */
+const MIN_LOOKUP_MS = 10_000;
 
 /** A raw email answer, used by import and add where display rules vary. */
 export interface EmailLookup {
@@ -68,12 +74,32 @@ export async function lookupEmailCached(
 
   if (cacheable) {
     const cached = await findFoundEmail(fullName, domain, provider.name);
-    if (cached !== null) return rawFromRow(cached);
+    // "Not found" is free to ask again, so only an address is reused.
+    if (cached !== null && cached.email !== null) return rawFromRow(cached);
   }
 
-  const result: EmailFinderResult = await provider.find(input);
+  const nothing: EmailLookup = { email: null, status: "unknown", domain };
+  const misses = requestMisses();
+  const key = `${fullName}|${domain}|${input.linkedinHandle ?? ""}`;
+  if (misses?.has(key)) return nothing;
 
-  if (cacheable) {
+  const available = remainingMs() - RESERVE_MS;
+  if (available < MIN_LOOKUP_MS) return nothing;
+
+  let result: EmailFinderResult;
+  try {
+    result = await provider.find(
+      Number.isFinite(available)
+        ? { ...input, timeoutMs: Math.min(150_000, available) }
+        : input,
+    );
+  } catch (error) {
+    misses?.add(key);
+    throw error;
+  }
+  if (result.email === null) misses?.add(key);
+
+  if (cacheable && result.email !== null) {
     try {
       await insertFoundEmail({
         full_name: fullName,

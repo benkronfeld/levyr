@@ -16,7 +16,10 @@ import {
 import { listSequencesWithMetrics, pauseSequence } from "@/lib/supabase/sequences";
 import { createOrGetTag } from "@/lib/supabase/tags";
 import { createTemplate } from "@/lib/supabase/templates";
-import { templateCreateSchema } from "@/lib/templates/schema";
+import {
+  templateCreateSchema,
+  type TemplateCreateInput,
+} from "@/lib/templates/schema";
 
 import { stripEmDashes } from "./punctuation";
 
@@ -24,6 +27,56 @@ import { stripEmDashes } from "./punctuation";
  * The changes the chatbox may make (M15). Every one is additive or reversible:
  * nothing here sends, launches, resumes, deletes or adds people or companies.
  */
+
+/** Plain text to the composer's HTML; the model's text is never markup. */
+export function textToHtml(text: string): string {
+  return text
+    .trim()
+    .split(/\n{2,}/)
+    .map((paragraph) =>
+      paragraph
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll("\n", "<br>"),
+    )
+    .map((paragraph) => `<p>${paragraph}</p>`)
+    .join("");
+}
+
+/** What the actions read and write: the database, or a demo visitor's tab. */
+export interface ChatActionStore {
+  listLists: (
+    type: "leads" | "companies",
+  ) => Promise<{ id: string; name: string }[]>;
+  createList: (input: Parameters<typeof createList>[0]) => Promise<unknown>;
+  addListMember: (listId: string, contactId: string) => Promise<unknown>;
+  removeListMember: (listId: string, contactId: string) => Promise<unknown>;
+  updateLead: (
+    id: string,
+    input: Parameters<typeof updateLead>[1],
+  ) => Promise<unknown>;
+  createOrGetTag: (name: string) => Promise<{ tag: { id: string; name: string } }>;
+  addCompanyTag: (companyId: string, tagId: string) => Promise<unknown>;
+  createTemplate: (input: TemplateCreateInput) => Promise<unknown>;
+  listSequences: () => Promise<
+    { id: string; name: string; status: string }[]
+  >;
+  pauseSequence: (id: string) => Promise<unknown>;
+}
+
+const repository: ChatActionStore = {
+  listLists: (type) => listLists(type),
+  createList: (input) => createList(input),
+  addListMember: (listId, id) => addListMember(listId, id),
+  removeListMember: (listId, id) => removeListMember(listId, id),
+  updateLead: (id, input) => updateLead(id, input),
+  createOrGetTag: (name) => createOrGetTag(name),
+  addCompanyTag: (companyId, tagId) => addCompanyTag(companyId, tagId),
+  createTemplate: (input) => createTemplate(input),
+  listSequences: () => listSequencesWithMetrics(),
+  pauseSequence: (id) => pauseSequence(id),
+};
 
 /** What one question changed, shown to the owner whatever the model says. */
 export interface ActionLog {
@@ -38,12 +91,6 @@ const listType = z.enum(["contacts", "companies"]);
 
 function toType(value: z.infer<typeof listType>) {
   return value === "contacts" ? ("leads" as const) : ("companies" as const);
-}
-
-async function findList(wanted: string, type: "leads" | "companies") {
-  const needle = wanted.trim().toLowerCase();
-  const lists = await listLists(type);
-  return lists.find((list) => list.name.toLowerCase() === needle) ?? null;
 }
 
 const noList = (wanted: string) => ({
@@ -72,22 +119,6 @@ const count = (n: number, noun: string, plural = `${noun}s`) =>
   `${n} ${n === 1 ? noun : plural}`;
 const failures = (failed: number) => (failed > 0 ? ` (${failed} failed)` : "");
 
-/** Plain text to the composer's HTML; the model's text is never markup. */
-export function textToHtml(text: string): string {
-  return text
-    .trim()
-    .split(/\n{2,}/)
-    .map((paragraph) =>
-      paragraph
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll("\n", "<br>"),
-    )
-    .map((paragraph) => `<p>${paragraph}</p>`)
-    .join("");
-}
-
 async function safely<T>(
   label: string,
   run: () => Promise<T>,
@@ -103,7 +134,16 @@ async function safely<T>(
   }
 }
 
-export function chatActions(log: ActionLog) {
+export function chatActions(
+  log: ActionLog,
+  store: ChatActionStore = repository,
+) {
+  async function findList(wanted: string, type: "leads" | "companies") {
+    const needle = wanted.trim().toLowerCase();
+    const lists = await store.listLists(type);
+    return lists.find((list) => list.name.toLowerCase() === needle) ?? null;
+  }
+
   const did = (summary: string) => {
     log.actions.push(summary);
     return { done: summary };
@@ -120,7 +160,7 @@ export function chatActions(log: ActionLog) {
           if ((await findList(input.name, type)) !== null) {
             return { done: `The list "${input.name}" already exists.` };
           }
-          await createList({ name: input.name, type });
+          await store.createList({ name: input.name, type });
           return did(`Created the ${input.type} list "${input.name}"`);
         }),
     }),
@@ -152,9 +192,9 @@ export function chatActions(log: ActionLog) {
               if (source === null) return noList(input.remove_from_list);
             }
             const { done, failed } = await each(input.contact_ids, async (id) => {
-              await addListMember(target.id, id);
+              await store.addListMember(target.id, id);
               if (source !== null && source.id !== target.id) {
-                await removeListMember(source.id, id);
+                await store.removeListMember(source.id, id);
               }
             });
             const verb = source === null ? "Added" : "Moved";
@@ -170,7 +210,7 @@ export function chatActions(log: ActionLog) {
           };
           if (Object.keys(update).length > 0) {
             const { done, failed } = await each(input.contact_ids, (id) =>
-              updateLead(id, leadUpdateSchema.parse(update)),
+              store.updateLead(id, leadUpdateSchema.parse(update)),
             );
             if (done > 0) {
               results.push(
@@ -190,9 +230,9 @@ export function chatActions(log: ActionLog) {
       }),
       execute: (input) =>
         safely("tag_companies", async () => {
-          const { tag } = await createOrGetTag(input.tag);
+          const { tag } = await store.createOrGetTag(input.tag);
           const { done, failed } = await each(input.company_ids, (id) =>
-            addCompanyTag(id, tag.id),
+            store.addCompanyTag(id, tag.id),
           );
           if (done === 0) return { error: "No company could be tagged." };
           return did(`Tagged ${count(done, "company", "companies")} "${tag.name}"${failures(failed)}`);
@@ -209,7 +249,7 @@ export function chatActions(log: ActionLog) {
       }),
       execute: (input) =>
         safely("create_template", async () => {
-          await createTemplate(
+          await store.createTemplate(
             templateCreateSchema.parse({
               name: stripEmDashes(input.name),
               subject: stripEmDashes(input.subject ?? ""),
@@ -226,13 +266,13 @@ export function chatActions(log: ActionLog) {
       execute: (input) =>
         safely("pause_sequence", async () => {
           const needle = input.sequence.toLowerCase();
-          const matches = (await listSequencesWithMetrics()).filter(
+          const matches = (await store.listSequences()).filter(
             (row) => row.name.toLowerCase() === needle && row.status === "active",
           );
           if (matches.length !== 1) {
             return { error: "No single running signal has that name." };
           }
-          await pauseSequence(matches[0].id);
+          await store.pauseSequence(matches[0].id);
           return did(`Paused the signal "${matches[0].name}"`);
         }),
     }),

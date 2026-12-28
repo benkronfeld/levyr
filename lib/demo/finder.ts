@@ -30,10 +30,11 @@ export async function demoFinderEmail(
       },
       body: JSON.stringify({
         first_name: name.first,
+        middle_name: name.middle,
         last_name: name.last,
         domain,
       }),
-      signal: AbortSignal.timeout(45_000),
+      signal: AbortSignal.timeout(150_000),
     });
     if (!response.ok) return null;
     const found = parseGenerectFinderResponse(await response.json());

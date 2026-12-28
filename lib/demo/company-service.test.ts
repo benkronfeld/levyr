@@ -34,6 +34,7 @@ const INPUT: DemoCompanyInput = {
   job_title: null,
   location: null,
   logoOnly: false,
+  ownWebsite: false,
   website: null,
   existingTags: [],
 };

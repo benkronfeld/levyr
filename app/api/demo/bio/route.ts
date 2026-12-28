@@ -12,7 +12,7 @@ import { visitorHash } from "@/lib/demo/visitor";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 const optional = (max: number) => z.string().trim().min(1).max(max).nullable();
 const bodySchema = z.strictObject({

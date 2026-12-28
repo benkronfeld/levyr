@@ -60,6 +60,11 @@ import {
 import { compareByPosition, groupListTree } from "@/lib/lists/tree";
 import type { AudienceList, ListTree, ListType } from "@/lib/lists/types";
 import { pageRange, totalPages } from "@/lib/pagination";
+import {
+  fetchDemoSummaries,
+  unsummarized,
+  withDemoSummaries,
+} from "../email-summaries";
 import { companyContacts } from "@/lib/profile/contacts";
 import { mergeHistory } from "@/lib/profile/history";
 import type { CompanyProfile, PersonProfile } from "@/lib/profile/types";
@@ -71,7 +76,11 @@ import { SAMPLE_LEAD } from "@/lib/templates/sample";
 import { findCompanyByName } from "@/lib/companies/for-lead";
 import { logoKey } from "@/lib/companies/logo-key";
 import { normalizeCompanyName } from "@/lib/profile/match";
-import { companyPopupKey, type PopupData } from "@/lib/profile/popup";
+import {
+  companyPopupKey,
+  historyStamp,
+  type PopupData,
+} from "@/lib/profile/popup";
 import {
   templateCreateSchema,
   templateOrderSchema,
@@ -474,6 +483,40 @@ function getLeads(request: DemoRequest): Response {
  * filled and Companies does not show it. `looked` is what a search found; an
  * imported row, which searches nothing, gets sample values.
  */
+/** A record with a blank is looked up again when someone new names it. */
+function isComplete(company: CompanyRow): boolean {
+  return Boolean(
+    company.website &&
+      company.location &&
+      company.industry &&
+      company.size &&
+      company.linkedin_url,
+  );
+}
+
+/** Writes what a new lookup found into the blanks only. */
+function fillCompany(
+  draft: DemoState,
+  held: CompanyRow,
+  looked: DemoCompany,
+  bio: string | null,
+): void {
+  const row = draft.companies.find((company) => company.id === held.id);
+  if (row === undefined) return;
+  row.website ??= looked.website;
+  row.location ??= looked.location;
+  row.industry ??= looked.industry;
+  row.size ??= looked.size;
+  row.linkedin_url ??= looked.linkedin_url;
+  row.bio ??= bio;
+  if (looked.logo.src) draft.logos[logoKey(row.name)] = looked.logo;
+  if (row.tags.length === 0) {
+    row.tags = looked.tags
+      .map((tag) => ({ ...createOrGetTag(draft, tag).tag }))
+      .sort(compareTags);
+  }
+}
+
 function ensureCompany(
   draft: DemoState,
   name: string | null | undefined,
@@ -482,7 +525,11 @@ function ensureCompany(
 ): void {
   const wanted = name?.trim();
   if (!wanted || normalizeCompanyName(wanted) === "") return;
-  if (findCompanyByName(draft.companies, wanted) !== null) return;
+  const held = findCompanyByName(draft.companies, wanted);
+  if (held !== null) {
+    if (looked) fillCompany(draft, held, looked, bio);
+    return;
+  }
 
   if (looked) draft.logos[logoKey(wanted)] = looked.logo;
   draft.companies.push({
@@ -526,7 +573,10 @@ async function lookUpCompany(
     email?: string | null;
     job_title?: string | null;
     location?: string | null;
+    /** A company typed by hand: only its logo is looked for. */
     logoOnly?: boolean;
+    /** The website given is this company's own, so it needs no confirming. */
+    ownWebsite?: boolean;
     website?: string | null;
   },
 ): Promise<DemoCompany | null> {
@@ -534,11 +584,9 @@ async function lookUpCompany(
   const email = input.email ?? null;
   const state = getDemoState();
   if (name === null && email === null) return null;
-  if (
-    !input.logoOnly &&
-    name !== null &&
-    findCompanyByName(state.companies, name) !== null
-  ) {
+  const held =
+    name === null ? null : findCompanyByName(state.companies, name);
+  if (!input.logoOnly && held !== null && isComplete(held)) {
     return null;
   }
 
@@ -552,6 +600,7 @@ async function lookUpCompany(
         job_title: input.job_title ?? null,
         location: input.location ?? null,
         logo_only: input.logoOnly ?? false,
+        own_website: input.ownWebsite ?? false,
         website: input.website ?? null,
         existing_tags: state.tags.map((tag) => tag.name).slice(0, 100),
       }),
@@ -704,19 +753,41 @@ async function addLead(request: DemoRequest): Promise<Response> {
 
   const added = classifyIdentifier(identifier);
   const identified = added.kind === "domain" ? added.domain : null;
+  const lookUpPerson = (domain: string | null) =>
+    lookUpBio(request, {
+      kind: "person",
+      name: full_name,
+      company: found.company,
+      domain,
+      findEmail: true,
+    });
+  // For a profile, the employer's LinkedIn page says where its mail goes.
+  const stated = found.company_domain ?? null;
+  const known = identified ?? stated;
+  // With the domain known, the email need not wait for the company.
+  const early = known === null ? null : lookUpPerson(known);
+  const held =
+    found.company === null
+      ? null
+      : findCompanyByName(getDemoState().companies, found.company);
+  const unheld = stated !== null && (held === null || !isComplete(held));
   const company = await buildCompany(request, {
     name: found.company,
-    website: identified,
+    website: unheld ? `https://${stated}` : identified,
+    ownWebsite: unheld,
     job_title: found.job_title,
     location: found.location,
   });
-  const person = await lookUpBio(request, {
-    kind: "person",
-    name: full_name,
-    company: found.company,
-    domain: identified ?? company.domain,
-    findEmail: true,
-  });
+  let person = await (early ?? lookUpPerson(company.domain));
+  if (
+    early !== null &&
+    !person.email &&
+    company.domain !== null &&
+    company.domain !== known
+  ) {
+    const other = await lookUpPerson(company.domain);
+    person = { ...person, email: other.email };
+  }
 
   const lead: DemoLead = {
     id: newId(),
@@ -939,7 +1010,7 @@ function demoHistory(
     .map((email) => ({ ...email, gmail_message_id: email.id }));
 
   return {
-    history: mergeHistory(sent, answers, emails),
+    history: withDemoSummaries(mergeHistory(sent, answers, emails)),
     history_partial: false,
   };
 }
@@ -992,10 +1063,18 @@ export function popupView(
   for (const lead of state.leads) {
     if (!ids.has(lead.id)) continue;
     popups.leads[lead.id] = leadView(state, lead);
+    const mail = demoHistory(state, [lead]);
     popups.people[lead.id] = {
       ...profileBase(state, lead.list_ids),
-      ...demoHistory(state, [lead]),
+      ...mail,
     };
+    // Read again in the background, which summarizes what a visitor wrote.
+    if (unsummarized(mail.history).length > 0) {
+      popups.pending.push({
+        id: lead.id,
+        stamp: historyStamp(mail.history, []),
+      });
+    }
   }
   return popups;
 }
@@ -1012,12 +1091,16 @@ function unsavedCompanyProfile(request: DemoRequest): Response {
   return demoJson({ profile });
 }
 
-function personProfile(request: DemoRequest): Response {
-  return withId(request, "lead_not_found", (id) => {
+function personProfile(request: DemoRequest): Response | Promise<Response> {
+  return withId(request, "lead_not_found", async (id) => {
     const state = getDemoState();
     const lead = state.leads.find((row) => row.id === id);
     if (lead === undefined) return demoError("lead_not_found", 404);
 
+    await fetchDemoSummaries(
+      demoHistory(state, [lead]).history,
+      request.serverFetch,
+    );
     const profile: PersonProfile = {
       ...profileBase(state, lead.list_ids),
       ...demoHistory(state, [lead]),
