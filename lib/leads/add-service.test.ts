@@ -297,7 +297,8 @@ describe("addLeadFromIdentifier", () => {
       full_name: "Jane Doe",
       email: null,
       linkedin_url: null,
-      company: null,
+      // The domain still names the company.
+      company: "Acme",
       job_title: null,
       location: null,
       phone: null,

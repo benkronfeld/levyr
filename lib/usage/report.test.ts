@@ -86,6 +86,7 @@ describe("buildUsageReport", () => {
     expect(report.providers.map((p) => p.provider)).toEqual([
       "deepseek",
       "tavily",
+      "wondev",
       "generect",
     ]);
     expect(report.providers[1]).toMatchObject({
@@ -94,7 +95,7 @@ describe("buildUsageReport", () => {
       basicSearches: 2,
       advancedSearches: 1,
     });
-    expect(report.providers[2]).toMatchObject({ calls: 5, okCalls: 3 });
+    expect(report.providers[3]).toMatchObject({ calls: 5, okCalls: 3 });
   });
 
   it("shows Hunter only with rows", () => {

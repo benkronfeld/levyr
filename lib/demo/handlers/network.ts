@@ -759,7 +759,7 @@ async function addLead(request: DemoRequest): Promise<Response> {
       name: full_name,
       company: found.company,
       domain,
-      findEmail: true,
+      findEmail: !found.email,
     });
   // For a profile, the employer's LinkedIn page says where its mail goes.
   const stated = found.company_domain ?? null;
@@ -781,6 +781,7 @@ async function addLead(request: DemoRequest): Promise<Response> {
   let person = await (early ?? lookUpPerson(company.domain));
   if (
     early !== null &&
+    !found.email &&
     !person.email &&
     company.domain !== null &&
     company.domain !== known
@@ -789,14 +790,13 @@ async function addLead(request: DemoRequest): Promise<Response> {
     person = { ...person, email: other.email };
   }
 
+  const address = found.email ?? person.email;
   const lead: DemoLead = {
     id: newId(),
     full_name,
-    // Only an address the web states, and never one another contact holds.
+    // The finder's or the web's address, and never one another contact holds.
     email:
-      person.email && !emailTaken(getDemoState(), person.email)
-        ? person.email
-        : null,
+      address && !emailTaken(getDemoState(), address) ? address : null,
     linkedin_url: found.linkedin_url,
     company: found.company,
     job_title: found.job_title,
@@ -1185,8 +1185,9 @@ function addContact(request: DemoRequest): Response | Promise<Response> {
       name: input.full_name,
       company: employer,
       domain: company.domain,
-      findEmail: !input.email,
+      findEmail: !input.email && !found.email,
     });
+    const address = found.email ?? person.email;
 
     return updateDemoState((draft) => {
       const jobTitle = input.job_title ?? found.job_title ?? null;
@@ -1195,9 +1196,7 @@ function addContact(request: DemoRequest): Response | Promise<Response> {
         company: employer,
         email:
           input.email ??
-          (person.email && !emailTaken(draft, person.email)
-            ? person.email
-            : null),
+          (address && !emailTaken(draft, address) ? address : null),
         job_title: jobTitle,
         location: input.location ?? found.location ?? null,
         linkedin_url: input.linkedin_url ?? found.linkedin_url ?? null,
@@ -1209,7 +1208,7 @@ function addContact(request: DemoRequest): Response | Promise<Response> {
       };
       draft.leads.unshift(lead);
       ensureCompany(draft, lead.company, company.looked, company.bio);
-      const dropped = !input.email && person.email && !lead.email;
+      const dropped = !input.email && address && !lead.email;
       return demoJson(
         {
           lead: leadView(draft, lead),

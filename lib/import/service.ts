@@ -95,8 +95,8 @@ function cleanProviderText(value: string | null | undefined): string | null {
  * DeepSeek extraction when the model is configured, falling back to the page's
  * own snippet. When the profile states no location, one general web search is
  * used as a backup. The email comes from the finder by name and the employer's
- * domain, never by profile link. `fallbackName` fills the name only when the page states none. Saves no
- * lead.
+ * profile link or by name and domain, and what it states about the role wins.
+ * `fallbackName` fills the name only when the page states none. Saves no lead.
  */
 export async function importLeadFromLinkedIn(
   rawUrl: string,
@@ -124,7 +124,7 @@ export async function importLeadFromLinkedIn(
     ai?.full_name ??
     snippet.full_name ??
     cleanProviderText(fallbackName ?? undefined);
-  const company = ai?.company ?? snippet.company;
+  let company = ai?.company ?? snippet.company;
   let jobTitle = ai?.job_title ?? snippet.job_title;
   let location = ai?.location ?? snippet.location;
   const companyDomain = ai?.company_domain ?? null;
@@ -144,9 +144,10 @@ export async function importLeadFromLinkedIn(
       : null;
 
   if (options.email !== false && fullName !== null) {
-    const { lookup, failed } = await findEmployerEmail({
+    const { lookup, failed, profile } = await findEmployerEmail({
       fullName,
       company,
+      linkedinUrl: url,
       knownDomain: companyDomain,
       job_title: jobTitle,
       location,
@@ -161,8 +162,13 @@ export async function importLeadFromLinkedIn(
     } else {
       notices.push(failed ? "email_lookup_failed" : "email_not_found");
     }
-    // Some vendors name the position beside the address.
-    jobTitle = jobTitle ?? cleanProviderText(lookup?.position);
+    // The finder's record is of the current role; the page's can be an old one.
+    company = cleanProviderText(profile?.company) ?? company;
+    jobTitle =
+      cleanProviderText(profile?.position) ??
+      jobTitle ??
+      cleanProviderText(lookup?.position);
+    location = cleanProviderText(profile?.location) ?? location;
   }
 
   // The profile is the primary source; the web is a backup only when the

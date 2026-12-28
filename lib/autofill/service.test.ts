@@ -18,7 +18,11 @@ vi.mock("@/lib/providers/tavily", () => ({
   isTavilyConfigured: vi.fn(),
   searchTavily: vi.fn(),
 }));
-vi.mock("@/lib/finder/service", () => ({ lookupEmailCached: vi.fn() }));
+vi.mock("@/lib/finder/service", () => ({
+  lookupEmailCached: vi.fn(),
+  hasDisplayableEmail: (lookup: { email: string | null; status: string }) =>
+    lookup.email !== null && ["valid", "accept_all"].includes(lookup.status),
+}));
 vi.mock("@/lib/supabase/leads", () => ({
   getLead: vi.fn(),
   updateLead: vi.fn(),
@@ -400,11 +404,16 @@ describe("autofillLeads", () => {
   });
 
   it("resolves a missing email through the finder and saves every field", async () => {
-    vi.mocked(lookupEmailCached).mockResolvedValue({
-      email: "jane@acme.com",
-      status: "valid",
-      domain: "acme.com",
-    });
+    // The profile link alone gives no address here, so the domains are asked.
+    vi.mocked(lookupEmailCached).mockImplementation(async (input) =>
+      input.domain
+        ? {
+            email: "jane@acme.com",
+            status: "valid",
+            domain: "acme.com",
+          }
+        : { email: null, status: "unknown", domain: null },
+    );
 
     const [result] = await autofillLeads([LEAD_ID]);
 
@@ -528,6 +537,24 @@ describe("autofillLeads", () => {
     });
   });
 
+  it("takes what the finder states about a missing field", async () => {
+    vi.mocked(lookupEmailCached).mockResolvedValue({
+      email: "jane@newco.com",
+      status: "valid",
+      domain: "newco.com",
+      position: "Head of Design",
+      location: "Austin, Texas",
+    });
+
+    const [result] = await autofillLeads([LEAD_ID]);
+
+    expect(result.values).toMatchObject({
+      email: "jane@newco.com",
+      job_title: "Head of Design",
+      location: "Austin, Texas",
+    });
+  });
+
   it("still resolves an email for a LinkedIn contact when the search fails", async () => {
     vi.mocked(linkedInCompanyDomain).mockResolvedValue("acme.com");
     vi.mocked(getLead).mockResolvedValue(
@@ -539,11 +566,16 @@ describe("autofillLeads", () => {
       }),
     );
     vi.mocked(searchTavily).mockRejectedValue(new Error("down"));
-    vi.mocked(lookupEmailCached).mockResolvedValue({
-      email: "jane@acme.com",
-      status: "accept_all",
-      domain: "acme.com",
-    });
+    // The profile link alone gives no address here, so the domains are asked.
+    vi.mocked(lookupEmailCached).mockImplementation(async (input) =>
+      input.domain
+        ? {
+            email: "jane@acme.com",
+            status: "accept_all",
+            domain: "acme.com",
+          }
+        : { email: null, status: "unknown", domain: null },
+    );
 
     const [result] = await autofillLeads([LEAD_ID]);
 
@@ -596,11 +628,16 @@ describe("autofillLeads", () => {
       linkedin_url: null,
       company_domain: "sway.com",
     });
-    vi.mocked(lookupEmailCached).mockResolvedValue({
-      email: "adam@trysway.co",
-      status: "valid",
-      domain: "trysway.co",
-    });
+    // The profile link alone gives no address here, so the domains are asked.
+    vi.mocked(lookupEmailCached).mockImplementation(async (input) =>
+      input.domain
+        ? {
+            email: "adam@trysway.co",
+            status: "valid",
+            domain: "trysway.co",
+          }
+        : { email: null, status: "unknown", domain: null },
+    );
 
     const [result] = await autofillLeads([LEAD_ID]);
 

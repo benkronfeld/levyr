@@ -3,10 +3,10 @@ import "server-only";
 import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
 import { SUMMARY_INSTRUCTIONS, SUMMARY_SCHEMA } from "@/lib/profile/summarize";
 import { acceptSummary } from "@/lib/profile/summary";
-import { usageCostUsd } from "@/lib/usage/pricing";
 
-import { reserveBudget, settleBudget, type TokenCounts } from "./budget";
+import { reserveBudget } from "./budget";
 import { DEMO_MODEL, DemoChatError } from "./chat-service";
+import { trackSpend } from "./spend";
 import type { DemoSummaryEmail } from "./summary-schema";
 
 /**
@@ -32,38 +32,15 @@ export async function summarizeDemoEmails(
     throw new DemoChatError("demo_credit_exhausted");
   }
 
-  let settlement: { cost: number; tokens: TokenCounts } | null = null;
-  // A failed call throws past the settlement, so its hold stays.
-  const { summaries } = await generateJson({
-    schema: SUMMARY_SCHEMA,
-    instructions: SUMMARY_INSTRUCTIONS,
-    prompt: JSON.stringify(
-      emails.map((email, index) => ({ n: index + 1, ...email })),
-    ),
-    onUsage: (usage) => {
-      if (usage.inputTokens === undefined) return;
-      if (usage.outputTokens === undefined) return;
-      const tokens = {
-        inputTokens: usage.inputTokens,
-        cachedInputTokens: usage.inputTokenDetails?.cacheReadTokens ?? 0,
-        outputTokens: usage.outputTokens,
-      };
-      const cost = usageCostUsd(
-        { provider: "deepseek", outcome: "ok", model: DEMO_MODEL, ...tokens },
-        new Date(),
-      );
-      settlement = { cost, tokens };
-    },
-  });
-
-  const paid = settlement as { cost: number; tokens: TokenCounts } | null;
-  if (paid !== null) {
-    try {
-      await settleBudget(hold.charge_id, paid.cost, paid.tokens);
-    } catch {
-      console.error("demo summary: settlement failed");
-    }
-  }
+  const { summaries } = await trackSpend(hold.charge_id, () =>
+    generateJson({
+      schema: SUMMARY_SCHEMA,
+      instructions: SUMMARY_INSTRUCTIONS,
+      prompt: JSON.stringify(
+        emails.map((email, index) => ({ n: index + 1, ...email })),
+      ),
+    }),
+  );
 
   return {
     summaries: emails.map((_, index) => {

@@ -55,7 +55,12 @@ export const env = {
   googleRedirectUri: () => requireEnv("GOOGLE_REDIRECT_URI"),
   tokenEncryptionKey: () => requireEnv("TOKEN_ENCRYPTION_KEY"),
   cronSecret: () => requireEnv("CRON_SECRET"),
-  generectApiKey: () => requireEnv("GENERECT_API_KEY"),
+  // The demo may carry its own finder key; else it uses the one set for it
+  // under the app's name.
+  wondevApiKey: () =>
+    (process.env.DEMO_MODE === "1"
+      ? optionalEnv("DEMO_WONDEV_API_KEY")
+      : null) ?? optionalEnv("WONDEV_API_KEY"),
   hunterApiKey: () => requireEnv("HUNTER_API_KEY"),
   // The demo has its own key and never the production one (lib/demo/mode.ts).
   tavilyApiKey: () =>

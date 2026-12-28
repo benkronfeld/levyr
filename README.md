@@ -29,7 +29,7 @@ What exists today:
 
 ## What it does
 
-1. **Find an email while adding a lead** — a full name plus a company domain or LinkedIn profile URL; Generect sits behind a swappable provider interface, and the lookup is cached in `found_emails`. The remaining person fields are filled from LinkedIn and/or a grounded Tavily search.
+1. **Find an email while adding a lead** — a full name plus a company domain or LinkedIn profile URL; [won.dev](https://won.dev) sits behind a swappable provider interface and returns the verified work email with the person's title, employer and location; name-and-domain lookups are cached in `found_emails`. Fields it does not state are filled from a grounded Tavily search.
 2. **Organize leads** — folders, lists, companies, and tags.
 3. **Send sequences** — follow-ups from Ben's own Gmail mailboxes that stop automatically on reply or bounce, capped at one intro and three follow-ups. There is no unsubscribe or suppression feature.
 4. **Show what worked** — replies, soft open signals, and per-template/per-sequence performance.
@@ -43,7 +43,7 @@ The product targets two campaign types: networking and informational interviews 
 | Web app | Next.js App Router, React 19, Tailwind v4, shadcn/ui, TanStack Table v8, TipTap |
 | Data, auth, scheduling | Supabase Postgres + Auth + `pg_cron` + `pg_net` |
 | Email | Gmail API (OAuth 2.0) |
-| Email finding | Generect (swappable provider) |
+| Email and company enrichment | won.dev (swappable provider) |
 | AI | DeepSeek + Tavily |
 | Hosting | Vercel |
 

@@ -16,6 +16,7 @@ export const FORBIDDEN_DEMO_ENV = [
   "GOOGLE_CLIENT_SECRET",
   "TOKEN_ENCRYPTION_KEY",
   "CRON_SECRET",
+  // Retired, but still a paid key.
   "GENERECT_API_KEY",
   "HUNTER_API_KEY",
   "TAVILY_API_KEY",

@@ -19,6 +19,11 @@ import {
   findExactLinkedInResult,
   linkedInPath,
 } from "@/lib/import/profile";
+import {
+  domainCompanyName,
+  isSameEmployer,
+} from "@/lib/companies/domain-company";
+import { findCompanyData } from "@/lib/finder/wondev-company";
 import { classifyIdentifier } from "@/lib/leads/auto-create";
 import { linkedInCompanyDomain } from "@/lib/leads/employer-domain";
 import {
@@ -27,26 +32,30 @@ import {
 } from "@/lib/import/linkedin-page";
 import { findWebLocation } from "@/lib/leads/location-service";
 import { fillRole } from "@/lib/leads/role";
+import { isDisplayableStatus, type EmailFinderResult } from "@/lib/finder/types";
 import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
 import { trimResults, type TavilyResult } from "@/lib/providers/tavily-format";
 
-import { reserveBudget, settleBudget, takeSearch } from "./budget";
+import { reserveBudget, takeSearch } from "./budget";
+import { demoFindPerson } from "./finder";
 import { searchMeter, type SearchMeter } from "./search-meter";
+import { trackSpend } from "./spend";
 
 /**
- * Find contact on the public demo: real web searches and a
- * grounded read of them, within a per-visitor and a shared monthly limit. No
- * email is looked up, since the demo has no finder, and nothing is stored or
- * logged but counts.
+ * Find contact on the public demo: the finder, real web searches and a grounded
+ * read of them, within a per-visitor and a shared monthly limit. Nothing is
+ * stored or logged but counts.
  */
 
 const DEFAULT_VISITOR_CREDITS = 150;
 const DEFAULT_GLOBAL_CREDITS = 750;
 /**
- * Held from the visitor's AI credit per find that reaches the model; above what
- * its model calls cost. A find that never does gets the hold back.
+ * Held from the visitor's credit while a request runs, then replaced by what it
+ * cost. Above what one can cost: a Find contact is a person lookup, about eight
+ * searches and the model reads; a bio or company build is less.
  */
-export const FIND_HOLD_USD = 0.01;
+export const FIND_HOLD_USD = 0.15;
+export const BUILD_HOLD_USD = 0.08;
 
 export class DemoFindError extends Error {
   constructor(
@@ -76,8 +85,10 @@ export interface FoundLead {
   job_title: string | null;
   location: string | null;
   linkedin_url: string | null;
-  /** The employer's domain as its LinkedIn page states it. */
+  /** The employer's domain, as the finder or its LinkedIn page states it. */
   company_domain?: string | null;
+  /** The finder's verified work address. */
+  email?: string | null;
 }
 
 /** A whole number of credits; a bad value allows none. */
@@ -87,8 +98,6 @@ export function creditLimit(raw: string | undefined, fallback: number): number {
   const value = Number(text);
   return Number.isInteger(value) && value > 0 ? value : 0;
 }
-
-type Ask = typeof generateJson;
 
 /** Counts web searches against the visitor's and the shared monthly limit. */
 export function visitorSearchMeter(inviteId: string): SearchMeter {
@@ -110,19 +119,17 @@ export function visitorSearchMeter(inviteId: string): SearchMeter {
   };
 }
 
-/**
- * Runs `find` within the visitor's limits. It calls `charge` before any model
- * call it makes without `ask`.
- */
+/** Runs `find` within the visitor's limits and charges what it cost. */
 export async function metered<T>(
   inviteId: string,
-  find: (ask: Ask, charge: () => void) => Promise<T>,
+  holdUsd: number,
+  find: () => Promise<T>,
 ): Promise<T> {
   if (!isTavilyConfigured() || !isDeepseekConfigured()) {
     throw new DemoFindError("demo_search_unavailable");
   }
 
-  const hold = await reserveBudget(inviteId, FIND_HOLD_USD);
+  const hold = await reserveBudget(inviteId, holdUsd);
   if (hold.status === "invalid") {
     throw new DemoFindError("demo_access_blocked");
   }
@@ -132,40 +139,18 @@ export async function metered<T>(
 
   const meter = visitorSearchMeter(inviteId);
 
-  let asked = false;
-  const ask: Ask = (input) => {
-    asked = true;
-    return generateJson(input);
-  };
-
-  return searchMeter.run(meter, async () => {
-    try {
-      return await find(ask, () => {
-        asked = true;
-      });
-    } catch (error) {
-      // A search that was refused or uncountable explains the failure.
-      if (meter.exhausted) throw new DemoFindError("demo_search_exhausted");
-      if (meter.failed) throw new DemoFindError("demo_search_unavailable");
-      throw error;
-    } finally {
-      if (!asked) await release(hold.charge_id);
-    }
-  });
-}
-
-/** Gives back a hold that paid for no model call. */
-async function release(chargeId: string): Promise<void> {
-  try {
-    await settleBudget(chargeId, 0, {
-      inputTokens: 0,
-      cachedInputTokens: 0,
-      outputTokens: 0,
-    });
-  } catch {
-    // The hold simply stays.
-    console.error("demo find: release failed");
-  }
+  return trackSpend(hold.charge_id, () =>
+    searchMeter.run(meter, async () => {
+      try {
+        return await find();
+      } catch (error) {
+        // A search that was refused or uncountable explains the failure.
+        if (meter.exhausted) throw new DemoFindError("demo_search_exhausted");
+        if (meter.failed) throw new DemoFindError("demo_search_unavailable");
+        throw error;
+      }
+    }),
+  );
 }
 
 async function search(
@@ -181,11 +166,10 @@ async function search(
 }
 
 async function readPerson(
-  ask: Ask,
   fullName: string,
   results: TavilyResult[],
 ) {
-  const extraction = await ask({
+  const extraction = await generateJson({
     schema: leadAutofillExtractionSchema,
     instructions: LEAD_AUTOFILL_INSTRUCTIONS,
     prompt: buildLeadAutofillPrompt({ fullName, company: null, results }),
@@ -204,7 +188,6 @@ async function readPerson(
 }
 
 async function fromProfile(
-  ask: Ask,
   fullName: string,
   url: string,
 ): Promise<FoundLead> {
@@ -228,7 +211,7 @@ async function fromProfile(
   let read: ReturnType<typeof groundLeadExtraction> | null = null;
   try {
     read = groundLeadExtraction(
-      await ask({
+      await generateJson({
         schema: leadExtractionSchema,
         instructions: LEAD_EXTRACTION_INSTRUCTIONS,
         prompt: buildLeadExtractionPrompt(url, [page]),
@@ -251,14 +234,13 @@ async function fromProfile(
 }
 
 async function fromDomain(
-  ask: Ask,
   fullName: string,
   domain: string,
 ): Promise<FoundLead> {
   const results = await search(`"${fullName}" ${domain}`);
   if (results.length === 0) throw new DemoFindError("demo_nothing_found");
 
-  const { extraction, grounded } = await readPerson(ask, fullName, results);
+  const { extraction, grounded } = await readPerson(fullName, results);
   const companies = [grounded.company, domain.split(".")[0]];
   const ground = (url: string | null, from: TavilyResult[]) =>
     groundLinkedInUrl(url, from, { fullName, companies });
@@ -295,12 +277,10 @@ async function fromDomain(
 
 /** One more search for a city the profile did not state. */
 async function locate(
-  charge: () => void,
   fullName: string,
   found: FoundLead,
 ): Promise<FoundLead> {
   if (found.location !== null) return found;
-  charge();
   const location = await findWebLocation({
     fullName,
     company: found.company,
@@ -311,8 +291,6 @@ async function locate(
 
 /** As in the app, the person's own profile page is the best source. */
 async function complete(
-  ask: Ask,
-  charge: () => void,
   fullName: string,
   domain: string,
   found: FoundLead,
@@ -322,7 +300,6 @@ async function complete(
   if ((profile === null || /\d/.test(profile)) && found.company !== null) {
     // The same profile search the app falls back on.
     try {
-      charge();
       profile =
         (await findLinkedInProfileUrl({
           fullName,
@@ -336,7 +313,7 @@ async function complete(
   }
   if (profile !== null) {
     try {
-      const own = await fromProfile(ask, fullName, profile);
+      const own = await fromProfile(fullName, profile);
       result = {
         company: own.company ?? found.company,
         job_title: own.job_title ?? found.job_title,
@@ -347,7 +324,42 @@ async function complete(
       // The first search's fields stand.
     }
   }
-  return locate(charge, fullName, result);
+  return locate(fullName, result);
+}
+
+/** What the finder states wins over what the web was read to say. */
+function withPerson(
+  found: FoundLead,
+  person: EmailFinderResult | null,
+): FoundLead {
+  if (person === null) return found;
+  return {
+    ...found,
+    company: person.company ?? found.company,
+    job_title: person.position ?? found.job_title,
+    location: person.location ?? found.location,
+    linkedin_url: person.linkedinUrl ?? found.linkedin_url,
+    email: isDisplayableStatus(person.status) ? person.email : null,
+  };
+}
+
+const NOTHING: FoundLead = {
+  company: null,
+  job_title: null,
+  location: null,
+  linkedin_url: null,
+};
+
+/** The web's reading, or blanks when only the finder knows this person. */
+async function readOr(
+  reading: Promise<FoundLead>,
+  person: Promise<EmailFinderResult | null>,
+): Promise<[FoundLead, EmailFinderResult | null]> {
+  const [read, asked] = await Promise.allSettled([reading, person]);
+  const answer = asked.status === "fulfilled" ? asked.value : null;
+  if (read.status === "fulfilled") return [read.value, answer];
+  if (answer?.position || answer?.email) return [NOTHING, answer];
+  throw read.reason;
 }
 
 export async function findDemoLead(input: {
@@ -357,29 +369,61 @@ export async function findDemoLead(input: {
 }): Promise<FoundLead> {
   const identifier = classifyIdentifier(input.identifier);
   if (identifier.kind === "linkedin") {
-    return metered(input.inviteId, async (ask, charge) => {
-      const found = await fromProfile(ask, input.fullName, identifier.url);
-      const filled = await fillRole(input.fullName, found.company, found, ask);
-      const located = await locate(charge, input.fullName, filled);
+    return metered(input.inviteId, FIND_HOLD_USD, async () => {
+      const [read, person] = await readOr(
+        fromProfile(input.fullName, identifier.url),
+        demoFindPerson({
+          fullName: input.fullName,
+          linkedinHandle: identifier.url,
+        }),
+      );
+      const found = withPerson(
+        { ...read, linkedin_url: identifier.url },
+        person,
+      );
+      const filled = await fillRole(input.fullName, found.company, found);
+      const located = await locate(input.fullName, filled);
       return {
         ...located,
-        company_domain: located.company
-          ? await linkedInCompanyDomain(located.company)
-          : null,
+        company_domain:
+          person?.domain ??
+          (located.company
+            ? await linkedInCompanyDomain(located.company)
+            : null),
       };
     });
   }
   if (identifier.kind === "domain") {
-    return metered(input.inviteId, async (ask, charge) => {
-      const found = await fromDomain(ask, input.fullName, identifier.domain);
+    return metered(input.inviteId, FIND_HOLD_USD, async () => {
+      const { domain } = identifier;
+      const [[read, person], record] = await Promise.all([
+        readOr(
+          fromDomain(input.fullName, domain),
+          demoFindPerson({ fullName: input.fullName, domain }),
+        ),
+        findCompanyData({ domain }),
+      ]);
+      // The domain names the company, whatever employer the web states.
+      const atDomain = (found: FoundLead): FoundLead => {
+        const company = domainCompanyName(domain, {
+          record: record?.name,
+          stated: [found.company, person?.company],
+        });
+        return {
+          ...found,
+          company,
+          job_title: isSameEmployer(domain, company, found.company)
+            ? found.job_title
+            : (person?.position ?? null),
+        };
+      };
       const completed = await complete(
-        ask,
-        charge,
         input.fullName,
-        identifier.domain,
-        found,
+        domain,
+        atDomain(withPerson(read, person)),
       );
-      return fillRole(input.fullName, completed.company, completed, ask);
+      const result = atDomain(withPerson(completed, person));
+      return fillRole(input.fullName, result.company, result);
     });
   }
   throw new DemoFindError("demo_nothing_found");

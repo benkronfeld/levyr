@@ -1,10 +1,11 @@
 import "server-only";
 
 import { writeCompanyBio, writePersonBio } from "@/lib/bio/service";
+import { isDisplayableStatus } from "@/lib/finder/types";
 import { searchTavily } from "@/lib/providers/tavily";
 
-import { DemoFindError, metered } from "./find-service";
-import { demoFinderEmail } from "./finder";
+import { BUILD_HOLD_USD, DemoFindError, metered } from "./find-service";
+import { demoFindPerson } from "./finder";
 import { pickPublicEmail } from "./public-email";
 import { searchMeter } from "./search-meter";
 
@@ -51,26 +52,29 @@ async function publicEmail(
 }
 
 export async function findDemoBio(input: DemoBioInput): Promise<DemoBio> {
-  return metered(input.inviteId, async (_ask, charge) => {
+  return metered(input.inviteId, BUILD_HOLD_USD, async () => {
     // The email is started first, so it gets the searches left before the bio.
-    const lookingUp = async (): Promise<string | null> =>
-      input.findEmail && input.domain !== null
-        ? ((await demoFinderEmail(input.name, input.domain)) ??
-          (await publicEmail(input.name, input.domain)))
-        : null;
+    const lookingUp = async (): Promise<string | null> => {
+      if (!input.findEmail || input.domain === null) return null;
+      const person = await demoFindPerson({
+        fullName: input.name,
+        domain: input.domain,
+      });
+      return person !== null && isDisplayableStatus(person.status)
+        ? person.email
+        : publicEmail(input.name, input.domain);
+    };
     const [email, { bio }] = await Promise.all([
       lookingUp(),
       input.kind === "company"
         ? writeCompanyBio({
             name: input.name,
             domain: input.domain,
-            onModel: charge,
           })
         : writePersonBio({
             fullName: input.name,
             company: input.company,
             domain: input.domain,
-            onModel: charge,
           }),
     ]);
     // The writer reports a refused search as no result; say what it was.

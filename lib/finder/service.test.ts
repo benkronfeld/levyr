@@ -26,7 +26,7 @@ function row(overrides: Partial<FoundEmailRow> = {}): FoundEmailRow {
     domain: "acme.com",
     email: "jane@acme.com",
     hunter_status: "valid",
-    provider: "generect",
+    provider: "wondev",
     looked_up_at: "2026-11-19T12:00:00.000Z",
     ...overrides,
   };
@@ -36,7 +36,7 @@ const find = vi.fn();
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(emailFinderProvider).mockReturnValue({ name: "generect", find });
+  vi.mocked(emailFinderProvider).mockReturnValue({ name: "wondev", find });
 });
 
 describe("lookupEmailCached", () => {
@@ -99,13 +99,13 @@ describe("lookupEmailCached", () => {
       domain: "acme.com",
     });
 
-    expect(findFoundEmail).toHaveBeenCalledWith("Jane Doe", "acme.com", "generect");
+    expect(findFoundEmail).toHaveBeenCalledWith("Jane Doe", "acme.com", "wondev");
     expect(insertFoundEmail).toHaveBeenCalledWith({
       full_name: "Jane Doe",
       domain: "acme.com",
       email: "jane@acme.com",
       hunter_status: "valid",
-      provider: "generect",
+      provider: "wondev",
     });
     expect(result.email).toBe("jane@acme.com");
   });

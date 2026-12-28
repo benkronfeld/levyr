@@ -27,7 +27,6 @@ const DEEPSEEK_PRO: TokenPrice = {
 export const DEEPSEEK_PEAK_MULTIPLIER = 2;
 export const TAVILY_USD_PER_CREDIT = 0.008;
 export const TAVILY_FREE_CREDITS_PER_MONTH = 1000;
-export const GENERECT_USD_PER_EMAIL = 0.02;
 
 function count(value: number | undefined): number {
   return value !== undefined && Number.isFinite(value) && value > 0 ? value : 0;
@@ -68,13 +67,11 @@ export function usageCostUsd(entry: UsageEntry, at: Date): number {
     case "tavily":
       cost = count(entry.credits) * TAVILY_USD_PER_CREDIT;
       break;
-    case "generect":
-      // A live company lookup costs two of the flat price, told as credits.
-      cost =
-        entry.outcome === "ok"
-          ? GENERECT_USD_PER_EMAIL * (count(entry.credits) || 1)
-          : 0;
+    case "wondev":
+      // The response states what it charged.
+      cost = entry.costUsd !== undefined && entry.costUsd > 0 ? entry.costUsd : 0;
       break;
+    case "generect":
     case "hunter":
       cost = 0;
       break;

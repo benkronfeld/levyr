@@ -199,25 +199,28 @@ function canonicalCompanyValue(
 }
 
 /**
- * The finder's email, asked by name and domain. A contact with a LinkedIn
- * profile is also looked for at the domain the employer's own LinkedIn page
- * states. A hidden status, a missing address, or a provider failure is simply
- * not found; no email pattern is ever invented.
+ * The finder's email, asked by the contact's LinkedIn profile or by name and
+ * domain, with what it states about their role. A hidden status, a missing
+ * address, or a provider failure is simply not found; no email pattern is ever
+ * invented.
  */
 async function resolveLeadEmail(
   lead: LeadRow,
   accepted: LeadPatch,
   domain: string | null,
-): Promise<string | null> {
+): Promise<{ email: string | null; stated: LeadPatch }> {
+  const nothing = { email: null, stated: {} };
   const company = accepted.company ?? lead.company;
   const profile = accepted.linkedin_url ?? lead.linkedin_url;
 
   try {
     let lookup = null;
+    let person = null;
     if (profile !== null) {
-      ({ lookup } = await findEmployerEmail({
+      ({ lookup, profile: person } = await findEmployerEmail({
         fullName: lead.full_name,
         company,
+        linkedinUrl: profile,
         knownDomain: domain,
       }));
     } else if (domain !== null) {
@@ -226,20 +229,31 @@ async function resolveLeadEmail(
         domain,
         company,
       });
+      person = lookup;
     }
 
-    if (
-      lookup === null ||
-      !isDisplayableStatus(lookup.status) ||
-      lookup.email === null
-    ) {
-      return null;
+    const stated: LeadPatch = {};
+    const facts = [
+      ["company", person?.company],
+      ["job_title", person?.position],
+      ["location", person?.location],
+      ["linkedin_url", person?.linkedinUrl],
+    ] as const;
+    for (const [field, fact] of facts) {
+      const value = canonicalLeadValue(field, fact ?? null);
+      if (value !== null) stated[field] = value;
     }
 
-    return canonicalLeadValue("email", lookup.email);
+    const email =
+      lookup !== null &&
+      isDisplayableStatus(lookup.status) &&
+      lookup.email !== null
+        ? canonicalLeadValue("email", lookup.email)
+        : null;
+    return { email, stated };
   } catch (error) {
     logFailure("email_lookup_failed", ["email"], error);
-    return null;
+    return nothing;
   }
 }
 
@@ -413,8 +427,16 @@ async function autofillLeadRow(lead: LeadRow): Promise<AutofillRowResult> {
   }
 
   if (missing.includes("email")) {
-    const email = await resolveLeadEmail(lead, accepted, companyDomain);
+    const { email, stated } = await resolveLeadEmail(
+      lead,
+      accepted,
+      companyDomain,
+    );
     if (email !== null) accepted.email = email;
+    // The finder's record of a missing field wins over the web's.
+    for (const field of Object.keys(stated) as (keyof LeadPatch)[]) {
+      if (missing.includes(field)) accepted[field] = stated[field] as never;
+    }
   }
 
   if (missing.includes("priority")) {

@@ -14,13 +14,14 @@ import {
 import { splitSuggestions } from "@/lib/chat/suggestions";
 import { chatTools } from "@/lib/chat/tools";
 import { isBlockedQuestion, REFUSAL } from "@/lib/chat/safety";
-import { usageCostUsd } from "@/lib/usage/pricing";
+import { TAVILY_USD_PER_CREDIT, usageCostUsd } from "@/lib/usage/pricing";
 
-import { reserveBudget, settleBudget, type TokenCounts } from "./budget";
+import { reserveBudget } from "./budget";
 import { demoActionStore } from "./chat-actions";
 import { snapshotSource, type ChatSnapshot } from "./chat-source";
 import { visitorSearchMeter } from "./find-service";
 import { searchMeter } from "./search-meter";
+import { trackSpend } from "./spend";
 import type { DemoChatOp, DemoChatResponse } from "./types";
 
 /**
@@ -52,9 +53,12 @@ const PEAK = new Date("2026-01-05T02:00:00Z");
  *   input  72,000 x $0.30/M = $0.02160
  *   output  1,200 x $1.20/M = $0.00144
  *   one step                 = $0.02304
- *   6 steps                  = $0.13824 held per question.
+ *   6 steps                  = $0.13824
+ * plus one web search a step = $0.04800
+ *                              $0.18624 held per question.
  */
 export const RESERVE_USD =
+  MAX_STEPS * TAVILY_USD_PER_CREDIT +
   MAX_STEPS *
   usageCostUsd(
     {
@@ -158,14 +162,6 @@ export async function answerDemoChat(input: {
     throw new DemoChatError("demo_credit_exhausted");
   }
 
-  const tokens: TokenCounts = {
-    inputTokens: 0,
-    cachedInputTokens: 0,
-    outputTokens: 0,
-  };
-  let cost = 0;
-  let unknownCost = false;
-
   const log: ActionLog = { actions: [] };
   const ops: DemoChatOp[] = [];
   const meter = visitorSearchMeter(input.inviteId);
@@ -183,44 +179,18 @@ export async function answerDemoChat(input: {
     maxInputBytes: MAX_INPUT_BYTES,
     disableThinking: true,
     signal: input.signal,
-    onUsage: (usage) => {
-      if (usage.inputTokens === undefined || usage.outputTokens === undefined) {
-        unknownCost = true;
-        return;
-      }
-      const step = {
-        inputTokens: usage.inputTokens,
-        cachedInputTokens: usage.inputTokenDetails?.cacheReadTokens ?? 0,
-        outputTokens: usage.outputTokens,
-      };
-      tokens.inputTokens += step.inputTokens;
-      tokens.cachedInputTokens += step.cachedInputTokens;
-      tokens.outputTokens += step.outputTokens;
-      cost += usageCostUsd(
-        { provider: "deepseek", outcome: "ok", model: DEMO_MODEL, ...step },
-        new Date(),
-      );
-    },
   });
 
-  let answer: string;
-  try {
-    answer = await searchMeter.run(meter, generate);
-  } catch (error) {
-    // As in the app, changes already made are still reported. The hold stays.
-    if (log.actions.length === 0) throw error;
-    unknownCost = true;
-    answer = "I stopped before finishing. What was done is listed below.";
-  }
-
-  if (!unknownCost) {
+  // The hold becomes the real cost, of a failed question too.
+  const answer = await trackSpend(reservation.charge_id, async () => {
     try {
-      await settleBudget(reservation.charge_id, cost, tokens);
-    } catch {
-      // The answer is paid for; the larger hold simply stays.
-      console.error("demo chat: settlement failed");
+      return await searchMeter.run(meter, generate);
+    } catch (error) {
+      // As in the app, changes already made are still reported.
+      if (log.actions.length === 0) throw error;
+      return "I stopped before finishing. What was done is listed below.";
     }
-  }
+  });
 
   const reply = splitSuggestions(answer);
 

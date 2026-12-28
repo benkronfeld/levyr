@@ -81,12 +81,11 @@ describe("usageCostUsd", () => {
     ).toBe(0.016);
   });
 
-  it("charges Generect only when an email was returned", () => {
-    const cost = (outcome: UsageEntry["outcome"]) =>
-      usageCostUsd({ provider: "generect", outcome }, OFF_PEAK);
-    expect(cost("ok")).toBe(0.02);
-    expect(cost("not_found")).toBe(0);
-    expect(cost("error")).toBe(0);
+  it("takes the price won.dev says it charged", () => {
+    const cost = (costUsd?: number) =>
+      usageCostUsd({ provider: "wondev", outcome: "ok", costUsd }, OFF_PEAK);
+    expect(cost(0.05)).toBe(0.05);
+    expect(cost()).toBe(0);
   });
 
   it("prices Hunter at zero", () => {

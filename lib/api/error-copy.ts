@@ -50,7 +50,7 @@ const COPY: Record<string, string> = {
   finder_rate_limited:
     "The email finder is rate limited. Try again in a minute.",
   finder_insufficient_funds:
-    "The email finder account is out of credit. Add funds in Generect, then try again.",
+    "The email finder account is out of credit. Add funds at won.dev, then try again.",
   finder_invalid_domain: "Enter a company domain like acme.com.",
   finder_claimed_email:
     "This person asked not to have their data processed, so no lookup is possible.",
@@ -73,7 +73,7 @@ const COPY: Record<string, string> = {
   chat_timeout: "The assistant took too long. Try a narrower question.",
   chat_failed: "The assistant could not answer that. Try rephrasing it.",
   demo_unavailable: "That isn't available in the demo right now.",
-  demo_credit_exhausted: "The demo's AI credit is used up.",
+  demo_credit_exhausted: "The demo's credit is used up.",
   demo_access_blocked: "AI chat isn't available to you in this demo.",
   demo_search_unavailable: "Search isn't available in the demo right now.",
   demo_search_exhausted: "The demo's search credits are used up.",

@@ -10,7 +10,7 @@ import {
   groundSize,
 } from "@/lib/autofill/prompts";
 import { companyAutofillExtractionSchema } from "@/lib/autofill/schema";
-import { findCompanyData } from "@/lib/finder/generect-company";
+import { findCompanyData } from "@/lib/finder/wondev-company";
 import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
 import {
   resultsCorpus,
@@ -119,12 +119,14 @@ export async function findCompanyFacts(input: {
       cleanAutoText(web.extraction?.industry ?? null, 100) ??
       data?.industry ??
       null,
-    location:
-      data?.location ??
+    // A record naming only a city or a country gives way to a fuller reading.
+    location: fullerLocation(
+      data?.location ?? null,
       groundLocation(
         cleanAutoText(web.extraction?.location ?? null, 200),
         corpus,
       ),
+    ),
     size: input.skipSize ? null : (data?.size ?? null),
     linkedin_url: input.skipLinkedIn ? null : (data?.linkedin_url ?? null),
   };
@@ -135,6 +137,14 @@ export async function findCompanyFacts(input: {
     ),
   });
   return facts;
+}
+
+function fullerLocation(
+  record: string | null,
+  web: string | null,
+): string | null {
+  if (record?.includes(",")) return record;
+  return web ?? record;
 }
 
 interface Facts {

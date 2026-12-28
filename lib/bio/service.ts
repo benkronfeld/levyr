@@ -93,8 +93,6 @@ async function runBioPipeline(input: {
   query: string;
   instructions: string;
   buildPrompt: (results: readonly TavilyResult[]) => string;
-  /** Called just before the first model call, for callers that meter it. */
-  onModel?: () => void;
 }): Promise<BioResult> {
   if (!isTavilyConfigured() || !isDeepseekConfigured()) {
     return failedBio("not_configured");
@@ -112,7 +110,6 @@ async function runBioPipeline(input: {
   if (results.length === 0) return failedBio("empty_results");
 
   let text: string;
-  input.onModel?.();
   try {
     text = await generatePlainText({
       instructions: input.instructions,
@@ -134,11 +131,9 @@ export function writePersonBio(input: {
   fullName: string;
   company: string | null;
   domain: string | null;
-  onModel?: () => void;
 }): Promise<BioResult> {
   const { fullName, company, domain } = input;
   return runBioPipeline({
-    onModel: input.onModel,
     query: personBioQuery(fullName, company ?? domain),
     instructions: PERSON_BIO_INSTRUCTIONS,
     buildPrompt: (results) =>
@@ -150,10 +145,8 @@ export function writePersonBio(input: {
 export function writeCompanyBio(input: {
   name: string;
   domain: string | null;
-  onModel?: () => void;
 }): Promise<BioResult> {
   return runBioPipeline({
-    onModel: input.onModel,
     query: companyBioQuery(input.name, input.domain),
     instructions: COMPANY_BIO_INSTRUCTIONS,
     buildPrompt: (results) =>

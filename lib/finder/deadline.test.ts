@@ -7,7 +7,7 @@ vi.mock("@/lib/supabase/found-emails", () => ({
 }));
 const find = vi.hoisted(() => vi.fn());
 vi.mock("./provider", () => ({
-  emailFinderProvider: () => ({ name: "generect", find }),
+  emailFinderProvider: () => ({ name: "wondev", find }),
 }));
 
 import { withRequestDeadline } from "./deadline";

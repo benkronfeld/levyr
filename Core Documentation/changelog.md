@@ -6,6 +6,10 @@
 >
 > **Maintenance:** Append a new dated entry (newest first) for every notable change. Update existing entries only to correct facts. Routine refactors that change no behavior can be omitted.
 
+## 2026-12-27 — Accurate API usage, app and demo (not deployed)
+- **Changed:** the demo’s Usage page shows the visitor’s real DeepSeek, Tavily and won.dev costs, starting at $0.00 of $1.00; the sample figures are gone. All three now count against the $1 (before, only DeepSeek did, and a Find contact was a flat $0.01). The demo store needs `supabase-demo/usage.sql` run once.
+- **Fixed:** the app’s Usage page called every won.dev request that returned data an “email found”; a stored won.dev answer given again is recorded as free.
+
 ## 2026-12-27 — Chat can draft when there are no replies (not deployed)
 - **Fixed:** asked to draft a follow-up, the chat checked for replies, found none, and then refused to save the draft. The reply guard now blocks changes only once a reply was actually read. App and demo.
 - **Fixed:** a reply draft could never be saved: asked to save it, the chat read the reply again and was blocked again. It now saves first.

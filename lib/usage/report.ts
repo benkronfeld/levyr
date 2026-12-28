@@ -17,6 +17,7 @@ export const MONTHLY_BUDGET_USD = 49;
 export const PROVIDER_LABELS: Record<UsageProvider, string> = {
   deepseek: "DeepSeek",
   tavily: "Tavily",
+  wondev: "won.dev",
   generect: "Generect",
   hunter: "Hunter",
 };
@@ -42,7 +43,11 @@ export interface ProviderUsage extends UsageTotals {
 export interface UsageReport {
   monthLabel: string;
   totalUsd: number;
-  /** Month total over the budget; above 1 means over budget. */
+  /** What the total is measured against. */
+  budgetUsd: number;
+  /** Held by requests not yet settled; only the demo has any. */
+  pendingUsd?: number;
+  /** Total over the budget; above 1 means over budget. */
   budgetShare: number;
   providers: ProviderUsage[];
   hasUsage: boolean;
@@ -124,10 +129,10 @@ export function buildUsageReport(input: {
   const total = sumRows(monthRows);
 
   const providers = (Object.keys(PROVIDER_LABELS) as UsageProvider[])
-    // Hunter is dormant, so it only shows when it has rows.
+    // Retired or dormant providers only show when they have rows.
     .filter(
       (provider) =>
-        provider !== "hunter" ||
+        (provider !== "hunter" && provider !== "generect") ||
         monthRows.some((row) => row.provider === provider),
     )
     .map((provider) => ({
@@ -139,6 +144,7 @@ export function buildUsageReport(input: {
   return {
     monthLabel: LONG_MONTH_LABEL.format(parseDate(currentMonth)),
     totalUsd: total.costUsd,
+    budgetUsd: MONTHLY_BUDGET_USD,
     budgetShare: total.costUsd / MONTHLY_BUDGET_USD,
     providers,
     hasUsage: total.calls > 0,
