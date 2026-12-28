@@ -47,13 +47,13 @@ beforeEach(() => {
 });
 
 describe("findDemoLead", () => {
-  it("gives the hold back when no model call was made", async () => {
+  it("charges nothing when no paid call was made", async () => {
     vi.mocked(searchTavily).mockImplementation(refuse);
 
     await expect(find("acme.com")).rejects.toMatchObject({
       code: "demo_search_exhausted",
     });
-    expect(settleBudget).toHaveBeenCalledWith("c", 0, expect.anything());
+    expect(settleBudget).toHaveBeenCalledWith("c", []);
   });
 
   it("keeps what it found when the profile search is refused", async () => {
@@ -73,7 +73,6 @@ describe("findDemoLead", () => {
       company: "Acme",
       linkedin_url: null,
     });
-    expect(settleBudget).not.toHaveBeenCalled();
   });
 
   it("falls back to the snippet when the profile read fails", async () => {

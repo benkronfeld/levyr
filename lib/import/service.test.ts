@@ -18,7 +18,11 @@ vi.mock("@/lib/ai/deepseek", () => ({
   generateJson: vi.fn(),
   isDeepseekConfigured: vi.fn(),
 }));
-vi.mock("@/lib/finder/service", () => ({ lookupEmailCached: vi.fn() }));
+vi.mock("@/lib/finder/service", () => ({
+  lookupEmailCached: vi.fn(),
+  hasDisplayableEmail: (lookup: { email: string | null; status: string }) =>
+    lookup.email !== null && ["valid", "accept_all"].includes(lookup.status),
+}));
 vi.mock("@/lib/leads/location-service", () => ({ findWebLocation: vi.fn() }));
 
 import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
@@ -145,17 +149,25 @@ describe("importLeadFromLinkedIn", () => {
     expect(result.location).toBe("Boston, MA");
   });
 
-  it("asks the finder at the employer's LinkedIn domain, never by link", async () => {
-    vi.mocked(lookupEmailCached).mockResolvedValue({
-      email: "jane@acme.com",
-      status: "valid",
-      domain: "acme.com",
-    });
+  it("asks by the profile link, then at the employer's LinkedIn domain", async () => {
+    vi.mocked(lookupEmailCached)
+      .mockResolvedValueOnce({ email: null, status: "unknown", domain: null })
+      .mockResolvedValueOnce({
+        email: "jane@acme.com",
+        status: "valid",
+        domain: "acme.com",
+      });
 
-    await importLeadFromLinkedIn(PROFILE_URL);
+    const result = await importLeadFromLinkedIn(PROFILE_URL);
 
+    expect(result.email).toBe("jane@acme.com");
     expect(linkedInCompanyDomain).toHaveBeenCalledWith("Acme Corporation");
-    expect(lookupEmailCached).toHaveBeenCalledExactlyOnceWith({
+    expect(lookupEmailCached).toHaveBeenNthCalledWith(1, {
+      fullName: "Jane Doe",
+      company: "Acme Corporation",
+      linkedinHandle: PROFILE_URL,
+    });
+    expect(lookupEmailCached).toHaveBeenNthCalledWith(2, {
       fullName: "Jane Doe",
       domain: "acme.com",
       company: "Acme Corporation",
@@ -193,8 +205,8 @@ describe("importLeadFromLinkedIn", () => {
     const result = await importLeadFromLinkedIn(PROFILE_URL, "Jane Doe");
 
     expect(result.full_name).toBe("Jane Doe");
-    // With no employer there is no domain to ask at.
-    expect(lookupEmailCached).not.toHaveBeenCalled();
+    // With no employer there is no domain to ask at, only the profile link.
+    expect(lookupEmailCached).toHaveBeenCalledTimes(1);
   });
 
   it("prefers the grounded model extraction when it is available", async () => {
@@ -259,9 +271,30 @@ describe("importLeadFromLinkedIn", () => {
     expect(lookupEmailCached).not.toHaveBeenCalled();
   });
 
+  it("takes the finder's record of the current role over the page's", async () => {
+    vi.mocked(lookupEmailCached).mockResolvedValue({
+      email: "jane@newco.com",
+      status: "valid",
+      domain: "newco.com",
+      company: "NewCo",
+      position: "Head of Design",
+      location: "Austin, Texas",
+    });
+
+    const result = await importLeadFromLinkedIn(PROFILE_URL);
+
+    expect(result).toMatchObject({
+      email: "jane@newco.com",
+      company: "NewCo",
+      job_title: "Head of Design",
+      location: "Austin, Texas",
+    });
+    expect(lookupEmailCached).toHaveBeenCalledTimes(1);
+  });
+
   it("still opens the form when the finder finds no email", async () => {
     vi.mocked(lookupEmailCached).mockRejectedValue(
-      new ProviderError("generect", "no_result"),
+      new ProviderError("wondev", "no_result"),
     );
 
     const result = await importLeadFromLinkedIn(PROFILE_URL);
@@ -273,7 +306,7 @@ describe("importLeadFromLinkedIn", () => {
 
   it("still opens the form when the finder fails", async () => {
     vi.mocked(lookupEmailCached).mockRejectedValue(
-      new ProviderError("generect", "unavailable"),
+      new ProviderError("wondev", "unavailable"),
     );
 
     const result = await importLeadFromLinkedIn(PROFILE_URL);

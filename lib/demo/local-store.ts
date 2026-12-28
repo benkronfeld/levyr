@@ -4,6 +4,8 @@
  * with the server. Never used by a production build.
  */
 
+import type { DemoProviderSpend } from "./usage";
+
 export const LOCAL_CREDIT_USD = 1;
 
 export function isLocalDemoStore(): boolean {
@@ -16,6 +18,7 @@ export function isLocalDemoStore(): boolean {
 
 const charges = new Map<string, number>();
 const searches = new Map<string, number>();
+const usage = new Map<string, DemoProviderSpend>();
 
 function spent(): number {
   return [...charges.values()].reduce((sum, amount) => sum + amount, 0);
@@ -30,8 +33,31 @@ export function localReserve(amountUsd: number) {
   return { status: "ok" as const, charge_id: id };
 }
 
-export function localSettle(chargeId: string, actualUsd: number): void {
-  charges.set(chargeId, actualUsd);
+export function localSettle(
+  chargeId: string,
+  rows: readonly DemoProviderSpend[],
+): void {
+  charges.set(
+    chargeId,
+    rows.reduce((sum, row) => sum + row.cost_usd, 0),
+  );
+  for (const row of rows) {
+    const total = usage.get(row.provider);
+    usage.set(row.provider, {
+      provider: row.provider,
+      calls: (total?.calls ?? 0) + row.calls,
+      ok_calls: (total?.ok_calls ?? 0) + row.ok_calls,
+      input_tokens: (total?.input_tokens ?? 0) + row.input_tokens,
+      output_tokens: (total?.output_tokens ?? 0) + row.output_tokens,
+      credits: (total?.credits ?? 0) + row.credits,
+      basic_searches: (total?.basic_searches ?? 0) + row.basic_searches,
+      cost_usd: (total?.cost_usd ?? 0) + row.cost_usd,
+    });
+  }
+}
+
+export function localUsage(): DemoProviderSpend[] {
+  return [...usage.values()];
 }
 
 export function localTakeSearch(

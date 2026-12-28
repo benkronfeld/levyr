@@ -24,7 +24,6 @@ export async function fillRole<T extends Role>(
   fullName: string,
   company: string | null,
   found: T,
-  ask: typeof generateJson = generateJson,
 ): Promise<T> {
   // A profile headline can be only the employer's name, which is no title.
   if (
@@ -42,7 +41,7 @@ export async function fillRole<T extends Role>(
     });
     const results = trimResults(response.results, { limit: 8 });
     if (results.length === 0) return found;
-    const extraction = await ask({
+    const extraction = await generateJson({
       schema: leadAutofillExtractionSchema,
       instructions: LEAD_AUTOFILL_INSTRUCTIONS,
       prompt: buildLeadAutofillPrompt({ fullName, company, results }),

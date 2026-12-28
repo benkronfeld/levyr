@@ -24,12 +24,15 @@ export interface EmailFinderResult {
   status: FinderStatus;
   /** The provider's resolved domain, when it reports one. */
   domain: string | null;
-  /** The provider's position and employer, when it reports them. */
+  /** What the provider states about the person, when it does. */
+  fullName?: string | null;
   position?: string | null;
   company?: string | null;
+  location?: string | null;
+  linkedinUrl?: string | null;
 }
 
-/** The swap point for the finder vendor (Generect today). */
+/** The swap point for the finder vendor (won.dev today). */
 export interface EmailFinderProvider {
   readonly name: string;
   find(input: EmailFinderInput): Promise<EmailFinderResult>;

@@ -1,5 +1,5 @@
 /**
- * Small JSON-over-HTTP adapter for third-party providers (Generect, Hunter,
+ * Small JSON-over-HTTP adapter for third-party providers (won.dev, Hunter,
  * Tavily).
  *
  * One attempt only: retrying a paid lookup in-request can double-spend credits,

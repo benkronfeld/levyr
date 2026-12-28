@@ -198,6 +198,18 @@ describe("demo tools", () => {
     expect(ops).toEqual([]);
   });
 
+  it("caps the searches one question can ask for at once", async () => {
+    const tools = demoTools(snapshot());
+    const ask = () =>
+      tools.research_contact.execute!(
+        { contact_id: "00000000-0000-4000-8000-000000000000" },
+        OPTIONS,
+      );
+    const results = await Promise.all(Array.from({ length: 7 }, ask));
+    expect(results.filter((r) => JSON.stringify(r).includes("most research")))
+      .toHaveLength(1);
+  });
+
   it("keeps the tool definitions within their allowance", async () => {
     const definitions = await Promise.all(
       Object.entries(demoTools(snapshot())).map(async ([name, t]) => ({

@@ -3,7 +3,13 @@
  * prompts, names, addresses, search text, and email content are never recorded.
  */
 
-export type UsageProvider = "deepseek" | "tavily" | "generect" | "hunter";
+export type UsageProvider =
+  | "deepseek"
+  | "tavily"
+  | "wondev"
+  /** Past rows only; nothing calls it now. */
+  | "generect"
+  | "hunter";
 
 export type UsageFeature =
   | "add_lead"
@@ -35,6 +41,10 @@ export interface UsageEntry {
   /** Tavily credits billed. */
   credits?: number;
   searchDepth?: SearchDepth | null;
+  /** DeepSeek gave up waiting, so the request may be billed with no counts. */
+  interrupted?: boolean;
+  /** What the provider says the request cost, for won.dev. */
+  costUsd?: number;
 }
 
 /** One ledger row. `costUsd` is the list price, before any free tier. */

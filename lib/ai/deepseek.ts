@@ -161,6 +161,7 @@ function usageFromError(error: unknown): LanguageModelUsage | undefined {
 async function recordRequest(
   usage: LanguageModelUsage | undefined,
   outcome: UsageOutcome,
+  interrupted = false,
 ): Promise<void> {
   await recordUsage({
     provider: "deepseek",
@@ -170,6 +171,7 @@ async function recordRequest(
     inputTokens: usage?.inputTokens ?? 0,
     cachedInputTokens: usage?.inputTokenDetails?.cacheReadTokens ?? 0,
     outputTokens: usage?.outputTokens ?? 0,
+    ...(interrupted ? { interrupted } : {}),
   });
 }
 
@@ -184,7 +186,6 @@ export async function generateJson<T>(input: {
   temperature?: number;
   timeoutMs?: number;
   signal?: AbortSignal;
-  onUsage?: (usage: LanguageModelUsage) => void;
 }): Promise<T> {
   const timeoutSignal = AbortSignal.timeout(
     input.timeoutMs ?? DEFAULT_TIMEOUT_MS,
@@ -213,7 +214,6 @@ export async function generateJson<T>(input: {
 
     // Read before `output`, which throws when the answer is unusable.
     usage = result.usage;
-    input.onUsage?.(usage);
     const value = input.schema.parse(result.output);
     outcome = "ok";
     return value;
@@ -221,7 +221,10 @@ export async function generateJson<T>(input: {
     usage ??= usageFromError(error);
     throw toAiError(error, timeoutSignal);
   } finally {
-    if (sent) await recordRequest(usage, outcome);
+    if (sent) {
+      const interrupted = outcome === "error" && abortSignal.aborted;
+      await recordRequest(usage, outcome, interrupted);
+    }
   }
 }
 
@@ -247,8 +250,6 @@ export async function generateWithTools(input: {
   maxOutputTokens?: number;
   /** A step whose instructions and messages are larger is never sent. */
   maxInputBytes?: number;
-  /** Called with each finished step's token usage. */
-  onUsage?: (usage: LanguageModelUsage) => void;
 }): Promise<string> {
   const maxSteps = input.maxSteps ?? DEFAULT_MAX_STEPS;
   const timeoutSignal = AbortSignal.timeout(
@@ -299,7 +300,6 @@ export async function generateWithTools(input: {
       },
       onStepEnd: async (step) => {
         pending = false;
-        input.onUsage?.(step.usage);
         await recordRequest(step.usage, "ok");
       },
     });
@@ -314,7 +314,9 @@ export async function generateWithTools(input: {
   } catch (error) {
     throw toAiError(error, timeoutSignal);
   } finally {
-    if (pending) await recordRequest(pendingUsage, "error");
+    if (pending) {
+      await recordRequest(pendingUsage, "error", abortSignal.aborted);
+    }
   }
 }
 
@@ -357,6 +359,9 @@ export async function generatePlainText(input: {
     usage ??= usageFromError(error);
     throw toAiError(error, timeoutSignal);
   } finally {
-    if (sent) await recordRequest(usage, outcome);
+    if (sent) {
+      const interrupted = outcome === "error" && abortSignal.aborted;
+      await recordRequest(usage, outcome, interrupted);
+    }
   }
 }

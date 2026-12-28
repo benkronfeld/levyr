@@ -3,7 +3,7 @@ import "server-only";
 import { isCompanyName } from "@/lib/companies/ensure";
 import { readNamedLinkedInPage } from "@/lib/companies/linkedin-size";
 import { searchLinkedInCompany } from "@/lib/companies/size";
-import { findCompanyData } from "@/lib/finder/generect-company";
+import { findCompanyData } from "@/lib/finder/wondev-company";
 
 /**
  * The website domain an employer states on its own LinkedIn page: the page is

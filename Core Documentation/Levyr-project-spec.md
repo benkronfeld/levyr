@@ -73,8 +73,8 @@ The home page after sign-in. It replaces no existing page.
 **Goal (removed 2026-12-26):** Add lead no longer takes a goal. The `leads.goal` column remains, unused.
 
 There is no standalone Finder page or dialog; the email finder and the Tavily/DeepSeek stack are used internally by this flow.
-1. **LinkedIn profile URL.** One Tavily search finds the exact profile page (restricted to `linkedin.com`, accepting only that URL), then a grounded DeepSeek extraction reads name, company, job title, and location, with the snippet as a deterministic floor. The LinkedIn page is never fetched or scraped. When LinkedIn does not index the page by slug, one general search looks for the exact pasted URL; if it is found, its public snippet and a grounded model read fill the same fields. Generect then resolves the email by profile URL. If neither the page nor a verified email can be found, the Add returns a 422 "no public details" error instead of saving a name-only record.
-2. **Company domain.** The domain's own site supplies the company name (the name the page declares, never the bare domain). One Tavily search on the quoted name plus the domain feeds a grounded DeepSeek extraction of company, job title, location, and the person's LinkedIn profile URL (accepted only when the same result ties the URL to the person and a known employer). When no profile was found, one LinkedIn-focused search locates it; its exact page then refines the fields. When the location is still empty, one location-focused search fills it if grounded. Generect then looks up the email by name and domain.
+1. **LinkedIn profile URL.** One Tavily search finds the exact profile page (restricted to `linkedin.com`, accepting only that URL), then a grounded DeepSeek extraction reads name, company, job title, and location, with the snippet as a deterministic floor. The LinkedIn page is never fetched or scraped. When LinkedIn does not index the page by slug, one general search looks for the exact pasted URL; if it is found, its public snippet and a grounded model read fill the same fields. The finder (won.dev) then resolves the email and current role by profile URL. If neither the page nor a verified email can be found, the Add returns a 422 "no public details" error instead of saving a name-only record.
+2. **Company domain.** The domain's own site supplies the company name (the name the page declares, never the bare domain). One Tavily search on the quoted name plus the domain feeds a grounded DeepSeek extraction of company, job title, location, and the person's LinkedIn profile URL (accepted only when the same result ties the URL to the person and a known employer). When no profile was found, one LinkedIn-focused search locates it; its exact page then refines the fields. When the location is still empty, one location-focused search fills it if grounded. The finder (won.dev) looks up the email by name and domain.
 3. **Finder cache.** A name-and-domain lookup checks `found_emails` first and stores the answer (including hidden statuses) so it is never re-purchased. Only `valid` and `accept_all` addresses are used; anything else leaves the email blank. A lookup by LinkedIn handle never uses the name+domain cache, because a namesake can share both.
 4. **Grounding.** Every AI value must appear in the search results that produced it, and common names or company names (Sway, Blue, Tiger) must be tied to the same result and employer. An unsupported value becomes null rather than a guess. Location is the person's current work or living city and state; a region or metro area is kept as written when no city is stated.
 5. **Create timing.** Every enrichment call finishes before the one create write, so a provider failure cannot leave a half-created lead. Every provider step is best-effort except a direct LinkedIn URL with no usable public result, which returns the 422 above; the record is still created when only some fields could be filled. The lead is created only by the explicit **Add lead** click, in the open list.
@@ -145,13 +145,13 @@ A read-only page in the Outreach area showing emails waiting to send, so the pip
 
 ### Public demo (V1, planned)
 A shareable version for friends and recruiters, on a separate deployment with sample data (real company names; made-up people and messages). It never changes the production app or data.
-- Opened by an invite link. No production database, secrets or mailboxes; no Gmail or Generect key.
+- Opened by an invite link. No production database, secrets or mailboxes; no Gmail key.
 - Sending is simulated. Email lookups and other enrichment in Add lead return **sample results**.
 - The chatbox makes real AI calls on a demo-only key, with **$1 of credit per invite link**, a global cap, and the remaining credit shown on the Usage page. The page says nothing is sent, and that typed text goes to the AI provider.
 
 **Done means:**
 - [ ] A separate public deployment and shareable invite link opens without an owner account and shows the finished UI with sample data.
-- [ ] It cannot reach the production database, mailboxes, or any production secret (no Gmail or Generect key); creating, breaking, or deleting the demo cannot affect production.
+- [ ] It cannot reach the production database, mailboxes, or any production secret (no Gmail key); creating, breaking, or deleting the demo cannot affect production.
 - [ ] Sending, mailboxes, cron, the open pixel, and opt-out are disabled; the UI clearly says the demo does not send.
 - [ ] Visitor records and typed text are not stored server-side or shared; demo state is per-browser and resets. The server keeps only invite codes and usage counters.
 - [ ] Add/edit/delete and navigation are explorable against fixtures; destructive or sending actions are blocked or session-local.
@@ -295,7 +295,7 @@ Decided 2026-12-25. Levyr is a resume project that stays Ben's own, with a publi
 
 Version 1 is milestones M8–M14 (§1.6). M15 and M16 follow it, and M17 comes last.
 
-**APIs:** Gmail, DeepSeek, Generect. Tavily is removed only if DeepSeek's built-in web search passes a test for grounded results and exact LinkedIn-profile matching, without fetching LinkedIn.
+**APIs:** Gmail, DeepSeek, won.dev. Tavily is removed only if DeepSeek's built-in web search passes a test for grounded results and exact LinkedIn-profile matching, without fetching LinkedIn.
 
 ---
 
@@ -315,7 +315,7 @@ Version 1 is milestones M8–M14 (§1.6). M15 and M16 follow it, and M17 comes l
 | Authentication | Supabase Auth, email + password login restricted to Ben's account (signups disabled, allowlist check in middleware) |
 | Hosting | Vercel (app + endpoints Supabase calls) |
 | Email sending/reading | Gmail API via OAuth (scopes: `gmail.send`, `gmail.readonly`, plus `gmail.modify` only if labeling is added) |
-| Email finding | Generect API (Add lead email lookup), behind a provider interface |
+| Email finding | won.dev API (Add lead email lookup), behind a provider interface |
 | AI | DeepSeek ("deepseek-flash") via the Vercel AI SDK, plus a Tavily web-search step feeding the model |
 | Secrets at rest | Gmail refresh tokens encrypted (AES-256-GCM, key in env) |
 
@@ -329,7 +329,7 @@ Browser (Next.js UI)
    ▼
 Vercel: Next.js route handlers ───────────────► Supabase Postgres
    ▲        │        │        │                    ▲   (queue, data, RLS)
-   │        │        │        └─► Generect API     │
+   │        │        │        └─► won.dev API      │
    │        │        └─► DeepSeek (+ Tavily)       │
    │        └─► Gmail API (send, history.list)     │
    │                                               │
@@ -574,7 +574,7 @@ create table api_usage (
   id uuid primary key default gen_random_uuid(),
   created_at timestamptz not null default now(),
   occurred_at timestamptz not null default now(),
-  provider text not null,              -- deepseek | tavily | generect | hunter
+  provider text not null,              -- deepseek | tavily | wondev | generect | hunter
   feature text not null,               -- add_lead, linkedin_import, add_company, lead_bio, ...
   outcome text not null,               -- ok | not_found | error
   model text,
@@ -728,7 +728,7 @@ One-time setup (accounts, project configuration, exit criteria) lives in `Levyr-
 | Supabase | Postgres, Auth, and the `pg_cron` / `pg_net` scheduler. Required extensions: `pg_cron`, `pg_net`, `citext`, `pgcrypto` |
 | Vercel | Hosting the app and the endpoints Supabase calls |
 | Google Cloud | Gmail API and OAuth client |
-| Generect | Email lookup for Add lead and LinkedIn import; the Hunter adapter is kept as a dormant fallback |
+| won.dev | Person and company enrichment and email lookup for Add lead and LinkedIn import; the Hunter adapter is kept as a dormant fallback |
 | DeepSeek | LinkedIn import field extraction and profile bios (MVP); the chatbox (V1) |
 | Tavily | Web search for Add lead enrichment, LinkedIn import, and profile bios |
 
@@ -743,7 +743,7 @@ One-time setup (accounts, project configuration, exit criteria) lives in `Levyr-
 | `TOKEN_ENCRYPTION_KEY` | 32-byte key for refresh token encryption |
 | `CRON_SECRET` | Shared secret for cron endpoints |
 | `PIXEL_BASE_URL` | Tracking pixel base (starts on `vercel.app`) |
-| `GENERECT_API_KEY` | Add lead email lookup (Generect); `HUNTER_API_KEY` is read only if the Hunter adapter is selected |
+| `WONDEV_API_KEY` | Add lead email and enrichment (won.dev); `HUNTER_API_KEY` is read only if the Hunter adapter is selected |
 | `DEEPSEEK_API_KEY`, `DEEPSEEK_MODEL` | LinkedIn import field extraction and profile bios; the chatbox (V1) |
 | `TAVILY_API_KEY` | Add lead enrichment, LinkedIn import, and profile bios |
 

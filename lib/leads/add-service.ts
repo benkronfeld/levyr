@@ -3,7 +3,12 @@ import "server-only";
 import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
 import { fetchCompanyName } from "@/lib/companies/site-name-service";
 import { withRequestDeadline } from "@/lib/finder/deadline";
-import { hasDisplayableEmail, lookupEmailCached } from "@/lib/finder/service";
+import {
+  hasDisplayableEmail,
+  lookupEmailCached,
+  type EmailLookup,
+} from "@/lib/finder/service";
+import { findCompanyData } from "@/lib/finder/wondev-company";
 import {
   buildLeadExtractionPrompt,
   groundLeadExtraction,
@@ -36,6 +41,10 @@ import {
   type TavilyResult,
 } from "@/lib/providers/tavily-format";
 import { employerDomain } from "@/lib/bio/service";
+import {
+  domainCompanyName,
+  isSameEmployer,
+} from "@/lib/companies/domain-company";
 import { websiteMatchesName } from "@/lib/companies/official-site";
 import { priorityFromJobTitle } from "@/lib/autofill/priority";
 import { prepareCompany } from "@/lib/companies/ensure";
@@ -117,28 +126,32 @@ export interface ResearchOptions {
 }
 
 /**
- * The finder's verified email for this person, or null. A hidden status, a
- * missing address, and every provider failure are simply no email; an address
- * is never inferred.
+ * The finder's answer for this person: their verified email and, when it states
+ * them, their role. Every provider failure is simply no answer.
  */
-async function finderEmail(input: {
+async function askFinder(input: {
   fullName: string;
   domain: string | null;
   company: string | null;
-}): Promise<string | null> {
+}): Promise<EmailLookup | null> {
   try {
-    const lookup = await lookupEmailCached({
+    return await lookupEmailCached({
       fullName: input.fullName,
       domain: input.domain,
       company: input.company,
       linkedinHandle: null,
     });
-
-    return hasDisplayableEmail(lookup) ? clean(lookup.email) : null;
   } catch (error) {
     logFailure("email lookup", error);
     return null;
   }
+}
+
+/** A hidden status is no email, and an address is never inferred. */
+function shownEmail(lookup: EmailLookup | null): string | null {
+  return lookup !== null && hasDisplayableEmail(lookup)
+    ? clean(lookup.email)
+    : null;
 }
 
 /**
@@ -235,9 +248,10 @@ async function fieldsFromLinkedInSearch(
 
   let email: string | null = null;
   if (options.email !== false) {
-    const { lookup } = await findEmployerEmail({
+    const { lookup, profile } = await findEmployerEmail({
       fullName,
       company,
+      linkedinUrl: url,
       knownDomain: companyDomain,
       job_title: jobTitle,
       location,
@@ -245,6 +259,9 @@ async function fieldsFromLinkedInSearch(
     if (lookup !== null && hasDisplayableEmail(lookup)) {
       email = clean(lookup.email);
     }
+    company = clean(profile?.company) ?? company;
+    jobTitle = clean(profile?.position) ?? jobTitle;
+    location = clean(profile?.location) ?? location;
   }
 
   if (
@@ -403,19 +420,27 @@ export async function fieldsFromDomain(
   // The email matters most and needs only the name and domain, so it is asked
   // for first, while the rest is researched.
   const wantsEmail = options.email !== false;
-  const emailLookup = wantsEmail
-    ? finderEmail({ fullName, domain, company: null })
+  const asking = wantsEmail
+    ? askFinder({ fullName, domain, company: null })
     : Promise.resolve(null);
 
-  const [siteCompany, results] = await Promise.all([
+  const [siteCompany, results, record] = await Promise.all([
     siteCompanyName(domain),
     search(`"${fullName}" ${domain}`),
+    findCompanyData({ domain }),
   ]);
 
   // A homepage can name a slogan; only a name the domain spells is certain.
   const spelled = (name: string | null) =>
     name !== null && websiteMatchesName(name, domain) ? name : null;
-  let company = siteCompany;
+  // The domain names the company, whatever employer the web states.
+  const atDomain = (...stated: (string | null | undefined)[]) =>
+    domainCompanyName(domain, {
+      record: clean(record?.name),
+      site: siteCompany,
+      stated,
+    });
+  let company = atDomain();
   let jobTitle: string | null = null;
   let location: string | null = null;
   let linkedinUrl: string | null = null;
@@ -444,13 +469,11 @@ export async function fieldsFromDomain(
         results,
       );
 
-      // The domain's site is the stronger employer name when it answered.
-      company =
-        spelled(siteCompany) ??
-        spelled(grounded.company) ??
-        siteCompany ??
-        grounded.company;
-      jobTitle = grounded.job_title;
+      company = atDomain(grounded.company);
+      // A title held at another employer is an old one.
+      jobTitle = isSameEmployer(domain, company, grounded.company)
+        ? grounded.job_title
+        : null;
       location = grounded.location;
 
       // A profile URL is accepted only when the same result ties it to this
@@ -466,24 +489,36 @@ export async function fieldsFromDomain(
     }
   }
 
+  const person = await asking;
+  let email = shownEmail(person);
+  // What the finder states about the person and the company wins over the web.
+  const stated = () => {
+    company = atDomain(company, clean(person?.company));
+    jobTitle = clean(person?.position) ?? jobTitle;
+    location = clean(person?.location) ?? location;
+    linkedinUrl = clean(person?.linkedinUrl) ?? linkedinUrl;
+  };
+  stated();
+
   // The first search often surfaces the profile, but not always. One
   // LinkedIn-only search fills that gap; an unknown employer cannot
   // disambiguate a namesake, so it is only attempted when the company is known.
   // A numbered address is often a namesake's, so a plainer one is looked for.
-  if ((linkedinUrl === null || /\d/.test(linkedinUrl)) && company !== null) {
+  if (
+    !person?.linkedinUrl &&
+    (linkedinUrl === null || /\d/.test(linkedinUrl)) &&
+    company !== null
+  ) {
     linkedinUrl =
       (await findLinkedInProfileUrl({ fullName, company, domain })) ??
       linkedinUrl;
   }
 
-  // The address at the supplied domain, the current employer's, comes first: a
-  // profile can carry an old employer's.
-  let email = await emailLookup;
-
   // The profile's own page is the best source for title and location when we
   // found one. Its import also resolves a still-missing email; a failed or
   // empty refinement keeps the grounded general-search fields.
-  if (linkedinUrl !== null) {
+  const complete = email !== null && jobTitle !== null && location !== null;
+  if (linkedinUrl !== null && !complete) {
     try {
       const refined = await importLeadFromLinkedIn(
         linkedinUrl,
@@ -491,10 +526,17 @@ export async function fieldsFromDomain(
         { ...options, email: wantsEmail && email === null },
       );
       resolvedName = clean(refined.full_name) ?? resolvedName;
-      company = clean(refined.company) ?? company;
-      jobTitle = clean(refined.job_title) ?? jobTitle;
+      // A page that still names a former employer keeps its old title too.
+      if (isSameEmployer(domain, company, clean(refined.company))) {
+        jobTitle = clean(refined.job_title) ?? jobTitle;
+      }
       location = clean(refined.location) ?? location;
-      email ??= clean(refined.email);
+      // Only an address at the domain given: a former employer's is not theirs.
+      const found = clean(refined.email);
+      if (found?.toLowerCase().endsWith(`@${domain.toLowerCase()}`)) {
+        email ??= found;
+      }
+      stated();
     } catch (error) {
       logFailure("LinkedIn refinement", error);
     }
@@ -510,12 +552,9 @@ export async function fieldsFromDomain(
 
   // The profile may spell the name the way the address does.
   if (wantsEmail && email === null && resolvedName !== fullName) {
-    const current = await finderEmail({
-      fullName: resolvedName,
-      domain,
-      company,
-    });
-    email = current;
+    email = shownEmail(
+      await askFinder({ fullName: resolvedName, domain, company }),
+    );
   }
 
   return {

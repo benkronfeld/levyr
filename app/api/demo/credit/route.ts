@@ -1,5 +1,5 @@
 import { apiError, json } from "@/lib/api/responses";
-import { readCredit, visitorId } from "@/lib/demo/budget";
+import { readCredit, readUsage, visitorId } from "@/lib/demo/budget";
 import { isDemo } from "@/lib/demo/mode";
 import { visitorHash } from "@/lib/demo/visitor";
 
@@ -10,12 +10,14 @@ export async function GET(request: Request): Promise<Response> {
   if (!isDemo()) return new Response(null, { status: 404 });
 
   try {
-    const credit = await readCredit(
-      await visitorId(visitorHash(request.headers)),
-    );
+    const id = await visitorId(visitorHash(request.headers));
+    const [credit, providers] = await Promise.all([
+      readCredit(id),
+      readUsage(id),
+    ]);
     return credit === null
       ? apiError("demo_access_blocked", 403)
-      : json(credit);
+      : json({ ...credit, providers });
   } catch (error) {
     console.error(
       "GET /api/demo/credit failed:",

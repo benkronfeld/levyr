@@ -4,10 +4,13 @@ import { isDemo } from "@/lib/demo/mode";
 import { insertApiUsage } from "@/lib/supabase/api-usage";
 
 import { currentUsageFeature } from "./context";
+import { demoMeter } from "./demo-meter";
 import { usageCostUsd } from "./pricing";
 import type { UsageEntry, UsageFeature, UsageRecord } from "./types";
 
 const INSERT_TIMEOUT_MS = 2_000;
+/** One demo chat step at peak prices: charged when DeepSeek gives no count. */
+const UNCOUNTED_DEMO_CALL_USD = 0.02304;
 /** Postgres `integer` maximum. */
 const COUNT_MAX = 2_147_483_647;
 /** Mirrors the `api_usage_model_valid` check, so an odd id cannot lose a row. */
@@ -38,6 +41,16 @@ function toRecord(entry: UsageEntry, feature: UsageFeature): UsageRecord {
   };
 }
 
+function toDemoRecord(entry: UsageEntry): UsageRecord {
+  const record = toRecord(entry, "unattributed");
+  const uncounted =
+    record.provider === "deepseek" &&
+    record.inputTokens === 0 &&
+    record.outputTokens === 0 &&
+    (entry.outcome === "ok" || entry.interrupted === true);
+  return uncounted ? { ...record, costUsd: UNCOUNTED_DEMO_CALL_USD } : record;
+}
+
 async function insertWithTimeout(record: UsageRecord): Promise<void> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -61,8 +74,11 @@ async function insertWithTimeout(record: UsageRecord): Promise<void> {
 
 /** Writes one ledger row for a paid request. Never throws. */
 export async function recordUsage(entry: UsageEntry): Promise<void> {
-  // The demo has no ledger database; its invite charges are the record.
-  if (isDemo()) return;
+  // The demo has no ledger table; the request's meter charges the visitor.
+  if (isDemo()) {
+    demoMeter.getStore()?.push(toDemoRecord(entry));
+    return;
+  }
 
   // Read before the first await, while the caller's context is certainly live.
   const feature = currentUsageFeature();

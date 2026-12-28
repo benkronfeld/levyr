@@ -6,6 +6,7 @@ const { rpc, generate } = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/demo/mode", () => ({ isDemo: () => true }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({ rpc }) }));
 vi.mock("@/lib/ai/deepseek", () => ({
   generateWithTools: generate,
@@ -16,6 +17,7 @@ import { DemoStoreError, globalCapUsd, reserveBudget } from "./budget";
 import { answerDemoChat, RESERVE_USD } from "./chat-service";
 import { buildChatSnapshot } from "./chat-source";
 import { seedDemoState } from "./fixtures";
+import { recordUsage } from "@/lib/usage/record";
 
 const question = () => ({
   inviteId: "invite",
@@ -48,7 +50,7 @@ describe("demo budget", () => {
   });
 
   it("holds the peak-price ceiling of a question", () => {
-    expect(RESERVE_USD).toBeCloseTo(0.13824, 8);
+    expect(RESERVE_USD).toBeCloseTo(0.18624, 8);
   });
 
   it("makes no model call when the store fails", async () => {
@@ -66,14 +68,27 @@ describe("demo budget", () => {
     expect(generate).not.toHaveBeenCalled();
   });
 
-  it("settles the sum of the steps' real costs", async () => {
+  const step = {
+    provider: "deepseek" as const,
+    outcome: "ok" as const,
+    model: "deepseek-flash",
+    inputTokens: 1_000_000,
+    outputTokens: 1_000_000,
+  };
+
+  it("settles what the model and the searches really cost", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-26T12:00:00Z"));
     rpc.mockResolvedValue(held);
-    generate.mockImplementation(async (input) => {
-      const usage = { inputTokens: 1_000_000, outputTokens: 1_000_000 };
-      input.onUsage(usage);
-      input.onUsage(usage);
+    generate.mockImplementation(async () => {
+      await recordUsage(step);
+      await recordUsage(step);
+      await recordUsage({
+        provider: "tavily",
+        outcome: "ok",
+        credits: 1,
+        searchDepth: "basic",
+      });
       return "Answer.";
     });
 
@@ -81,20 +96,49 @@ describe("demo budget", () => {
       answer: "Answer.",
       actions: [],
     });
-    expect(rpc).toHaveBeenLastCalledWith("demo_settle", {
+    expect(rpc).toHaveBeenLastCalledWith("demo_settle_usage", {
       p_charge: "c1",
-      p_actual: 1.5,
-      p_input_tokens: 2_000_000,
-      p_cached_input_tokens: 0,
-      p_output_tokens: 2_000_000,
+      p_rows: [
+        expect.objectContaining({
+          provider: "deepseek",
+          calls: 2,
+          input_tokens: 2_000_000,
+          cost_usd: 1.5,
+        }),
+        expect.objectContaining({
+          provider: "tavily",
+          basic_searches: 1,
+          cost_usd: 0.008,
+        }),
+      ],
     });
     vi.useRealTimers();
   });
 
-  it("keeps the hold when the model call fails", async () => {
+  it("charges nothing when the call fails before any request", async () => {
     rpc.mockResolvedValue(held);
     generate.mockRejectedValue(new Error("boom"));
     await expect(answerDemoChat(question())).rejects.toThrow("boom");
-    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenLastCalledWith("demo_settle_usage", {
+      p_charge: "c1",
+      p_rows: [],
+    });
+  });
+
+  it("charges an estimate for a request it stopped waiting for", async () => {
+    rpc.mockResolvedValue(held);
+    generate.mockImplementation(async () => {
+      await recordUsage({
+        provider: "deepseek",
+        outcome: "error",
+        interrupted: true,
+      });
+      throw new Error("timeout");
+    });
+    await expect(answerDemoChat(question())).rejects.toThrow("timeout");
+    expect(rpc).toHaveBeenLastCalledWith("demo_settle_usage", {
+      p_charge: "c1",
+      p_rows: [expect.objectContaining({ calls: 1, cost_usd: 0.02304 })],
+    });
   });
 });

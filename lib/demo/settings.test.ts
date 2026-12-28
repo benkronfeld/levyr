@@ -124,15 +124,53 @@ describe("demo dashboard", () => {
 });
 
 describe("demo usage", () => {
-  it("builds a sample report for the current month", () => {
-    const report = demoUsageReport(NOW, "America/New_York");
-    expect(report.hasUsage).toBe(true);
-    expect(report.totalUsd).toBeCloseTo(1.21);
+  const fresh = {
+    limit_usd: 1,
+    spent_usd: 0,
+    remaining_usd: 1,
+    providers: [],
+  };
+
+  it("starts at zero against the $1 limit", () => {
+    const report = demoUsageReport(fresh);
+    expect(report).toMatchObject({
+      totalUsd: 0,
+      budgetUsd: 1,
+      pendingUsd: 0,
+      hasUsage: true,
+    });
+    expect(report.providers.map((row) => [row.label, row.calls])).toEqual([
+      ["DeepSeek", 0],
+      ["Tavily", 0],
+      ["won.dev", 0],
+    ]);
+  });
+
+  it("shows the visitor's own figures, and any credit still held", () => {
+    const report = demoUsageReport({
+      ...fresh,
+      spent_usd: 0.208,
+      providers: [
+        {
+          provider: "tavily",
+          calls: 1,
+          ok_calls: 1,
+          input_tokens: 0,
+          output_tokens: 0,
+          credits: 1,
+          basic_searches: 1,
+          cost_usd: 0.008,
+        },
+      ],
+    });
+    expect(report.budgetShare).toBeCloseTo(0.208);
+    expect(report.pendingUsd).toBeCloseTo(0.2);
+    expect(report.providers[1]).toMatchObject({ credits: 1, costUsd: 0.008 });
   });
 
   it("accepts only a credit balance", () => {
-    const credit = { limit_usd: 1, spent_usd: 0.25, remaining_usd: 0.75 };
-    expect(parseDemoCredit(credit)).toEqual(credit);
+    expect(parseDemoCredit(fresh)).toEqual(fresh);
     expect(parseDemoCredit({ error: "demo_unavailable" })).toBeNull();
+    expect(parseDemoCredit({ ...fresh, providers: [{}] })).toBeNull();
   });
 });

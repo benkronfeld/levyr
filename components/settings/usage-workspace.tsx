@@ -11,7 +11,6 @@ import {
   formatCount,
   formatShare,
   formatUsd,
-  MONTHLY_BUDGET_USD,
   type ProviderUsage,
   type UsageReport,
 } from "@/lib/usage/report";
@@ -27,18 +26,21 @@ function providerDetails(usage: ProviderUsage): string {
       return `${count(usage.calls, "call")}, ${formatCount(usage.inputTokens)} input and ${formatCount(usage.outputTokens)} output tokens`;
     case "tavily":
       return `${count(usage.calls, "search", "searches")} (${formatCount(usage.basicSearches)} basic, ${formatCount(usage.advancedSearches)} advanced), ${count(usage.credits, "credit")}`;
+    case "wondev":
     case "generect":
     case "hunter":
-      return `${count(usage.calls, "lookup")}, ${count(usage.okCalls, "email")} found`;
+      // A request asked again while won.dev is still searching counts too.
+      return `${count(usage.calls, "request")}, ${formatCount(usage.okCalls)} with results`;
   }
 }
 
 function BudgetBar({ report }: { report: UsageReport }) {
+  const demo = report.pendingUsd !== undefined;
   const over = report.budgetShare > 1;
   const percent = Math.min(report.budgetShare, 1) * 100;
 
   return (
-    <section aria-label="Monthly budget">
+    <section aria-label="Budget">
       <p className="text-sm text-muted-foreground">{report.monthLabel}</p>
       <p className="mt-3 flex flex-wrap items-baseline gap-x-2">
         <span
@@ -50,7 +52,7 @@ function BudgetBar({ report }: { report: UsageReport }) {
           {formatUsd(report.totalUsd)}
         </span>
         <span className="text-sm text-muted-foreground">
-          of {formatUsd(MONTHLY_BUDGET_USD)} budget (
+          of {formatUsd(report.budgetUsd)} {demo ? "credit" : "budget"} (
           {formatShare(report.budgetShare)}){over ? ", over budget" : ""}
         </span>
       </p>
@@ -82,7 +84,9 @@ export function UsageWorkspace({ report }: { report: UsageReport }) {
 
           <section aria-labelledby="usage-providers" className="flex flex-col gap-3">
             <h2 id="usage-providers" className="text-sm font-medium text-foreground">
-              By provider this month
+              {report.pendingUsd === undefined
+                ? "By provider this month"
+                : "By provider"}
             </h2>
             {/* No outer box: the end cells drop their padding so the text
                 lines up with the page heading. */}
@@ -106,6 +110,14 @@ export function UsageWorkspace({ report }: { report: UsageReport }) {
                     </TableCell>
                   </TableRow>
                 ))}
+                {report.pendingUsd ? (
+                  <TableRow>
+                    <TableCell colSpan={2}>Unfinished requests</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatUsd(report.pendingUsd)}
+                    </TableCell>
+                  </TableRow>
+                ) : null}
               </TableBody>
               <TableFooter className="bg-transparent">
                 <TableRow>

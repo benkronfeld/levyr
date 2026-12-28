@@ -14,7 +14,7 @@ The spec is the source of truth for the design this checklist sets up:
 2. **Supabase project** (free tier is fine to start). Note the project URL, project ref, anon key, service role key, and database connection string. Save the **database password** too (the CLI asks for it when you link the project). - DONE
 3. **Vercel project** linked to the repo. Set production branch to `main`. Note the production URL. - DONE
 4. **Google Cloud project** `gatherer`. - DONE
-5. **Generect** account: create an API token and fund the balance (billed per valid email). Confirm the current tier price (spec open item 1). - DONE
+5. **won.dev** account: create a live API key (`WONDEV_API_KEY`), add balance, and set a daily limit.
 6. **DeepSeek** account: create an API key; fund a small balance. Model ID is "deepseek-flash" (the API also accepts `deepseek-v4-pro`; the old documented "DeepSeek-V4.1-Flash-1017" is rejected with 400). - DONE
 7. **Tavily** account: create an API key (free tier is enough to start). - DONE
 

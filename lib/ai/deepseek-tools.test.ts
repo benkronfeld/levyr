@@ -150,20 +150,17 @@ describe("generateWithTools", () => {
 });
 
 describe("generateWithTools ceilings", () => {
-  it("sends the output cap and reports each step's usage", async () => {
+  it("sends the output cap", async () => {
     const sent: unknown[] = [];
     fetchMock.mockImplementation(async (_url, init) => {
       sent.push(JSON.parse(String(init.body)));
       return says("Done.");
     });
-    const onUsage = vi.fn();
     const { generateWithTools } = await import("./deepseek");
 
-    await generateWithTools({ ...input, maxOutputTokens: 77, onUsage });
+    await generateWithTools({ ...input, maxOutputTokens: 77 });
 
     expect(sent[0]).toMatchObject({ max_tokens: 77 });
-    expect(onUsage).toHaveBeenCalledTimes(1);
-    expect(onUsage.mock.calls[0]?.[0]).toMatchObject({ inputTokens: 120 });
   });
 
   it("never sends a step larger than the input limit", async () => {

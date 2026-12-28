@@ -11,7 +11,7 @@ import type { CompanyLogo } from "@/lib/companies/types";
 import { searchTavily } from "@/lib/providers/tavily";
 
 import { blankCompany, type DemoCompany } from "./company";
-import { metered } from "./find-service";
+import { BUILD_HOLD_USD, metered } from "./find-service";
 import { takeDemoSearch } from "./search-meter";
 
 /**
@@ -51,7 +51,7 @@ export async function findDemoCompany(
     return blankCompany(given);
   }
 
-  return metered(input.inviteId, async (_ask, charge) => {
+  return metered(input.inviteId, BUILD_HOLD_USD, async () => {
     let name = given;
     if (name === null) {
       await takeDemoSearch();
@@ -80,7 +80,6 @@ export async function findDemoCompany(
           input.website === null ? null : `@${input.website}`,
         ]);
     if (website === null) {
-      charge();
       const { email, job_title, location } = input;
       ({ website } = await searchWebsite({
         name,
@@ -92,7 +91,6 @@ export async function findDemoCompany(
     if (website === null) return blankCompany(name);
 
     await takeDemoSearch();
-    charge();
     const [facts, logo] = await Promise.all([
       findCompanyFacts({ name, website, existingTags: input.existingTags }),
       logoFor(website),

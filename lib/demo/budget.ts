@@ -9,7 +9,9 @@ import {
   localReserve,
   localSettle,
   localTakeSearch,
+  localUsage,
 } from "./local-store";
+import type { DemoProviderSpend } from "./usage";
 
 /**
  * The demo's own store (supabase-demo/schema.sql): hashed visitor ids and
@@ -119,27 +121,14 @@ export async function reserveBudget(
   );
 }
 
-export interface TokenCounts {
-  inputTokens: number;
-  cachedInputTokens: number;
-  outputTokens: number;
-}
-
-/** Replaces a hold with the real cost. */
+/** Replaces a hold with what the request's paid calls cost. */
 export async function settleBudget(
   chargeId: string,
-  actualUsd: number,
-  tokens: TokenCounts,
+  rows: DemoProviderSpend[],
 ): Promise<void> {
-  if (isLocalDemoStore()) return localSettle(chargeId, actualUsd);
+  if (isLocalDemoStore()) return localSettle(chargeId, rows);
   await ask("settle", z.unknown(), (db) =>
-    db.rpc("demo_settle", {
-      p_charge: chargeId,
-      p_actual: actualUsd,
-      p_input_tokens: tokens.inputTokens,
-      p_cached_input_tokens: tokens.cachedInputTokens,
-      p_output_tokens: tokens.outputTokens,
-    }),
+    db.rpc("demo_settle_usage", { p_charge: chargeId, p_rows: rows }),
   );
 }
 
@@ -168,6 +157,29 @@ const creditSchema = z
   .nullable();
 
 export type Credit = NonNullable<z.infer<typeof creditSchema>>;
+
+const usageSchema = z.array(
+  z.object({
+    provider: z.enum(["deepseek", "tavily", "wondev"]),
+    calls: z.coerce.number(),
+    ok_calls: z.coerce.number(),
+    input_tokens: z.coerce.number(),
+    output_tokens: z.coerce.number(),
+    credits: z.coerce.number(),
+    basic_searches: z.coerce.number(),
+    cost_usd: z.coerce.number(),
+  }),
+);
+
+/** What this visitor has used of each provider. */
+export async function readUsage(
+  inviteId: string,
+): Promise<DemoProviderSpend[]> {
+  if (isLocalDemoStore()) return localUsage();
+  return ask("read usage", usageSchema, (db) =>
+    db.from("provider_usage").select("*").eq("invite_id", inviteId),
+  );
+}
 
 /** This invite's credit, or null when the invite is no longer usable. */
 export async function readCredit(inviteId: string): Promise<Credit | null> {
