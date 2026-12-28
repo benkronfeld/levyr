@@ -27,6 +27,8 @@ export interface DemoCompanyInput {
   location: string | null;
   /** A company typed by hand: only its logo is looked for. */
   logoOnly: boolean;
+  /** The website was typed for this company, so it needs no confirming. */
+  ownWebsite: boolean;
   /** Its website, or the domain a contact was added by. */
   website: string | null;
   existingTags: string[];
@@ -70,11 +72,13 @@ export async function findDemoCompany(
       return { ...blankCompany(name), logo: await logoFor(website) };
     }
 
-    // `website` here is the domain the contact was added by.
-    let website = emailWebsite(name, [
-      input.email,
-      input.website === null ? null : `@${input.website}`,
-    ]);
+    // Otherwise `website` is the domain the contact was added by.
+    let website = input.ownWebsite
+      ? input.website
+      : emailWebsite(name, [
+          input.email,
+          input.website === null ? null : `@${input.website}`,
+        ]);
     if (website === null) {
       charge();
       const { email, job_title, location } = input;

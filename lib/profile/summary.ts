@@ -3,7 +3,7 @@
  * client-safe; `summarize.ts` asks the model for better ones.
  */
 
-export const SUMMARY_MAX_WORDS = 6;
+export const SUMMARY_MAX_WORDS = 7;
 
 /** Without a model: the subject's first words, so a line always shows. */
 export function fallbackSummary(subject: string): string {
@@ -20,5 +20,5 @@ export function acceptSummary(value: string): string | null {
   const summary = value.replace(/\s+/g, " ").trim().replace(/[.]+$/, "");
   const words = summary === "" ? 0 : summary.split(" ").length;
 
-  return words > 0 && words <= SUMMARY_MAX_WORDS + 2 ? summary : null;
+  return words > 0 && words <= SUMMARY_MAX_WORDS + 1 ? summary : null;
 }

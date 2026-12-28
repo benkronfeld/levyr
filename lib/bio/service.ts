@@ -61,7 +61,7 @@ function providerFailureLabel(error: unknown): string {
 
 export { emailDomain };
 
-function employerDomain(email: string | null): string | null {
+export function employerDomain(email: string | null): string | null {
   const domain = emailDomain(email);
   if (domain === null || PUBLIC_MAIL_DOMAINS.has(domain)) return null;
   return domain;

@@ -2,6 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
+vi.mock("@/lib/leads/employer-domain", () => ({
+  linkedInCompanyDomain: vi.fn(async () => null),
+}));
+vi.mock("@/lib/leads/work-email", () => ({
+  companyDomain: vi.fn(async () => null),
+  workEmail: vi.fn(async () => null),
+}));
 vi.mock("@/lib/ai/deepseek", () => ({
   generateJson: vi.fn(),
   isDeepseekConfigured: vi.fn(),
@@ -36,11 +43,13 @@ vi.mock("@/lib/providers/tavily", () => ({
 }));
 vi.mock("@/lib/supabase/leads", () => ({
   createLead: vi.fn(),
+  saveLeadBio: vi.fn(),
 }));
 
 import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
 import { fetchCompanyName } from "@/lib/companies/site-name-service";
 import { lookupEmailCached } from "@/lib/finder/service";
+import { linkedInCompanyDomain } from "@/lib/leads/employer-domain";
 import { importLeadFromLinkedIn, ImportEmptyError } from "@/lib/import/service";
 import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
 import type { TavilyResult } from "@/lib/providers/tavily-format";
@@ -50,11 +59,12 @@ import { currentUsageFeature } from "@/lib/usage/context";
 
 import { addLeadFromIdentifier } from "./add-service";
 
-import { generateLeadBio } from "@/lib/bio/service";
+import { writePersonBio } from "@/lib/bio/service";
 import { prepareCompany } from "@/lib/companies/ensure";
 
 vi.mock("@/lib/bio/service", () => ({
-  generateLeadBio: vi.fn(async () => ({ bio: null })),
+  writePersonBio: vi.fn(async () => ({ bio: null, sources: [] })),
+  employerDomain: () => null,
 }));
 vi.mock("@/lib/companies/ensure", () => ({ prepareCompany: vi.fn() }));
 
@@ -113,6 +123,7 @@ function importResult(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(linkedInCompanyDomain).mockResolvedValue("acme.com");
   vi.mocked(isTavilyConfigured).mockReturnValue(true);
   vi.mocked(isDeepseekConfigured).mockReturnValue(true);
   vi.mocked(fetchCompanyName).mockResolvedValue("Acme");
@@ -148,9 +159,10 @@ describe("addLeadFromIdentifier", () => {
     expect(importLeadFromLinkedIn).toHaveBeenCalledWith(
       LINKEDIN_URL,
       "Jane Doe",
-      {},
+      // The domain had no address, so the profile is asked for one.
+      { email: true },
     );
-    expect(lookupEmailCached).not.toHaveBeenCalled();
+    expect(lookupEmailCached).toHaveBeenCalledOnce();
     expect(createLead).toHaveBeenCalledWith({
       full_name: "Jane Doe",
       email: "jane@acme.com",
@@ -162,7 +174,11 @@ describe("addLeadFromIdentifier", () => {
       priority: expect.toBeOneOf([null, "low", "medium", "high"]),
       list_ids: [LIST_ID],
     });
-    expect(generateLeadBio).toHaveBeenCalledExactlyOnceWith(LEAD.id);
+    expect(writePersonBio).toHaveBeenCalledExactlyOnceWith({
+      fullName: "Jane Doe",
+      company: "Acme",
+      domain: "acme.com",
+    });
   });
 
   it("builds the company before the contact is saved", async () => {
@@ -213,7 +229,7 @@ describe("addLeadFromIdentifier", () => {
     expect(lookupEmailCached).toHaveBeenCalledWith({
       fullName: "Jane Doe",
       domain: "acme.com",
-      company: "Acme",
+      company: null,
       linkedinHandle: null,
     });
     expect(createLead).toHaveBeenCalledWith(

@@ -20,8 +20,13 @@ import {
   linkedInPath,
 } from "@/lib/import/profile";
 import { classifyIdentifier } from "@/lib/leads/auto-create";
-import { findLinkedInProfileUrl } from "@/lib/import/linkedin-page";
+import { linkedInCompanyDomain } from "@/lib/leads/employer-domain";
+import {
+  findLinkedInProfileUrl,
+  searchLinkedInProfilePage,
+} from "@/lib/import/linkedin-page";
 import { findWebLocation } from "@/lib/leads/location-service";
+import { fillRole } from "@/lib/leads/role";
 import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
 import { trimResults, type TavilyResult } from "@/lib/providers/tavily-format";
 
@@ -71,6 +76,8 @@ export interface FoundLead {
   job_title: string | null;
   location: string | null;
   linkedin_url: string | null;
+  /** The employer's domain as its LinkedIn page states it. */
+  company_domain?: string | null;
 }
 
 /** A whole number of credits; a bad value allows none. */
@@ -82,6 +89,26 @@ export function creditLimit(raw: string | undefined, fallback: number): number {
 }
 
 type Ask = typeof generateJson;
+
+/** Counts web searches against the visitor's and the shared monthly limit. */
+export function visitorSearchMeter(inviteId: string): SearchMeter {
+  return {
+    take: () =>
+      takeSearch(
+        inviteId,
+        creditLimit(
+          process.env.DEMO_TAVILY_VISITOR_CREDITS,
+          DEFAULT_VISITOR_CREDITS,
+        ),
+        creditLimit(
+          process.env.DEMO_TAVILY_GLOBAL_CREDITS,
+          DEFAULT_GLOBAL_CREDITS,
+        ),
+      ),
+    exhausted: false,
+    failed: false,
+  };
+}
 
 /**
  * Runs `find` within the visitor's limits. It calls `charge` before any model
@@ -103,22 +130,7 @@ export async function metered<T>(
     throw new DemoFindError("demo_credit_exhausted");
   }
 
-  const meter: SearchMeter = {
-    take: () =>
-      takeSearch(
-        inviteId,
-        creditLimit(
-          process.env.DEMO_TAVILY_VISITOR_CREDITS,
-          DEFAULT_VISITOR_CREDITS,
-        ),
-        creditLimit(
-          process.env.DEMO_TAVILY_GLOBAL_CREDITS,
-          DEFAULT_GLOBAL_CREDITS,
-        ),
-      ),
-    exhausted: false,
-    failed: false,
-  };
+  const meter = visitorSearchMeter(inviteId);
 
   let asked = false;
   const ask: Ask = (input) => {
@@ -201,11 +213,9 @@ async function fromProfile(
     throw new DemoFindError("demo_nothing_found");
   }
 
-  let page = findExactLinkedInResult(
-    await search(`"${fullName}" ${path.slug}`, ["linkedin.com"]),
-    "profile",
-    path.slug,
-  );
+  // The app's own exact-page search first; the name is added only if it misses.
+  const exact = await searchLinkedInProfilePage(path.slug);
+  let page = exact === null ? null : trimResults([exact], { limit: 1 })[0];
   page ??= findExactLinkedInResult(
     await search(`"${fullName}" linkedin profile`),
     "profile",
@@ -309,15 +319,16 @@ async function complete(
 ): Promise<FoundLead> {
   let result = found;
   let profile = found.linkedin_url;
-  if (profile === null && found.company !== null) {
+  if ((profile === null || /\d/.test(profile)) && found.company !== null) {
     // The same profile search the app falls back on.
     try {
       charge();
-      profile = await findLinkedInProfileUrl({
-        fullName,
-        company: found.company,
-        domain,
-      });
+      profile =
+        (await findLinkedInProfileUrl({
+          fullName,
+          company: found.company,
+          domain,
+        })) ?? profile;
       result = { ...found, linkedin_url: profile };
     } catch {
       // Left blank.
@@ -348,13 +359,27 @@ export async function findDemoLead(input: {
   if (identifier.kind === "linkedin") {
     return metered(input.inviteId, async (ask, charge) => {
       const found = await fromProfile(ask, input.fullName, identifier.url);
-      return locate(charge, input.fullName, found);
+      const filled = await fillRole(input.fullName, found.company, found, ask);
+      const located = await locate(charge, input.fullName, filled);
+      return {
+        ...located,
+        company_domain: located.company
+          ? await linkedInCompanyDomain(located.company)
+          : null,
+      };
     });
   }
   if (identifier.kind === "domain") {
     return metered(input.inviteId, async (ask, charge) => {
       const found = await fromDomain(ask, input.fullName, identifier.domain);
-      return complete(ask, charge, input.fullName, identifier.domain, found);
+      const completed = await complete(
+        ask,
+        charge,
+        input.fullName,
+        identifier.domain,
+        found,
+      );
+      return fillRole(input.fullName, completed.company, completed, ask);
     });
   }
   throw new DemoFindError("demo_nothing_found");

@@ -14,7 +14,7 @@ import {
   groundLeadExtraction,
   type GroundedLeadExtraction,
 } from "@/lib/import/extract";
-import { parseLinkedInUrl } from "@/lib/import/linkedin";
+import { findEmployerEmail } from "@/lib/leads/employer-email";
 import { findLinkedInProfileLocation } from "@/lib/leads/location-service";
 import { leadUpdateSchema } from "@/lib/leads/schema";
 import type { LeadRow } from "@/lib/leads/types";
@@ -197,42 +197,41 @@ function canonicalCompanyValue(
   return parsed.data.size ?? null;
 }
 
-/** The profile slug of an existing (or newly accepted) LinkedIn URL. */
-function linkedinHandleFromUrl(url: string | null): string | null {
-  if (url === null) return null;
-
-  const parsed = parseLinkedInUrl(url, "profile");
-  if (parsed.kind !== "profile" || parsed.url === null) return null;
-
-  const slug = parsed.url.slice(parsed.url.lastIndexOf("/") + 1);
-  return slug === "" ? null : slug;
-}
-
 /**
- * One finder lookup, only when a domain or LinkedIn handle makes it possible.
- * A hidden status, a missing address, or a provider failure is simply not
- * found; no email pattern is ever invented.
+ * The finder's email, asked by name and domain. A contact with a LinkedIn
+ * profile is also looked for at the domain the employer's own LinkedIn page
+ * states. A hidden status, a missing address, or a provider failure is simply
+ * not found; no email pattern is ever invented.
  */
 async function resolveLeadEmail(
   lead: LeadRow,
   accepted: LeadPatch,
   domain: string | null,
 ): Promise<string | null> {
-  const linkedinHandle = linkedinHandleFromUrl(
-    accepted.linkedin_url ?? lead.linkedin_url,
-  );
-
-  if (domain === null && linkedinHandle === null) return null;
+  const company = accepted.company ?? lead.company;
+  const profile = accepted.linkedin_url ?? lead.linkedin_url;
 
   try {
-    const lookup = await lookupEmailCached({
-      fullName: lead.full_name,
-      domain,
-      company: accepted.company ?? lead.company,
-      linkedinHandle,
-    });
+    let lookup = null;
+    if (profile !== null) {
+      ({ lookup } = await findEmployerEmail({
+        fullName: lead.full_name,
+        company,
+        knownDomain: domain,
+      }));
+    } else if (domain !== null) {
+      lookup = await lookupEmailCached({
+        fullName: lead.full_name,
+        domain,
+        company,
+      });
+    }
 
-    if (!isDisplayableStatus(lookup.status) || lookup.email === null) {
+    if (
+      lookup === null ||
+      !isDisplayableStatus(lookup.status) ||
+      lookup.email === null
+    ) {
       return null;
     }
 

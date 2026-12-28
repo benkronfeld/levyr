@@ -101,6 +101,7 @@ const snapshotShape = z.strictObject({
   companies: z
     .array(
       z.strictObject({
+        id,
         name: short,
         website: z.string().max(LEN.text).nullable(),
         location: short.nullable(),
@@ -252,6 +253,7 @@ export function buildChatSnapshot(state: DemoState): ChatSnapshot {
       .filter((company) => company.list_ids.length > 0)
       .slice(0, MAX.companies)
       .map((company) => ({
+      id: company.id,
       name: cut(company.name, LEN.short),
       website: cutOrNull(company.website, LEN.text),
       location: cutOrNull(company.location, LEN.short),
@@ -605,8 +607,7 @@ export function snapshotSource(
       };
     },
 
-    // Web research is not offered in the demo.
-    getContact: async () => null,
+    getContact: async (contactId) => leads.get(contactId) ?? null,
 
     getListTree: async (type) => {
       const members =

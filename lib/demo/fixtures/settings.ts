@@ -20,15 +20,15 @@ export function settingsFixtures(now: Date): SettingsData {
       {
         ...mailbox,
         id: "6f1c2a4e-8b3d-4c5a-9e7f-1a2b3c4d5e01",
-        address: "ben.kronfeld@example.com",
+        address: "alex.lehigh@example.com",
         daily_cap: 50,
-        signature: "<p>Ben Kronfeld<br>Computer Science sophomore, Lehigh University</p>",
+        signature: "<p>Alex<br>Computer Science sophomore, Lehigh University</p>",
         created_at: ago(90),
       },
       {
         ...mailbox,
         id: "6f1c2a4e-8b3d-4c5a-9e7f-1a2b3c4d5e02",
-        address: "ben@example.com",
+        address: "alex@example.com",
         daily_cap: 25,
         signature: null,
         created_at: ago(30),

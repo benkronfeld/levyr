@@ -229,7 +229,32 @@ function readExperience(content: string): ExperienceEntry[] {
     });
   }
 
-  return entries;
+  return entries.length > 0 ? entries : readHeadedExperience(block);
+}
+
+/** The other layout: "### Title", then the company, then the dates. */
+function readHeadedExperience(block: string): ExperienceEntry[] {
+  return block
+    .split(/^###\s+/m)
+    .slice(1)
+    .flatMap((section) => {
+      const [title = "", employer = "", dates = ""] = section
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean);
+      const company = cleanText(employer);
+      if (company === null || !/\b(19|20)\d{2}\b|present/i.test(dates)) {
+        return [];
+      }
+      return [
+        {
+          jobTitle: cleanText(title),
+          company,
+          current: /\b(present|now|current)\b/i.test(dates),
+          startYear: readStartYear(dates),
+        },
+      ];
+    });
 }
 
 const CORPORATE_SUFFIXES = new Set([

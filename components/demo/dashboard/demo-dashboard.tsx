@@ -41,13 +41,13 @@ export function DemoDashboardPage() {
     <DashboardFrame
       footnote={
         <p className="mx-auto max-w-3xl text-center text-xs text-muted-foreground">
-          Nothing is sent in this demo, and the demo assistant can only read the
-          sample data. What you type is sent to the AI provider (DeepSeek).
+          Nothing is sent in this demo. The assistant can draft and change the
+          sample data, and what you type is sent to the AI provider (DeepSeek).
         </p>
       }
     >
       <h1 className="intro-rise flex min-h-[2.3125rem] items-center text-2xl font-medium tracking-tight">
-        {greetingFor(zonedParts(now, timeZone).hour)}
+        {`${greetingFor(zonedParts(now, timeZone).hour)}, Alex`}
       </h1>
       <Chatbox history examples={EXAMPLES} />
     </DashboardFrame>

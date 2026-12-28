@@ -114,3 +114,15 @@ Ten lookups were run against existing People records on 2026-11-19 with Hunter: 
 - AI SDK 7 (`ai` + `@ai-sdk/deepseek`) is ESM-only and requires Node ≥ 22, both locally and on Vercel.
 - The create routes set `maxDuration = 60`; outbound timeouts are 12 s (Tavily), 15 s (finder), and 20 s (DeepSeek).
 - `found_emails` is a cache, not a lead source. The only lead writes are the explicit Add lead and CSV import paths; the add service calls no Gmail code and never fetches a LinkedIn URL.
+
+## Speed and completeness (2026-12-27)
+
+Where this section differs from the ones above, it is the current behaviour.
+
+- **Email first.** A domain add asks Generect for the address before any research starts. The profile import asks again only when the domain had none, and a differently spelled profile name is tried last.
+- **Names.** `splitFullName` drops titles, nicknames and credentials, sends a middle name as `middle_name`, and keeps surname particles ("van der Berg").
+- **Cache.** Only a found address is cached and reused. An older cached miss is asked again and replaced.
+- **Company record.** `lib/finder/generect-company.ts` reads size, headquarters, industry and LinkedIn page for an exact domain (`POST /api/v1/enrich/database/company/`, then `/enrich/realtime/company/` on a miss). A record for another domain is refused. The web read and, for what is still blank, the LinkedIn and second searches fill the rest.
+- **Side by side.** Company facts, company bio and logo run together; a new person's bio is written while the company is built (`lib/leads/person-bio.ts`).
+- **Add company** keeps only what was typed and finds the logo and bio.
+- **LinkedIn to email.** The profile link is never sent to the finder. The employer's LinkedIn company page gives its domain (`lib/leads/employer-domain.ts`), and the email is asked by name and domain (`lib/leads/employer-email.ts`). Two same-named pages choose neither, and the company's website is used instead.

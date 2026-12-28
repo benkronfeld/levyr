@@ -10,7 +10,7 @@
 - No production database, data, or secrets. No Gmail, sending, cron, pixel, opt-out, or Generect.
 - Companies are real (Ben, 2026-12-25). People, emails, replies and profiles are made up, and addresses use `example.com`. No fictional founders or executives at real companies, and nothing claims a role is open.
 - Every company a person names has a record. The sample people's are the listed sample companies; a company a visitor names (add lead, CSV import, editing or autofilling a person's company) gets an unlisted record with a placeholder website (`*.example.com`), location, size and bio, shown in its popup but not in Companies or the chatbox. Adding that company later reuses the record. Nothing is searched for, and cards show initials.
-- The data is framed as a student looking for a startup role (Ben, 2026-12-25): the persona is Ben Kronfeld, a Lehigh sophomore studying computer science who is looking for startup internships. Nothing about fundraising or investors. The demo has no notice box or reset button (Ben, 2026-12-25). Keep new fixtures in that frame.
+- The data is framed as a student looking for a startup role (Ben, 2026-12-25): the persona is Alex (no last name; Ben, 2026-12-27), a Lehigh University sophomore studying computer science who is looking for startup internships. Nothing about fundraising or investors. The demo has no notice box or reset button (Ben, 2026-12-25). Keep new fixtures in that frame.
 - Edits stay in the visitor's browser. The only server-side records are hashed visitor ids and spend counters.
 
 ## How it works
@@ -33,9 +33,10 @@ A new page or API route is unreachable in the demo until it is added to the list
 - Each visitor gets $1, counted against a keyed hash of their IP address (`lib/demo/visitor.ts`; an IPv6 address counts by its /64). The address is not stored. People on one network share the $1, and someone who changes address gets another.
 - `DEMO_GLOBAL_CAP_USD` (default 20) is the real spending limit across everyone. Once it is used up, chat stops for all visitors.
 - The store is its own Supabase project, set up with `supabase-demo/schema.sql`. Keep that file out of `supabase/migrations/`, which pushes to production. Its `invites` table holds one row per visitor; setting `disabled` blocks that visitor.
-- `demo_reserve()` holds the most a question can cost ($0.08736) before the model call, and `demo_settle()` replaces the hold with the real cost. A failed call keeps the hold, so about the last $0.09 cannot be spent.
+- `demo_reserve()` holds the most a question can cost ($0.13824) before the model call, and `demo_settle()` replaces the hold with the real cost. A failed call keeps the hold, so about the last $0.14 cannot be spent.
 - If the store is unreachable, no model call is made.
-- Demo chat requires `DEEPSEEK_MODEL=deepseek-flash`, has the read tools only, and allows 4 steps of 1,200 output tokens. The question and a snapshot of the visitor's data go to DeepSeek and are not stored.
+- Demo chat requires `DEEPSEEK_MODEL=deepseek-flash`, runs the app's own chat tools (web research on the demo's search limits), and allows 6 steps of 1,200 output tokens. The server changes its copy of the snapshot and returns the changes, which the tab repeats (`lib/demo/handlers/chat-ops.ts`). Nothing sends, and as in the app nothing changes in a message that read a reply. The question and a snapshot of the visitor's data go to DeepSeek and are not stored. A new chat tool needs a demo store method (`lib/demo/chat-actions.ts`).
+- History summaries for emails that are not samples come from `POST /api/demo/summary`, paid from the same credit (held $0.02, then settled) and kept in the tab until a reload.
 
 ## Find contact
 

@@ -79,6 +79,21 @@ export async function insertFoundEmail(input: {
         input.domain,
         provider,
       );
+      // A blank left by an earlier miss gives way to the address found now.
+      if (existing !== null && existing.email === null && input.email !== null) {
+        const patch = {
+          email: input.email,
+          hunter_status: input.hunter_status,
+        };
+        const updated = await supabaseAdmin()
+          .from("found_emails")
+          .update(patch)
+          .eq("id", existing.id);
+        if (updated.error) {
+          throw new Error(`insertFoundEmail failed: ${updated.error.message}`);
+        }
+        return { ...existing, ...patch };
+      }
       if (existing !== null) return existing;
     }
     throw new Error(`insertFoundEmail failed: ${error.message}`);

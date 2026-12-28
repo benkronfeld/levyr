@@ -10,8 +10,13 @@ import {
   groundSize,
 } from "@/lib/autofill/prompts";
 import { companyAutofillExtractionSchema } from "@/lib/autofill/schema";
+import { findCompanyData } from "@/lib/finder/generect-company";
 import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
-import { resultsCorpus, trimResults } from "@/lib/providers/tavily-format";
+import {
+  resultsCorpus,
+  trimResults,
+  type TavilyResult,
+} from "@/lib/providers/tavily-format";
 import { getCompany, updateCompany } from "@/lib/supabase/companies";
 import { withUsageFeature } from "@/lib/usage/context";
 
@@ -35,10 +40,51 @@ function websiteHost(website: string): string | null {
   }
 }
 
+/** The general search and the model's read of it; empty when either fails. */
+async function readWeb(input: {
+  name: string;
+  website: string;
+  host: string;
+  existingTags?: readonly string[];
+  query?: string;
+}) {
+  const nothing = { results: [], extraction: null };
+  if (!isTavilyConfigured() || !isDeepseekConfigured()) return nothing;
+  try {
+    const response = await searchTavily({
+      query: input.query ?? companyAutofillQuery({ ...input, location: null }),
+      maxResults: SEARCH_RESULTS,
+    });
+    const results = trimResults(response.results);
+    if (results.length === 0) return nothing;
+    const extraction = await generateJson({
+      schema: companyAutofillExtractionSchema,
+      instructions: COMPANY_AUTOFILL_INSTRUCTIONS,
+      prompt: buildCompanyAutofillPrompt({
+        companyName: input.name,
+        website: input.host,
+        location: null,
+        results,
+        existingTags: input.existingTags,
+      }),
+    });
+    return { results, extraction };
+  } catch (error) {
+    // Only the error's name; no company or search text.
+    console.error(
+      "company web read failed:",
+      error instanceof Error ? error.name : "unknown_error",
+    );
+    return nothing;
+  }
+}
+
 /**
- * Location, industry, LinkedIn page and employee-count band for a company at a known website, from one
- * grounded search and extraction. A missing key, a provider failure, or an
- * ungrounded answer leaves a field null rather than guessing.
+ * Location, industry, LinkedIn page and employee-count band for a company at a
+ * known website. The finder's company record for that domain and one grounded
+ * web read run side by side; more searches are made only for what both left
+ * blank. A missing key, a provider failure, or an ungrounded answer leaves a
+ * field null rather than guessing.
  */
 export async function findCompanyFacts(input: {
   name: string;
@@ -49,83 +95,46 @@ export async function findCompanyFacts(input: {
   skipLinkedIn?: boolean;
   /** The owner's tag names, for the research to pick from. */
   existingTags?: readonly string[];
-}): Promise<{
-  location: string | null;
-  size: string | null;
-  industry: string | null;
-  linkedin_url: string | null;
-  tags: string[] | null;
-}> {
-  const empty = {
-    location: null,
-    size: null,
-    industry: null,
-    linkedin_url: null,
-    tags: null,
-  };
+}): Promise<Facts & { tags: string[] | null }> {
   const host = websiteHost(input.website);
-  if (host === null || !isTavilyConfigured() || !isDeepseekConfigured()) {
-    return empty;
+  if (host === null) {
+    return {
+      location: null,
+      size: null,
+      industry: null,
+      linkedin_url: null,
+      tags: null,
+    };
   }
 
-  try {
-    const response = await searchTavily({
-      query: companyAutofillQuery({ ...input, location: null }),
-      maxResults: SEARCH_RESULTS,
-    });
-    const results = trimResults(response.results);
-    if (results.length === 0) return empty;
-
-    const extraction = await generateJson({
-      schema: companyAutofillExtractionSchema,
-      instructions: COMPANY_AUTOFILL_INSTRUCTIONS,
-      prompt: buildCompanyAutofillPrompt({
-        companyName: input.name,
-        website: host,
-        location: null,
-        results,
-        existingTags: input.existingTags,
-      }),
-    });
-
-    const corpus = resultsCorpus(results);
-    const linkedin =
-      input.skipSize && input.skipLinkedIn
-        ? []
-        : await searchLinkedInCompany(input.name, input.website);
-    const facts = {
-      tags: extraction.tags ?? null,
-      linkedin_url: input.skipLinkedIn
-        ? null
-        : companyLinkedInUrl(
-            [...linkedin, ...results],
-            input.name,
-            input.website,
-          ),
-      industry: cleanAutoText(extraction.industry ?? null, 100),
-      location: groundLocation(
-        cleanAutoText(extraction.location, 200),
+  const [data, web] = await Promise.all([
+    findCompanyData({ domain: host }),
+    readWeb({ ...input, host }),
+  ]);
+  const corpus = resultsCorpus(web.results);
+  const facts = {
+    tags: web.extraction?.tags ?? null,
+    // The model's short label ("Fintech") reads better than the record's.
+    industry:
+      cleanAutoText(web.extraction?.industry ?? null, 100) ??
+      data?.industry ??
+      null,
+    location:
+      data?.location ??
+      groundLocation(
+        cleanAutoText(web.extraction?.location ?? null, 200),
         corpus,
       ),
-      size: input.skipSize
-        ? null
-        : await findCompanySize({
-            name: input.name,
-            website: input.website,
-            linkedin,
-            webSize: groundSize(cleanAutoText(extraction.size, 100), corpus),
-          }),
-    };
-    await fillGaps(facts, input, host);
-    return facts;
-  } catch (error) {
-    // Only the error's name; no company or search text.
-    console.error(
-      "company enrichment failed:",
-      error instanceof Error ? error.name : "unknown_error",
-    );
-    return empty;
-  }
+    size: input.skipSize ? null : (data?.size ?? null),
+    linkedin_url: input.skipLinkedIn ? null : (data?.linkedin_url ?? null),
+  };
+  await fillGaps(facts, input, host, web.results, {
+    size: groundSize(
+      cleanAutoText(web.extraction?.size ?? null, 100),
+      corpus,
+    ),
+  });
+  return facts;
 }
 
 interface Facts {
@@ -136,8 +145,9 @@ interface Facts {
 }
 
 /**
- * A second, differently worded look for what the first one missed. Each part
- * keeps what it has when its search fails.
+ * Looks for what is still blank: the company's LinkedIn page for its size and
+ * address, and a differently worded search for its city and industry. Both run
+ * at once, and each part keeps what it has when its search fails.
  */
 async function fillGaps(
   facts: Facts,
@@ -148,25 +158,47 @@ async function fillGaps(
     skipLinkedIn?: boolean;
   },
   host: string,
+  results: readonly TavilyResult[],
+  web: { size: string | null },
 ): Promise<void> {
-  const wantsSize = !input.skipSize && facts.size === null;
-  const wantsLinkedIn = !input.skipLinkedIn && facts.linkedin_url === null;
-  if (wantsSize || wantsLinkedIn) {
+  const wantsSize = () => !input.skipSize && facts.size === null;
+  const wantsLinkedIn = () =>
+    !input.skipLinkedIn && facts.linkedin_url === null;
+
+  const fromLinkedIn = async () => {
+    if (!isTavilyConfigured() || (!wantsSize() && !wantsLinkedIn())) return;
+    const linkedin = await searchLinkedInCompany(input.name, input.website);
+    if (wantsLinkedIn()) {
+      facts.linkedin_url = companyLinkedInUrl(
+        [...linkedin, ...results],
+        input.name,
+        input.website,
+      );
+    }
+    if (wantsSize()) {
+      facts.size = await findCompanySize({
+        name: input.name,
+        website: input.website,
+        linkedin,
+        webSize: web.size,
+      });
+    }
+    if (!wantsSize() && !wantsLinkedIn()) return;
     try {
-      const { results } = await searchTavily({
+      const second = await searchTavily({
         query: `${input.name} ${host} company page followers employees`,
         maxResults: 10,
         includeDomains: ["linkedin.com"],
       });
-      if (wantsLinkedIn) {
+      if (wantsLinkedIn()) {
         facts.linkedin_url = companyLinkedInUrl(
-          results,
+          second.results,
           input.name,
           input.website,
         );
       }
-      if (wantsSize) {
-        facts.size = readLinkedInSize(results, input.name, host);
+      if (wantsSize()) {
+        facts.size = readLinkedInSize(second.results, input.name, host);
       }
     } catch (error) {
       console.error(
@@ -174,37 +206,25 @@ async function fillGaps(
         error instanceof Error ? error.name : "unknown_error",
       );
     }
-  }
+  };
 
-  if (facts.location !== null && facts.industry !== null) return;
-  try {
-    const response = await searchTavily({
+  const fromWeb = async () => {
+    if (facts.location !== null && facts.industry !== null) return;
+    const again = await readWeb({
+      name: input.name,
+      website: input.website,
+      host,
       query: `"${input.name}" ${host} headquarters industry about`,
-      maxResults: SEARCH_RESULTS,
     });
-    const results = trimResults(response.results);
-    if (results.length === 0) return;
-    const extraction = await generateJson({
-      schema: companyAutofillExtractionSchema,
-      instructions: COMPANY_AUTOFILL_INSTRUCTIONS,
-      prompt: buildCompanyAutofillPrompt({
-        companyName: input.name,
-        website: host,
-        location: null,
-        results,
-      }),
-    });
+    if (again.extraction === null) return;
     facts.location ??= groundLocation(
-      cleanAutoText(extraction.location, 200),
-      resultsCorpus(results),
+      cleanAutoText(again.extraction.location, 200),
+      resultsCorpus(again.results),
     );
-    facts.industry ??= cleanAutoText(extraction.industry ?? null, 100);
-  } catch (error) {
-    console.error(
-      "company second search failed:",
-      error instanceof Error ? error.name : "unknown_error",
-    );
-  }
+    facts.industry ??= cleanAutoText(again.extraction.industry ?? null, 100);
+  };
+
+  await Promise.all([fromLinkedIn(), fromWeb()]);
 }
 
 /** Researches an industry or LinkedIn page left blank on a hand-added company. */

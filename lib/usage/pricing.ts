@@ -69,7 +69,11 @@ export function usageCostUsd(entry: UsageEntry, at: Date): number {
       cost = count(entry.credits) * TAVILY_USD_PER_CREDIT;
       break;
     case "generect":
-      cost = entry.outcome === "ok" ? GENERECT_USD_PER_EMAIL : 0;
+      // A live company lookup costs two of the flat price, told as credits.
+      cost =
+        entry.outcome === "ok"
+          ? GENERECT_USD_PER_EMAIL * (count(entry.credits) || 1)
+          : 0;
       break;
     case "hunter":
       cost = 0;

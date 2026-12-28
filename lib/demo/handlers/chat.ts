@@ -4,6 +4,8 @@ import type { ChatResponse, ChatTurn } from "@/lib/chat/schema";
 import { buildChatSnapshot } from "../chat-source";
 import { demoError, demoJson, type DemoRoute } from "../router";
 import { getDemoState, updateDemoState } from "../store";
+import type { DemoChatResponse } from "../types";
+import { applyChatOps } from "./chat-ops";
 
 /** Keeps the answered question in the tab, as the app does in its database. */
 function saveExchange(
@@ -49,7 +51,19 @@ export const chatRoutes: DemoRoute[] = [
       const question = messages?.at(-1)?.content;
       if (!response.ok || question === undefined) return response;
 
-      const answered = (await response.json()) as ChatResponse;
+      const { ops = [], ...reply } =
+        (await response.json()) as DemoChatResponse;
+      const failed = await applyChatOps(ops);
+      const answered: ChatResponse =
+        failed === 0
+          ? reply
+          : {
+              ...reply,
+              actions: [
+                ...reply.actions,
+                "Some changes could not be applied in this tab",
+              ],
+            };
       if (!answered.answer) return demoJson(answered);
       return demoJson({
         ...answered,

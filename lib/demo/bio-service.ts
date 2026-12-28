@@ -52,28 +52,31 @@ async function publicEmail(
 
 export async function findDemoBio(input: DemoBioInput): Promise<DemoBio> {
   return metered(input.inviteId, async (_ask, charge) => {
-    const { bio } =
-      input.kind === "company"
-        ? await writeCompanyBio({
-            name: input.name,
-            domain: input.domain,
-            onModel: charge,
-          })
-        : await writePersonBio({
-            fullName: input.name,
-            company: input.company,
-            domain: input.domain,
-            onModel: charge,
-          });
-    // The writer reports a refused search as no result; say what it was.
-    if (bio === null && searchMeter.getStore()?.exhausted) {
-      throw new DemoFindError("demo_search_exhausted");
-    }
-    const email =
+    // The email is started first, so it gets the searches left before the bio.
+    const lookingUp = async (): Promise<string | null> =>
       input.findEmail && input.domain !== null
         ? ((await demoFinderEmail(input.name, input.domain)) ??
           (await publicEmail(input.name, input.domain)))
         : null;
+    const [email, { bio }] = await Promise.all([
+      lookingUp(),
+      input.kind === "company"
+        ? writeCompanyBio({
+            name: input.name,
+            domain: input.domain,
+            onModel: charge,
+          })
+        : writePersonBio({
+            fullName: input.name,
+            company: input.company,
+            domain: input.domain,
+            onModel: charge,
+          }),
+    ]);
+    // The writer reports a refused search as no result; say what it was.
+    if (bio === null && email === null && searchMeter.getStore()?.exhausted) {
+      throw new DemoFindError("demo_search_exhausted");
+    }
     return { bio, email };
   });
 }

@@ -3,11 +3,12 @@ import "server-only";
 import type { ToolSet } from "ai";
 
 import { generateWithTools, isDeepseekConfigured } from "@/lib/ai/deepseek";
-import { demoChatInstructions } from "@/lib/chat/prompts";
+import { chatActions, type ActionLog } from "@/lib/chat/actions";
+import { chatInstructions } from "@/lib/chat/prompts";
+import { guardAfterReplies } from "@/lib/chat/reply-guard";
 import { stripEmDashes } from "@/lib/chat/punctuation";
 import {
   CHAT_MAX_ANSWER_CHARS,
-  type ChatResponse,
   type ChatTurn,
 } from "@/lib/chat/schema";
 import { splitSuggestions } from "@/lib/chat/suggestions";
@@ -16,7 +17,11 @@ import { isBlockedQuestion, REFUSAL } from "@/lib/chat/safety";
 import { usageCostUsd } from "@/lib/usage/pricing";
 
 import { reserveBudget, settleBudget, type TokenCounts } from "./budget";
+import { demoActionStore } from "./chat-actions";
 import { snapshotSource, type ChatSnapshot } from "./chat-source";
+import { visitorSearchMeter } from "./find-service";
+import { searchMeter } from "./search-meter";
+import type { DemoChatOp, DemoChatResponse } from "./types";
 
 /**
  * One demo question, paid from a visitor's credit. The most it can cost is held
@@ -27,12 +32,12 @@ import { snapshotSource, type ChatSnapshot } from "./chat-source";
 /** The only model the ceiling below is priced for. */
 export const DEMO_MODEL = "deepseek-flash";
 
-export const MAX_STEPS = 4;
+export const MAX_STEPS = 6;
 export const MAX_OUTPUT_TOKENS = 1_200;
 /** Instructions plus messages of one step; a larger step is never sent. */
 export const MAX_INPUT_BYTES = 60_000;
 /** Allowance for the tool definitions; a test holds them under it. */
-export const TOOL_DEFINITION_BYTES = 8_000;
+export const TOOL_DEFINITION_BYTES = 12_000;
 /** All tool results of one question together. */
 export const TOOL_RESULT_BYTES = 24_000;
 /** Earlier turns beyond this are dropped. */
@@ -43,11 +48,11 @@ const PEAK = new Date("2026-01-05T02:00:00Z");
 
 /*
  * A token is at least one byte, so a step's input tokens are at most
- * 60,000 + 8,000 = 68,000. At the peak price of an uncached token:
- *   input  68,000 x $0.30/M = $0.02040
+ * 60,000 + 12,000 = 72,000. At the peak price of an uncached token:
+ *   input  72,000 x $0.30/M = $0.02160
  *   output  1,200 x $1.20/M = $0.00144
- *   one step                 = $0.02184
- *   4 steps                  = $0.08736 held per question.
+ *   one step                 = $0.02304
+ *   6 steps                  = $0.13824 held per question.
  */
 export const RESERVE_USD =
   MAX_STEPS *
@@ -74,22 +79,21 @@ export class DemoChatError extends Error {
   }
 }
 
-/** The read tools only: no changes and no web search. */
-export function demoTools(snapshot: ChatSnapshot, now?: Date): ToolSet {
-  const all = chatTools(snapshotSource(snapshot, now));
-  const tools: ToolSet = {
-    search_contacts: all.search_contacts,
-    search_companies: all.search_companies,
-    list_lists: all.list_lists,
-    get_queue: all.get_queue,
-    list_sequences: all.list_sequences,
-    list_replies: all.list_replies,
-    get_stats: all.get_stats,
-  };
+/**
+ * The app's own tools, reading the snapshot and recording each change for the
+ * tab. As in the app, nothing sends, and nothing changes after replies are read.
+ */
+export function demoTools(
+  snapshot: ChatSnapshot,
+  log: ActionLog = { actions: [] },
+  ops: DemoChatOp[] = [],
+  now?: Date,
+): ToolSet {
+  const read: ToolSet = chatTools(snapshotSource(snapshot, now));
 
   let used = 0;
-  return Object.fromEntries(
-    Object.entries(tools).map(([name, definition]) => {
+  const limited = Object.fromEntries(
+    Object.entries(read).map(([name, definition]) => {
       const execute = definition.execute!;
       return [
         name,
@@ -97,6 +101,10 @@ export function demoTools(snapshot: ChatSnapshot, now?: Date): ToolSet {
           ...definition,
           execute: async (...args: Parameters<typeof execute>) => {
             const result: unknown = await execute(...args);
+            // The search itself only says that it failed.
+            if (searchMeter.getStore()?.exhausted && name === "research_contact") {
+              return { error: "This demo's web searches are used up." };
+            }
             const size = Buffer.byteLength(JSON.stringify(result) ?? "");
             if (used + size > TOOL_RESULT_BYTES) {
               return { error: "Too much data. Narrow the search." };
@@ -108,6 +116,10 @@ export function demoTools(snapshot: ChatSnapshot, now?: Date): ToolSet {
       ];
     }),
   ) as ToolSet;
+  return guardAfterReplies(
+    limited,
+    chatActions(log, demoActionStore(snapshot, ops)),
+  );
 }
 
 /** The newest turns that fit, always including the question. */
@@ -127,7 +139,7 @@ export async function answerDemoChat(input: {
   messages: ChatTurn[];
   snapshot: ChatSnapshot;
   signal?: AbortSignal;
-}): Promise<ChatResponse> {
+}): Promise<DemoChatResponse> {
   if (!isDeepseekConfigured() || process.env.DEEPSEEK_MODEL !== DEMO_MODEL) {
     throw new DemoChatError("chat_unavailable");
   }
@@ -154,14 +166,18 @@ export async function answerDemoChat(input: {
   let cost = 0;
   let unknownCost = false;
 
-  // A failed call throws past the settlement, so its hold stays.
-  const answer = await generateWithTools({
-    instructions: demoChatInstructions({
+  const log: ActionLog = { actions: [] };
+  const ops: DemoChatOp[] = [];
+  const meter = visitorSearchMeter(input.inviteId);
+
+  const generate = () => generateWithTools({
+    instructions: chatInstructions({
       now: new Date(),
       timeZone: input.snapshot.timeZone,
+      demo: true,
     }),
     messages: trimTurns(input.messages),
-    tools: demoTools(input.snapshot),
+    tools: demoTools(input.snapshot, log, ops),
     maxSteps: MAX_STEPS,
     maxOutputTokens: MAX_OUTPUT_TOKENS,
     maxInputBytes: MAX_INPUT_BYTES,
@@ -187,6 +203,16 @@ export async function answerDemoChat(input: {
     },
   });
 
+  let answer: string;
+  try {
+    answer = await searchMeter.run(meter, generate);
+  } catch (error) {
+    // As in the app, changes already made are still reported. The hold stays.
+    if (log.actions.length === 0) throw error;
+    unknownCost = true;
+    answer = "I stopped before finishing. What was done is listed below.";
+  }
+
   if (!unknownCost) {
     try {
       await settleBudget(reservation.charge_id, cost, tokens);
@@ -196,11 +222,14 @@ export async function answerDemoChat(input: {
     }
   }
 
-  const reply = splitSuggestions(answer, { readOnly: true });
+  const reply = splitSuggestions(answer);
 
   return {
     ...reply,
-    answer: stripEmDashes(reply.answer).trim().slice(0, CHAT_MAX_ANSWER_CHARS),
-    actions: [],
+    answer:
+      stripEmDashes(reply.answer).trim().slice(0, CHAT_MAX_ANSWER_CHARS) ||
+      "Done.",
+    actions: log.actions.map(stripEmDashes),
+    ...(ops.length > 0 ? { ops } : {}),
   };
 }

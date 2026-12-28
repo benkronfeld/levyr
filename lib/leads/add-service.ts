@@ -1,7 +1,6 @@
 import "server-only";
 
 import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
-import { emailDomain } from "@/lib/email/domain";
 import { fetchCompanyName } from "@/lib/companies/site-name-service";
 import { hasDisplayableEmail, lookupEmailCached } from "@/lib/finder/service";
 import {
@@ -35,7 +34,8 @@ import {
   trimResults,
   type TavilyResult,
 } from "@/lib/providers/tavily-format";
-import { generateLeadBio } from "@/lib/bio/service";
+import { employerDomain } from "@/lib/bio/service";
+import { websiteMatchesName } from "@/lib/companies/official-site";
 import { priorityFromJobTitle } from "@/lib/autofill/priority";
 import { prepareCompany } from "@/lib/companies/ensure";
 import { createLead } from "@/lib/supabase/leads";
@@ -43,6 +43,9 @@ import { withUsageFeature } from "@/lib/usage/context";
 import type { LeadRow } from "@/lib/leads/types";
 import { leadCreateSchema } from "@/lib/leads/schema";
 import type { ResolvedIdentifier } from "./auto-create";
+import { findEmployerEmail } from "./employer-email";
+import { draftBio, withBio } from "./person-bio";
+import { fillRole } from "./role";
 import { workEmail } from "./work-email";
 
 /** One search per add; enough breadth for the prompt without a large payload. */
@@ -121,14 +124,13 @@ async function finderEmail(input: {
   fullName: string;
   domain: string | null;
   company: string | null;
-  linkedinHandle?: string | null;
 }): Promise<string | null> {
   try {
     const lookup = await lookupEmailCached({
       fullName: input.fullName,
       domain: input.domain,
       company: input.company,
-      linkedinHandle: input.linkedinHandle ?? null,
+      linkedinHandle: null,
     });
 
     return hasDisplayableEmail(lookup) ? clean(lookup.email) : null;
@@ -230,15 +232,19 @@ async function fieldsFromLinkedInSearch(
     }
   }
 
-  const email =
-    options.email === false
-      ? null
-      : await finderEmail({
-          fullName,
-          domain: companyDomain,
-          company,
-          linkedinHandle: path.slug,
-        });
+  let email: string | null = null;
+  if (options.email !== false) {
+    const { lookup } = await findEmployerEmail({
+      fullName,
+      company,
+      knownDomain: companyDomain,
+      job_title: jobTitle,
+      location,
+    });
+    if (lookup !== null && hasDisplayableEmail(lookup)) {
+      email = clean(lookup.email);
+    }
+  }
 
   if (
     page === null &&
@@ -393,11 +399,21 @@ export async function fieldsFromDomain(
   domain: string,
   options: ResearchOptions = {},
 ): Promise<LeadFields> {
+  // The email matters most and needs only the name and domain, so it is asked
+  // for first, while the rest is researched.
+  const wantsEmail = options.email !== false;
+  const emailLookup = wantsEmail
+    ? finderEmail({ fullName, domain, company: null })
+    : Promise.resolve(null);
+
   const [siteCompany, results] = await Promise.all([
     siteCompanyName(domain),
     search(`"${fullName}" ${domain}`),
   ]);
 
+  // A homepage can name a slogan; only a name the domain spells is certain.
+  const spelled = (name: string | null) =>
+    name !== null && websiteMatchesName(name, domain) ? name : null;
   let company = siteCompany;
   let jobTitle: string | null = null;
   let location: string | null = null;
@@ -411,7 +427,7 @@ export async function fieldsFromDomain(
         instructions: LEAD_AUTOFILL_INSTRUCTIONS,
         prompt: buildLeadAutofillPrompt({
           fullName,
-          company: siteCompany,
+          company: spelled(siteCompany),
           results,
         }),
       });
@@ -428,7 +444,11 @@ export async function fieldsFromDomain(
       );
 
       // The domain's site is the stronger employer name when it answered.
-      company = company ?? grounded.company;
+      company =
+        spelled(siteCompany) ??
+        spelled(grounded.company) ??
+        siteCompany ??
+        grounded.company;
       jobTitle = grounded.job_title;
       location = grounded.location;
 
@@ -445,37 +465,40 @@ export async function fieldsFromDomain(
     }
   }
 
-  let email: string | null = null;
-
   // The first search often surfaces the profile, but not always. One
   // LinkedIn-only search fills that gap; an unknown employer cannot
   // disambiguate a namesake, so it is only attempted when the company is known.
-  if (linkedinUrl === null && company !== null) {
-    linkedinUrl = await findLinkedInProfileUrl({ fullName, company, domain });
+  // A numbered address is often a namesake's, so a plainer one is looked for.
+  if ((linkedinUrl === null || /\d/.test(linkedinUrl)) && company !== null) {
+    linkedinUrl =
+      (await findLinkedInProfileUrl({ fullName, company, domain })) ??
+      linkedinUrl;
   }
 
+  // The address at the supplied domain, the current employer's, comes first: a
+  // profile can carry an old employer's.
+  let email = await emailLookup;
+
   // The profile's own page is the best source for title and location when we
-  // found one. Its import also resolves the email by handle; a failed or empty
-  // refinement keeps the grounded general-search fields.
+  // found one. Its import also resolves a still-missing email; a failed or
+  // empty refinement keeps the grounded general-search fields.
   if (linkedinUrl !== null) {
     try {
       const refined = await importLeadFromLinkedIn(
         linkedinUrl,
         fullName,
-        options,
+        { ...options, email: wantsEmail && email === null },
       );
       resolvedName = clean(refined.full_name) ?? resolvedName;
       company = clean(refined.company) ?? company;
       jobTitle = clean(refined.job_title) ?? jobTitle;
       location = clean(refined.location) ?? location;
-      email = clean(refined.email);
+      email ??= clean(refined.email);
     } catch (error) {
       logFailure("LinkedIn refinement", error);
     }
   }
 
-  // The supplied domain is the exact employer domain, so it is the finder
-  // fallback when the profile did not supply an address.
   if (location === null) {
     location = await locationFromSearch({
       fullName: resolvedName,
@@ -484,17 +507,14 @@ export async function fieldsFromDomain(
     });
   }
 
-  // A profile can carry an old employer's address; try the current one first.
-  if (
-    options.email !== false &&
-    (email === null || emailDomain(email) !== domain)
-  ) {
+  // The profile may spell the name the way the address does.
+  if (wantsEmail && email === null && resolvedName !== fullName) {
     const current = await finderEmail({
       fullName: resolvedName,
       domain,
       company,
     });
-    email = current ?? email;
+    email = current;
   }
 
   return {
@@ -527,10 +547,11 @@ export async function addLeadFromIdentifier(input: {
 async function enrichAndCreateLead(
   input: Parameters<typeof addLeadFromIdentifier>[0],
 ): Promise<LeadRow> {
-  const fields =
+  const read =
     input.identifier.kind === "linkedin"
       ? await fieldsFromLinkedIn(input.identifier.url, input.full_name)
       : await fieldsFromDomain(input.full_name, input.identifier.domain);
+  const fields = await fillRole(read.full_name, read.company, read);
 
   // The enriched values run through the same create schema a manual write used,
   // so an odd vendor address or an over-length value becomes null instead of a
@@ -551,9 +572,14 @@ async function enrichAndCreateLead(
   }
 
   const { company, email, job_title, location } = parsed.data;
+  const domain =
+    input.identifier.kind === "domain" ? input.identifier.domain : null;
+  const bio = draftBio({
+    fullName: parsed.data.full_name,
+    company,
+    domain: domain ?? employerDomain(email),
+  });
   if (company) {
-    const domain =
-      input.identifier.kind === "domain" ? input.identifier.domain : null;
     const person = { email, job_title, location, domain };
     await prepareCompany(company, person);
     // Neither the identifier nor the profile gave one: look at the company.
@@ -573,16 +599,5 @@ async function enrichAndCreateLead(
     }
   }
 
-  return withBio(await createLead(parsed.data));
-}
-
-/** Writes the new person's bio before answering; a failure leaves it blank. */
-export async function withBio(lead: LeadRow): Promise<LeadRow> {
-  try {
-    const { bio } = await generateLeadBio(lead.id);
-    return bio === null ? lead : { ...lead, bio };
-  } catch (error) {
-    logFailure("bio", error);
-    return lead;
-  }
+  return withBio(await createLead(parsed.data), bio);
 }

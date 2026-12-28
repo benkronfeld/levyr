@@ -2,6 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
+vi.mock("@/lib/leads/employer-domain", () => ({
+  linkedInCompanyDomain: vi.fn(async () => null),
+}));
+vi.mock("@/lib/leads/work-email", () => ({
+  companyDomain: vi.fn(async () => null),
+}));
 vi.mock("@/lib/providers/tavily", () => ({
   isTavilyConfigured: vi.fn(),
   searchTavily: vi.fn(),
@@ -16,6 +22,7 @@ vi.mock("@/lib/leads/location-service", () => ({ findWebLocation: vi.fn() }));
 
 import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
 import { lookupEmailCached } from "@/lib/finder/service";
+import { linkedInCompanyDomain } from "@/lib/leads/employer-domain";
 import { findWebLocation } from "@/lib/leads/location-service";
 import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
 import { ProviderError } from "@/lib/providers/http";
@@ -28,9 +35,9 @@ import {
 
 const PROFILE_URL = "https://www.linkedin.com/in/jane-doe";
 
-/** The pasted profile page: a pipe headline the snippet cannot split. */
+/** The pasted profile page. */
 const PROFILE_PAGE: TavilyResult = {
-  title: "Jane Doe - Product Designer | AI Products",
+  title: "Jane Doe - Product Designer at Acme Corporation | LinkedIn",
   url: "https://il.linkedin.com/in/jane-doe",
   content:
     "Jane Doe is a Product Designer at Acme Corporation in Boston. Acme Corporation builds design tools.",
@@ -50,6 +57,7 @@ beforeEach(() => {
   vi.mocked(isDeepseekConfigured).mockReturnValue(false);
   vi.mocked(searchTavily).mockResolvedValue({ results: [NAMESAKE, PROFILE_PAGE] });
   vi.mocked(findWebLocation).mockResolvedValue(null);
+  vi.mocked(linkedInCompanyDomain).mockResolvedValue("acme.com");
 });
 
 describe("importLeadFromLinkedIn", () => {
@@ -131,12 +139,12 @@ describe("importLeadFromLinkedIn", () => {
     expect(findWebLocation).toHaveBeenCalledWith({
       fullName: "Jane Doe",
       company: "Acme Corporation",
-      email: "jane@acme.com",
+      email: null,
     });
     expect(result.location).toBe("Boston, MA");
   });
 
-  it("passes the LinkedIn handle to the finder", async () => {
+  it("asks the finder at the employer's LinkedIn domain, never by link", async () => {
     vi.mocked(lookupEmailCached).mockResolvedValue({
       email: "jane@acme.com",
       status: "valid",
@@ -145,11 +153,11 @@ describe("importLeadFromLinkedIn", () => {
 
     await importLeadFromLinkedIn(PROFILE_URL);
 
-    expect(lookupEmailCached).toHaveBeenCalledWith({
+    expect(linkedInCompanyDomain).toHaveBeenCalledWith("Acme Corporation");
+    expect(lookupEmailCached).toHaveBeenCalledExactlyOnceWith({
       fullName: "Jane Doe",
-      linkedinHandle: "jane-doe",
-      domain: null,
-      company: null,
+      domain: "acme.com",
+      company: "Acme Corporation",
     });
   });
 
@@ -165,7 +173,7 @@ describe("importLeadFromLinkedIn", () => {
     expect(generateJson).not.toHaveBeenCalled();
     expect(result).toMatchObject({
       full_name: "Jane Doe",
-      job_title: "Product Designer | AI Products",
+      job_title: "Product Designer",
     });
   });
 
@@ -184,12 +192,8 @@ describe("importLeadFromLinkedIn", () => {
     const result = await importLeadFromLinkedIn(PROFILE_URL, "Jane Doe");
 
     expect(result.full_name).toBe("Jane Doe");
-    expect(lookupEmailCached).toHaveBeenCalledWith({
-      fullName: "Jane Doe",
-      linkedinHandle: "jane-doe",
-      domain: null,
-      company: null,
-    });
+    // With no employer there is no domain to ask at.
+    expect(lookupEmailCached).not.toHaveBeenCalled();
   });
 
   it("prefers the grounded model extraction when it is available", async () => {
@@ -230,7 +234,7 @@ describe("importLeadFromLinkedIn", () => {
     expect(result.email).toBeNull();
   });
 
-  it("reads the employer and position the finder resolved when the page does not", async () => {
+  it("keeps the employer and takes a verified catch-all address", async () => {
     vi.mocked(lookupEmailCached).mockResolvedValue({
       email: "jane@acme.com",
       status: "accept_all",

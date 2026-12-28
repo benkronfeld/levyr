@@ -23,6 +23,16 @@ describe("guardAfterReplies", () => {
     expect(change).toHaveBeenCalledTimes(1);
   });
 
+  it("still allows changes when there were no replies", async () => {
+    const tools = guardAfterReplies(
+      { list_replies: stub(() => ({ total: 0, replies: [] })) },
+      { create_template: stub(() => "saved") },
+    );
+
+    await run(tools, "list_replies");
+    expect(await run(tools, "create_template")).toBe("saved");
+  });
+
   it("starts fresh for the next request", async () => {
     const tools = guardAfterReplies({}, { create_list: stub(() => "made") });
 

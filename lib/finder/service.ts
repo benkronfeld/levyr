@@ -68,12 +68,13 @@ export async function lookupEmailCached(
 
   if (cacheable) {
     const cached = await findFoundEmail(fullName, domain, provider.name);
-    if (cached !== null) return rawFromRow(cached);
+    // "Not found" is free to ask again, so only an address is reused.
+    if (cached !== null && cached.email !== null) return rawFromRow(cached);
   }
 
   const result: EmailFinderResult = await provider.find(input);
 
-  if (cacheable) {
+  if (cacheable && result.email !== null) {
     try {
       await insertFoundEmail({
         full_name: fullName,

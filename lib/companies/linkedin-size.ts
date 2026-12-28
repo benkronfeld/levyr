@@ -111,3 +111,38 @@ export function readLinkedInSize(
   }
   return sizes.size === 1 ? [...sizes][0]! : null;
 }
+
+const LEGAL_SUFFIX = /[\s,]+(inc|llc|ltd|plc|corp|corporation|gmbh)\.?$/i;
+
+/**
+ * The LinkedIn page of the company of this name, when no website is known to
+ * check it against: its address or its title is that name exactly. Two pages
+ * that only share the title give null.
+ */
+export function readNamedLinkedInPage(
+  results: readonly TavilyResult[],
+  name: string,
+): string | null {
+  const wanted = compact(name.replace(LEGAL_SUFFIX, ""));
+  if (wanted === "") return null;
+
+  const bySlug = new Set<string>();
+  const byTitle = new Set<string>();
+  for (const result of results) {
+    const slug = companySlug(result.url)?.toLowerCase();
+    if (slug === undefined) continue;
+    const title = result.title.split(/\s[|:-]\s|:\s/)[0] ?? "";
+    if (compact(slug) === wanted) bySlug.add(slug);
+    else if (compact(title.replace(LEGAL_SUFFIX, "")) === wanted) {
+      byTitle.add(slug);
+    }
+  }
+
+  const slugs = bySlug.size > 0 ? [...bySlug] : [...byTitle];
+  if (slugs.length !== 1) return null;
+  const page = parseLinkedInUrl(
+    `https://www.linkedin.com/company/${slugs[0]}`,
+    "company",
+  );
+  return page.kind === "company" ? page.url : null;
+}

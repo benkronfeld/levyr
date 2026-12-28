@@ -22,6 +22,7 @@ const bodySchema = z.strictObject({
   job_title: optional(200),
   location: optional(200),
   logo_only: z.boolean(),
+  own_website: z.boolean(),
   website: optional(500),
   existing_tags: z.array(z.string().max(MAX_TAG_NAME_LENGTH)).max(100),
 });
@@ -42,12 +43,13 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const { logo_only, existing_tags, ...fields } = parsed.data;
+    const { logo_only, own_website, existing_tags, ...fields } = parsed.data;
     return json(
       await findDemoCompany({
         ...fields,
         inviteId: await visitorId(visitorHash(request.headers)),
         logoOnly: logo_only,
+        ownWebsite: own_website,
         existingTags: existing_tags,
       }),
     );

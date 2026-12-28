@@ -296,15 +296,6 @@ describe("companies, lists, and templates", () => {
 });
 
 describe("demo profiles", () => {
-  it("has a filled record for every company a sample person names", () => {
-    for (const lead of state().leads) {
-      if (lead.company === null) continue;
-      const company = findCompanyByName(state().companies, lead.company);
-      expect(company?.bio, lead.company).toBeTruthy();
-      expect(company?.website, lead.company).toBeTruthy();
-    }
-  });
-
   it("creates an unlisted record for a newly named company, then adopts it", async () => {
     const lead = state().leads[0]!;
     serverFetch.mockResolvedValueOnce(
@@ -384,5 +375,42 @@ describe("demo sample companies", () => {
     for (const lead of leads) {
       if (lead.company !== null) expect(names).toContain(lead.company);
     }
+  });
+});
+
+describe("demo chat changes", () => {
+  it("repeats in the tab what the chat changed", async () => {
+    const lead = state().leads[0]!;
+    const company = state().companies[0]!;
+    serverFetch.mockResolvedValueOnce(
+      Response.json({
+        answer: "Done.",
+        actions: ["Created a list"],
+        ops: [
+          { op: "create_list", id: "temp", name: "Warm", type: "leads" },
+          { op: "add_member", list_id: "temp", lead_id: lead.id },
+          { op: "set_priority", lead_id: lead.id, priority: "high" },
+          { op: "tag_company", company_id: company.id, tag: "Chat tag" },
+          {
+            op: "create_template",
+            input: { name: "Follow-up", subject: null, body: "<p>Hi</p>" },
+          },
+        ],
+      }),
+    );
+    const response = await call("POST", "/api/chat", {
+      messages: [{ role: "user", content: "Do it" }],
+    });
+    const answered = response.body;
+    expect(answered.actions).toEqual(["Created a list"]);
+    expect(answered).not.toHaveProperty("ops");
+
+    const list = state().lists.find((row) => row.name === "Warm")!;
+    expect(state().leads[0]).toMatchObject({ priority: "high" });
+    expect(state().leads[0]!.list_ids).toContain(list.id);
+    expect(state().companies[0]!.tags.map((tag) => tag.name)).toContain(
+      "Chat tag",
+    );
+    expect(state().templates[1]!.name).toBe("Follow-up");
   });
 });

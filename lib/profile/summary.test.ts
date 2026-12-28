@@ -5,8 +5,8 @@ import { acceptSummary, fallbackSummary } from "./summary";
 describe("fallbackSummary", () => {
   it("takes the subject's first words without reply prefixes", () => {
     expect(fallbackSummary("Re: Fwd: Quick question")).toBe("Quick question");
-    expect(fallbackSummary("one two three four five six seven")).toBe(
-      "one two three four five six",
+    expect(fallbackSummary("one two three four five six seven eight")).toBe(
+      "one two three four five six seven",
     );
     expect(fallbackSummary(" ")).toBe("(no subject)");
   });

@@ -108,8 +108,26 @@ describe("splitFullName", () => {
   it("splits first and last names", () => {
     expect(splitFullName("Jane Doe")).toEqual({ first: "Jane", last: "Doe" });
     expect(splitFullName("Mary Jane Watson")).toEqual({
-      first: "Mary Jane",
+      first: "Mary",
+      middle: "Jane",
       last: "Watson",
+    });
+  });
+
+  it("drops titles, nicknames and credentials, and keeps surname particles", () => {
+    expect(splitFullName('Dr. Robert "Bob" Q. Smith Jr., PhD')).toEqual({
+      first: "Robert",
+      middle: "Q",
+      last: "Smith",
+    });
+    expect(splitFullName("Anna van der Berg")).toEqual({
+      first: "Anna",
+      last: "van der Berg",
+    });
+    expect(splitFullName("Doe, Jane")).toEqual({ first: "Jane", last: "Doe" });
+    expect(splitFullName("Jane Doe (she/her) MBA")).toEqual({
+      first: "Jane",
+      last: "Doe",
     });
   });
 

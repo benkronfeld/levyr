@@ -17,11 +17,7 @@ export const SUGGESTIONS_RULE = `- End every reply with a line holding only ${MA
 
 /** Requests the chat cannot carry out. */
 const IMPOSSIBLE =
-  /^(send|reply|respond|delete|remove|launch|resume|pause|connect|disconnect|unsubscribe|import)\b|\b(new|more) (leads|people)\b|\badd\b.*\blead\b/i;
-/** Changes, which the read-only demo cannot make either. */
-const CHANGES =
-  /^(add|save|create|update|edit|change|set|tag|untag|move|rename|mark|research|enroll)\b/i;
-
+  /^(send|reply|respond|delete|remove|launch|resume|pause|connect|disconnect|unsubscribe|import)\b|\b(new|more) (leads|people)\b|\badd\b.*\blead\b|\bas (un)?read\b/i;
 function cleanSuggestion(line: string): string {
   return stripEmDashes(line)
     .replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "")
@@ -35,10 +31,7 @@ function cleanSuggestion(line: string): string {
  * Separates the suggestion block from a model reply. `suggestions` holds only
  * the usable ones and is absent when there are none.
  */
-export function splitSuggestions(
-  reply: string,
-  options: { readOnly?: boolean } = {},
-): { answer: string; suggestions?: string[] } {
+export function splitSuggestions(reply: string): { answer: string; suggestions?: string[] } {
   const at = reply.lastIndexOf(MARKER);
   if (at === -1) {
     // A reply cut off by its length limit may end partway through the marker.
@@ -56,8 +49,7 @@ export function splitSuggestions(
           (line) =>
             line !== "" &&
             line.length <= CHAT_SUGGESTION_MAX_CHARS &&
-            !IMPOSSIBLE.test(line) &&
-            !(options.readOnly && CHANGES.test(line)),
+            !IMPOSSIBLE.test(line),
         ),
     ),
   ].slice(0, CHAT_SUGGESTION_COUNT);

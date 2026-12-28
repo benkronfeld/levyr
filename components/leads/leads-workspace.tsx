@@ -507,6 +507,7 @@ export function LeadsWorkspace({
             setAddOpen(false);
             router.refresh();
           }}
+          onNothingFound={() => router.refresh()}
         />
 
         <CsvImportDialog
