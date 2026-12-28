@@ -96,6 +96,8 @@ export function demoTools(
   const read: ToolSet = chatTools(snapshotSource(snapshot, now));
 
   let used = 0;
+  // One step can ask for many searches at once; the hold covers this many.
+  let researched = 0;
   const limited = Object.fromEntries(
     Object.entries(read).map(([name, definition]) => {
       const execute = definition.execute!;
@@ -104,6 +106,9 @@ export function demoTools(
         {
           ...definition,
           execute: async (...args: Parameters<typeof execute>) => {
+            if (name === "research_contact" && ++researched > MAX_STEPS) {
+              return { error: "That is the most research one question allows." };
+            }
             const result: unknown = await execute(...args);
             // The search itself only says that it failed.
             if (searchMeter.getStore()?.exhausted && name === "research_contact") {

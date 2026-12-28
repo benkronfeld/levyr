@@ -10,6 +10,7 @@ import {
 import type { CompanyRow } from "@/lib/companies/types";
 import { withRequestDeadline } from "@/lib/finder/deadline";
 import { lookupEmailCached } from "@/lib/finder/service";
+import { normalizeCompanyName } from "@/lib/profile/match";
 import { isDisplayableStatus } from "@/lib/finder/types";
 import {
   groundLeadExtraction,
@@ -233,9 +234,15 @@ async function resolveLeadEmail(
     }
 
     const stated: LeadPatch = {};
+    // A title at another employer would sit beside the company on the record.
+    const moved =
+      !!lead.company &&
+      !!person?.company &&
+      normalizeCompanyName(lead.company) !==
+        normalizeCompanyName(person.company);
     const facts = [
       ["company", person?.company],
-      ["job_title", person?.position],
+      ["job_title", moved ? null : person?.position],
       ["location", person?.location],
       ["linkedin_url", person?.linkedinUrl],
     ] as const;

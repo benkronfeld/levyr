@@ -314,9 +314,11 @@ async function complete(
   if (profile !== null) {
     try {
       const own = await fromProfile(fullName, profile);
+      // A page naming a former employer keeps its old title too.
+      const current = isSameEmployer(domain, found.company ?? "", own.company);
       result = {
-        company: own.company ?? found.company,
-        job_title: own.job_title ?? found.job_title,
+        company: found.company ?? own.company,
+        job_title: (current ? own.job_title : null) ?? found.job_title,
         location: own.location ?? found.location,
         linkedin_url: profile,
       };
@@ -412,9 +414,11 @@ export async function findDemoLead(input: {
         return {
           ...found,
           company,
-          job_title: isSameEmployer(domain, company, found.company)
-            ? found.job_title
-            : (person?.position ?? null),
+          job_title:
+            person?.position ??
+            (isSameEmployer(domain, company, found.company)
+              ? found.job_title
+              : null),
         };
       };
       const completed = await complete(

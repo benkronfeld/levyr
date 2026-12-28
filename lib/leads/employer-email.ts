@@ -6,6 +6,8 @@ import {
   type EmailLookup,
 } from "@/lib/finder/service";
 import { parseLinkedInUrl } from "@/lib/import/linkedin";
+import { websiteMatchesName } from "@/lib/companies/official-site";
+import { normalizeCompanyName } from "@/lib/profile/match";
 import { ProviderError } from "@/lib/providers/http";
 
 import { linkedInCompanyDomain } from "./employer-domain";
@@ -37,14 +39,16 @@ export async function findEmployerEmail(input: {
   job_title?: string | null;
   location?: string | null;
 }): Promise<EmployerEmail> {
-  const { fullName, company } = input;
+  const { fullName } = input;
+  // Replaced when the finder says the person now works somewhere else.
+  let { company, knownDomain } = input;
   const person = {
     email: null,
     job_title: input.job_title ?? null,
     location: input.location ?? null,
   };
   const sources = [
-    async () => input.knownDomain ?? null,
+    async () => knownDomain ?? null,
     async () => (company ? savedDomain(company) : null),
     async () => (company ? linkedInCompanyDomain(company) : null),
     async () => (company ? companyDomain(company, person) : null),
@@ -64,6 +68,20 @@ export async function findEmployerEmail(input: {
       if (hasDisplayableEmail(profile)) return answer;
       // The finder has searched this domain for them already.
       if (profile.domain) asked.add(profile.domain);
+      // A former employer's address is never looked for.
+      if (profile.company) {
+        if (company && !isSameName(company, profile.company)) {
+          company = profile.company;
+          knownDomain = null;
+        }
+      } else if (
+        profile.domain &&
+        company &&
+        !websiteMatchesName(company, profile.domain)
+      ) {
+        // They may have moved, and the new employer is not named.
+        return answer;
+      }
     } catch (error) {
       logFailure(answer, error);
     }
@@ -81,6 +99,10 @@ export async function findEmployerEmail(input: {
     }
   }
   return answer;
+}
+
+function isSameName(a: string, b: string): boolean {
+  return normalizeCompanyName(a) === normalizeCompanyName(b);
 }
 
 function isProfile(url: string): boolean {
