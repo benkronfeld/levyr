@@ -42,6 +42,7 @@ export function unsavedCompany(name: string, email: string | null): CompanyRow {
     industry: null,
     size: null,
     linkedin_url: null,
+    priority: null,
     created_at: "",
     logo_url: null,
     bio: null,

@@ -14,11 +14,13 @@ import type {
 
 export const MONTHLY_BUDGET_USD = 49;
 
-export const PROVIDER_LABELS: Record<UsageProvider, string> = {
+/** Retired providers keep their stored rows but stay off the Usage page. */
+type ShownProvider = Exclude<UsageProvider, "generect">;
+
+export const PROVIDER_LABELS: Record<ShownProvider, string> = {
   deepseek: "DeepSeek",
   tavily: "Tavily",
   wondev: "won.dev",
-  generect: "Generect",
   hunter: "Hunter",
 };
 
@@ -36,7 +38,7 @@ export interface UsageTotals {
 }
 
 export interface ProviderUsage extends UsageTotals {
-  provider: UsageProvider;
+  provider: ShownProvider;
   label: string;
 }
 
@@ -124,15 +126,15 @@ export function buildUsageReport(input: {
   const { today } = input;
   const currentMonth = monthStart(today);
   const monthRows = input.monthRows.filter(
-    (row) => row.bucket === currentMonth,
+    (row) => row.bucket === currentMonth && row.provider !== "generect",
   );
   const total = sumRows(monthRows);
 
-  const providers = (Object.keys(PROVIDER_LABELS) as UsageProvider[])
-    // Retired or dormant providers only show when they have rows.
+  const providers = (Object.keys(PROVIDER_LABELS) as ShownProvider[])
+    // A dormant provider only shows when it has rows.
     .filter(
       (provider) =>
-        (provider !== "hunter" && provider !== "generect") ||
+        provider !== "hunter" ||
         monthRows.some((row) => row.provider === provider),
     )
     .map((provider) => ({

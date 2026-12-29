@@ -1,5 +1,5 @@
 /**
- * Alex's saved Dashboard chats. The answers are written by hand and must agree
+ * Seymour's saved Dashboard chats. The answers are written by hand and must agree
  * with the other fixtures.
  */
 
@@ -16,7 +16,7 @@ const CHATS: [question: string, answer: string][][] = [
     ],
     [
       "Draft an answer to Theo",
-      "Subject: Re: CS student interested in Hex\n\nHi Theo,\n\nThanks for getting back to me. My resume is attached. I could do Tuesday or Thursday after 2pm Eastern, and I am happy to work around your schedule.\n\nI would love to hear how your team splits design and front-end work.\n\nThanks,\nBen",
+      "Subject: Re: CS student interested in Hex\n\nHi Theo,\n\nThanks for getting back to me. My resume is attached. I could do Tuesday or Thursday after 2pm Eastern, and I am happy to work around your schedule.\n\nI would love to hear how your team splits design and front-end work.\n\nThanks,\nSeymour",
     ],
   ],
   [
@@ -27,14 +27,14 @@ const CHATS: [question: string, answer: string][][] = [
   ],
   [
     [
-      "Suggest five potential mentors",
+      "Suggest five mentors from my contacts",
       "From your saved contacts:\n\n1. Adam Whitfield, Vercel: a software engineer and Lehigh alum.\n2. Ruth Abernathy, career coach in Bethlehem: helps students land first engineering internships.\n3. Grace Tran, Notion: a recent Lehigh graduate who ran the same search.\n4. Clara Jensen, Notion: advises students on choosing a first internship.\n5. Daniel Reyes, Warp: reviews student resumes.",
     ],
   ],
   [
     [
       "Draft a follow-up email to Maya Okafor",
-      "Subject: Re: CS student interested in Ramp\n\nHi Maya,\n\nFollowing up on my note. Since then I added calendar export to my course scheduling app, which was the most requested feature.\n\nIf it would help, I can send a short demo. A pointer to the right person would help too.\n\nThanks,\nBen",
+      "Subject: Re: CS student interested in Ramp\n\nHi Maya,\n\nFollowing up on my note. Since then I added calendar export to my course scheduling app, which was the most requested feature.\n\nIf it would help, I can send a short demo. A pointer to the right person would help too.\n\nThanks,\nSeymour",
     ],
   ],
   [

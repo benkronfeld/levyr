@@ -4,6 +4,8 @@
  * a raw snake_case code to the user.
  */
 
+import { FIND_TIMED_OUT } from "@/lib/progress/stages";
+
 const COPY: Record<string, string> = {
   invalid_request: "Check the form and try again.",
   invalid_list: "That list is no longer available.",
@@ -14,6 +16,7 @@ const COPY: Record<string, string> = {
   member_not_found: "That record no longer exists.",
   lead_not_found: "That lead no longer exists.",
   company_not_found: "That company no longer exists.",
+  duplicate_company: "That company is already in this list.",
   tag_not_found: "That tag no longer exists.",
   template_not_found: "That template no longer exists.",
   mailbox_not_found: "That mailbox no longer exists.",
@@ -57,6 +60,7 @@ const COPY: Record<string, string> = {
   finder_failed: "The email lookup failed. Try again.",
   not_linkedin_url: "Paste a linkedin.com URL.",
   wrong_url_kind: "That is the wrong kind of LinkedIn URL.",
+  find_timed_out: FIND_TIMED_OUT,
   import_unavailable:
     "The import is unavailable right now. Try again in a minute.",
   import_no_results: "No public details were found for that URL.",

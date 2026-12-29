@@ -94,7 +94,7 @@ function addAssistant(data: OutreachData, messageId: string): void {
 export function outreachFixtures(
   now: Date,
   network: NetworkData,
-  settings: SettingsData,
+  settings: Pick<SettingsData, "mailboxes" | "settings">,
 ): OutreachData {
   const data: OutreachData = {
     sequences: [],
@@ -105,6 +105,7 @@ export function outreachFixtures(
     events: [],
     threads: [],
     threadReads: {},
+    threadHidden: {},
   };
 
   const timezone = settings.settings.timezone;

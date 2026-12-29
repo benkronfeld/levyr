@@ -78,6 +78,7 @@ function company(overrides: Partial<CompanyRow> = {}): CompanyRow {
     size: "10-50",
     created_at: "2026-11-23T12:00:00.000Z",
     bio: null,
+    priority: null,
     logo_url: null,
     tags: [],
     list_ids: [],

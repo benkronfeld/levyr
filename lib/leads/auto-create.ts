@@ -66,15 +66,43 @@ export function classifyIdentifier(raw: string): IdentifierClassification {
     : { kind: "domain", domain };
 }
 
-/** The POST /api/leads body: a name, one identifier, and at least one list. */
-export const leadAutoCreateSchema = z.object({
-  full_name: fullNameSchema,
-  identifier: z
-    .string()
-    .trim()
-    .min(1, "Enter a company domain or LinkedIn URL.")
-    .max(500, "The identifier must be 500 characters or fewer."),
-  list_ids: listIdsSchema,
-});
+const optionalIdentifier = z
+  .string()
+  .trim()
+  .max(500, "Must be 500 characters or fewer.")
+  .nullish();
+
+/**
+ * The POST /api/leads body: a name, a company domain or a LinkedIn profile URL
+ * (or both), and at least one list.
+ */
+export const leadAutoCreateSchema = z
+  .object({
+    full_name: fullNameSchema,
+    domain: optionalIdentifier,
+    linkedin_url: optionalIdentifier,
+    list_ids: listIdsSchema,
+  })
+  .transform((input, context) => {
+    const reject = (path: string, message: string) =>
+      context.addIssue({ code: "custom", path: [path], message });
+    let domain: string | null = null;
+    let linkedin_url: string | null = null;
+    if (input.domain) {
+      const read = classifyIdentifier(input.domain);
+      if (read.kind === "domain") domain = read.domain;
+      else reject("domain", "Enter a company domain like acme.com.");
+    }
+    if (input.linkedin_url) {
+      const read = classifyIdentifier(input.linkedin_url);
+      if (read.kind === "linkedin") linkedin_url = read.url;
+      else reject("linkedin_url", "Paste a LinkedIn profile URL.");
+    }
+    if (!input.domain && !input.linkedin_url) {
+      // Its own path: the message belongs to both boxes.
+      reject("identifiers", "Enter a company domain or a LinkedIn URL.");
+    }
+    return { ...input, domain, linkedin_url };
+  });
 
 export type LeadAutoCreateInput = z.infer<typeof leadAutoCreateSchema>;

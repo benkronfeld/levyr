@@ -38,7 +38,7 @@ const network: NetworkData = {
   templates: [],
 };
 
-const settings: SettingsData = {
+const settings: Pick<SettingsData, "mailboxes" | "settings"> = {
   mailboxes: [
     {
       id: id(800),

@@ -851,4 +851,16 @@ export const outreachRoutes: DemoRoute[] = [
     });
   }),
   route("POST", `${THREAD}/reply`, reply),
+  route("POST", `${THREAD}/unread`, ({ params }) => {
+    updateDemoState((state) => {
+      state.threadReads[params.threadId] = new Date(0).toISOString();
+    });
+    return demoJson({ count: demoUnreadCount(getDemoState()) });
+  }),
+  route("DELETE", THREAD, ({ params }) => {
+    updateDemoState((state) => {
+      state.threadHidden[params.threadId] = new Date().toISOString();
+    });
+    return demoJson({ count: demoUnreadCount(getDemoState()) });
+  }),
 ];

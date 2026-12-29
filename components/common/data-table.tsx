@@ -158,10 +158,6 @@ interface DataTableProps<TData> {
   pageSize: number;
   total: number;
   onPageChange: (page: number) => void;
-  /** Applies a new page size from the footer picker. */
-  onPageSizeChange: (pageSize: number) => void;
-  /** Replaces the footer picker's shared sizes. */
-  pageSizeOptions?: readonly number[];
   emptyMessage: string;
   getRowId?: (row: TData) => string;
   /** When present, a leading checkbox column selects rows on this page. */
@@ -188,8 +184,6 @@ export function DataTable<TData>({
   pageSize,
   total,
   onPageChange,
-  onPageSizeChange,
-  pageSizeOptions,
   emptyMessage,
   getRowId,
   selection,
@@ -373,10 +367,7 @@ export function DataTable<TData>({
       <TablePagination
         page={currentPage}
         pageCount={pageCount}
-        pageSize={pageSize}
         onPageChange={onPageChange}
-        onPageSizeChange={onPageSizeChange}
-        pageSizeOptions={pageSizeOptions}
       />
     </div>
   );

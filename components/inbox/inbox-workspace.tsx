@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { EmptyState } from "@/components/common/empty-state";
 import { useInboxUnread } from "@/components/app-shell/inbox-unread";
 import { SequenceFilter } from "@/components/sequences/sequence-filter";
@@ -26,6 +27,7 @@ import type {
 } from "@/lib/inbox/types";
 
 import { ReplyComposer, type SentReplyBody } from "./reply-composer";
+import { displayName } from "./format";
 import { ReplyList } from "./reply-list";
 import { ThreadView } from "./thread-view";
 
@@ -167,7 +169,7 @@ function stripReplyPrefix(subject: string): string {
 }
 
 export function InboxWorkspace({
-  replies,
+  replies: allReplies,
   sequences,
   activeSequenceId,
   referenceNow,
@@ -187,6 +189,22 @@ export function InboxWorkspace({
     ReadonlyMap<string, number>
   >(() => new Map());
   const { setCount: setUnreadCount } = useInboxUnread();
+  const [unreadThreadIds, setUnreadThreadIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  // Delete time per thread; a later reply shows the conversation again.
+  const [deletedAt, setDeletedAt] = useState<ReadonlyMap<string, number>>(
+    () => new Map(),
+  );
+  const [pendingDelete, setPendingDelete] = useState<InboxReplyRow | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  // A thread just marked unread must not be re-read by a refetch of it.
+  const keepUnreadRef = useRef<string | null>(null);
+  const replies = allReplies.filter((reply) => {
+    const cutoff = deletedAt.get(reply.threadId);
+    return cutoff === undefined || Date.parse(reply.occurredAt) > cutoff;
+  });
   // The last successfully loaded view, so a failed refetch of the thread on
   // screen keeps it (and the composer's draft/token) mounted.
   const readyViewRef = useRef<{ threadId: string; view: ThreadViewData } | null>(
@@ -238,6 +256,13 @@ export function InboxWorkspace({
           return next;
         });
       };
+
+      setUnreadThreadIds((current) => {
+        if (!current.has(threadId)) return current;
+        const next = new Set(current);
+        next.delete(threadId);
+        return next;
+      });
 
       // Provisional cutoff from the thread's newest event time (the server
       // clock the unread rule uses), replaced below by the server's read_at.
@@ -324,7 +349,9 @@ export function InboxWorkspace({
         readyViewRef.current = { threadId: selectedThreadId, view };
         setRefreshError(null);
         setResult({ threadId: selectedThreadId, status: "ready", view });
-        markThreadRead(selectedThreadId, newestReplyMs);
+        if (keepUnreadRef.current !== selectedThreadId) {
+          markThreadRead(selectedThreadId, newestReplyMs);
+        }
       } catch {
         if (cancelled || controller.signal.aborted) return;
         fail(GENERIC_ERROR);
@@ -410,6 +437,60 @@ export function InboxWorkspace({
     [],
   );
 
+  // Sends a list action and applies the badge count it returns.
+  const changeThread = useCallback(
+    async (path: string, method: "POST" | "DELETE") => {
+      setActionError(null);
+      try {
+        const response = await fetch(`/api/inbox/threads/${path}`, {
+          method,
+          headers: { Accept: "application/json" },
+        });
+        if (!response.ok) {
+          setActionError(await friendlyApiErrorResponse(response));
+          return false;
+        }
+        const value: unknown = await response.json();
+        if (isRecord(value) && typeof value.count === "number") {
+          setUnreadCount(value.count);
+        }
+        return true;
+      } catch {
+        setActionError(GENERIC_ERROR);
+        return false;
+      }
+    },
+    [setUnreadCount],
+  );
+
+  async function handleMarkUnread(threadId: string) {
+    keepUnreadRef.current = threadId;
+    if (!(await changeThread(`${encodeURIComponent(threadId)}/unread`, "POST"))) {
+      return;
+    }
+    setUnreadThreadIds((current) => new Set(current).add(threadId));
+  }
+
+  async function handleDelete(reply: InboxReplyRow) {
+    setDeleting(true);
+    if (await changeThread(encodeURIComponent(reply.threadId), "DELETE")) {
+      const cutoff = Date.parse(reply.occurredAt);
+      setDeletedAt((current) => new Map(current).set(reply.threadId, cutoff));
+    }
+    setDeleting(false);
+    setPendingDelete(null);
+  }
+
+  // Opening a row reads it, including the one already on screen.
+  function handleSelect(id: string) {
+    const threadId = replies.find((reply) => reply.id === id)?.threadId;
+    keepUnreadRef.current = null;
+    setPickedId(id);
+    if (threadId !== undefined && threadId === threadView?.threadId) {
+      markThreadRead(threadId, newestReplyMs);
+    }
+  }
+
   const recipientLabel =
     threadView?.recipient?.name ?? threadView?.recipient?.email ?? null;
 
@@ -426,6 +507,30 @@ export function InboxWorkspace({
         </div>
       </div>
 
+      {actionError !== null ? (
+        <div
+          role="alert"
+          className="rounded-md border border-red-500/30 bg-red-500/15 px-3 py-2 text-sm text-red-300"
+        >
+          {actionError}
+        </div>
+      ) : null}
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setPendingDelete(null);
+        }}
+        title="Delete this conversation?"
+        description={`It leaves this Inbox but stays in Gmail. A new reply from ${pendingDelete === null ? "them" : displayName(pendingDelete)} brings it back.`}
+        confirmLabel="Delete"
+        destructive
+        pending={deleting}
+        onConfirm={() => {
+          if (pendingDelete !== null) void handleDelete(pendingDelete);
+        }}
+      />
+
       {replies.length === 0 ? (
         <EmptyState title="No replies yet" />
       ) : (
@@ -433,7 +538,10 @@ export function InboxWorkspace({
           <ReplyList
             replies={replies}
             selectedId={selectedId}
-            onSelect={setPickedId}
+            onSelect={handleSelect}
+            unreadThreadIds={unreadThreadIds}
+            onMarkUnread={(threadId) => void handleMarkUnread(threadId)}
+            onDelete={setPendingDelete}
             referenceNow={referenceNow}
             timeZone={timeZone}
             readThreadCutoffs={readThreadCutoffs}

@@ -4,7 +4,6 @@ import {
   useCallback,
   useMemo,
   useState,
-  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import Link from "next/link";
@@ -16,17 +15,7 @@ import { DataTable } from "@/components/common/data-table";
 import { sequenceColumns } from "@/components/sequences/sequence-columns";
 import { Button } from "@/components/ui/button";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
-import {
-  DEFAULT_SEQUENCE_PAGE_SIZE,
-  SEQUENCE_PAGE_SIZE_OPTIONS,
-  parseSequencePageSizeOption,
-} from "@/lib/pagination";
-import {
-  getPageSizeServerSnapshot,
-  getSequencePageSizeSnapshot,
-  rememberSequencePageSize,
-  subscribeToPageSize,
-} from "@/lib/pagination-preference-client";
+import { SEQUENCE_PAGE_SIZE } from "@/lib/pagination";
 import { deleteSequenceDescription } from "@/lib/sequences/delete";
 import type { SequenceListRow } from "@/lib/sequences/types";
 
@@ -50,30 +39,15 @@ export function SequencesWorkspace({
   const [deletePending, setDeletePending] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  // This table has its own size cookie, read without a remount or an effect.
-  const rememberedPageSize = useSyncExternalStore(
-    subscribeToPageSize,
-    getSequencePageSizeSnapshot,
-    getPageSizeServerSnapshot,
-  );
-  const pageSize = rememberedPageSize ?? DEFAULT_SEQUENCE_PAGE_SIZE;
-
   const total = sequences.length;
-  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const pageCount = Math.max(1, Math.ceil(total / SEQUENCE_PAGE_SIZE));
   // Deleting the last row of the final page leaves `page` past the end; clamp
   // the rendered page instead of trying to keep the state in lockstep.
   const safePage = Math.min(page, pageCount);
   const visibleRows = useMemo(
-    () => sequences.slice((safePage - 1) * pageSize, safePage * pageSize),
-    [sequences, safePage, pageSize],
+    () => sequences.slice((safePage - 1) * SEQUENCE_PAGE_SIZE, safePage * SEQUENCE_PAGE_SIZE),
+    [sequences, safePage],
   );
-
-  function handlePageSizeChange(next: number) {
-    const size = parseSequencePageSizeOption(next);
-    if (size === null) return;
-    rememberSequencePageSize(size);
-    setPage(1);
-  }
 
   const handleTogglePause = useCallback(
     async (sequence: SequenceListRow) => {
@@ -177,11 +151,9 @@ export function SequencesWorkspace({
         columns={columns}
         data={visibleRows}
         page={safePage}
-        pageSize={pageSize}
+        pageSize={SEQUENCE_PAGE_SIZE}
         total={total}
         onPageChange={setPage}
-        onPageSizeChange={handlePageSizeChange}
-        pageSizeOptions={SEQUENCE_PAGE_SIZE_OPTIONS}
         emptyMessage="No signals yet."
         getRowId={(row) => row.id}
       />

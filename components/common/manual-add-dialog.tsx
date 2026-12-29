@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { friendlyApiErrorPayload } from "@/lib/api/error-copy";
 import { sanitizeInput } from "@/lib/leads/format-input";
-import { leadCreateSchema } from "@/lib/leads/schema";
+import { leadManualSchema } from "@/lib/leads/schema";
 import { companyManualSchema } from "@/lib/companies/schema";
 
 interface Field {
@@ -31,12 +31,24 @@ interface Field {
   wide?: boolean;
 }
 
+const PRIORITY_FIELD: Field = {
+  key: "priority",
+  label: "Priority",
+  maxLength: 6,
+  options: [
+    { value: "low", label: "Low" },
+    { value: "medium", label: "Medium" },
+    { value: "high", label: "High" },
+  ],
+  wide: true,
+};
+
 const FORMS = {
   leads: {
     title: "Add contact",
     url: "/api/leads/manual",
-    schema: leadCreateSchema,
-    required: "full_name",
+    schema: leadManualSchema,
+    required: ["full_name", "company"],
     fields: [
       { key: "full_name", label: "Full name", maxLength: 200, wide: true },
       { key: "email", label: "Email", maxLength: 320, inputMode: "email" },
@@ -61,24 +73,14 @@ const FORMS = {
         maxLength: 500,
         placeholder: "linkedin.com/in/name",
       },
-      {
-        key: "priority",
-        label: "Priority",
-        maxLength: 6,
-        options: [
-          { value: "low", label: "Low" },
-          { value: "medium", label: "Medium" },
-          { value: "high", label: "High" },
-        ],
-        wide: true,
-      },
+      PRIORITY_FIELD,
     ] satisfies Field[] as Field[],
   },
   companies: {
     title: "Add company",
     url: "/api/companies/manual",
     schema: companyManualSchema,
-    required: "name",
+    required: ["name"],
     fields: [
       { key: "name", label: "Company name", maxLength: 200, wide: true },
       {
@@ -103,6 +105,7 @@ const FORMS = {
         placeholder: "linkedin.com/company/name",
         wide: true,
       },
+      PRIORITY_FIELD,
       {
         key: "tags",
         label: "Tags",
@@ -213,24 +216,19 @@ export function ManualAddDialog({
         return;
       }
       const created: unknown = await response.json().catch(() => null);
-      const notice = (created as { notice?: unknown } | null)?.notice;
       const phone = "phone" in parsed.data ? parsed.data.phone : null;
       // The contact exists from here on, so a failed check or write of the
       // number is reported as such and never as a failed add.
-      const problems = typeof notice === "string" ? [notice] : [];
       if (
         phone &&
         !(await ensurePhoneSaved(created, phone).catch(() => false))
       ) {
-        problems.push(
-          "The contact was added, but the phone number did not save. Close this and double-click the phone cell to add it.",
-        );
-      }
-      if (problems.length > 0) {
         setAdded(true);
         setPending(false);
         onAdded();
-        setFormError(problems.join(" "));
+        setFormError(
+          "The contact was added, but the phone number did not save. Close this and double-click the phone cell to add it.",
+        );
         return;
       }
       close();
@@ -351,7 +349,11 @@ export function ManualAddDialog({
             <Button
               type="submit"
               variant="brand"
-              disabled={pending || added || (values[form.required] ?? "").trim() === ""}
+              disabled={
+                pending ||
+                added ||
+                form.required.some((key) => (values[key] ?? "").trim() === "")
+              }
             >
               {pending ? <LoadingWord /> : form.title}
             </Button>

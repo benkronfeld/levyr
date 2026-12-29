@@ -2,23 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   MAX_TAG_NAME_LENGTH,
-  autoTags,
   diffTags,
   normalizeTagName,
   tagNameKey,
 } from "./tags";
-
-describe("autoTags", () => {
-  it("prefers the owner's tags and falls back to the industry", () => {
-    expect(autoTags(["fintech", "Made up"], ["Fintech"], "Payments")).toEqual([
-      "Fintech",
-    ]);
-    expect(autoTags(null, ["Fintech"], "Developer tools")).toEqual([
-      "Developer tools",
-    ]);
-    expect(autoTags(null, [], null)).toEqual([]);
-  });
-});
 
 describe("normalizeTagName", () => {
   it("trims and collapses internal whitespace", () => {

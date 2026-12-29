@@ -3,6 +3,7 @@
  * Client-safe: no server-only imports.
  */
 
+import type { LeadPriority } from "@/lib/leads/types";
 import type { PopupData } from "@/lib/profile/popup";
 import type { Tag } from "@/lib/tags/types";
 
@@ -16,6 +17,8 @@ export interface CompanyRow {
   industry: string | null;
   size: string | null;
   linkedin_url: string | null;
+  /** Set by hand only; null means unranked. */
+  priority: LeadPriority | null;
   created_at: string;
   /** Icon/logo URL discovered from the website; null means initials. */
   logo_url: string | null;

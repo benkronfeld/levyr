@@ -1,10 +1,12 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { isOwnerEmail } from "@/lib/auth/owner";
 import { safeNextPath } from "@/lib/auth/redirect";
 import { loginSchema, type LoginState } from "@/lib/auth/schema";
+import { SPLASH_COOKIE } from "@/lib/auth/splash";
 import { env } from "@/lib/env";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
@@ -55,6 +57,9 @@ export async function signIn(
     }
     return { error: GENERIC_ERROR };
   }
+
+  // Read by the app layout, and cleared by the loading screen itself.
+  (await cookies()).set(SPLASH_COOKIE, "1", { maxAge: 60, sameSite: "lax" });
 
   // `redirect` throws, so it must stay outside any try/catch.
   redirect(nextPath);

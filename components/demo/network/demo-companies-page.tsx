@@ -17,9 +17,9 @@ import {
 } from "@/lib/demo/handlers/network";
 import { useDemoState } from "@/lib/demo/store";
 import { resolveSelectedList } from "@/lib/lists/tree";
-import { resolvePageSize } from "@/lib/pagination";
+import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
 
-import { param, preferredPageSize } from "./query";
+import { param } from "./query";
 
 export function DemoCompaniesPage() {
   const state = useDemoState();
@@ -51,25 +51,19 @@ export function DemoCompaniesPage() {
   }
 
   const rawQ = param(params, "q")?.slice(0, 100);
-  const requestedPageSize = resolvePageSize(
-    param(params, "page_size"),
-    preferredPageSize(),
-  );
   const parsed = companyListQuerySchema.safeParse({
     list_id: selectedList.id,
     q: rawQ,
     page: param(params, "page"),
-    page_size: String(requestedPageSize),
   });
 
   const page = parsed.success ? parsed.data.page : 1;
-  const pageSize = parsed.success ? parsed.data.page_size : requestedPageSize;
   const q = parsed.success ? (parsed.data.q ?? "") : (rawQ ?? "");
   const data = companyPageView(state, {
     listId: selectedList.id,
     q,
     page,
-    pageSize,
+    pageSize: DEFAULT_PAGE_SIZE,
   });
 
   return (
@@ -82,7 +76,6 @@ export function DemoCompaniesPage() {
         data={{ ...data, popups: popupView(state, [], data.companies) }}
         allTags={tagsView(state)}
         q={q}
-        pageSize={pageSize}
       />
     </>
   );

@@ -4,9 +4,10 @@ import { emailWebsite, workDomains } from "@/lib/companies/email-website";
 import { findCompanyFacts } from "@/lib/companies/enrich";
 import { isCompanyName, searchWebsite } from "@/lib/companies/ensure";
 import { companyFromEmail } from "@/lib/companies/from-email";
+import type { CompanyIdentifier } from "@/lib/companies/find-schema";
 import { logoForSite } from "@/lib/companies/logo-lookup";
 import { pickOfficialSite } from "@/lib/companies/official-site";
-import { autoTags } from "@/lib/companies/tags";
+import { researchCompany } from "@/lib/companies/research";
 import type { CompanyLogo } from "@/lib/companies/types";
 import { searchTavily } from "@/lib/providers/tavily";
 
@@ -31,7 +32,8 @@ export interface DemoCompanyInput {
   ownWebsite: boolean;
   /** Its website, or the domain a contact was added by. */
   website: string | null;
-  existingTags: string[];
+  /** Set by Find company: the name is taken as typed and fully researched. */
+  identifier?: CompanyIdentifier | null;
 }
 
 async function logoFor(website: string | null): Promise<CompanyLogo> {
@@ -47,6 +49,21 @@ export async function findDemoCompany(
   // Every site the visitor's input makes the server fetch is counted first.
   const fromEmail = input.name === null && workDomains([input.email]).length > 0;
   const given = input.name;
+  const identifier = input.identifier ?? null;
+  if (given !== null && identifier !== null) {
+    return metered(input.inviteId, BUILD_HOLD_USD, async () => {
+      const research = await researchCompany({
+        name: given,
+        identifier,
+      });
+      if (research.website !== null) await takeDemoSearch();
+      return {
+        name: given,
+        ...research,
+        logo: await logoFor(research.website),
+      };
+    });
+  }
   if (given === null ? !fromEmail : !isCompanyName(given)) {
     return blankCompany(given);
   }
@@ -92,7 +109,7 @@ export async function findDemoCompany(
 
     await takeDemoSearch();
     const [facts, logo] = await Promise.all([
-      findCompanyFacts({ name, website, existingTags: input.existingTags }),
+      findCompanyFacts({ name, website }),
       logoFor(website),
     ]);
     return {
@@ -102,7 +119,6 @@ export async function findDemoCompany(
       industry: facts.industry,
       size: facts.size,
       linkedin_url: facts.linkedin_url,
-      tags: autoTags(facts.tags, input.existingTags, facts.industry),
       logo,
     };
   });

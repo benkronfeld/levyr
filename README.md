@@ -2,7 +2,7 @@
 
 A private, single-user outreach platform for finding emails, organizing leads, sending sequenced follow-ups, and tracking what works — built to replace a ~$49/month Hunter.io subscription.
 
-![Levyr logo](public/levyr-logo-vector-dark.png)
+![Levyr logo](public/levyr-wordmark-dark.png)
 
 ## Status: M1–M3 complete and production-verified — M4 verified on production for the non-send surface; M5 implemented and verified locally; M0 checks pending
 

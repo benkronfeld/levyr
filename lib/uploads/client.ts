@@ -81,6 +81,20 @@ async function readUploadError(response: Response): Promise<string> {
   return fieldMessage ?? body?.message ?? "Upload failed. Try again.";
 }
 
+/** Sends one file's bytes to the object a signed ticket names. */
+export async function uploadToTicket(
+  ticket: { bucket: string; path: string; token: string; content_type: string },
+  file: File,
+): Promise<void> {
+  const { error } = await storageClient()
+    .storage.from(ticket.bucket)
+    .uploadToSignedUrl(ticket.path, ticket.token, file, {
+      contentType: ticket.content_type,
+    });
+
+  if (error !== null) throw new UploadError("Upload failed. Try again.");
+}
+
 /**
  * Uploads one attachment: asks the owner-gated route for a signed URL, then
  * sends the bytes from the browser straight to Storage.
@@ -109,13 +123,7 @@ export async function uploadAttachment(file: File): Promise<UploadedAttachment> 
   const ticket = (await response.json().catch(() => null)) as UploadTicket | null;
   if (ticket === null) throw new UploadError("Upload failed. Try again.");
 
-  const { error } = await storageClient()
-    .storage.from(ticket.bucket)
-    .uploadToSignedUrl(ticket.path, ticket.token, file, {
-      contentType: ticket.content_type,
-    });
-
-  if (error !== null) throw new UploadError("Upload failed. Try again.");
+  await uploadToTicket(ticket, file);
 
   return {
     url: ticket.public_url,

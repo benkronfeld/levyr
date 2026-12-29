@@ -200,7 +200,7 @@ export function TemplateEditor({ mode, template }: TemplateEditorProps) {
                 setConfirmDelete(true);
               }}
               disabled={pending}
-              className="text-destructive hover:text-destructive"
+              className="text-destructive hover:text-red-300 focus-visible:text-red-300"
             >
               <Trash2Icon aria-hidden="true" />
               Delete

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 import { bannerMessages } from "@/lib/health/banner";
 import type { HealthReport } from "@/lib/health/types";
@@ -24,6 +25,7 @@ function isReport(value: unknown): value is HealthReport {
  */
 export function HealthBanner() {
   const [messages, setMessages] = useState<string[]>([]);
+  const pathname = usePathname();
 
   useEffect(() => {
     let cancelled = false;
@@ -65,7 +67,8 @@ export function HealthBanner() {
     };
   }, []);
 
-  if (messages.length === 0) return null;
+  // The Health page shows all of this itself.
+  if (messages.length === 0 || pathname === "/settings/health") return null;
 
   return (
     <div

@@ -1,20 +1,18 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  PAGE_SIZE_OPTIONS,
-  isPageSizeOption,
+  DEFAULT_PAGE_SIZE,
   pageRange,
   paginationSchema,
-  parsePageSizeOption,
-  resolvePageSize,
+  SEQUENCE_PAGE_SIZE,
   totalPages,
 } from "./pagination";
 
 describe("paginationSchema", () => {
-  it("defaults to page 1 and page_size 50", () => {
-    expect(paginationSchema.parse({})).toEqual({ page: 1, page_size: 50 });
+  it("defaults to page 1 and page_size 25", () => {
+    expect(paginationSchema.parse({})).toEqual({ page: 1, page_size: 25 });
     expect(paginationSchema.parse({ page: undefined, page_size: undefined })).toEqual(
-      { page: 1, page_size: 50 },
+      { page: 1, page_size: 25 },
     );
   });
 
@@ -51,34 +49,10 @@ describe("paginationSchema", () => {
   });
 });
 
-describe("page size options", () => {
-  it("offers 25, 50, and 100", () => {
-    expect(PAGE_SIZE_OPTIONS).toEqual([25, 50, 100]);
-  });
-
-  it("accepts only the offered sizes as a typed option", () => {
-    for (const size of PAGE_SIZE_OPTIONS) {
-      expect(isPageSizeOption(size)).toBe(true);
-    }
-    for (const value of [1, 24, 30, 101, 25.5, "25", null, undefined]) {
-      expect(isPageSizeOption(value)).toBe(false);
-    }
-  });
-
-  it("parses strings and numbers, rejecting anything else", () => {
-    expect(parsePageSizeOption("25")).toBe(25);
-    expect(parsePageSizeOption(100)).toBe(100);
-    expect(parsePageSizeOption("30")).toBeNull();
-    expect(parsePageSizeOption("")).toBeNull();
-    expect(parsePageSizeOption(null)).toBeNull();
-    expect(parsePageSizeOption(undefined)).toBeNull();
-  });
-
-  it("lets an explicit size win over the remembered preference", () => {
-    expect(resolvePageSize("25", 100)).toBe(25);
-    expect(resolvePageSize(50, 25)).toBe(50);
-    expect(resolvePageSize("30", 100)).toBe(100);
-    expect(resolvePageSize(undefined, 25)).toBe(25);
+describe("fixed page sizes", () => {
+  it("shows 25 rows per table and 10 signals", () => {
+    expect(DEFAULT_PAGE_SIZE).toBe(25);
+    expect(SEQUENCE_PAGE_SIZE).toBe(10);
   });
 });
 

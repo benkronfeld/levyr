@@ -109,6 +109,16 @@ export const leadCreateSchema = z.object({
   list_ids: listIdsSchema,
 });
 
+/** Add contact: a contact typed by hand always names a company. */
+export const leadManualSchema = leadCreateSchema.extend({
+  company: z
+    .string({ error: "Enter a company." })
+    .trim()
+    .min(1, "Enter a company.")
+    .max(200, "Must be 200 characters or fewer.")
+    .refine(singleLine, "Must be a single line."),
+});
+
 /** Every field optional; when `list_ids` is present it must stay non-empty. */
 export const leadUpdateSchema = z.object({
   full_name: fullNameSchema.optional(),
@@ -130,5 +140,6 @@ export const leadListQuerySchema = z
   .extend(paginationSchema.shape);
 
 export type LeadCreateInput = z.infer<typeof leadCreateSchema>;
+export type LeadManualInput = z.infer<typeof leadManualSchema>;
 export type LeadUpdateInput = z.infer<typeof leadUpdateSchema>;
 export type LeadListQueryInput = z.infer<typeof leadListQuerySchema>;

@@ -6,6 +6,7 @@ import type {
 } from "@/lib/companies/schema";
 import type { CompanyPage, CompanyRow } from "@/lib/companies/types";
 import { fetchCompanyLogoUrl } from "@/lib/companies/logo-service";
+import type { LeadPriority } from "@/lib/leads/types";
 import type { FolderColorName } from "@/lib/lists/folder-color";
 import {
   buildOrIlikeFilter,
@@ -22,7 +23,7 @@ import { getTag } from "@/lib/supabase/tags";
 import { compareTags, type Tag } from "@/lib/tags/types";
 
 const COMPANY_FIELDS =
-  "id,name,website,location,industry,size,linkedin_url,bio,logo_url,created_at," +
+  "id,name,website,location,industry,size,linkedin_url,priority,bio,logo_url,created_at," +
   "company_tags(tag_id,tags(id,name,color))";
 
 /** PostgREST caps a response at 1,000 rows; this read pages past it. */
@@ -47,6 +48,7 @@ interface CompanyRecord {
   industry: string | null;
   size: string | null;
   linkedin_url: string | null;
+  priority: LeadPriority | null;
   bio: string | null;
   logo_url: string | null;
   created_at: string;
@@ -79,6 +81,7 @@ function hydrateCompany(record: CompanyRecord, listIds: readonly string[]): Comp
     industry: record.industry,
     size: record.size,
     linkedin_url: record.linkedin_url,
+    priority: record.priority,
     bio: record.bio,
     logo_url: record.logo_url,
     created_at: record.created_at,
@@ -239,6 +242,7 @@ async function adoptUnlisted(
       size: input.size || (moved ? null : current.size),
       linkedin_url:
         input.linkedin_url || (moved ? null : current.linkedin_url),
+      priority: input.priority ?? current.priority,
       logo_url: logoUrl ?? (moved ? null : current.logo_url),
       created_at: new Date().toISOString(),
       ...(moved
@@ -366,6 +370,7 @@ export async function createCompany(
       industry: input.industry,
       size: input.size,
       linkedin_url: input.linkedin_url,
+      priority: input.priority ?? null,
       logo_url: logoUrl,
     })
     .select("id")
@@ -417,12 +422,14 @@ export async function updateCompany(
     size?: string | null;
     linkedin_url?: string | null;
     logo_url?: string | null;
+    priority?: LeadPriority | null;
   } = {};
 
   if (input.name !== undefined) updates.name = input.name;
   if (input.location !== undefined) updates.location = input.location;
   if (input.industry !== undefined) updates.industry = input.industry;
   if (input.size !== undefined) updates.size = input.size;
+  if (input.priority !== undefined) updates.priority = input.priority;
   if (input.linkedin_url !== undefined) {
     updates.linkedin_url = input.linkedin_url;
   }

@@ -7,6 +7,7 @@ import {
 
 import { isOwnerEmail } from "@/lib/auth/owner";
 import { isSessionExpired } from "@/lib/auth/session";
+import { SPLASH_COOKIE } from "@/lib/auth/splash";
 import { isDemo } from "@/lib/demo/mode";
 import { env } from "@/lib/env";
 import { supabaseCookieOptions } from "@/lib/supabase/cookie-options";
@@ -65,7 +66,6 @@ const DEMO_APP_PAGES = [
   // Also covers /sequences/new, inbox, queue and templates.
   /^\/sequences(?:\/[^/]+(?:\/(?:edit|performance|engagement))?)?$/,
   /^\/sequences\/templates\/[^/]+$/,
-  /^\/settings(?:\/(?:defaults|usage))?$/,
 ];
 const DEMO_API = new Map([
   ["/api/demo/credit", "GET"],
@@ -109,7 +109,10 @@ function demoProxy(request: NextRequest): NextResponse {
   // Non-GET page requests are Server Actions, which write to production.
   if (isRead) {
     if (["/", "/login", "/demo"].includes(pathname)) {
-      return demoRedirect(request, "/dashboard");
+      // Coming into the demo is its sign-in: the loading screen covers it.
+      const entry = demoRedirect(request, "/dashboard");
+      entry.cookies.set(SPLASH_COOKIE, "1", { maxAge: 60, sameSite: "lax" });
+      return entry;
     }
     if (DEMO_APP_PAGES.some((page) => page.test(pathname))) {
       return NextResponse.next();

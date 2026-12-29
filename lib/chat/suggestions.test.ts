@@ -48,7 +48,7 @@ describe("nextSuggestions", () => {
     "Draft a follow-up email",
     "How are my sequences performing?",
     "Find founder contacts New York",
-    "Which companies are hiring interns?",
+    "Which companies are in my network?",
     "Hello",
   ])("always gives three one-line follow-ups for %s", (question) => {
     const result = nextSuggestions(exchange(question));

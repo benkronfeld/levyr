@@ -52,6 +52,22 @@ export async function updateTagColor(
   return (data as unknown as Tag | null) ?? null;
 }
 
+/**
+ * Deletes a tag everywhere; its company links go with it (cascade). Returns
+ * false when the tag no longer exists.
+ */
+export async function deleteTag(id: string): Promise<boolean> {
+  const { data, error } = await supabaseAdmin()
+    .from("tags")
+    .delete()
+    .eq("id", id)
+    .select("id")
+    .maybeSingle();
+
+  if (error) throw new Error(`deleteTag failed: ${error.message}`);
+  return data !== null;
+}
+
 export interface CreateOrGetTagResult {
   tag: Tag;
   created: boolean;

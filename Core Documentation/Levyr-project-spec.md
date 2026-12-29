@@ -34,7 +34,7 @@ Multi-user or teams, billing, public signup, dashboard/home (added in M12). (See
 Each feature is described once, here. **V1** marks planned Version 1 work that is not built yet.
 
 ### Global layout
-- Left nav with two main tabs: **Network, Outreach** (called Leads and Sequences elsewhere in this spec and in routes), plus a **Settings** (gear) icon pinned at the bottom. The desktop rail is icon-only and stays condensed; icon + name appears only in the mobile drawer.
+- Left nav with two main tabs: **Network, Outreach** (called Leads and Sequences elsewhere in this spec and in routes), plus the owner's photo pinned at the bottom, whose pop-out holds their name, **Settings** and **Sign out**. The desktop rail is icon-only and stays condensed; icon + name appears only in the mobile drawer.
 - The Levyr icon mark (supplied by Ben) sits at the top of the left nav, icon only.
 - Sub-pages appear to the right of the nav and left of the page content (e.g. under Sequences: All sequences, Inbox, Templates).
 - Login: one account only. No signup screen.
@@ -133,7 +133,7 @@ A read-only page in the Outreach area showing emails waiting to send, so the pip
 - Replies containing "stop" or "unsubscribe" auto-add the sender to suppression.
 - Opt-out line is a per-sequence toggle (on for B2B, off for networking).
 
-### Settings (gear icon, bottom of left nav)
+### Settings (account menu, bottom of left nav)
 - **Mailboxes:** list of connected mailboxes with status (active / paused / disconnected). **Connect mailbox** starts Google OAuth, and each mailbox can be disconnected. Each mailbox has its own **daily send limit**, editable inline (default 50 per mailbox, no matter how many are connected). A paused mailbox (for example a revoked token) shows an alert with a Reconnect button. Clicking a mailbox's address opens a **Signature** dialog — a rich text box with bold, italic, link, and image upload — whose signature is appended to every email that mailbox sends, including Inbox replies.
 - **Suppression list:** view, add (email or domain) and remove entries, with the reason shown (unsubscribe, bounce, manual).
 - **Defaults:** the default daily limit applied to newly connected mailboxes, timezone, the default sending window for a new sequence (ISO weekdays, start and end time), and the min/max gap between sends (default 2-5 minutes). Each setting shows a one-line description beneath its name.
@@ -176,7 +176,7 @@ Each milestone is done only when every checkbox is true on the deployed (Vercel)
 
 ### M1. Auth, layout, nav, theme
 - [ ] Only Ben's account can log in with email and password; signups are disabled; unauthenticated requests to any page or API are rejected.
-- [ ] Left nav stays icon-only (no hover expansion); the Settings gear sits at the bottom; sub-page column renders.
+- [ ] Left nav stays icon-only (no hover expansion); the account photo sits at the bottom and its pop-out opens Settings and signs out; sub-page column renders.
 - [ ] Inter (a Google Font; weights 300/400/500/600/700) loads via `next/font/google`; theme color `#229DC8`; logo placeholder in place. *(Verified 2026-11-15; theme since replaced by §1.4.)*
 
 ### M2. Leads and Companies

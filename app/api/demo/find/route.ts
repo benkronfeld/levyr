@@ -18,6 +18,8 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 const bodySchema = z.strictObject({
   full_name: text(200),
   identifier: text(500),
+  /** A LinkedIn profile given with a domain. */
+  profile_url: text(500).optional(),
 });
 
 export async function POST(request: Request): Promise<Response> {
@@ -42,6 +44,7 @@ export async function POST(request: Request): Promise<Response> {
         inviteId,
         fullName: parsed.data.full_name,
         identifier: parsed.data.identifier,
+        profileUrl: parsed.data.profile_url,
       }),
     );
   } catch (error) {

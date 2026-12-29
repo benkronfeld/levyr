@@ -8,7 +8,6 @@ import { PlusIcon } from "lucide-react";
 
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { EditableCell } from "@/components/common/editable-cell";
-import { EmptyState } from "@/components/common/empty-state";
 import { MailboxStatusBadge } from "@/components/settings/status-badge";
 import { tokenAgeDays } from "@/components/settings/format";
 import { oauthErrorText } from "@/components/settings/oauth-errors";
@@ -45,8 +44,6 @@ interface MailboxesWorkspaceProps {
   referenceNow: number;
   /** The public demo: connect, reconnect and disconnect are off. */
   connectionsDisabled?: boolean;
-  /** Rendered to the right of the connect button. */
-  headerAction?: ReactNode;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -93,14 +90,13 @@ function InfoBanner({
   );
 }
 
-/** Mailbox list with inline daily-cap editing, reconnect, and disconnect. */
+/** The Profile page's mailbox list, with inline daily-cap editing, reconnect, and disconnect. */
 export function MailboxesWorkspace({
   mailboxes,
   connected,
   errorCode,
   referenceNow,
   connectionsDisabled = false,
-  headerAction,
 }: MailboxesWorkspaceProps) {
   const router = useRouter();
   const [disconnectTarget, setDisconnectTarget] = useState<MailboxPublic | null>(
@@ -211,14 +207,14 @@ export function MailboxesWorkspace({
   }
 
   const connectButton = connectionsDisabled ? (
-    <Button type="button" variant="brand" className="shrink-0" disabled>
+    <Button type="button" variant="outline" size="sm" className="shrink-0" disabled>
       <PlusIcon aria-hidden="true" />
       <span>
         Connect<span className="hidden sm:inline"> mailbox</span>
       </span>
     </Button>
   ) : (
-    <Button asChild variant="brand" className="shrink-0">
+    <Button asChild variant="outline" size="sm" className="shrink-0">
       <a href="/api/mailboxes/connect">
         <PlusIcon aria-hidden="true" />
         <span>
@@ -229,13 +225,12 @@ export function MailboxesWorkspace({
   );
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 min-h-[3.0625rem] border-b border-border pb-3">
-        <h1 className="text-lg font-medium tracking-tight text-foreground">Mailboxes</h1>
-        <div className="ml-auto flex items-center gap-2">
-          {connectButton}
-          {headerAction}
-        </div>
+    <section aria-labelledby="mailboxes-heading" className="flex flex-col gap-3">
+      <div className="flex items-center gap-3">
+        <h2 id="mailboxes-heading" className="text-sm font-medium text-foreground">
+          Connected mailboxes
+        </h2>
+        <div className="ml-auto">{connectButton}</div>
       </div>
 
       {connected !== null || errorCode !== null ? (
@@ -253,14 +248,9 @@ export function MailboxesWorkspace({
       ) : null}
 
       {mailboxes.length === 0 ? (
-        <EmptyState
-          title="No mailboxes connected"
-          action={
-            <Button asChild variant="brand">
-              <a href="/api/mailboxes/connect">Connect mailbox</a>
-            </Button>
-          }
-        />
+        <p className="rounded-lg border border-border px-4 py-3 text-sm text-muted-foreground">
+          No mailboxes connected.
+        </p>
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border">
           <Table>
@@ -332,7 +322,7 @@ export function MailboxesWorkspace({
                             type="button"
                             variant="ghost"
                             size="sm"
-                            className="text-destructive hover:text-destructive"
+                            className="text-destructive hover:text-red-300 focus-visible:text-red-300"
                             disabled={connectionsDisabled}
                             onClick={() => {
                               setDisconnectError(null);
@@ -428,6 +418,6 @@ export function MailboxesWorkspace({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </section>
   );
 }

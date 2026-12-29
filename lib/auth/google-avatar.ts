@@ -1,5 +1,5 @@
 /**
- * The owner's Google profile photo, shown on the Sign out button. The app login
+ * The owner's Google profile photo, shown in the account menu. The app login
  * is email and password, so the photo is picked up when the owner's own address
  * is connected as a mailbox and kept in the auth user's `user_metadata`.
  */

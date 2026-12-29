@@ -107,6 +107,7 @@ function snapshot(): ChatSnapshot {
       },
     ],
     threadReads: [],
+    threadHidden: [],
   });
 }
 

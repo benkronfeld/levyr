@@ -3,7 +3,7 @@ import { z } from "zod";
 import { apiOwnerGate } from "@/lib/api/owner";
 import { apiError, fieldErrors, json, parseJson } from "@/lib/api/responses";
 import { DataError, statusForDataError } from "@/lib/supabase/pg-errors";
-import { updateTagColor } from "@/lib/supabase/tags";
+import { deleteTag, updateTagColor } from "@/lib/supabase/tags";
 import { tagColorUpdateSchema } from "@/lib/tags/schema";
 
 export const runtime = "nodejs";
@@ -58,6 +58,28 @@ export async function PATCH(
       return apiError(error.code, statusForDataError(error.code));
     }
     logFailure("PATCH /api/tags/:id failed", error);
+    return apiError("internal_error", 500);
+  }
+}
+
+/** DELETE /api/tags/:id — removes the tag from every company, permanently. */
+export async function DELETE(
+  _request: Request,
+  context: TagRouteContext,
+): Promise<Response> {
+  const denied = await apiOwnerGate();
+  if (denied !== null) return denied;
+
+  const { id } = await context.params;
+  if (!uuidSchema.safeParse(id).success) {
+    return apiError("tag_not_found", 404);
+  }
+
+  try {
+    if (!(await deleteTag(id))) return apiError("tag_not_found", 404);
+    return json({ ok: true });
+  } catch (error) {
+    logFailure("DELETE /api/tags/:id failed", error);
     return apiError("internal_error", 500);
   }
 }

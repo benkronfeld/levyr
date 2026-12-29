@@ -2,67 +2,15 @@ import { z } from "zod";
 
 export const MAX_PAGE = 100_000;
 export const MAX_PAGE_SIZE = 100;
-export const DEFAULT_PAGE_SIZE = 50;
+/** Rows per page for every table but Signals. There is no picker. */
+export const DEFAULT_PAGE_SIZE = 25;
 
-/** The sizes offered by the table footer's per-page picker. */
-export const PAGE_SIZE_OPTIONS = [25, 50, 100] as const;
-
-export type PageSizeOption = (typeof PAGE_SIZE_OPTIONS)[number];
-
-/** The remembered per-page preference (one year, path `/`). */
-export const PAGE_SIZE_COOKIE = "gatherer_page_size";
-
-/**
- * All sequences has its own sizes and its own cookie, so its choice and the
- * other tables' choice do not overwrite each other.
- */
-export const SEQUENCE_PAGE_SIZE_OPTIONS = [5, 10, 20] as const;
-export const DEFAULT_SEQUENCE_PAGE_SIZE = 5;
-export const SEQUENCE_PAGE_SIZE_COOKIE = "gatherer_signal_page_size";
-
-export type SequencePageSizeOption =
-  (typeof SEQUENCE_PAGE_SIZE_OPTIONS)[number];
-
-/** Reads a cookie value into an All sequences size, or null when it is not one. */
-export function parseSequencePageSizeOption(
-  value: unknown,
-): SequencePageSizeOption | null {
-  return (
-    SEQUENCE_PAGE_SIZE_OPTIONS.find((size) => String(size) === String(value)) ??
-    null
-  );
-}
-
-/** True for one of the picker's sizes. */
-export function isPageSizeOption(value: unknown): value is PageSizeOption {
-  return (
-    typeof value === "number" &&
-    (PAGE_SIZE_OPTIONS as readonly number[]).includes(value)
-  );
-}
-
-/** Reads a cookie or query value into a picker size, or null when it is not one. */
-export function parsePageSizeOption(value: unknown): PageSizeOption | null {
-  if (value === null || value === undefined || value === "") return null;
-  const numeric = typeof value === "string" ? Number(value) : value;
-  return isPageSizeOption(numeric) ? numeric : null;
-}
-
-/**
- * The picker size for a request: an explicit `?page_size=` wins, otherwise the
- * remembered preference. A value outside 25/50/100 (an old or hand-edited URL)
- * falls back to the preference, so the footer always has a valid selection.
- */
-export function resolvePageSize(
-  value: unknown,
-  preferred: PageSizeOption,
-): PageSizeOption {
-  return parsePageSizeOption(value) ?? preferred;
-}
+/** Rows per page for the Signals table. */
+export const SEQUENCE_PAGE_SIZE = 10;
 
 /**
  * Shared page/page_size fields. Coerces query-string values so routes can pass
- * `searchParams` objects straight in. Defaults: page 1, page_size 50.
+ * `searchParams` objects straight in. Defaults: page 1, page_size 25.
  */
 export const paginationSchema = z.object({
   page: z.coerce

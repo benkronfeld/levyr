@@ -69,6 +69,17 @@
     color: var(--lp-dim);
   }
 
+  .footer-contact {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .footer-contact:hover,
+  .footer-contact:focus-visible {
+    color: var(--lp-text);
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .footer-link {
       transition: none;

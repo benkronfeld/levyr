@@ -10,7 +10,6 @@ import {
   companyAutofillQuery,
   groundCompanyDomain,
   groundLinkedInUrl,
-  groundTags,
   groundLocation,
   groundSize,
   groundWebsite,
@@ -67,7 +66,6 @@ describe("missing fields", () => {
         location: null,
         email: null,
         linkedin_url: null,
-        priority: null,
       }),
     ).toEqual([
       "job_title",
@@ -75,7 +73,6 @@ describe("missing fields", () => {
       "location",
       "email",
       "linkedin_url",
-      "priority",
     ]);
   });
 
@@ -87,7 +84,6 @@ describe("missing fields", () => {
         location: "Boston, MA",
         email: "jane@acme.com",
         linkedin_url: null,
-        priority: "low",
       }),
     ).toEqual(["company", "linkedin_url"]);
   });
@@ -100,7 +96,6 @@ describe("missing fields", () => {
         industry: null,
         size: null,
         linkedin_url: null,
-        tags: [],
       }),
     ).toEqual([
       "website",
@@ -108,7 +103,6 @@ describe("missing fields", () => {
       "industry",
       "size",
       "linkedin_url",
-      "tags",
     ]);
     expect(
       missingCompanyFields({
@@ -117,29 +111,8 @@ describe("missing fields", () => {
         industry: "Fintech",
         size: "51-200",
         linkedin_url: "https://www.linkedin.com/company/acme",
-        tags: [{}],
       }),
     ).toEqual([]);
-  });
-});
-
-describe("groundTags", () => {
-  const tags = [{ name: "Robotics" }, { name: "Fintech" }];
-
-  it("keeps only existing tags the results state for this company", () => {
-    expect(
-      groundTags(
-        ["robotics", "Fintech", "Invented"],
-        tags,
-        RESULTS,
-        "Acme Robotics",
-      ),
-    ).toEqual([{ name: "Robotics" }]);
-  });
-
-  it("ignores a result that does not name the company", () => {
-    expect(groundTags(["Robotics"], tags, RESULTS, "Globex")).toEqual([]);
-    expect(groundTags(null, tags, RESULTS, "Acme Robotics")).toEqual([]);
   });
 });
 

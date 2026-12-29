@@ -74,8 +74,8 @@ describe("buildUsageReport", () => {
 
   it("totals only the current month", () => {
     expect(report.monthLabel).toBe("December 2026");
-    expect(report.totalUsd).toBe(0.6004);
-    expect(report.budgetShare).toBeCloseTo(0.6004 / 49);
+    expect(report.totalUsd).toBe(0.3004);
+    expect(report.budgetShare).toBeCloseTo(0.3004 / 49);
   });
 
   it("makes provider sums equal the total", () => {
@@ -87,7 +87,6 @@ describe("buildUsageReport", () => {
       "deepseek",
       "tavily",
       "wondev",
-      "generect",
     ]);
     expect(report.providers[1]).toMatchObject({
       calls: 3,
@@ -95,7 +94,6 @@ describe("buildUsageReport", () => {
       basicSearches: 2,
       advancedSearches: 1,
     });
-    expect(report.providers[3]).toMatchObject({ calls: 5, okCalls: 3 });
   });
 
   it("shows Hunter only with rows", () => {

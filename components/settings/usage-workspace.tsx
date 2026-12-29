@@ -27,7 +27,6 @@ function providerDetails(usage: ProviderUsage): string {
     case "tavily":
       return `${count(usage.calls, "search", "searches")} (${formatCount(usage.basicSearches)} basic, ${formatCount(usage.advancedSearches)} advanced), ${count(usage.credits, "credit")}`;
     case "wondev":
-    case "generect":
     case "hunter":
       // A request asked again while won.dev is still searching counts too.
       return `${count(usage.calls, "request")}, ${formatCount(usage.okCalls)} with results`;

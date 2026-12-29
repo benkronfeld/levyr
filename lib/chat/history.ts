@@ -1,5 +1,7 @@
 /** Saved Dashboard chats. Client-safe: no network or database access. */
 
+import { z } from "zod";
+
 import { stripEmDashes } from "./punctuation";
 import type { ChatTurn } from "./schema";
 
@@ -28,6 +30,11 @@ export function cleanTurns(turns: readonly StoredTurn[]): StoredTurn[] {
         },
   );
 }
+
+/** The PATCH /api/chats/:id body. */
+export const chatRenameSchema = z.object({
+  title: z.string().trim().min(1).max(CHAT_TITLE_MAX_CHARS),
+});
 
 /** A chat is named after its first question, on one line. */
 export function chatTitle(question: string): string {

@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useRememberedHref } from "@/lib/lists/last-list";
+import { AccountMenu, type NavAccount } from "./account-menu";
+import { DemoProfileMenu } from "./demo-profile-menu";
 import { NAV_ICONS } from "./icons";
-import { useInboxUnread } from "./inbox-unread";
+import { InboxUnreadBadge, useInboxUnread } from "./inbox-unread";
 import { Logo } from "./logo";
 import {
   MAIN_NAV_SECTIONS,
-  PINNED_NAV_SECTIONS,
   sectionKeyFromPathname,
   type NavSection,
 } from "./nav-config";
@@ -19,6 +20,10 @@ interface LeftNavProps {
   /** Called after a link is activated (used to close the mobile drawer). */
   onNavigate?: () => void;
   className?: string;
+  /** The public demo has its own menu, for its made-up person. */
+  demo?: boolean;
+  /** The signed-in owner; absent in the demo. */
+  account?: NavAccount;
 }
 
 const LINK_BASE =
@@ -36,6 +41,8 @@ export function LeftNav({
   variant = "rail",
   onNavigate,
   className = "",
+  demo = false,
+  account,
 }: LeftNavProps) {
   const pathname = usePathname();
   const { count: unreadCount } = useInboxUnread();
@@ -71,14 +78,7 @@ export function LeftNav({
         >
           <span className="relative shrink-0">
             <Icon className="h-5 w-5" />
-            {unread > 0 ? (
-              <span
-                aria-hidden="true"
-                className="absolute -right-2 -top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-semibold leading-none text-black tabular-nums"
-              >
-                {unread > 99 ? "99+" : unread}
-              </span>
-            ) : null}
+            <InboxUnreadBadge count={unread} className="absolute -right-2.5 -top-2" />
           </span>
           <span
             className={`${LABEL} ${
@@ -118,9 +118,17 @@ export function LeftNav({
       </nav>
 
       <div className="mt-auto shrink-0 border-t border-border py-2">
-        <nav aria-label="Settings">
-          <ul className="space-y-1">{PINNED_NAV_SECTIONS.map(renderSection)}</ul>
-        </nav>
+        <div className="flex">
+          {demo ? (
+            <DemoProfileMenu expanded={expanded} />
+          ) : account ? (
+            <AccountMenu
+              account={account}
+              expanded={expanded}
+              onNavigate={onNavigate}
+            />
+          ) : null}
+        </div>
       </div>
     </aside>
   );

@@ -97,19 +97,44 @@ export function readLinkedInCompanyUrl(
   return kind === "company" && url !== null ? url.toLowerCase() : null;
 }
 
+const bandsOf = (results: readonly TavilyResult[]) => {
+  const sizes = new Set<string>();
+  for (const result of results) {
+    const match =
+      SIZE_LINE.exec(result.content) ?? HEADER_SIZE.exec(result.content);
+    if (match !== null) sizes.add(match[1]!.replace(/\s*[-–]\s*/, "-"));
+  }
+  return sizes.size === 1 ? [...sizes][0]! : null;
+};
+
+/** The results for exactly this `/company/<slug>` page. */
+export function pageResults(
+  results: readonly TavilyResult[],
+  page: string,
+): TavilyResult[] {
+  const wanted = companySlug(page)?.toLowerCase();
+  return results.filter(
+    (result) =>
+      wanted !== undefined &&
+      companySlug(result.url)?.toLowerCase() === wanted,
+  );
+}
+
+/** The band this exact page states, whatever other pages share its name. */
+export function readPageSize(
+  results: readonly TavilyResult[],
+  page: string,
+): string | null {
+  return bandsOf(pageResults(results, page));
+}
+
 /** The band stated by this company's own page; pages that disagree give null. */
 export function readLinkedInSize(
   results: readonly TavilyResult[],
   name: string,
   host: string | null,
 ): string | null {
-  const sizes = new Set<string>();
-  for (const { result } of ownPages(results, name, host)) {
-    const match =
-      SIZE_LINE.exec(result.content) ?? HEADER_SIZE.exec(result.content);
-    if (match !== null) sizes.add(match[1]!.replace(/\s*[-–]\s*/, "-"));
-  }
-  return sizes.size === 1 ? [...sizes][0]! : null;
+  return bandsOf(ownPages(results, name, host).map((page) => page.result));
 }
 
 const LEGAL_SUFFIX = /[\s,]+(inc|llc|ltd|plc|corp|corporation|gmbh)\.?$/i;

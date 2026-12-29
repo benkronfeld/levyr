@@ -7,6 +7,7 @@ import { Chatbox } from "@/components/dashboard/chatbox";
 import { DashboardFrame } from "@/components/dashboard/dashboard-frame";
 import { useDemoState } from "@/lib/demo/store";
 import { zonedParts } from "@/lib/engine/time-window";
+import { CONTACT_HREF } from "@/lib/landing/contact";
 
 function greetingFor(hour: number): string {
   if (hour >= 5 && hour < 12) return "Good morning";
@@ -15,9 +16,9 @@ function greetingFor(hour: number): string {
 }
 
 const EXAMPLES = [
-  "Find recruiters in New York",
-  "Suggest five potential mentors",
-  "Draft a follow-up email",
+  "Find NYC recruiters in my network",
+  "Suggest mentors from my contacts",
+  "Draft a follow-up to a contact",
 ];
 
 export function DemoDashboardPage() {
@@ -41,13 +42,20 @@ export function DemoDashboardPage() {
     <DashboardFrame
       footnote={
         <p className="mx-auto max-w-3xl text-center text-xs text-muted-foreground">
-          Nothing is sent in this demo. The assistant can draft and change the
-          sample data, and what you type is sent to the AI provider (DeepSeek).
+          Nothing is emailed. Chats go to the AI provider. Want your own version of{" "}
+          Levyr?{" "}
+          <a
+            href={CONTACT_HREF}
+            className="underline-offset-2 hover:text-foreground hover:underline focus-visible:underline active:underline"
+          >
+            Click here
+          </a>
+          .
         </p>
       }
     >
       <h1 className="intro-rise flex min-h-[2.3125rem] items-center text-2xl font-medium tracking-tight">
-        {`${greetingFor(zonedParts(now, timeZone).hour)}, Alex`}
+        {`${greetingFor(zonedParts(now, timeZone).hour)}, Seymour`}
       </h1>
       <Chatbox history examples={EXAMPLES} />
     </DashboardFrame>

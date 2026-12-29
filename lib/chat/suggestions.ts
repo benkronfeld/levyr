@@ -13,7 +13,7 @@ export const CHAT_SUGGESTION_MAX_CHARS = 45;
 const MARKER = "[[NEXT]]";
 
 /** Added to the instructions of the answering model. */
-export const SUGGESTIONS_RULE = `- End every reply with a line holding only ${MARKER}, then ${CHAT_SUGGESTION_COUNT} lines, each a follow-up the owner could ask next about this conversation, in this order: a request, a question, a request. A request starts with a verb and has no question mark; a question ends with one. Each at most 6 words and ${CHAT_SUGGESTION_MAX_CHARS} characters. Suggest only what you can do here: never sending, replying, deleting, launching or finding new people. This block is not part of the reply.`;
+export const SUGGESTIONS_RULE = `- End every reply with a line holding only ${MARKER}, then ${CHAT_SUGGESTION_COUNT} lines, each a follow-up the owner could ask next about this conversation, in this order: a request, a question, a request. A request starts with a verb and has no question mark; a question ends with one. Each at most 8 words and ${CHAT_SUGGESTION_MAX_CHARS} characters. Suggest only what you can do here: never sending, replying, deleting, launching or finding new people. Each must be answerable from data saved in Levyr alone (contacts, companies, lists, signals, queue, replies, statistics), never from the web or outside knowledge such as job openings or hiring; a search for people or companies says it is within the owner's network, as in "Find founders in my network". This block is not part of the reply.`;
 
 /** Requests the chat cannot carry out. */
 const IMPOSSIBLE =
@@ -63,7 +63,7 @@ const GENERAL = [
   "Who should I follow up with?",
   "How are my signals performing?",
   "Which replies are still unread?",
-  "Which companies are hiring interns?",
+  "Which companies are in my network?",
 ];
 
 /** Tried in order, first on the last question and then on its answer. */
@@ -106,7 +106,7 @@ const TOPICS: [RegExp, string[]][] = [
       "Show who I know at these companies",
       "Which company should I try first?",
       "Draft an email to one of them",
-      "Which companies are hiring interns?",
+      "Which companies are in my network?",
     ],
   ],
 ];

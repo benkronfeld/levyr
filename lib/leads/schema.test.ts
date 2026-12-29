@@ -273,7 +273,7 @@ describe("leadListQuerySchema", () => {
         list_id: LIST_A,
         q: undefined,
         page: 1,
-        page_size: 50,
+        page_size: 25,
       });
     }
   });

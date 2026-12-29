@@ -8,19 +8,16 @@ import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
 import { generateCompanyBio } from "@/lib/bio/service";
 import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
 import { trimResults } from "@/lib/providers/tavily-format";
-import { applyCompanyTags } from "@/lib/import/csv-service";
 import { normalizeCompanyName } from "@/lib/profile/match";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { getCompany } from "@/lib/supabase/companies";
-import { listTags } from "@/lib/supabase/tags";
 import { withUsageFeature } from "@/lib/usage/context";
 
 import { emailWebsite, workDomains } from "./email-website";
 import { findCompanyFacts } from "./enrich";
 import { clearStoredLogo, lookupCompanyLogo } from "./logo-lookup";
+import { isCompanyName } from "./name";
 import { pickOfficialSite, websiteMatchesName } from "./official-site";
 import { fetchSitePage } from "./site-page";
-import { autoTags } from "./tags";
 
 /*
  * Stores what is known about a company people name, as a `companies` row with
@@ -31,24 +28,7 @@ import { autoTags } from "./tags";
 
 const PAGE_SIZE = 1_000;
 
-/** Values people put in "Company" that name no company. */
-const NOT_A_COMPANY: ReadonlySet<string> = new Set([
-  "confidential",
-  "freelance",
-  "freelancer",
-  "independent",
-  "self employed",
-  "self",
-  "stealth",
-  "stealth startup",
-  "unemployed",
-]);
-
-/** False for blanks and values like "Freelance" that name no company. */
-export function isCompanyName(name: string): boolean {
-  const key = normalizeCompanyName(name);
-  return key !== "" && !NOT_A_COMPANY.has(key);
-}
+export { isCompanyName };
 
 export interface Person {
   email: string | null;
@@ -322,7 +302,7 @@ export async function ensureCompany(
     filled: [],
     logo: false,
   };
-  if (NOT_A_COMPANY.has(normalizeCompanyName(company.name))) return report;
+  if (!isCompanyName(company.name)) return report;
 
   // A complete record needs no search; only its logo may be missing.
   const found =
@@ -344,6 +324,15 @@ export async function ensureCompany(
     // With no search run, nothing says the stored logo is wrong.
     if (found.reason !== SEARCH_UNAVAILABLE) {
       await clearStoredLogo(company.name);
+    }
+    // Every company has a bio, written from its name when no site is certain.
+    if (!row.bio?.trim()) {
+      try {
+        const result = await generateCompanyBio(row.id);
+        if (result.bio !== null) report.filled.push("bio");
+      } catch (error) {
+        logStep("bio", error);
+      }
     }
     return report;
   }
@@ -368,14 +357,12 @@ export async function ensureCompany(
   const research = withUsageFeature("add_company", async () => {
     // Only a full record is left alone; one with a blank is asked about again.
     if (row.location && row.size && row.industry && row.linkedin_url) return;
-    const tagged = (await getCompany(row.id))?.tags.length ?? 0;
-    const existing = tagged > 0 ? [] : (await listTags()).map((t) => t.name);
     const facts = await findCompanyFacts({
       name: company.name,
       website,
       skipSize: Boolean(row.size),
       skipLinkedIn: Boolean(row.linkedin_url),
-      existingTags: existing,
+      linkedinUrl: row.linkedin_url,
     });
     for (const column of [
       "location",
@@ -386,14 +373,6 @@ export async function ensureCompany(
       const value = facts[column];
       if (!row[column] && value !== null) {
         if (await fillEmpty(row.id, column, value)) report.filled.push(column);
-      }
-    }
-    // Tags are set on the first build only, so removed ones stay removed.
-    if (tagged === 0 && !row.bio?.trim()) {
-      const tags = autoTags(facts.tags, existing, row.industry ?? facts.industry);
-      if (tags.length > 0) {
-        await applyCompanyTags(row.id, tags.join(", "));
-        report.filled.push("tags");
       }
     }
   });
@@ -470,6 +449,32 @@ export async function prepareCompany(
   } catch {
     // Outside a request there is nothing to keep the work alive for.
   }
+}
+
+/**
+ * A company typed on a hand-added contact: saved by name, with only its logo
+ * and bio found. No column is researched. Never throws.
+ */
+export async function prepareTypedCompany(name: string): Promise<void> {
+  if (!isCompanyName(name)) return;
+  const key = normalizeCompanyName(name);
+  await fill(key, async () => {
+    const row =
+      (await readNamedCompanies()).get(key)?.row ??
+      (await insertRow(name.trim(), null));
+    // With no website, the site is searched for by name, for the logo only.
+    await Promise.allSettled([
+      withUsageFeature("add_company", () =>
+        lookupCompanyLogo({
+          name: row.name,
+          website: row.website,
+          saved: Boolean(row.website),
+          retryMiss: true,
+        }),
+      ),
+      generateCompanyBio(row.id),
+    ]);
+  });
 }
 
 /**

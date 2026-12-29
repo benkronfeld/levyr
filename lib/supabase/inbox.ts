@@ -2,7 +2,7 @@ import "server-only";
 
 import { latestReplyPerThread } from "@/lib/inbox/threads";
 import type { InboxReplyRow } from "@/lib/inbox/types";
-import { isReplyUnread } from "@/lib/inbox/unread";
+import { isReplyUnread, isThreadHidden } from "@/lib/inbox/unread";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 /** PostgREST caps a response at 1,000 rows; page past it explicitly. */
@@ -44,14 +44,18 @@ function oneEmbedded(value: unknown): Record<string, unknown> | null {
   return asRecord(value);
 }
 
-/** The owner's last-open time per thread, keyed by Gmail thread id. */
-async function listInboxReads(): Promise<Map<string, string>> {
+/** The owner's last-open and delete times, keyed by Gmail thread id. */
+async function listInboxReads(): Promise<{
+  reads: Map<string, string>;
+  hidden: Map<string, string>;
+}> {
   const reads = new Map<string, string>();
+  const hidden = new Map<string, string>();
 
   for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await supabaseAdmin()
       .from("inbox_reads")
-      .select("thread_id,read_at")
+      .select("thread_id,read_at,hidden_at")
       .order("thread_id", { ascending: true })
       .range(from, from + PAGE_SIZE - 1);
 
@@ -64,12 +68,14 @@ async function listInboxReads(): Promise<Map<string, string>> {
       const threadId = asString(row.thread_id);
       const readAt = asString(row.read_at);
       if (threadId !== null && readAt !== null) reads.set(threadId, readAt);
+      const hiddenAt = asString(row.hidden_at);
+      if (threadId !== null && hiddenAt !== null) hidden.set(threadId, hiddenAt);
     }
 
     if (page.length < PAGE_SIZE) break;
   }
 
-  return reads;
+  return { reads, hidden };
 }
 
 /**
@@ -84,7 +90,7 @@ export async function listInboxReplies(
   sequenceId: string | null,
 ): Promise<InboxReplyRow[]> {
   const replies: InboxReplyRow[] = [];
-  const reads = await listInboxReads();
+  const { reads, hidden } = await listInboxReads();
   const select =
     "id,occurred_at,message_id," +
     "messages!inner(id,thread_id,mailbox_id,to_email,rendered_subject)," +
@@ -155,7 +161,9 @@ export async function listInboxReplies(
     if (page.length < PAGE_SIZE) break;
   }
 
-  return latestReplyPerThread(replies);
+  return latestReplyPerThread(replies).filter(
+    (reply) => !isThreadHidden(reply.occurredAt, hidden.get(reply.threadId)),
+  );
 }
 
 /**
@@ -173,6 +181,31 @@ export async function markInboxThreadRead(threadId: string): Promise<string> {
 
   if (error) throw repositoryError("markInboxThreadRead", error.message);
   return readAt;
+}
+
+/** Makes a conversation unread again by dating its last open before any reply. */
+export async function markInboxThreadUnread(threadId: string): Promise<void> {
+  const { error } = await supabaseAdmin()
+    .from("inbox_reads")
+    .upsert(
+      { thread_id: threadId, read_at: new Date(0).toISOString() },
+      { onConflict: "thread_id" },
+    );
+
+  if (error) throw repositoryError("markInboxThreadUnread", error.message);
+}
+
+/** Deletes a conversation from the Inbox only; Gmail and events are untouched. */
+export async function hideInboxThread(threadId: string): Promise<void> {
+  const now = new Date().toISOString();
+  const { error } = await supabaseAdmin()
+    .from("inbox_reads")
+    .upsert(
+      { thread_id: threadId, read_at: now, hidden_at: now },
+      { onConflict: "thread_id" },
+    );
+
+  if (error) throw repositoryError("hideInboxThread", error.message);
 }
 
 /** How many Inbox conversations have a reply the owner has not opened yet. */
