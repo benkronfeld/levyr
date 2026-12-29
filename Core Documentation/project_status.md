@@ -6,7 +6,8 @@
 >
 > **Maintenance:** Update the snapshot date and the affected sections at the end of any work session, and whenever a milestone or checklist item changes. "Done" means verified on the deployed Vercel app (spec §1.6), not locally.
 
-**Snapshot:** 2026-12-27
+**Snapshot:** 2026-12-28
+**UI polish, find progress, profile and logos (2026-12-28):** `ui-polish-find-profile-logos-2026-12-28-212753` is merged. Lint, typecheck, 1,986 tests in 183 files, and the build pass. Migrations through `20261228140000_inbox_hidden_threads.sql` are applied. Not verified on the deployed app or demo. Next, in order: confirm both Vercel deploys; cancel a Find contact and a Find company and check a minute later that nothing was added; try a photo, a link and a Word upload on Profile.
 **Profile page (2026-12-28):** built in the working tree; lint, typecheck, tests and build pass. Not browser-checked or deployed. Migration `20261228130000_profile.sql` is applied. Next: deploy and try a photo, a link and an upload.
 **Contact finds and demo chat (2026-12-27):** `complete-finds-demo-chat-2026-12-27-211745` is merged (`d3916b4`): finds fill every field they can, the demo chat has the app's tools, and Find contact says when it found nothing. Lint, typecheck, 1,975 tests in 173 files, and the build pass. Not yet verified on the deployed app or demo. Next: confirm both Vercel deploys, then run one find with a slow email lookup on each and check the 300-second limit holds.
 **Add contact fixes (2026-12-26):** `fix-add-contact-gaps-2026-12-26-145335` is merged (`b01f007`) on top of the research work below: the minor review gaps are closed and demo search limits are 150 per visitor and 750 a month. Lint, typecheck, 1,963 tests in 170 files, and the build pass. Not deployed. Next: redeploy the app and the demo, and check that the demo's Vercel project does not still set `DEMO_TAVILY_VISITOR_CREDITS` or `DEMO_TAVILY_GLOBAL_CREDITS` to the old values.

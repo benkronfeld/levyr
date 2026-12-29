@@ -6,6 +6,11 @@
 >
 > **Maintenance:** Append a new dated entry (newest first) for every notable change. Update existing entries only to correct facts. Routine refactors that change no behavior can be omitted.
 
+## 2026-12-28 — UI polish, find progress, profile and logos merged
+- **Changed:** `ui-polish-find-profile-logos-2026-12-28-212753` is merged into `main`: the 2026-12-28 entries below, plus a progress bar and 60-second limit on Find contact and Find company (failure, cancel and time-out drop the rocket), separate company domain and LinkedIn URL fields, a manual company Priority column, Rename and Delete in a menu on each Dashboard chat, the demo person Dimo Leaver with a **Get Your Own Version** link, and the loading screen on the first app page of a browser session.
+- **Schema:** `20261228120000_company_priority.sql` and `20261228140000_inbox_hidden_threads.sql`, both applied to the linked project.
+- **Why:** not yet verified on the deployed app or demo.
+
 ## 2026-12-28 — Fixed table page sizes (not deployed)
 - **Changed:** removed the rows-per-page picker. Contacts, companies, the queue and the signal audience table show 25 rows; Signals shows 10. Page X of Y is left aligned. App and demo.
 - **Where:** `lib/pagination.ts`, `components/common/{table-pagination,data-table}.tsx`; the page-size cookie helpers and `page-size-select.tsx` are deleted.
