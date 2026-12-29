@@ -338,6 +338,7 @@ export async function generatePlainText(input: {
       ? timeoutSignal
       : AbortSignal.any([input.signal, timeoutSignal]);
 
+  stopIfCancelled();
   let sent = false;
   let usage: LanguageModelUsage | undefined;
   let outcome: UsageOutcome = "error";
