@@ -3,6 +3,8 @@
  * components work unchanged. `/api/demo/*` goes to the server.
  */
 
+import type { ReportProgress } from "@/lib/progress/stages";
+import { PROGRESS_TYPE } from "@/lib/progress/stream";
 import { chatRoutes } from "./handlers/chat";
 import { networkRoutes } from "./handlers/network";
 import { outreachRoutes } from "./handlers/outreach";
@@ -17,6 +19,9 @@ export interface DemoRequest {
   signal: AbortSignal | undefined;
   /** The browser's own `fetch`, for `/api/demo/*`. */
   serverFetch: typeof fetch;
+  /** The caller asked for the steps as they happen. */
+  wantsProgress?: boolean;
+  report?: ReportProgress;
 }
 
 export interface DemoRoute {
@@ -72,6 +77,9 @@ export async function handleDemoRequest(
       body: parseBody(init?.body),
       signal: init?.signal ?? undefined,
       serverFetch,
+      wantsProgress: new Headers(init?.headers)
+        .get("accept")
+        ?.includes(PROGRESS_TYPE),
     });
   }
 

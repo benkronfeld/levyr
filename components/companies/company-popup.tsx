@@ -56,6 +56,7 @@ export function CompanyPopup({
         }}
         kind="person"
         lead={contact}
+        onNavigate={onClose}
         bio={contact.bio}
       />
     );

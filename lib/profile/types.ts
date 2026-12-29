@@ -38,6 +38,8 @@ interface ProfileBase {
 }
 
 export interface PersonProfile extends ProfileBase {
+  /** The first of `list_names`; the popup's name links to it. */
+  first_list_id: string | null;
   /** Oldest first. */
   history: ConversationEntry[];
   /** True if some Gmail threads could not be read. */

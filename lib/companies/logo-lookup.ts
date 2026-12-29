@@ -9,6 +9,7 @@ import {
   websiteMatchesName,
 } from "@/lib/companies/official-site";
 import { readBytesCapped, safeFetch } from "@/lib/companies/safe-fetch";
+import { VERIFIED_LOGOS } from "@/lib/companies/verified-logos";
 import type { CompanyLogo, CompanyLogos } from "@/lib/companies/types";
 import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -20,6 +21,8 @@ const MAX_IMAGE_BYTES = 1024 * 1024;
 const MAX_DATA_URL_LENGTH = 100_000;
 /** A lookup that found nothing is tried again after this long. */
 const MISS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** Sooner when the site is known, as it may only have been slow. */
+const SITE_MISS_TTL_MS = 24 * 60 * 60 * 1000;
 /** A date this far ahead marks a logo, or a blank, chosen by hand. */
 const BY_HAND = "2100-01-01T00:00:00.000Z";
 const READ_BATCH = 100;
@@ -86,7 +89,8 @@ function isCurrent(row: Stored, own: string | null): boolean {
   if (own !== null && !sameHost(own, row.website)) return false;
   return (
     row.logo_data !== null ||
-    Date.now() - Date.parse(row.checked_at) < MISS_TTL_MS
+    Date.now() - Date.parse(row.checked_at) <
+      (row.website === null ? MISS_TTL_MS : SITE_MISS_TTL_MS)
   );
 }
 
@@ -149,6 +153,8 @@ export async function logoForSite(
 ): Promise<{ url: string; data: string; background: CompanyLogo["background"] } | null> {
   if (!isSafeLogoSiteUrl(website)) return null;
   const domain = new URL(website).hostname;
+  const verified = VERIFIED_LOGOS[domain.toLowerCase().replace(/^www\./, "")];
+  if (verified !== undefined) return verified;
 
   const candidates = [
     () => fetchCompanyLogoUrl(website),
@@ -180,7 +186,7 @@ export async function lookupCompanyLogo(input: {
   name: string;
   website: string | null;
   saved: boolean;
-  /** Ignores a stored result and finds the logo again. */
+  /** Finds the logo again, unless the stored one was chosen by hand. */
   force?: boolean;
   /** Looks again when the stored result is a miss that was not set by hand. */
   retryMiss?: boolean;
@@ -193,9 +199,14 @@ export async function lookupCompanyLogo(input: {
   const retry =
     input.retryMiss === true &&
     stored !== undefined &&
-    stored.logo_data === null &&
-    Date.parse(stored.checked_at) < Date.parse(BY_HAND);
-  if (!input.force && !retry && stored !== undefined && isCurrent(stored, own)) {
+    stored.logo_data === null;
+  const byHand =
+    stored !== undefined && Date.parse(stored.checked_at) >= Date.parse(BY_HAND);
+  if (
+    stored !== undefined &&
+    isCurrent(stored, own) &&
+    (byHand || (!input.force && !retry))
+  ) {
     return toLogo(stored);
   }
 

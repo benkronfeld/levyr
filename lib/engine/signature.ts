@@ -2,7 +2,7 @@
  * Per-mailbox signature handling for outgoing email.
  * Client-safe: no server-only imports.
  *
- * A signature is the HTML authored in Settings > Mailboxes and is appended to
+ * A signature is the HTML authored in Settings > Profile and is appended to
  * every email sent from that mailbox. It is trusted authored HTML, exactly like
  * a template body; only attribute values are ever escaped.
  */

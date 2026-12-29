@@ -42,8 +42,6 @@ export const companyAutofillExtractionSchema = z.object({
   location: z.string().nullable(),
   industry: z.string().nullable(),
   size: z.string().nullable(),
-  /** Picked from the owner's existing tag names only. */
-  tags: z.array(z.string()).nullable(),
 });
 
 export type CompanyAutofillExtraction = z.infer<

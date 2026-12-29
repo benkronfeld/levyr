@@ -37,10 +37,10 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
       <h1 className="sr-only">Sign in</h1>
       <Link href="/" aria-label="Levyr home" className="rounded-sm">
         <Image
-          src="/levyr-logo-vector.png"
+          src="/levyr-wordmark.png"
           alt="Levyr"
-          width={4910}
-          height={1516}
+          width={1104}
+          height={397}
           priority
           className="h-10 w-auto"
         />

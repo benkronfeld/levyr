@@ -21,3 +21,11 @@ export function isReplyUnread(
   if (Number.isNaN(read)) return true;
   return occurred > read;
 }
+
+/** Whether a deleted conversation stays hidden: no reply since it was deleted. */
+export function isThreadHidden(
+  occurredAt: string,
+  hiddenAt: string | null | undefined,
+): boolean {
+  return hiddenAt != null && !isReplyUnread(occurredAt, hiddenAt);
+}

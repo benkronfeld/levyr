@@ -7,15 +7,14 @@ import {
   ImportEmptyError,
   ImportUrlError,
 } from "@/lib/import/service";
-import {
-  classifyIdentifier,
-  leadAutoCreateSchema,
-} from "@/lib/leads/auto-create";
+import { leadAutoCreateSchema } from "@/lib/leads/auto-create";
 import { addLeadFromIdentifier } from "@/lib/leads/add-service";
 import { leadListQuerySchema } from "@/lib/leads/schema";
 import { listLeads } from "@/lib/supabase/leads";
 import { getList } from "@/lib/supabase/lists";
 import { DataError, statusForDataError } from "@/lib/supabase/pg-errors";
+import { FindCancelledError, withFindLimit } from "@/lib/progress/limit";
+import { withProgress } from "@/lib/progress/report";
 import { ProviderError } from "@/lib/providers/http";
 
 export const runtime = "nodejs";
@@ -23,9 +22,6 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 const DUPLICATE_EMAIL_MESSAGE = "A lead with this email already exists.";
-const LINKEDIN_MESSAGE = "Paste a LinkedIn profile URL.";
-const DOMAIN_MESSAGE = "Enter a company domain like acme.com.";
-
 const NOT_LINKEDIN_MESSAGE = "Paste a linkedin.com URL.";
 const WRONG_KIND_MESSAGE =
   "That looks like a company page. Use a LinkedIn profile URL.";
@@ -82,6 +78,13 @@ export async function POST(request: Request): Promise<Response> {
   const gate = await apiOwnerGate();
   if (gate !== null) return gate;
 
+  return withProgress(request, (cancelled) => findContact(request, cancelled));
+}
+
+async function findContact(
+  request: Request,
+  cancelled: AbortSignal,
+): Promise<Response> {
   const body = await parseJson(request);
   if (body === null) {
     return apiError("invalid_request", 400, {
@@ -96,24 +99,27 @@ export async function POST(request: Request): Promise<Response> {
     });
   }
 
-  const identifier = classifyIdentifier(parsed.data.identifier);
-  if (identifier.kind === "invalid_linkedin" || identifier.kind === "invalid_domain") {
-    return apiError("invalid_request", 400, {
-      field_errors: {
-        identifier:
-          identifier.kind === "invalid_linkedin" ? LINKEDIN_MESSAGE : DOMAIN_MESSAGE,
-      },
-    });
-  }
+  const { full_name, domain, linkedin_url, list_ids } = parsed.data;
 
   try {
-    const lead = await addLeadFromIdentifier({
-      full_name: parsed.data.full_name,
-      identifier,
-      list_ids: parsed.data.list_ids,
-    });
+    const lead = await withFindLimit(cancelled, () =>
+      addLeadFromIdentifier({
+      full_name,
+      // The schema accepts no body with neither.
+      identifier:
+        domain !== null
+          ? { kind: "domain", domain }
+          : { kind: "linkedin", url: linkedin_url! },
+      profileUrl: domain !== null ? (linkedin_url ?? undefined) : undefined,
+      list_ids,
+      }),
+    );
     return json({ lead }, 201);
   } catch (error) {
+    if (error instanceof FindCancelledError) {
+      return apiError("find_timed_out", 504);
+    }
+
     if (error instanceof ImportUrlError) {
       if (error.code === "wrong_url_kind") {
         return apiError("wrong_url_kind", 400, {

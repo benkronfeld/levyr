@@ -6,6 +6,56 @@
 >
 > **Maintenance:** Append a new dated entry (newest first) for every notable change. Update existing entries only to correct facts. Routine refactors that change no behavior can be omitted.
 
+## 2026-12-28 — Fixed table page sizes (not deployed)
+- **Changed:** removed the rows-per-page picker. Contacts, companies, the queue and the signal audience table show 25 rows; Signals shows 10. Page X of Y is left aligned. App and demo.
+- **Where:** `lib/pagination.ts`, `components/common/{table-pagination,data-table}.tsx`; the page-size cookie helpers and `page-size-select.tsx` are deleted.
+
+## 2026-12-28 — Account menu in the app (not deployed)
+
+- The Settings gear at the bottom of the nav is now the owner's photo. Hovering or clicking it opens the demo's pop-out: name (the sign-in email until a name is saved), **Settings**, **Sign out**.
+- The demo and the app share `components/app-shell/profile-popout.tsx`. The demo's menu is unchanged.
+
+## 2026-12-28 — Logos and branch review fixes (not deployed)
+- **Fixed:** Find contact gives up on a slow email lookup in time to save the contact; a cancelled or timed-out find starts no new paid request and removes the company it had added, unless a list, tag or contact has since taken it up, and a retry does not join its unfinished work; `vercel.json` turns on request cancellation for the two find routes; deleting an Inbox thread no longer hides a reply that had not synced, which returns as unread; Word uploads with no browser file type work; Find company catches duplicates that differ only in punctuation; the unreachable demo profile page is removed.
+- **Logos:** checked logos for EY, KPMG and Douglas C. Lane (`lib/companies/verified-logos.ts`); a logo chosen by hand is never overwritten; a miss on a known website is retried after a day.
+
+## 2026-12-28 — Find popups line up (not deployed)
+- **Changed:** in Find contact and Find company, the loading bar sits under Company domain at its full width and Cancel and Find sit under LinkedIn URL. The rocket leaves a `#6d4aff` trail. App and demo.
+- **Where:** `components/common/rocket-progress.tsx`, `components/{leads/add-lead-dialog,companies/find-company-dialog}.tsx`.
+
+## 2026-12-28 — Profile page replaces Mailboxes (not deployed)
+- **Added:** Settings opens on **Profile**: photo, name, LinkedIn, Instagram, GitHub and website links, connected mailboxes, and one drag-and-drop upload box (resumes, cover letters; PDF or Word, 10 MB). The Mailboxes page is gone. The demo has no Settings pages.
+- **Schema:** `20261228130000_profile.sql` (`profile`, `profile_documents`, private `profile-documents` bucket), applied to the linked project.
+- **Where:** `app/(app)/settings/page.tsx`, `components/settings/profile-*.tsx`, `lib/account/`, `lib/supabase/account.ts`, `app/api/profile/`.
+
+## 2026-12-28 — Simpler Health page (not deployed)
+- **Changed:** Health fits one screen: system (jobs and mailboxes), queue counts, and one Attention list that scrolls inside itself. Run counters, thresholds, token age and the backups note are gone; the health banner is hidden on the page itself.
+- **Where:** `components/settings/health-workspace.tsx`, `components/app-shell/health-banner.tsx`.
+
+## 2026-12-28 — Delete tags (not deployed)
+- **Added:** the Custom tags cell can delete a tag (from its “…” menu or the trash button in the list), after a confirmation; it comes off every company. App and demo.
+- **Where:** `components/tags/tags-cell.tsx`, `DELETE /api/tags/:id`, `lib/demo/handlers/network.ts`.
+
+## 2026-12-28 — Company size comes from LinkedIn first (not deployed)
+- **Changed:** size is read from the company’s own LinkedIn page (through search results, never fetched), before the finder’s record; other pages sharing the name are ignored. Sizes already saved are unchanged.
+- **Why:** Ben: Topia showed 51-200 from the finder; its LinkedIn page says 11-50.
+- **Where:** `lib/companies/{size,linkedin-size,enrich,research}.ts`.
+
+## 2026-12-28 — Find company is back (not deployed)
+- **Added:** a **Find company** button left of Add company, in the app and demo. A name plus a company domain or LinkedIn company page fills website, location, industry, size, LinkedIn, tags, logo and bio. A company already in the list is refused before anything is paid for.
+- **Fixed:** a finder headquarters no longer shows a street and postcode, and a thin record asked for by LinkedIn page no longer hides the domain record’s size.
+- **Where:** `lib/companies/{find,find-schema,research}.ts`, `app/api/companies/find/`, `components/companies/find-company-dialog.tsx`, `lib/finder/wondev-company.ts`.
+
+## 2026-12-28 — Loading screen after sign-in (not deployed)
+- **Added:** a black screen with the spinning lever mark covers the first page while it loads, after sign-in and on entering the demo (`components/splash-screen.tsx`).
+
+## 2026-12-28 — Typed forms keep blanks blank (not deployed)
+- **Changed:** Priority and company tags are never set automatically: not by Find, a company build or Autofill, in the app or demo. Existing values stay.
+- **Changed:** Add contact saves only what was typed and now requires a company; no column, priority or company detail is researched. Bios and the company logo are still found. App and demo.
+- **Fixed:** a company whose website cannot be confirmed still gets a bio.
+- **Why:** Ben: only Find contact and Find company fill in what was not typed.
+- **Where:** `lib/leads/manual-add.ts`, `lib/companies/ensure.ts`, `lib/demo/handlers/network.ts`.
+
 ## 2026-12-27 — won.dev replaces Generect (not deployed)
 - **Changed:** person and company enrichment is won.dev, in the app and the demo. One lookup returns the verified work email, title, employer, location and LinkedIn page; an answer still `processing` is asked for again.
 - **Fixed:** a lookup by company domain shows that domain’s company, never a former employer; a contact who moved is not searched for at the old one; one demo question runs at most six paid research searches.

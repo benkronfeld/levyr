@@ -1,7 +1,10 @@
 import { z } from "zod";
 
 import { apiError, fieldErrors, json } from "@/lib/api/responses";
-import { MAX_TAG_NAME_LENGTH } from "@/lib/companies/tags";
+import {
+  classifyCompanyIdentifier,
+  companyIdentifier,
+} from "@/lib/companies/find-schema";
 import { visitorId } from "@/lib/demo/budget";
 import { findDemoCompany } from "@/lib/demo/company-service";
 import {
@@ -24,8 +27,22 @@ const bodySchema = z.strictObject({
   logo_only: z.boolean(),
   own_website: z.boolean(),
   website: optional(500),
-  existing_tags: z.array(z.string().max(MAX_TAG_NAME_LENGTH)).max(100),
+  /** Find company's LinkedIn page, in place of a website. */
+  linkedin_url: optional(500).optional(),
+  find: z.boolean().optional(),
 });
+
+function readIdentifier(
+  website: string | null,
+  linkedin: string | null | undefined,
+) {
+  const site = classifyCompanyIdentifier(website ?? "");
+  const page = classifyCompanyIdentifier(linkedin ?? "");
+  return companyIdentifier({
+    domain: site?.kind === "domain" ? site.domain : null,
+    linkedin_url: page?.kind === "linkedin" ? page.url : null,
+  });
+}
 
 export async function POST(request: Request): Promise<Response> {
   if (!isDemo()) return new Response(null, { status: 404 });
@@ -43,14 +60,20 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const { logo_only, own_website, existing_tags, ...fields } = parsed.data;
+    const {
+      logo_only,
+      own_website,
+      linkedin_url,
+      find,
+      ...fields
+    } = parsed.data;
     return json(
       await findDemoCompany({
         ...fields,
         inviteId: await visitorId(visitorHash(request.headers)),
         logoOnly: logo_only,
         ownWebsite: own_website,
-        existingTags: existing_tags,
+        identifier: find ? readIdentifier(fields.website, linkedin_url) : null,
       }),
     );
   } catch (error) {

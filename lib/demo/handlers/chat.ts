@@ -1,4 +1,9 @@
-import { appendExchange, chatTitle, cleanTurns } from "@/lib/chat/history";
+import {
+  appendExchange,
+  chatRenameSchema,
+  chatTitle,
+  cleanTurns,
+} from "@/lib/chat/history";
 import type { ChatResponse, ChatTurn } from "@/lib/chat/schema";
 
 import { buildChatSnapshot } from "../chat-source";
@@ -87,6 +92,20 @@ export const chatRoutes: DemoRoute[] = [
       return chat
         ? demoJson({ turns: cleanTurns(chat.turns) })
         : demoError("chat_not_found", 404);
+    },
+  },
+  {
+    method: "PATCH",
+    pattern: CHAT_PATH,
+    handle: ({ params, body }) => {
+      const parsed = chatRenameSchema.safeParse(body);
+      if (!parsed.success) return demoError("invalid_request", 400);
+      return updateDemoState((draft) => {
+        const chat = draft.chats.find((row) => row.id === params.id);
+        if (chat === undefined) return demoError("chat_not_found", 404);
+        chat.title = parsed.data.title;
+        return demoJson({ chat: { id: chat.id, title: chat.title } });
+      });
     },
   },
   {

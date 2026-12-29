@@ -1,16 +1,10 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useState } from "react";
 
 import { DataTable } from "@/components/common/data-table";
 import { queueColumns } from "@/components/sequences/queue-columns";
-import { DEFAULT_PAGE_SIZE, isPageSizeOption } from "@/lib/pagination";
-import {
-  getPageSizeServerSnapshot,
-  getPageSizeSnapshot,
-  rememberPageSize,
-  subscribeToPageSize,
-} from "@/lib/pagination-preference-client";
+import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
 import type { QueueData } from "@/lib/sequences/queue-types";
 
 const EMPTY_TITLE = "Nothing waiting to send.";
@@ -18,30 +12,16 @@ const EMPTY_TITLE = "Nothing waiting to send.";
 export function QueueWorkspace({ rows, timeZone }: QueueData) {
   const [page, setPage] = useState(1);
 
-  // The footer picker writes a cookie; this table subscribes so it follows a
-  // choice made on another table without a remount or an effect.
-  const rememberedPageSize = useSyncExternalStore(
-    subscribeToPageSize,
-    getPageSizeSnapshot,
-    getPageSizeServerSnapshot,
-  );
-  const pageSize = rememberedPageSize ?? DEFAULT_PAGE_SIZE;
 
   const total = rows.length;
-  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const pageCount = Math.max(1, Math.ceil(total / DEFAULT_PAGE_SIZE));
   const safePage = Math.min(page, pageCount);
   const visibleRows = useMemo(
-    () => rows.slice((safePage - 1) * pageSize, safePage * pageSize),
-    [rows, safePage, pageSize],
+    () => rows.slice((safePage - 1) * DEFAULT_PAGE_SIZE, safePage * DEFAULT_PAGE_SIZE),
+    [rows, safePage],
   );
 
   const columns = useMemo(() => queueColumns(timeZone), [timeZone]);
-
-  function handlePageSizeChange(next: number) {
-    if (!isPageSizeOption(next)) return;
-    rememberPageSize(next);
-    setPage(1);
-  }
 
   return (
     <div className="flex flex-col gap-3">
@@ -60,10 +40,9 @@ export function QueueWorkspace({ rows, timeZone }: QueueData) {
           columns={columns}
           data={visibleRows}
           page={safePage}
-          pageSize={pageSize}
+          pageSize={DEFAULT_PAGE_SIZE}
           total={total}
           onPageChange={setPage}
-          onPageSizeChange={handlePageSizeChange}
           emptyMessage={EMPTY_TITLE}
           getRowId={(row) => row.id}
         />

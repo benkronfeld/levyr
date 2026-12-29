@@ -193,7 +193,11 @@ describe("addLeadFromIdentifier", () => {
       list_ids: ["5f1f1f1f-1111-4111-8111-111111111111"],
     });
 
-    expect(prepareCompany).toHaveBeenCalledWith("Acme", expect.anything());
+    expect(prepareCompany).toHaveBeenCalledWith(
+      "Acme",
+      expect.anything(),
+      expect.any(Number),
+    );
     expect(vi.mocked(prepareCompany).mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(createLead).mock.invocationCallOrder[0],
     );

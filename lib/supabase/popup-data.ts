@@ -83,10 +83,15 @@ async function build(
   ]);
 
   const listNames = new Map(lists.map((list) => [list.id, list.name]));
+  const sorted = (ids: readonly string[]) =>
+    ids
+      .flatMap((id) => {
+        const name = listNames.get(id);
+        return name === undefined ? [] : [{ id, name }];
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
   const base = (ids: readonly string[], bio: BioRecord | undefined) => ({
-    list_names: ids
-      .flatMap((id) => listNames.get(id) ?? [])
-      .sort((a, b) => a.localeCompare(b)),
+    list_names: sorted(ids).map((list) => list.name),
     bio_sources: httpSources(bio?.bio_sources),
     bio_generated_at: bio?.bio_generated_at ?? null,
     time_zone: settings.timezone,
@@ -103,6 +108,7 @@ async function build(
     popups.leads[lead.id] = lead;
     popups.people[lead.id] = {
       ...base(lead.list_ids, leadBios.get(lead.id)),
+      first_list_id: sorted(lead.list_ids)[0]?.id ?? null,
       history: mail?.history ?? [],
       history_partial: false,
     };

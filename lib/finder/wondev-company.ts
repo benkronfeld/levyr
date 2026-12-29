@@ -58,6 +58,15 @@ function companyPage(link: string | null): string | null {
   return page?.kind === "company" ? page.url : null;
 }
 
+/** A headquarters without its street line and postcode. */
+function withoutStreet(value: string | undefined): string | undefined {
+  return value
+    ?.split(",")
+    .filter((part) => !/^\s*(\d|(suite|floor|unit)\b)/i.test(part))
+    .map((part) => part.replace(/\s\S*\d\S*/g, "").trim())
+    .join(", ");
+}
+
 /** Null unless the answer is about the company asked for. */
 export function parseCompanyData(
   body: unknown,
@@ -84,7 +93,9 @@ export function parseCompanyData(
     size: sizeBand(data.employees),
     // "New York United States" names the city; the country is left off.
     location: formatLinkedInLocation(
-      text(data.location, 200)?.replace(/(?<!,) United States$/, ""),
+      withoutStreet(
+        text(data.location, 200)?.replace(/(?<!,) United States$/, ""),
+      ),
     ),
     linkedin_url: page,
   };
@@ -105,7 +116,7 @@ async function lookUp(company: CompanyKey): Promise<CompanyData | null> {
       found: (body) => parseCompanyData(body, company) !== null,
     });
     const data = parseCompanyData(response, company);
-    if (data?.domain) {
+    if (data?.domain && "domain" in company) {
       if (records.size >= 200) records.clear();
       records.set(data.domain, data);
     }

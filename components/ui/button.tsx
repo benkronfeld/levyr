@@ -13,7 +13,7 @@ const buttonVariants = cva(
         default: "bg-brand text-black hover:bg-brand-hover",
         brand: "bg-brand text-black hover:bg-brand-hover",
         destructive:
-          "bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/20",
+          "bg-destructive text-white hover:bg-red-400 focus-visible:bg-red-400 focus-visible:ring-destructive/20",
         outline:
           "border border-border bg-card text-foreground shadow-xs hover:bg-accent",
         secondary:

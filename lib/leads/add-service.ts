@@ -46,7 +46,14 @@ import {
   isSameEmployer,
 } from "@/lib/companies/domain-company";
 import { websiteMatchesName } from "@/lib/companies/official-site";
-import { priorityFromJobTitle } from "@/lib/autofill/priority";
+import {
+  claimSave,
+  findTimeLeft,
+  stopIfCancelled,
+  withinFindLimit,
+} from "@/lib/progress/limit";
+import { reportProgress } from "@/lib/progress/report";
+import { CONTACT_STAGES } from "@/lib/progress/stages";
 import { prepareCompany } from "@/lib/companies/ensure";
 import { createLead } from "@/lib/supabase/leads";
 import { withUsageFeature } from "@/lib/usage/context";
@@ -123,6 +130,8 @@ async function search(
 /** `email: false` skips the paid finder, for an address already known. */
 export interface ResearchOptions {
   email?: boolean;
+  /** A profile the user gave beside the domain; never swapped for another. */
+  profileUrl?: string;
 }
 
 /**
@@ -443,7 +452,8 @@ export async function fieldsFromDomain(
   let company = atDomain();
   let jobTitle: string | null = null;
   let location: string | null = null;
-  let linkedinUrl: string | null = null;
+  const given = options.profileUrl ?? null;
+  let linkedinUrl = given;
   let resolvedName = fullName;
 
   if (results.length > 0 && isDeepseekConfigured()) {
@@ -479,7 +489,7 @@ export async function fieldsFromDomain(
       // A profile URL is accepted only when the same result ties it to this
       // person and to one of the known employer names, so a namesake's page is
       // never pulled in.
-      linkedinUrl = groundLinkedInUrl(
+      linkedinUrl ??= groundLinkedInUrl(
         cleanAutoText(extraction.linkedin_url, 500),
         results,
         { fullName, companies: [company, grounded.company] },
@@ -496,7 +506,7 @@ export async function fieldsFromDomain(
     company = atDomain(company, clean(person?.company));
     jobTitle = clean(person?.position) ?? jobTitle;
     location = clean(person?.location) ?? location;
-    linkedinUrl = clean(person?.linkedinUrl) ?? linkedinUrl;
+    linkedinUrl = given ?? clean(person?.linkedinUrl) ?? linkedinUrl;
   };
   stated();
 
@@ -505,6 +515,7 @@ export async function fieldsFromDomain(
   // disambiguate a namesake, so it is only attempted when the company is known.
   // A numbered address is often a namesake's, so a plainer one is looked for.
   if (
+    given === null &&
     !person?.linkedinUrl &&
     (linkedinUrl === null || /\d/.test(linkedinUrl)) &&
     company !== null
@@ -576,6 +587,8 @@ export async function fieldsFromDomain(
 export async function addLeadFromIdentifier(input: {
   full_name: string;
   identifier: ResolvedIdentifier;
+  /** A LinkedIn profile given with a domain. */
+  profileUrl?: string;
   list_ids: string[];
   /** The user's own note. Stored only; never sent to a provider. */
 }): Promise<LeadRow> {
@@ -589,10 +602,13 @@ export async function addLeadFromIdentifier(input: {
 async function enrichAndCreateLead(
   input: Parameters<typeof addLeadFromIdentifier>[0],
 ): Promise<LeadRow> {
+  reportProgress(CONTACT_STAGES.search);
   const read =
     input.identifier.kind === "linkedin"
       ? await fieldsFromLinkedIn(input.identifier.url, input.full_name)
-      : await fieldsFromDomain(input.full_name, input.identifier.domain);
+      : await fieldsFromDomain(input.full_name, input.identifier.domain, {
+          profileUrl: input.profileUrl,
+        });
   const fields = await fillRole(read.full_name, read.company, read);
 
   // The enriched values run through the same create schema a manual write used,
@@ -601,7 +617,6 @@ async function enrichAndCreateLead(
   // rejects would be a programming error, not a user error.
   const payload = {
     ...fields,
-    priority: priorityFromJobTitle(fields.job_title),
     list_ids: input.list_ids,
   };
 
@@ -616,6 +631,7 @@ async function enrichAndCreateLead(
   const { company, email, job_title, location } = parsed.data;
   const domain =
     input.identifier.kind === "domain" ? input.identifier.domain : null;
+  stopIfCancelled();
   const bio = draftBio({
     fullName: parsed.data.full_name,
     company,
@@ -623,14 +639,25 @@ async function enrichAndCreateLead(
   });
   if (company) {
     const person = { email, job_title, location, domain };
-    await prepareCompany(company, person);
+    reportProgress(CONTACT_STAGES.company);
+    // Leaves a few seconds to save; the company card can fill in afterwards.
+    await prepareCompany(
+      company,
+      person,
+      Math.min(180_000, Math.max(0, findTimeLeft() - 8_000)),
+    );
     // Neither the identifier nor the profile gave one: look at the company.
     if (!email) {
-      const address =
+      stopIfCancelled();
+      reportProgress(CONTACT_STAGES.email);
+      const fullName = parsed.data.full_name;
+      const lookUp = async () =>
         (await workEmail(input.full_name, company, person)) ??
-        (parsed.data.full_name === input.full_name
+        (fullName === input.full_name
           ? null
-          : await workEmail(parsed.data.full_name, company, person));
+          : await workEmail(fullName, company, person));
+      // Given up in time to still save the contact without one.
+      const address = await withinFindLimit(lookUp(), null);
       const withAddress = leadCreateSchema.safeParse({
         ...parsed.data,
         email: address,
@@ -641,5 +668,8 @@ async function enrichAndCreateLead(
     }
   }
 
-  return withBio(await createLead(parsed.data), bio);
+  reportProgress(CONTACT_STAGES.finish);
+  claimSave();
+  const lead = await createLead(parsed.data);
+  return withinFindLimit(withBio(lead, bio), lead);
 }

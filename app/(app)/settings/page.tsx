@@ -1,16 +1,20 @@
+import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 
-import { DemoMailboxesPage } from "@/components/demo/settings/demo-mailboxes";
 import { MailboxesWorkspace } from "@/components/settings/mailboxes-workspace";
+import { ProfileDetails } from "@/components/settings/profile-details";
+import { ProfileDocuments } from "@/components/settings/profile-documents";
 import { Button } from "@/components/ui/button";
 import { signOut } from "@/lib/auth/actions";
 import { requireOwner } from "@/lib/auth/current-user";
+import { personInitials } from "@/lib/contacts/avatar";
 import { isDemo } from "@/lib/demo/mode";
+import { getAccount } from "@/lib/supabase/account";
 import { listMailboxes } from "@/lib/supabase/mailboxes";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: "Mailboxes" };
+export const metadata: Metadata = { title: "Profile" };
 
 type SettingsPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -22,14 +26,14 @@ function firstParam(value: string | string[] | undefined): string | undefined {
   return trimmed ? trimmed : undefined;
 }
 
-/** The account's Google photo, over its initial in case there is none. */
-function AccountPhoto({ email, url }: { email: string; url: string | null }) {
+/** The profile photo, over the owner's initials in case there is none. */
+function AccountPhoto({ name, url }: { name: string; url: string | null }) {
   return (
     <span
       aria-hidden="true"
       className="relative flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-secondary text-xs text-secondary-foreground"
     >
-      {email.charAt(0).toUpperCase()}
+      {personInitials(name)}
       {url === null ? null : (
         // A plain img: it must send no referrer and needs no optimizer.
         // eslint-disable-next-line @next/next/no-img-element
@@ -49,12 +53,16 @@ function AccountPhoto({ email, url }: { email: string; url: string | null }) {
  * timestamp is passed down so server and client agree on token ages.
  */
 async function loadSettingsPageData() {
-  const mailboxes = await listMailboxes();
-  return { mailboxes, referenceNow: Date.now() };
+  const [mailboxes, account] = await Promise.all([
+    listMailboxes(),
+    getAccount(),
+  ]);
+  return { mailboxes, account, referenceNow: Date.now() };
 }
 
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
-  if (isDemo()) return <DemoMailboxesPage />;
+  // The demo has no settings pages.
+  if (isDemo()) notFound();
 
   const owner = await requireOwner();
 
@@ -62,17 +70,16 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
   const connected = firstParam(params.connected) ?? null;
   const errorCode = firstParam(params.error) ?? null;
 
-  const { mailboxes, referenceNow } = await loadSettingsPageData();
+  const { mailboxes, account, referenceNow } = await loadSettingsPageData();
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-      <MailboxesWorkspace
-        mailboxes={mailboxes}
-        connected={connected}
-        errorCode={errorCode}
-        referenceNow={referenceNow}
-        headerAction={
-          <form action={signOut}>
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 md:-mt-4">
+      <div className="flex flex-col gap-4 pb-2">
+        <div className="flex min-h-[3.0625rem] items-center gap-3 border-b border-border pb-3">
+          <h1 className="text-lg font-medium tracking-tight text-foreground">
+            Profile
+          </h1>
+          <form action={signOut} className="ml-auto">
             <Button
               type="submit"
               variant="outline"
@@ -80,11 +87,37 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
               aria-label={`Sign out (signed in as ${owner.email})`}
               title={`Signed in as ${owner.email}`}
             >
-              <AccountPhoto email={owner.email} url={owner.avatarUrl ?? null} />
+              <AccountPhoto
+                name={account.profile.full_name || owner.email}
+                url={account.profile.photo ?? owner.avatarUrl ?? null}
+              />
               Sign out
             </Button>
           </form>
-        }
+        </div>
+
+        {account.ready ? null : (
+          <p role="status" className="text-sm text-amber-300">
+            Profile storage is not set up yet. Apply the profile migration.
+          </p>
+        )}
+
+        <ProfileDetails
+          profile={account.profile}
+          fallbackPhoto={owner.avatarUrl ?? null}
+          email={owner.email}
+          disabled={!account.ready}
+        />
+      </div>
+      <MailboxesWorkspace
+        mailboxes={mailboxes}
+        connected={connected}
+        errorCode={errorCode}
+        referenceNow={referenceNow}
+      />
+      <ProfileDocuments
+        documents={account.documents}
+        filesDisabled={!account.ready}
       />
     </div>
   );

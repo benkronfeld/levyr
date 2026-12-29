@@ -12,8 +12,7 @@ import {
   ProfileColumns,
   Section,
 } from "@/components/profile/shared";
-import { usePersonData } from "@/components/profile/popup-data";
-import { useProfile } from "@/components/profile/use-profile";
+import type { useProfile } from "@/components/profile/use-profile";
 import { formatMessageDate } from "@/lib/format/relative-time";
 import type { LeadRow } from "@/lib/leads/types";
 import type { PersonProfile } from "@/lib/profile/types";
@@ -21,19 +20,18 @@ import type { PersonProfile } from "@/lib/profile/types";
 interface PersonProfileBodyProps {
   lead: LeadRow;
   bio: ReactNode;
+  /** Null until loaded; `request` says whether that is still happening. */
+  data: PersonProfile | null;
+  request: ReturnType<typeof useProfile<PersonProfile>>;
 }
 
 export function PersonProfileBody({
   lead,
   bio,
+  data,
+  request,
 }: PersonProfileBodyProps) {
-  const preloaded = usePersonData(lead.id);
-  // Only someone the page did not load (just added) is read on open.
-  const request = useProfile<PersonProfile>(
-    preloaded === null ? `/api/leads/${lead.id}/profile` : null,
-  );
   const { loading, failed, reload } = request;
-  const data = preloaded ?? request.data;
   // Until the profile supplies the Settings timezone, use the browser's.
   const timeZone =
     data?.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;

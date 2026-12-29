@@ -6,16 +6,20 @@ import {
   CircleDashedIcon,
   MoreHorizontalIcon,
   PlusIcon,
+  Trash2Icon,
   XIcon,
 } from "lucide-react";
 
+import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -70,6 +74,14 @@ export function TagsCell({
     Record<string, FolderColorName | null>
   >({});
 
+  // The tag awaiting confirmation before it is deleted everywhere.
+  const [doomed, setDoomed] = useState<Tag | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  // Deleted here, before the refreshed list arrives.
+  const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -107,8 +119,8 @@ export function TagsCell({
         color: tag.id in colorById ? colorById[tag.id] : tag.color,
       });
     }
-    return [...byId.values()];
-  }, [allTags, created, colorById]);
+    return [...byId.values()].filter((tag) => !deletedIds.has(tag.id));
+  }, [allTags, created, colorById, deletedIds]);
 
   const appliedIds = useMemo(
     () => new Set(applied.map((tag) => tag.id)),
@@ -240,6 +252,39 @@ export function TagsCell({
     }
   }
 
+  function askDelete(tag: Tag) {
+    setDeleteError(null);
+    setDoomed(tag);
+  }
+
+  async function handleDelete() {
+    if (doomed === null) return;
+    const { id } = doomed;
+    setPending(true);
+    setDeleteError(null);
+    try {
+      const response = await fetch(`/api/tags/${id}`, {
+        method: "DELETE",
+        headers: { Accept: "application/json" },
+      });
+
+      // A 404 means it is already gone; keep going.
+      if (!response.ok && response.status !== 404) {
+        setDeleteError(await friendlyApiErrorResponse(response));
+        return;
+      }
+
+      setApplied((current) => current.filter((item) => item.id !== id));
+      setDeletedIds((current) => new Set(current).add(id));
+      setDoomed(null);
+      router.refresh();
+    } catch {
+      setDeleteError(GENERIC_ERROR);
+    } finally {
+      setPending(false);
+    }
+  }
+
   /** Persists one tag's palette color; "auto" clears it back to the id hash. */
   async function handleColor(tag: Tag, value: string) {
     const parsed = tagColorUpdateSchema.safeParse({
@@ -286,6 +331,7 @@ export function TagsCell({
   }
 
   return (
+    <>
     <Popover
       open={open}
       onOpenChange={(next) => {
@@ -358,7 +404,7 @@ export function TagsCell({
                         type="button"
                         variant="ghost"
                         size="icon-xs"
-                        aria-label={`Color for tag ${shown.name}`}
+                        aria-label={`Options for tag ${shown.name}`}
                         disabled={pending}
                         className="text-muted-foreground hover:text-foreground"
                       >
@@ -396,6 +442,15 @@ export function TagsCell({
                           </DropdownMenuRadioItem>
                         ))}
                       </DropdownMenuRadioGroup>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        variant="destructive"
+                        disabled={pending}
+                        onSelect={() => askDelete(shown)}
+                      >
+                        <Trash2Icon aria-hidden="true" />
+                        Delete tag
+                      </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </span>
@@ -426,7 +481,7 @@ export function TagsCell({
           {suggestions.length > 0 || canCreate ? (
             <ul className="max-h-48 space-y-0.5 overflow-y-auto">
               {suggestions.map((tag) => (
-                <li key={tag.id}>
+                <li key={tag.id} className="flex items-center gap-1">
                   <button
                     type="button"
                     disabled={pending}
@@ -450,6 +505,17 @@ export function TagsCell({
                       className="size-3.5 shrink-0 text-muted-foreground/80"
                     />
                   </button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={`Delete tag ${tag.name}`}
+                    disabled={pending}
+                    onClick={() => askDelete(tag)}
+                    className="text-muted-foreground hover:text-red-300 focus-visible:text-red-300"
+                  >
+                    <Trash2Icon aria-hidden="true" />
+                  </Button>
                 </li>
               ))}
               {canCreate ? (
@@ -488,5 +554,24 @@ export function TagsCell({
         </div>
       </PopoverContent>
     </Popover>
+
+    <ConfirmDialog
+      open={doomed !== null}
+      onOpenChange={(next) => {
+        if (!next && !pending) setDoomed(null);
+      }}
+      title={`Delete tag “${doomed?.name ?? ""}”?`}
+      description={
+        deleteError ??
+        "This removes it from every company. It cannot be undone."
+      }
+      confirmLabel="Delete"
+      onConfirm={() => {
+        void handleDelete();
+      }}
+      pending={pending}
+      destructive
+    />
+    </>
   );
 }

@@ -30,9 +30,7 @@ vi.mock("@/lib/supabase/leads", () => ({
 vi.mock("@/lib/supabase/companies", () => ({
   getCompany: vi.fn(),
   updateCompany: vi.fn(),
-  addCompanyTag: vi.fn(),
 }));
-vi.mock("@/lib/supabase/tags", () => ({ listTags: vi.fn() }));
 vi.mock("@/lib/leads/location-service", () => ({
   findLinkedInProfileLocation: vi.fn(),
 }));
@@ -44,11 +42,9 @@ import { findLinkedInProfileLocation } from "@/lib/leads/location-service";
 import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
 import type { TavilyResult } from "@/lib/providers/tavily-format";
 import {
-  addCompanyTag,
   getCompany,
   updateCompany,
 } from "@/lib/supabase/companies";
-import { listTags } from "@/lib/supabase/tags";
 import { getLead, updateLead } from "@/lib/supabase/leads";
 import { DataError } from "@/lib/supabase/pg-errors";
 import { currentUsageFeature } from "@/lib/usage/context";
@@ -119,6 +115,7 @@ function company(overrides: Partial<CompanyRow> = {}): CompanyRow {
     linkedin_url: null,
     created_at: "2026-11-25T12:00:00.000Z",
     bio: null,
+    priority: null,
     logo_url: null,
     tags: [],
     list_ids: [],
@@ -148,7 +145,6 @@ beforeEach(() => {
   vi.mocked(getCompany).mockResolvedValue(company());
   vi.mocked(updateCompany).mockResolvedValue(company());
   vi.mocked(findLinkedInProfileLocation).mockResolvedValue(null);
-  vi.mocked(listTags).mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -164,48 +160,14 @@ describe("autofill judgment fields", () => {
     linkedin_url: "https://www.linkedin.com/in/jane-doe",
   };
 
-  it("sets an empty priority from the job title with no paid call", async () => {
-    vi.mocked(isTavilyConfigured).mockReturnValue(false);
+  it("never sets a priority or tags, and pays nothing for a filled row", async () => {
     vi.mocked(getLead).mockResolvedValue(lead({ ...filled, priority: null }));
 
     await expect(autofillLeads([LEAD_ID])).resolves.toEqual([
-      { id: LEAD_ID, values: { priority: "medium" }, not_found: [] },
+      { id: LEAD_ID, values: {}, not_found: [] },
     ]);
-    expect(updateLead).toHaveBeenCalledWith(LEAD_ID, { priority: "medium" });
+    expect(updateLead).not.toHaveBeenCalled();
     expect(searchTavily).not.toHaveBeenCalled();
-    expect(generateJson).not.toHaveBeenCalled();
-  });
-
-  it("adds only the owner's tags that the results support", async () => {
-    vi.mocked(getCompany).mockResolvedValue(
-      company({
-        website: "https://www.acme.com",
-        location: "Boston, MA",
-        size: "51-200",
-        linkedin_url: "https://www.linkedin.com/company/acme",
-      }),
-    );
-    vi.mocked(listTags).mockResolvedValue([
-      { id: "t1", name: "Robotics", color: null },
-      { id: "t2", name: "Fintech", color: null },
-    ]);
-    vi.mocked(generateJson).mockResolvedValue({
-      website: null,
-      location: null,
-      industry: null,
-      size: null,
-      tags: ["Robotics", "Fintech", "Invented"],
-    });
-
-    const [result] = await autofillCompanies([COMPANY_ID]);
-
-    expect(addCompanyTag).toHaveBeenCalledTimes(1);
-    expect(addCompanyTag).toHaveBeenCalledWith(COMPANY_ID, "t1");
-    expect(result).toEqual({
-      id: COMPANY_ID,
-      values: { tags: "Robotics" },
-      not_found: [],
-    });
   });
 });
 

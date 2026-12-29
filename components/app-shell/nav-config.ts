@@ -34,7 +34,7 @@ export interface NavSection {
    * list. Used by sections with exactly two top-level views (Leads).
    */
   inlineChildren?: boolean;
-  /** Pinned sections render at the bottom of the rail, above sign out. */
+  /** Pinned sections are left off the rail; the account menu links to them. */
   pinned?: boolean;
 }
 
@@ -84,7 +84,7 @@ export const NAV_SECTIONS: NavSection[] = [
     icon: "gear",
     pinned: true,
     children: [
-      { label: "Mailboxes", href: "/settings", index: true },
+      { label: "Profile", href: "/settings", index: true },
       { label: "Defaults", href: "/settings/defaults", index: false },
       { label: "Usage", href: "/settings/usage", index: false },
       { label: "Health", href: "/settings/health", index: false },
@@ -93,7 +93,6 @@ export const NAV_SECTIONS: NavSection[] = [
 ];
 
 export const MAIN_NAV_SECTIONS = NAV_SECTIONS.filter((section) => !section.pinned);
-export const PINNED_NAV_SECTIONS = NAV_SECTIONS.filter((section) => section.pinned);
 
 /** Normalizes a pathname for comparisons: leading slash kept, trailing slashes removed. */
 export function normalizePathname(pathname: string): string {

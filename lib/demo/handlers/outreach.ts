@@ -851,4 +851,19 @@ export const outreachRoutes: DemoRoute[] = [
     });
   }),
   route("POST", `${THREAD}/reply`, reply),
+  route("POST", `${THREAD}/unread`, ({ params }) => {
+    updateDemoState((state) => {
+      state.threadReads[params.threadId] = new Date(0).toISOString();
+    });
+    return demoJson({ count: demoUnreadCount(getDemoState()) });
+  }),
+  route("DELETE", THREAD, ({ params, url }) => {
+    updateDemoState((state) => {
+      const through =
+        url.searchParams.get("through") ?? new Date().toISOString();
+      state.threadHidden[params.threadId] = through;
+      state.threadReads[params.threadId] = through;
+    });
+    return demoJson({ count: demoUnreadCount(getDemoState()) });
+  }),
 ];

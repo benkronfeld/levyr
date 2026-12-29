@@ -144,13 +144,15 @@ export function TrendChart({ view, trend }: TrendChartProps) {
       <div className="mt-4 flex gap-2">
         <div
           aria-hidden="true"
-          className="relative h-40 w-8 shrink-0 text-right text-xs text-muted-foreground tabular-nums"
+          className="relative h-40 shrink-0 text-xs text-muted-foreground tabular-nums"
+          // As wide as the largest tick, so the digits start at the left edge.
+          style={{ width: `${String(top).length}ch` }}
         >
           {ticks.map((tick) => (
             <span
               key={tick}
               className={cn(
-                "absolute right-0 translate-y-1/2 leading-none transition-[bottom]",
+                "absolute left-0 translate-y-1/2 leading-none transition-[bottom]",
                 EASE,
                 FADE_IN,
               )}

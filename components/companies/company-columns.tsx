@@ -4,6 +4,7 @@ import type { ColumnDef, RowData, Table } from "@tanstack/react-table";
 
 import { CompanyAvatar } from "@/components/common/company-avatar";
 import { EditableCell } from "@/components/common/editable-cell";
+import { PriorityCell } from "@/components/leads/priority-cell";
 import { TagsCell } from "@/components/tags/tags-cell";
 import { companyUpdateSchema } from "@/lib/companies/schema";
 import type { CompanyRow, Tag } from "@/lib/companies/types";
@@ -15,12 +16,14 @@ export type CompanyInlineField =
   | "location"
   | "industry"
   | "size"
-  | "linkedin_url";
+  | "linkedin_url"
+  | "priority";
 
 export type CompanyFieldSave = (
   companyId: string,
   field: CompanyInlineField,
-  value: string,
+  /** null clears the priority. */
+  value: string | null,
 ) => Promise<string | null>;
 
 export interface CompanyColumnActions {
@@ -263,6 +266,24 @@ export const companyColumns: ColumnDef<CompanyRow, unknown>[] = [
         >
           LinkedIn
         </a>
+      );
+    },
+  },
+  {
+    accessorKey: "priority",
+    header: "Priority",
+    enableSorting: false,
+    cell: ({ row, table }) => {
+      const { onSaveField } = actionsOf(table);
+
+      return (
+        <PriorityCell
+          priority={row.original.priority}
+          leadName={row.original.name}
+          onSelect={(priority) =>
+            onSaveField(row.original.id, "priority", priority)
+          }
+        />
       );
     },
   },

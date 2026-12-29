@@ -1,7 +1,8 @@
 "use client";
 
-import { PlusIcon, Trash2Icon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 
+import { ChatMenu } from "@/components/dashboard/chat-menu";
 import { Button } from "@/components/ui/button";
 import type { ChatSummary } from "@/lib/chat/history";
 import { cn } from "@/lib/utils";
@@ -15,7 +16,8 @@ interface ChatListProps {
   error: string | null;
   onNew: () => void;
   onSelect: (id: string) => void;
-  onDelete: (chat: ChatSummary) => void;
+  onRename: (chat: ChatSummary, title: string) => Promise<boolean>;
+  onDelete: (chat: ChatSummary) => Promise<boolean>;
 }
 
 /** The saved chats, shown in the Dashboard's sidebar. */
@@ -26,6 +28,7 @@ export function ChatList({
   error,
   onNew,
   onSelect,
+  onRename,
   onDelete,
 }: ChatListProps) {
   return (
@@ -71,15 +74,12 @@ export function ChatList({
               >
                 {chat.title}
               </button>
-              <button
-                type="button"
-                aria-label={`Delete chat: ${chat.title}`}
+              <ChatMenu
+                chat={chat}
                 disabled={disabled}
-                onClick={() => onDelete(chat)}
-                className="shrink-0 rounded-md md:absolute md:right-0 p-1.5 text-muted-foreground hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100"
-              >
-                <Trash2Icon aria-hidden="true" className="size-3.5" />
-              </button>
+                onRename={onRename}
+                onDelete={onDelete}
+              />
             </li>
           );
         })}

@@ -1,34 +1,29 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { XIcon } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 /* eslint-disable react-hooks/set-state-in-effect -- mount/exit state keeps the bar mounted for the reverse animation */
 
-/** Matches the dropdown menus' 150ms enter/exit animation. */
-const ANIMATION_MS = 150;
+/** Matches the toolbar-drop and toolbar-lift animations. */
+const ANIMATION_MS = 300;
 
 interface SelectionToolbarProps {
   /** Drives the enter animation and the reverse exit animation. */
   open: boolean;
   count: number;
-  onClear: () => void;
-  /** Action buttons, listed inline while rows are selected. */
+  /** Action buttons, each with an icon, so the count's padding matches theirs. */
   children: ReactNode;
 }
 
 /**
- * The bar that drops in above a table while rows are selected. It borrows the
- * dropdown-menu motion: fade + zoom + slide from the top on open, and the
- * reverse on close, staying mounted for the exit animation.
+ * The bar that drops in above a table while rows are selected, and lifts away
+ * when they are deselected, staying mounted for the exit animation.
  */
 export function SelectionToolbar({
   open,
   count,
-  onClear,
   children,
 }: SelectionToolbarProps) {
   const [rendered, setRendered] = useState(open);
@@ -60,32 +55,30 @@ export function SelectionToolbar({
   if (!rendered) return null;
 
   return (
+    // The row height opens and closes, so the bar and the table below it move
+    // straight down and up.
     <div
-      role="toolbar"
-      aria-label="Selected row actions"
-      aria-hidden={exiting || undefined}
-      inert={exiting || undefined}
       className={cn(
-        "flex flex-wrap items-center gap-1 rounded-lg border border-border bg-muted py-1.5 pr-2 pl-3",
+        "grid grid-rows-[1fr]",
         exiting
-          ? "pointer-events-none animate-out fade-out-0 zoom-out-95 slide-out-to-top-2 duration-150 fill-mode-forwards motion-reduce:animate-none motion-reduce:opacity-0"
-          : "animate-in fade-in-0 zoom-in-95 slide-in-from-top-2 duration-150 motion-reduce:animate-none",
+          ? "pointer-events-none animate-[toolbar-lift_300ms_cubic-bezier(0.4,0,0.2,1)_forwards] motion-reduce:animate-none motion-reduce:opacity-0"
+          : "animate-[toolbar-drop_300ms_cubic-bezier(0.4,0,0.2,1)] motion-reduce:animate-none",
       )}
     >
-      <span className="mr-2 text-sm font-medium whitespace-nowrap text-foreground">
-        {displayCount} selected
-      </span>
-      <div className="flex flex-wrap items-center gap-0.5">{children}</div>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        aria-label="Clear selection"
-        className="ml-auto text-muted-foreground hover:text-foreground"
-        onClick={onClear}
-      >
-        <XIcon aria-hidden="true" />
-      </Button>
+      <div className="flex min-h-0 flex-col justify-end overflow-hidden">
+        <div
+          role="toolbar"
+          aria-label="Selected row actions"
+          aria-hidden={exiting || undefined}
+          inert={exiting || undefined}
+          className="flex shrink-0 flex-wrap items-center gap-0.5 rounded-lg border border-border bg-muted px-2 py-1.5"
+        >
+          <span className="px-2.5 text-sm font-medium whitespace-nowrap text-foreground">
+            {displayCount} selected
+          </span>
+          {children}
+        </div>
+      </div>
     </div>
   );
 }

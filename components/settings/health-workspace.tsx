@@ -9,10 +9,8 @@ import { MailboxStatusBadge } from "@/components/settings/status-badge";
 import { Button } from "@/components/ui/button";
 import { friendlyApiErrorPayload } from "@/lib/api/error-copy";
 import type { RecoveryRequest } from "@/lib/health/recovery-schema";
-import { JOB_THRESHOLDS_MS } from "@/lib/health/thresholds";
 import type {
   AppError,
-  CronRun,
   HealthReport,
   JobName,
   JobState,
@@ -21,8 +19,6 @@ import type {
   QueueRecordKind,
 } from "@/lib/health/types";
 import { cn } from "@/lib/utils";
-
-const RUNBOOK = "Core Documentation/docs/reference/reliability.md";
 
 const JOB_LABEL: Record<JobName, string> = {
   tick: "Sending",
@@ -86,44 +82,39 @@ function formatWhen(value: string | null, timeZone: string): string {
   }).format(date);
 }
 
-function formatDuration(run: CronRun): string {
-  if (run.finishedAt === null) return "not finished";
-  const ms = Date.parse(run.finishedAt) - Date.parse(run.startedAt);
-  if (!Number.isFinite(ms) || ms < 0) return "unknown";
-  return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
-}
-
 function words(value: string): string {
   return value.replace(/_/g, " ");
 }
 
-function formatCounters(counters: Record<string, number>): string {
-  return Object.entries(counters)
-    .map(([name, value]) => `${words(name)}: ${value}`)
-    .join(", ");
-}
-
-function Section({
+/** One bordered block with a small heading. */
+function Panel({
   id,
   title,
+  className,
   children,
 }: {
   id: string;
   title: string;
+  className?: string;
   children: ReactNode;
 }) {
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-3">
-      <h2 id={id} className="text-sm font-medium text-foreground">
+    <section
+      aria-labelledby={id}
+      className={cn(
+        "flex flex-col rounded-lg border border-border",
+        className,
+      )}
+    >
+      <h2
+        id={id}
+        className="border-b border-border px-4 py-2 text-xs font-medium text-muted-foreground"
+      >
         {title}
       </h2>
       {children}
     </section>
   );
-}
-
-function Empty({ children }: { children: ReactNode }) {
-  return <p className="text-sm text-muted-foreground">{children}</p>;
 }
 
 function OpenLink({ href }: { href: string }) {
@@ -146,51 +137,60 @@ function NoteLine({ note, noteKey }: { note: Note | null; noteKey: string }) {
   );
 }
 
+/** One thing that needs attention: what, a short why, and its actions. */
+function Item({
+  title,
+  detail,
+  full,
+  children,
+}: {
+  title: string;
+  detail?: string;
+  /** Shown on hover, for what does not fit on one line. */
+  full?: string;
+  children: ReactNode;
+}) {
+  return (
+    <li className="flex flex-wrap items-center gap-3 px-4 py-2" title={full}>
+      <div className="min-w-0 flex-1 text-sm">
+        <p className="truncate text-foreground">{title}</p>
+        {detail ? (
+          <p className="truncate text-xs text-muted-foreground">{detail}</p>
+        ) : null}
+      </div>
+      {children}
+    </li>
+  );
+}
+
 function Job({ status, timeZone }: { status: JobStatus; timeZone: string }) {
   const badge = STATE_BADGE[status.state];
-  const { warn, alert } = JOB_THRESHOLDS_MS[status.job];
   const { lastSuccess, lastFailure } = status;
+  const late = status.state === "warning" || status.state === "alert";
+  // An old failure that a later run got past is not worth showing.
+  const failing =
+    lastFailure !== null &&
+    (lastSuccess === null || lastFailure.startedAt > lastSuccess.startedAt);
 
   return (
-    <li className="flex flex-col gap-1 py-3 text-sm text-muted-foreground">
-      <p className="flex items-center gap-2">
-        <span className="font-medium text-foreground">
-          {JOB_LABEL[status.job]}
-        </span>
-        <span
-          className={cn(
-            "rounded-sm px-2 py-0.5 text-xs font-medium",
-            badge.className,
-          )}
-        >
-          {badge.label}
-        </span>
-      </p>
-      {status.state === "warning" || status.state === "alert" ? (
-        <p className="text-amber-300">
-          The last successful run is too old. Check the scheduled job in
-          Supabase.
-        </p>
-      ) : null}
-      <p>
-        Last success:{" "}
-        {lastSuccess
-          ? `${formatWhen(lastSuccess.startedAt, timeZone)}, took ${formatDuration(lastSuccess)}`
-          : "Never"}
-      </p>
-      {lastSuccess && Object.keys(lastSuccess.counters).length > 0 ? (
-        <p>{formatCounters(lastSuccess.counters)}</p>
-      ) : null}
-      <p>
-        Last failure:{" "}
-        {lastFailure
-          ? `${formatWhen(lastFailure.startedAt, timeZone)}${lastFailure.errorCode ? `, ${words(lastFailure.errorCode)}` : ""}`
-          : "None recorded"}
-      </p>
-      <p className="text-xs">
-        Warning after {warn / 60_000} minutes without a success, alert after{" "}
-        {alert / 60_000}.
-      </p>
+    <li className="flex items-center gap-3 px-4 py-2.5 text-sm">
+      <span className="w-32 shrink-0 text-foreground">
+        {JOB_LABEL[status.job]}
+      </span>
+      <span className="min-w-0 flex-1 truncate text-muted-foreground">
+        {failing
+          ? `Failed ${formatWhen(lastFailure.startedAt, timeZone)}`
+          : `Last run ${formatWhen(lastSuccess?.startedAt ?? null, timeZone)}`}
+        {late ? ". Check the scheduled job in Supabase." : ""}
+      </span>
+      <span
+        className={cn(
+          "rounded-sm px-2 py-0.5 text-xs font-medium",
+          badge.className,
+        )}
+      >
+        {badge.label}
+      </span>
     </li>
   );
 }
@@ -269,20 +269,27 @@ export function HealthWorkspace({
     ["Due now", queue.dueNow],
     ["Overdue", queue.overdue],
     ["Stuck sending", queue.stuckSending],
-    ["Follow-up not scheduled", queue.afterSendPending],
+    ["Unscheduled", queue.afterSendPending],
     ["Failed", queue.failed],
     ["Stopped", queue.stopped],
   ];
+
+  const attention =
+    queue.records.length + report.errors.length + report.findings.length;
 
   const confirmCopy =
     confirming?.action != null ? CONFIRM[confirming.action] : undefined;
 
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex min-h-[3.0625rem] items-center justify-between gap-3 border-b border-border pb-3">
+    // Fills the window exactly; only a long attention list scrolls, inside itself.
+    <div className="flex flex-col gap-[1.875rem] md:h-[calc(100dvh-5rem)]">
+      <div className="flex min-h-[3.0625rem] shrink-0 items-center gap-3 border-b border-border pb-3">
         <h1 className="text-lg font-medium tracking-tight text-foreground">
           Health
         </h1>
+        <span className="ml-auto text-xs text-muted-foreground">
+          Checked {formatWhen(report.generatedAt, timeZone)}
+        </span>
         <Button
           type="button"
           size="sm"
@@ -299,43 +306,86 @@ export function HealthWorkspace({
         </p>
       ) : null}
 
-      <Section id="health-jobs" title="Jobs">
+      <Panel id="health-system" title="System" className="shrink-0">
         <ul className="divide-y divide-border">
           {report.jobs.map((status) => (
             <Job key={status.job} status={status} timeZone={timeZone} />
           ))}
+          {report.mailboxes.map((mailbox) => (
+            <li
+              key={mailbox.id}
+              className="flex items-center gap-3 px-4 py-2.5 text-sm"
+            >
+              <span className="min-w-0 truncate text-foreground">
+                {mailbox.address}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-muted-foreground">
+                Last send {formatWhen(mailbox.lastSentAt, timeZone)}
+              </span>
+              {mailbox.status === "paused" && !connectionsDisabled ? (
+                <Button asChild variant="outline" size="sm">
+                  <a
+                    href={`/api/mailboxes/connect?login_hint=${encodeURIComponent(mailbox.address)}`}
+                  >
+                    Reconnect
+                  </a>
+                </Button>
+              ) : null}
+              <MailboxStatusBadge status={mailbox.status} />
+            </li>
+          ))}
         </ul>
-      </Section>
+      </Panel>
 
-      <Section id="health-queue" title="Queue">
-        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <Panel id="health-queue" title="Queue" className="shrink-0">
+        <dl className="grid grid-cols-3 gap-y-3 px-4 py-3 sm:grid-cols-6">
           {counts.map(([label, value]) => (
-            <div key={label}>
+            <div key={label} className="flex flex-col-reverse">
               <dt className="text-xs text-muted-foreground">{label}</dt>
-              <dd className="text-lg tabular-nums text-foreground">{value}</dd>
+              <dd className="text-xl tabular-nums text-foreground">{value}</dd>
             </div>
           ))}
         </dl>
-        {queue.records.length === 0 ? (
-          <Empty>Nothing needs attention.</Empty>
+      </Panel>
+
+      {/* Attention takes half of the height left under the other blocks. */}
+      <div className="min-h-0 md:flex-1">
+      <Panel
+        id="health-attention"
+        title={attention === 0 ? "Attention" : `Attention (${attention})`}
+        className="min-h-28 md:h-1/2"
+      >
+        {attention === 0 ? (
+          <p className="px-4 py-3 text-sm text-muted-foreground">
+            Nothing needs attention.
+          </p>
         ) : (
-          <ul className="divide-y divide-border">
+          <ul className="min-h-0 flex-1 divide-y divide-border overflow-y-auto">
+            {report.findings.map((finding) => (
+              <Item
+                key={`${finding.code}:${finding.recordId}`}
+                title={finding.title}
+              >
+                <OpenLink href={finding.href} />
+              </Item>
+            ))}
             {queue.records.map((record) => {
               const key = `${record.kind}:${record.id}`;
+              const detail = [
+                KIND_LABEL[record.kind],
+                record.since
+                  ? `since ${formatWhen(record.since, timeZone)}`
+                  : null,
+                record.reason ? `(${words(record.reason)})` : null,
+              ]
+                .filter(Boolean)
+                .join(" ");
               return (
-                <li key={key} className="flex flex-wrap items-center gap-3 py-3">
-                  <div className="min-w-0 flex-1 text-sm">
-                    <p className="text-foreground">
-                      {record.contact}, {record.sequence}
-                    </p>
-                    <p className="text-muted-foreground">
-                      {KIND_LABEL[record.kind]}
-                      {record.since
-                        ? ` since ${formatWhen(record.since, timeZone)}`
-                        : ""}
-                      {record.reason ? `. ${words(record.reason)}` : ""}
-                    </p>
-                  </div>
+                <Item
+                  key={key}
+                  title={`${record.contact}, ${record.sequence}`}
+                  detail={detail}
+                >
                   <OpenLink href={record.href} />
                   {record.action ? (
                     <Button
@@ -357,135 +407,59 @@ export function HealthWorkspace({
                     </Button>
                   ) : null}
                   <NoteLine note={note} noteKey={key} />
-                </li>
+                </Item>
+              );
+            })}
+            {report.errors.map((error) => {
+              const times = `${error.occurrences} ${error.occurrences === 1 ? "time" : "times"}`;
+              const context = Object.entries(error.context)
+                .map(([name, value]) => `${words(name)}: ${value}`)
+                .join(", ");
+              return (
+                <Item
+                  key={error.id}
+                  title={error.message}
+                  detail={`${times}, last ${formatWhen(error.lastSeenAt, timeZone)}`}
+                  full={[
+                    `${error.scope}, ${words(error.code)}`,
+                    `First seen ${formatWhen(error.firstSeenAt, timeZone)}`,
+                    context,
+                  ]
+                    .filter(Boolean)
+                    .join("\n")}
+                >
+                  {error.acknowledgedAt ? (
+                    <span className="text-xs text-muted-foreground">
+                      Acknowledged
+                    </span>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={pending !== null}
+                      onClick={() => errorAction(error, "acknowledge")}
+                    >
+                      Acknowledge
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={pending !== null}
+                    onClick={() => errorAction(error, "resolve")}
+                  >
+                    Resolve
+                  </Button>
+                  <NoteLine note={note} noteKey={error.id} />
+                </Item>
               );
             })}
           </ul>
         )}
-      </Section>
-
-      <Section id="health-errors" title="Errors">
-        {report.errors.length === 0 ? (
-          <Empty>No unresolved errors.</Empty>
-        ) : (
-          <ul className="divide-y divide-border">
-            {report.errors.map((error) => (
-              <li
-                key={error.id}
-                className="flex flex-wrap items-center gap-3 py-3"
-              >
-                <div className="min-w-0 flex-1 text-sm">
-                  <p className="text-foreground">{error.message}</p>
-                  <p className="break-words text-muted-foreground">
-                    {error.scope}, {words(error.code)}. Seen {error.occurrences}{" "}
-                    {error.occurrences === 1 ? "time" : "times"}, last{" "}
-                    {formatWhen(error.lastSeenAt, timeZone)}, first{" "}
-                    {formatWhen(error.firstSeenAt, timeZone)}.
-                  </p>
-                  {Object.keys(error.context).length > 0 ? (
-                    <p className="break-all text-xs text-muted-foreground">
-                      {Object.entries(error.context)
-                        .map(([name, value]) => `${words(name)}: ${value}`)
-                        .join(", ")}
-                    </p>
-                  ) : null}
-                </div>
-                {error.acknowledgedAt ? (
-                  <span className="text-xs text-muted-foreground">
-                    Acknowledged
-                  </span>
-                ) : (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={pending !== null}
-                    onClick={() => errorAction(error, "acknowledge")}
-                  >
-                    Acknowledge
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={pending !== null}
-                  onClick={() => errorAction(error, "resolve")}
-                >
-                  Resolve
-                </Button>
-                <NoteLine note={note} noteKey={error.id} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
-
-      <Section id="health-safety" title="Safety checks">
-        {report.findings.length === 0 ? (
-          <Empty>All checks passed.</Empty>
-        ) : (
-          <ul className="divide-y divide-border">
-            {report.findings.map((finding) => (
-              <li
-                key={`${finding.code}:${finding.recordId}`}
-                className="flex items-center gap-3 py-3"
-              >
-                <p className="min-w-0 flex-1 text-sm text-foreground">
-                  {finding.title}
-                </p>
-                <OpenLink href={finding.href} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
-
-      <Section id="health-mailboxes" title="Mailboxes">
-        {report.mailboxes.length === 0 ? (
-          <Empty>No mailboxes connected.</Empty>
-        ) : (
-          <ul className="divide-y divide-border">
-            {report.mailboxes.map((mailbox) => (
-              <li key={mailbox.id} className="flex items-center gap-3 py-3">
-                <div className="min-w-0 flex-1 text-sm">
-                  <p className="flex flex-wrap items-center gap-2 text-foreground">
-                    <span className="break-all">{mailbox.address}</span>
-                    <MailboxStatusBadge status={mailbox.status} />
-                  </p>
-                  <p className="text-muted-foreground">
-                    Token age:{" "}
-                    {mailbox.tokenAgeDays === null
-                      ? "unknown"
-                      : `${mailbox.tokenAgeDays} ${mailbox.tokenAgeDays === 1 ? "day" : "days"}`}
-                    . Last send: {formatWhen(mailbox.lastSentAt, timeZone)}.
-                  </p>
-                </div>
-                {mailbox.status === "paused" && !connectionsDisabled ? (
-                  <Button asChild variant="outline" size="sm">
-                    <a
-                      href={`/api/mailboxes/connect?login_hint=${encodeURIComponent(mailbox.address)}`}
-                    >
-                      Reconnect
-                    </a>
-                  </Button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
-
-      <Section id="health-backups" title="Backups">
-        <p className="text-sm text-muted-foreground">
-          The app cannot see your backups. Check them in the Supabase dashboard.
-          Backup and restore steps are in the runbook: {RUNBOOK}
-        </p>
-      </Section>
-
-      <p className="text-xs text-muted-foreground">
-        Checked {formatWhen(report.generatedAt, timeZone)} ({timeZone}).
-      </p>
+      </Panel>
+      </div>
 
       <ConfirmDialog
         open={confirming !== null}

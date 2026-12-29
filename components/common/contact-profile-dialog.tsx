@@ -1,9 +1,12 @@
 "use client";
 
+import Link from "next/link";
+
 import { CompanyAvatar } from "@/components/common/company-avatar";
 import { ContactAvatar } from "@/components/common/contact-avatar";
 import { CompanyProfileBody } from "@/components/profile/company-profile";
 import { PersonProfileBody } from "@/components/profile/person-profile";
+import { usePersonData } from "@/components/profile/popup-data";
 import {
   ExternalLink,
   Note,
@@ -11,6 +14,7 @@ import {
   Section,
   StatusBadge,
 } from "@/components/profile/shared";
+import { useProfile } from "@/components/profile/use-profile";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,6 +27,7 @@ import {
 import { capBio } from "@/lib/bio/text";
 import type { CompanyRow } from "@/lib/companies/types";
 import type { LeadRow } from "@/lib/leads/types";
+import type { PersonProfile } from "@/lib/profile/types";
 import { tagBadgeClass } from "@/lib/tags/color";
 import { cn } from "@/lib/utils";
 
@@ -34,7 +39,12 @@ type ContactProfileDialogProps = {
   /** Opens the record's edit form; omit to hide the Edit button. */
   onEdit?: () => void;
 } & (
-  | { kind: "person"; lead: LeadRow }
+  | {
+      kind: "person";
+      lead: LeadRow;
+      /** The name was followed to the person's list: close every popup. */
+      onNavigate: () => void;
+    }
   | {
       kind: "company";
       company: CompanyRow;
@@ -51,6 +61,16 @@ export function ContactProfileDialog(props: ContactProfileDialogProps) {
   const id = props.kind === "person" ? props.lead.id : props.company.id;
   const name =
     props.kind === "person" ? props.lead.full_name : props.company.name;
+
+  const preloaded = usePersonData(props.kind === "person" ? id : "");
+  // Only someone the page did not load (just added) is read on open.
+  const request = useProfile<PersonProfile>(
+    props.kind === "person" && preloaded === null
+      ? `/api/leads/${id}/profile`
+      : null,
+  );
+  const person = preloaded ?? request.data;
+  const listId = person?.first_list_id ?? null;
 
   const bioSection = (
     <Section title="Bio">
@@ -94,7 +114,23 @@ export function ContactProfileDialog(props: ContactProfileDialogProps) {
               />
               <div className="min-w-0 space-y-1.5">
                 <DialogTitle className="text-2xl leading-[1.875rem] font-medium tracking-tight break-words text-foreground">
-                  {name}
+                  {listId !== null ? (
+                    <Link
+                      href={`/leads?list_id=${listId}`}
+                      className="underline-offset-4 hover:underline focus-visible:underline"
+                      onClick={(event) => {
+                        // A new-tab click leaves this page as it is.
+                        if (event.metaKey || event.ctrlKey || event.shiftKey) {
+                          return;
+                        }
+                        props.onNavigate();
+                      }}
+                    >
+                      {name}
+                    </Link>
+                  ) : (
+                    name
+                  )}
                 </DialogTitle>
                 {subtitle !== "" ? (
                   <p className="truncate text-sm leading-5 text-muted-foreground">
@@ -147,7 +183,12 @@ export function ContactProfileDialog(props: ContactProfileDialogProps) {
         </DialogHeader>
 
         {props.kind === "person" ? (
-          <PersonProfileBody lead={props.lead} bio={bioSection} />
+          <PersonProfileBody
+            lead={props.lead}
+            bio={bioSection}
+            data={person}
+            request={request}
+          />
         ) : (
           <CompanyProfileBody
             company={props.company}

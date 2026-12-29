@@ -294,10 +294,11 @@ async function complete(
   fullName: string,
   domain: string,
   found: FoundLead,
+  given: string | null,
 ): Promise<FoundLead> {
-  let result = found;
-  let profile = found.linkedin_url;
-  if ((profile === null || /\d/.test(profile)) && found.company !== null) {
+  let result = { ...found, linkedin_url: given ?? found.linkedin_url };
+  let profile = given ?? found.linkedin_url;
+  if (given === null && (profile === null || /\d/.test(profile)) && found.company !== null) {
     // The same profile search the app falls back on.
     try {
       profile =
@@ -368,7 +369,10 @@ export async function findDemoLead(input: {
   inviteId: string;
   fullName: string;
   identifier: string;
+  profileUrl?: string;
 }): Promise<FoundLead> {
+  const given = classifyIdentifier(input.profileUrl ?? "");
+  const profileUrl = given.kind === "linkedin" ? given.url : null;
   const identifier = classifyIdentifier(input.identifier);
   if (identifier.kind === "linkedin") {
     return metered(input.inviteId, FIND_HOLD_USD, async () => {
@@ -425,9 +429,12 @@ export async function findDemoLead(input: {
         input.fullName,
         domain,
         atDomain(withPerson(read, person)),
+        profileUrl,
       );
       const result = atDomain(withPerson(completed, person));
-      return fillRole(input.fullName, result.company, result);
+      const filled = await fillRole(input.fullName, result.company, result);
+      // The profile the visitor gave is kept over any other.
+      return { ...filled, linkedin_url: profileUrl ?? filled.linkedin_url };
     });
   }
   throw new DemoFindError("demo_nothing_found");

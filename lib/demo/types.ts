@@ -5,6 +5,7 @@
 import type { ChatResponse } from "@/lib/chat/schema";
 import type { StoredTurn } from "@/lib/chat/history";
 import type { CompanyLogos, CompanyRow } from "@/lib/companies/types";
+import type { Profile, ProfileDocument } from "@/lib/account/types";
 import type { MailboxPublic } from "@/lib/gmail/types";
 import type { ThreadView } from "@/lib/inbox/types";
 import type { LeadPriority, LeadRow } from "@/lib/leads/types";
@@ -78,6 +79,8 @@ export interface NetworkData {
 export interface SettingsData {
   mailboxes: MailboxPublic[];
   settings: SettingsRow;
+  profile: Profile;
+  documents: ProfileDocument[];
 }
 
 export interface OutreachData {
@@ -90,6 +93,8 @@ export interface OutreachData {
   threads: ThreadView[];
   /** Thread id to the ISO time it was last opened. */
   threadReads: Record<string, string>;
+  /** Thread id to the ISO time it was deleted from the Inbox. */
+  threadHidden: Record<string, string>;
 }
 
 /** A saved Dashboard chat; newest first in the array. */

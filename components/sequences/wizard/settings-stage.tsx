@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { TimePicker } from "@/components/ui/time-picker";
 import {
   Select,
   SelectContent,
@@ -218,11 +219,10 @@ export function SettingsStage({
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="sequence-window-start">Start time</Label>
-            <Input
+            <TimePicker
               id="sequence-window-start"
-              type="time"
               value={windowStart}
-              onChange={(event) => onWindowStartChange(event.target.value)}
+              onChange={onWindowStartChange}
               disabled={locked}
               aria-invalid={errors.windowStart !== undefined}
               className="w-36"
@@ -231,11 +231,10 @@ export function SettingsStage({
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="sequence-window-end">End time</Label>
-            <Input
+            <TimePicker
               id="sequence-window-end"
-              type="time"
               value={windowEnd}
-              onChange={(event) => onWindowEndChange(event.target.value)}
+              onChange={onWindowEndChange}
               disabled={locked}
               aria-invalid={errors.windowEnd !== undefined}
               className="w-36"

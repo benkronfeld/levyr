@@ -19,7 +19,7 @@ import type {
 import { startOfZonedDay } from "@/lib/engine/time-window";
 import { latestReplyPerThread } from "@/lib/inbox/threads";
 import type { InboxReplyRow, InboxSequenceOption } from "@/lib/inbox/types";
-import { isReplyUnread } from "@/lib/inbox/unread";
+import { isReplyUnread, isThreadHidden } from "@/lib/inbox/unread";
 import { groupListTree } from "@/lib/lists/tree";
 import type { ListTree } from "@/lib/lists/types";
 import { computeSequenceMetrics } from "@/lib/sequences/metrics";
@@ -363,7 +363,10 @@ export function demoInboxReplies(
       ];
     });
 
-  return latestReplyPerThread(replies);
+  return latestReplyPerThread(replies).filter(
+    (reply) =>
+      !isThreadHidden(reply.occurredAt, state.threadHidden[reply.threadId]),
+  );
 }
 
 export function demoUnreadCount(state: DemoState): number {

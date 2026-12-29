@@ -10,7 +10,6 @@ export interface DemoCompany {
   industry: string | null;
   size: string | null;
   linkedin_url: string | null;
-  tags: string[];
   logo: CompanyLogo;
 }
 
@@ -22,7 +21,6 @@ export function blankCompany(name: string | null): DemoCompany {
     industry: null,
     size: null,
     linkedin_url: null,
-    tags: [],
     logo: { src: null, background: null },
   };
 }

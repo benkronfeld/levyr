@@ -36,7 +36,6 @@ const INPUT: DemoCompanyInput = {
   logoOnly: false,
   ownWebsite: false,
   website: null,
-  existingTags: [],
 };
 
 beforeEach(() => {

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { stopIfCancelled } from "@/lib/progress/limit";
 import { isDemo } from "@/lib/demo/mode";
 import { takeDemoSearch } from "@/lib/demo/search-meter";
 import { env } from "@/lib/env";
@@ -67,6 +68,7 @@ export async function searchTavily(input: {
   includeDomains?: readonly string[];
   signal?: AbortSignal;
 }): Promise<{ results: TavilyResult[] }> {
+  stopIfCancelled();
   const apiKey = env.tavilyApiKey();
   if (apiKey === null) {
     throw new ProviderError("tavily", "auth", "Tavily is not configured");

@@ -141,7 +141,7 @@ export function ContentStage({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="text-destructive hover:text-destructive"
+                    className="text-destructive hover:text-red-300 focus-visible:text-red-300"
                     disabled={disabled}
                     onClick={() => onRemoveStep(index)}
                   >

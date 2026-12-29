@@ -154,7 +154,7 @@ export function SequenceHeader({ sequence }: SequenceHeaderProps) {
             type="button"
             variant="ghost"
             size="sm"
-            className="text-destructive hover:text-destructive"
+            className="text-destructive hover:text-red-300 focus-visible:text-red-300"
             onClick={() => {
               setDeleteError(null);
               setDeleteOpen(true);

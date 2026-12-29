@@ -13,10 +13,8 @@ import { sanitizeSearchTerm } from "@/lib/lists/search";
 import { resolveSelectedList } from "@/lib/lists/tree";
 import {
   paginationSchema,
-  resolvePageSize,
-  type PageSizeOption,
+  DEFAULT_PAGE_SIZE,
 } from "@/lib/pagination";
-import { readPreferredPageSize } from "@/lib/pagination-preference";
 import { companiesOfLeads } from "@/lib/profile/popup";
 import { listCompaniesByName } from "@/lib/supabase/companies";
 import { listLeads } from "@/lib/supabase/leads";
@@ -52,19 +50,14 @@ function firstParam(value: string | string[] | undefined): string | undefined {
 function parseQuery(
   params: SearchParams,
   listId: string | null,
-  preferredPageSize: PageSizeOption,
 ): LeadsQuery {
-  const pageSize = resolvePageSize(
-    firstParam(params.page_size),
-    preferredPageSize,
-  );
 
   if (listId !== null) {
     const parsed = leadListQuerySchema.safeParse({
       list_id: listId,
       q: firstParam(params.q),
       page: firstParam(params.page),
-      page_size: String(pageSize),
+      page_size: String(DEFAULT_PAGE_SIZE),
     });
     if (parsed.success) {
       return {
@@ -78,14 +71,14 @@ function parseQuery(
   const q = sanitizeSearchTerm(firstParam(params.q) ?? "") ?? "";
   const paging = paginationSchema.safeParse({
     page: firstParam(params.page),
-    page_size: String(pageSize),
+    page_size: String(DEFAULT_PAGE_SIZE),
   });
 
   if (paging.success) {
     return { q, page: paging.data.page, pageSize: paging.data.page_size };
   }
 
-  return { q, page: 1, pageSize };
+  return { q, page: 1, pageSize: DEFAULT_PAGE_SIZE };
 }
 
 function emptyPage(query: LeadsQuery): LeadPage {
@@ -102,25 +95,21 @@ export default async function LeadsPage({ searchParams }: LeadsPageProps) {
   if (isDemo()) return <DemoLeadsPage />;
   await requireOwner();
 
-  const [params, preferredPageSize] = await Promise.all([
-    searchParams,
-    readPreferredPageSize(),
-  ]);
+  const params = await searchParams;
   const tree = await getListTree("leads");
   const requestedId = firstParam(params.list_id) ?? null;
   const selected = resolveSelectedList(tree, requestedId);
-  const query = parseQuery(params, selected?.id ?? null, preferredPageSize);
+  const query = parseQuery(params, selected?.id ?? null);
 
   // No leads lists exist: show the panel and the "create a list first" state.
   if (selected === null) {
     return (
       <LeadsWorkspace
-        key={`none:${query.q}:${query.page}:${query.pageSize}`}
+        key={`none:${query.q}:${query.page}`}
         tree={tree}
         selectedList={null}
         data={emptyPage(query)}
         q={query.q}
-        pageSize={query.pageSize}
       />
     );
   }
@@ -150,7 +139,7 @@ export default async function LeadsPage({ searchParams }: LeadsPageProps) {
     <>
       <CanonicalListUrl listId={selected.id} />
       <LeadsWorkspace
-        key={`${selected.id}:${query.q}:${data.page}:${query.pageSize}`}
+        key={`${selected.id}:${query.q}:${data.page}`}
         tree={tree}
         selectedList={selected}
         data={{
@@ -163,7 +152,6 @@ export default async function LeadsPage({ searchParams }: LeadsPageProps) {
           ),
         }}
         q={query.q}
-        pageSize={query.pageSize}
       />
     </>
   );

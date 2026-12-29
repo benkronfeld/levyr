@@ -11,8 +11,7 @@ import { readStoredLogos } from "@/lib/companies/logo-lookup";
 import { companyListQuerySchema } from "@/lib/companies/schema";
 import { isDemo } from "@/lib/demo/mode";
 import { resolveSelectedList } from "@/lib/lists/tree";
-import { resolvePageSize } from "@/lib/pagination";
-import { readPreferredPageSize } from "@/lib/pagination-preference";
+import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
 import { listCompanies } from "@/lib/supabase/companies";
 import { getListTree } from "@/lib/supabase/lists";
 import { readPopupData } from "@/lib/supabase/popup-data";
@@ -35,10 +34,7 @@ export default async function CompaniesPage({
 }) {
   if (isDemo()) return <DemoCompaniesPage />;
   await requireOwner();
-  const [params, preferredPageSize] = await Promise.all([
-    searchParams,
-    readPreferredPageSize(),
-  ]);
+  const params = await searchParams;
 
   const tree = await getListTree("companies");
   const requestedId = first(params.list_id) ?? null;
@@ -70,23 +66,17 @@ export default async function CompaniesPage({
   // (no server redirect round trip), so the sidebar, search, and pagination
   // links stay consistent.
   const rawQ = first(params.q)?.trim().slice(0, 100) ?? undefined;
-  const requestedPageSize = resolvePageSize(
-    first(params.page_size),
-    preferredPageSize,
-  );
   const parsed = companyListQuerySchema.safeParse({
     list_id: selectedList.id,
     q: rawQ === "" ? undefined : rawQ,
     page: first(params.page),
-    page_size: String(requestedPageSize),
   });
 
   const page = parsed.success ? parsed.data.page : 1;
-  const pageSize = parsed.success ? parsed.data.page_size : requestedPageSize;
   const q = parsed.success ? (parsed.data.q ?? "") : (rawQ ?? "");
 
   const [data, allTags] = await Promise.all([
-    listCompanies({ listId: selectedList.id, q, page, pageSize }),
+    listCompanies({ listId: selectedList.id, q, page, pageSize: DEFAULT_PAGE_SIZE }),
     listTags(),
   ]);
 
@@ -104,7 +94,6 @@ export default async function CompaniesPage({
         }}
         allTags={allTags}
         q={q}
-        pageSize={pageSize}
       />
     </>
   );

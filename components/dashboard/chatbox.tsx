@@ -13,7 +13,6 @@ import { useRouter } from "next/navigation";
 import { ArrowUpIcon, CheckIcon } from "lucide-react";
 
 import { SidebarSlot } from "@/components/app-shell/sidebar-slot";
-import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { ChatList } from "@/components/dashboard/chat-list";
 import { rememberIntro } from "@/components/dashboard/intro";
 import { Button } from "@/components/ui/button";
@@ -41,19 +40,19 @@ function toRequestTurn({ role, content, actions }: Turn): ChatTurn {
 }
 
 const EXAMPLES = [
-  "Find founder contacts New York",
-  "Suggest five potential mentors",
-  "Draft a follow-up email",
+  "Find NYC founders in my network",
+  "Suggest mentors from my contacts",
+  "Draft a follow-up to a contact",
 ];
 
 /** Shown one at a time until a conversation starts: request, question, repeat. */
 const PLACEHOLDERS = [
   "Ask about your contacts",
   "Which replies do I still need to answer?",
-  "Find founders in New York City",
+  "Find founders in New York City in my network",
   "Who should I follow up with?",
   "Show my signal stats",
-  "Which companies are hiring interns?",
+  "Which companies are in my network?",
 ];
 
 /**
@@ -70,8 +69,6 @@ export function Chatbox({
   const [chats, setChats] = useState<ChatSummary[] | null>(null);
   const [chatId, setChatId] = useState<string | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
-  const [doomed, setDoomed] = useState<ChatSummary | null>(null);
-  const [deleting, setDeleting] = useState(false);
   const [loadingChat, setLoadingChat] = useState(false);
   // Changes when the conversation is swapped, so messages do not carry over.
   const [conversation, setConversation] = useState(0);
@@ -163,22 +160,38 @@ export function Chatbox({
   }
 
   async function removeChat(chat: ChatSummary) {
-    setDeleting(true);
     try {
       const response = await fetch(`/api/chats/${chat.id}`, {
         method: "DELETE",
       });
-      if (!response.ok) throw new Error("delete failed");
-      setChats((current) =>
-        (current ?? []).filter((item) => item.id !== chat.id),
-      );
-      if (chat.id === chatId) showConversation(null, []);
+      if (!response.ok) return false;
     } catch {
-      setHistoryError("That chat could not be deleted.");
-    } finally {
-      setDeleting(false);
-      setDoomed(null);
+      return false;
     }
+    setChats((current) =>
+      (current ?? []).filter((item) => item.id !== chat.id),
+    );
+    if (chat.id === chatId) showConversation(null, []);
+    return true;
+  }
+
+  async function renameChat(chat: ChatSummary, title: string) {
+    try {
+      const response = await fetch(`/api/chats/${chat.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title }),
+      });
+      if (!response.ok) return false;
+    } catch {
+      return false;
+    }
+    setChats((current) =>
+      (current ?? []).map((item) =>
+        item.id === chat.id ? { ...item, title } : item,
+      ),
+    );
+    return true;
   }
 
   // Grows the textbox with its text; its max height is set in CSS. An empty box
@@ -302,33 +315,18 @@ export function Chatbox({
       </h2>
 
       {history ? (
-        <>
-          <SidebarSlot>
-            <ChatList
-              chats={chats}
-              activeId={chatId}
-              disabled={asking !== null || loadingChat}
-              error={historyError}
-              onNew={() => showConversation(null, [])}
-              onSelect={(id) => void openChat(id)}
-              onDelete={setDoomed}
-            />
-          </SidebarSlot>
-          <ConfirmDialog
-            open={doomed !== null}
-            onOpenChange={(open) => {
-              if (!open) setDoomed(null);
-            }}
-            title="Delete this chat?"
-            description="The saved conversation is removed. Changes it made stay."
-            confirmLabel="Delete"
-            onConfirm={() => {
-              if (doomed !== null) void removeChat(doomed);
-            }}
-            pending={deleting}
-            destructive
+        <SidebarSlot>
+          <ChatList
+            chats={chats}
+            activeId={chatId}
+            disabled={asking !== null || loadingChat}
+            error={historyError}
+            onNew={() => showConversation(null, [])}
+            onSelect={(id) => void openChat(id)}
+            onRename={renameChat}
+            onDelete={removeChat}
           />
-        </>
+        </SidebarSlot>
       ) : null}
 
       <div
@@ -378,7 +376,7 @@ export function Chatbox({
         <form
           onSubmit={handleSubmit}
           className={cn(
-            "rounded-3xl border border-border bg-card transition-[padding,box-shadow,border-color] duration-300 focus-within:border-muted-foreground focus-within:shadow-[0_0_24px_rgba(255,255,255,0.08)]",
+            "rounded-3xl border border-border bg-card transition-[padding,box-shadow,border-color] duration-300 focus-within:border-[#6d4aff] focus-within:shadow-[0_0_24px_rgba(109,74,255,0.45)]",
             // Once a conversation starts the box stays small.
             hasLog ? "flex items-end gap-2 p-2" : "p-3",
           )}
@@ -422,18 +420,18 @@ export function Chatbox({
       </div>
 
       {hasLog ? null : (
-        <div className="flex flex-wrap justify-center gap-2">
+        <div className="flex justify-center gap-2">
           {examples.map((example, index) => (
             <Button
               key={example}
               type="button"
               variant="outline"
               size="sm"
-              className="intro-rise shrink-0 rounded-full"
+              className="intro-rise min-w-0 shrink rounded-full"
               style={{ animationDelay: `${270 + index * 60}ms` }}
               onClick={() => void ask(example)}
             >
-              {example}
+              <span className="truncate">{example}</span>
             </Button>
           ))}
         </div>

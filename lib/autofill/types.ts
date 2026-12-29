@@ -11,8 +11,7 @@ export type LeadAutofillField =
   | "company"
   | "location"
   | "email"
-  | "linkedin_url"
-  | "priority";
+  | "linkedin_url";
 
 /** Company fields the table action may fill, in display order. */
 export type CompanyAutofillField =
@@ -20,8 +19,7 @@ export type CompanyAutofillField =
   | "location"
   | "industry"
   | "size"
-  | "linkedin_url"
-  | "tags";
+  | "linkedin_url";
 
 /**
  * One row's outcome. `values` holds only fields that were saved; `not_found`

@@ -77,8 +77,9 @@ async function readListNames(
   table: "lead_list_members" | "company_list_members",
   column: "lead_id" | "company_id",
   id: string,
-): Promise<string[]> {
+): Promise<{ id: string; name: string }[]> {
   const rows = await selectAll<{
+    list_id: string;
     lists: { name: string } | { name: string }[] | null;
   }>("readListNames", (from, to) =>
     supabaseAdmin()
@@ -90,9 +91,11 @@ async function readListNames(
   );
 
   return rows
-    .map((row) => embedded(row.lists)?.name ?? null)
-    .filter((name): name is string => name !== null)
-    .sort((a, b) => a.localeCompare(b));
+    .flatMap((row) => {
+      const name = embedded(row.lists)?.name;
+      return name === undefined ? [] : [{ id: row.list_id, name }];
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 type SequenceEmbed = { name: string; mailbox_id: string | null };
@@ -421,14 +424,15 @@ export async function getPersonProfile(
     bio_generated_at: string | null;
   };
 
-  const [listNames, settings, history] = await Promise.all([
+  const [lists, settings, history] = await Promise.all([
     readListNames("lead_list_members", "lead_id", leadId),
     getSettings(),
     loadHistory([{ id: leadId, full_name: lead.full_name }]),
   ]);
 
   return {
-    list_names: listNames,
+    list_names: lists.map((list) => list.name),
+    first_list_id: lists[0]?.id ?? null,
     bio_sources: httpSources(lead.bio_sources),
     bio_generated_at: lead.bio_generated_at,
     time_zone: settings.timezone,
@@ -486,7 +490,7 @@ export async function getCompanyProfile(
     bio_generated_at: string | null;
   };
 
-  const [contacts, listNames, settings] = await Promise.all([
+  const [contacts, lists, settings] = await Promise.all([
     readContacts(company.name),
     readListNames("company_list_members", "company_id", companyId),
     getSettings(),
@@ -494,7 +498,7 @@ export async function getCompanyProfile(
 
   return {
     contacts,
-    list_names: listNames,
+    list_names: lists.map((list) => list.name),
     bio_sources: httpSources(company.bio_sources),
     bio_generated_at: company.bio_generated_at,
     time_zone: settings.timezone,

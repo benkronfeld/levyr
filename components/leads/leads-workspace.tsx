@@ -48,7 +48,6 @@ interface LeadsWorkspaceProps {
   selectedList: AudienceList | null;
   data: LeadPage;
   q: string;
-  pageSize: number;
 }
 
 interface BulkDeleteResponse {
@@ -80,7 +79,6 @@ export function LeadsWorkspace({
   selectedList,
   data,
   q,
-  pageSize,
 }: LeadsWorkspaceProps) {
   const router = useRouter();
   const autofill = useAutofill({
@@ -153,7 +151,6 @@ export function LeadsWorkspace({
       page: "1",
     });
     if (next.length > 0) params.set("q", next);
-    params.set("page_size", String(pageSize));
 
     startTransition(() => router.replace(`/leads?${params.toString()}`));
   }
@@ -166,20 +163,6 @@ export function LeadsWorkspace({
       page: String(next),
     });
     if (q.length > 0) params.set("q", q);
-    params.set("page_size", String(pageSize));
-
-    startTransition(() => router.replace(`/leads?${params.toString()}`));
-  }
-
-  function handlePageSizeChange(next: number) {
-    if (selectedList === null) return;
-
-    const params = new URLSearchParams({
-      list_id: selectedList.id,
-      page: "1",
-    });
-    if (q.length > 0) params.set("q", q);
-    params.set("page_size", String(next));
 
     startTransition(() => router.replace(`/leads?${params.toString()}`));
   }
@@ -340,7 +323,6 @@ export function LeadsWorkspace({
           basePath="/leads"
           tree={tree}
           selectedListId={selectedList?.id ?? null}
-          pageSize={pageSize}
         />
       </SidebarSlot>
 
@@ -393,7 +375,6 @@ export function LeadsWorkspace({
         <SelectionToolbar
           open={selectedLeads.length > 0}
           count={selectedLeads.length}
-          onClear={clearSelection}
         >
             <Button
               type="button"
@@ -413,7 +394,7 @@ export function LeadsWorkspace({
               type="button"
               variant="ghost"
               size="sm"
-              className="text-destructive hover:text-destructive"
+              className="text-destructive hover:text-red-300 focus-visible:text-red-300"
               onClick={() => {
                 setDeleteError(null);
                 setDeleteOpen(true);
@@ -422,7 +403,6 @@ export function LeadsWorkspace({
               <Trash2Icon aria-hidden="true" />
               Delete
             </Button>
-            <span aria-hidden="true" className="mx-1 h-4 w-px bg-muted" />
             <Button
               type="button"
               variant="ghost"
@@ -472,10 +452,9 @@ export function LeadsWorkspace({
           }}
           data={orderedLeads}
           page={data.page}
-          pageSize={pageSize}
+          pageSize={data.page_size}
           total={data.total}
           onPageChange={handlePageChange}
-          onPageSizeChange={handlePageSizeChange}
           emptyMessage={emptyMessage}
           getRowId={(row) => row.id}
           selection={{
@@ -540,6 +519,7 @@ export function LeadsWorkspace({
             }}
             kind="person"
             lead={profileLead}
+            onNavigate={() => setProfileLead(null)}
             bio={profileLead.bio}
             onEdit={() => {
               const lead = profileLead;

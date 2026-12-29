@@ -1,14 +1,14 @@
 "use client";
 
-import { LoadingWord } from "@/components/common/loading-word";
+import {
+  RocketProgress,
+  useRocketFall,
+} from "@/components/common/rocket-progress";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { Loader2Icon } from "lucide-react";
-
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -16,6 +16,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { sanitizeInput } from "@/lib/leads/format-input";
 import { friendlyApiErrorPayload } from "@/lib/api/error-copy";
+import {
+  CONTACT_STAGES,
+  DONE_STAGE,
+  FIND_LIMIT_MS,
+  FIND_TIMED_OUT,
+  type ProgressStage,
+} from "@/lib/progress/stages";
+import { PROGRESS_TYPE, readProgressResponse } from "@/lib/progress/stream";
 import { leadAutoCreateSchema } from "@/lib/leads/auto-create";
 
 interface AddLeadDialogProps {
@@ -30,6 +38,8 @@ interface AddLeadDialogProps {
 }
 
 const GENERIC_ERROR = "Something went wrong. Try again.";
+/** Long enough to see the rocket arrive before the dialog closes. */
+const ARRIVAL_MS = 600;
 const NOTHING_FOUND =
   "The contact was added, but nothing was found about them. Check the spelling of the name and the domain.";
 
@@ -67,16 +77,21 @@ export function AddLeadDialog({
   onNothingFound,
 }: AddLeadDialogProps) {
   const nameId = useId();
-  const identifierId = useId();
+  const domainId = useId();
+  const linkedinId = useId();
   const nameErrorId = useId();
-  const identifierErrorId = useId();
+  const domainErrorId = useId();
+  const linkedinErrorId = useId();
 
   const [fullName, setFullName] = useState("");
-  const [identifier, setIdentifier] = useState("");
+  const [domain, setDomain] = useState("");
+  const [linkedin, setLinkedin] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [added, setAdded] = useState(false);
+  const [stage, setStage] = useState<ProgressStage>(CONTACT_STAGES.search);
+  const rocket = useRocketFall();
 
   const requestAbort = useRef<AbortController | null>(null);
 
@@ -88,7 +103,8 @@ export function AddLeadDialog({
     requestAbort.current?.abort();
     requestAbort.current = null;
     setFullName("");
-    setIdentifier("");
+    setDomain("");
+    setLinkedin("");
     setFieldErrors({});
     setFormError(null);
     setPending(false);
@@ -96,10 +112,13 @@ export function AddLeadDialog({
   }
 
   function handleOpenChange(next: boolean) {
-    // The enrichment request cannot be cancelled on the server, so closing
-    // mid-flight would only hide a lead that is about to be created.
-    if (!next && pending) return;
-    if (!next) reset();
+    if (!next) {
+      // Before the bar goes, while the rocket still has a place to fall from.
+      if (pending) rocket.drop();
+      // Cancels a running search; it may have saved just before.
+      if (pending) onNothingFound();
+      reset();
+    }
     onOpenChange(next);
   }
 
@@ -118,7 +137,8 @@ export function AddLeadDialog({
 
     const parsed = leadAutoCreateSchema.safeParse({
       full_name: fullName,
-      identifier,
+      domain,
+      linkedin_url: linkedin,
       list_ids: [listId],
     });
 
@@ -139,22 +159,35 @@ export function AddLeadDialog({
     requestAbort.current = controller;
     setFieldErrors({});
     setFormError(null);
+    setStage(CONTACT_STAGES.search);
     setPending(true);
+    let timedOut = false;
+    const limit = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, FIND_LIMIT_MS);
 
     try {
-      const response = await fetch("/api/leads", {
+      const request = await fetch("/api/leads", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Accept: "application/json",
+          Accept: PROGRESS_TYPE,
         },
         body: JSON.stringify(parsed.data),
         signal: controller.signal,
       });
+      const response = await readProgressResponse(
+        request,
+        setStage,
+        controller.signal,
+      );
+      clearTimeout(limit);
 
       if (requestAbort.current !== controller) return;
 
       if (!response.ok) {
+        rocket.drop();
         let payload: unknown = null;
         try {
           payload = await response.json();
@@ -175,6 +208,9 @@ export function AddLeadDialog({
 
       const created: unknown = await response.json().catch(() => null);
       if (requestAbort.current !== controller) return;
+      setStage(DONE_STAGE);
+      await new Promise((resolve) => setTimeout(resolve, ARRIVAL_MS));
+      if (requestAbort.current !== controller) return;
       if (foundNothing(created)) {
         setAdded(true);
         setPending(false);
@@ -183,19 +219,33 @@ export function AddLeadDialog({
         return;
       }
       onAdded();
-      // The request is finished, so the close guard must not block the reset.
-      setPending(false);
-      handleOpenChange(false);
+      reset();
+      onOpenChange(false);
     } catch {
-      if (!controller.signal.aborted) setFormError(GENERIC_ERROR);
+      // Closed or cancelled by the user: nothing to report.
+      if (controller.signal.aborted && !timedOut) return;
+      rocket.drop();
+      setFormError(timedOut ? FIND_TIMED_OUT : GENERIC_ERROR);
+      // In case it was saved as time ran out.
+      if (timedOut) onNothingFound();
     } finally {
+      clearTimeout(limit);
       if (requestAbort.current === controller) setPending(false);
     }
   }
 
   return (
+    <>
+    {rocket.falling}
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="gap-6 p-8 sm:max-w-xl" aria-describedby={undefined}>
+      <DialogContent
+        className="gap-6 p-8 sm:max-w-xl"
+        aria-describedby={undefined}
+        onInteractOutside={(event) => {
+          // A stray click must not cancel a running search.
+          if (pending) event.preventDefault();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Find contact</DialogTitle>
         </DialogHeader>
@@ -228,43 +278,67 @@ export function AddLeadDialog({
           </div>
 
           <div className="space-y-2.5">
-            <Label htmlFor={identifierId}>Company domain or LinkedIn URL</Label>
-            <Input
-              className="h-11"
-              id={identifierId}
-              value={identifier}
-              onChange={(event) => {
-                setIdentifier(sanitizeInput("identifier", event.target.value));
-                clearFieldError("identifier");
-              }}
-              maxLength={500}
-              inputMode="url"
-              spellCheck={false}
-              placeholder="acme.com or linkedin.com/in/name"
-              disabled={pending}
-              aria-invalid={fieldErrors.identifier !== undefined}
-              aria-describedby={
-                fieldErrors.identifier !== undefined
-                  ? identifierErrorId
-                  : undefined
-              }
-            />
-            {fieldErrors.identifier !== undefined ? (
-              <p id={identifierErrorId} className="text-xs text-destructive">
-                {fieldErrors.identifier}
+            <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2 sm:items-start">
+              <div className="space-y-2.5">
+                <Label htmlFor={domainId}>Company domain</Label>
+                <Input
+                  className="h-11"
+                  id={domainId}
+                  value={domain}
+                  onChange={(event) => {
+                    setDomain(sanitizeInput("identifier", event.target.value));
+                    clearFieldError("domain");
+                    clearFieldError("identifiers");
+                  }}
+                  maxLength={500}
+                  inputMode="url"
+                  spellCheck={false}
+                  autoComplete="off"
+                  placeholder="acme.com"
+                  disabled={pending}
+                  aria-invalid={Boolean(fieldErrors.domain)}
+                  aria-describedby={fieldErrors.domain ? domainErrorId : undefined}
+                />
+                {fieldErrors.domain ? (
+                  <p id={domainErrorId} className="text-xs text-destructive">
+                    {fieldErrors.domain}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="space-y-2.5">
+                <Label htmlFor={linkedinId}>LinkedIn URL</Label>
+                <Input
+                  className="h-11"
+                  id={linkedinId}
+                  value={linkedin}
+                  onChange={(event) => {
+                    setLinkedin(sanitizeInput("linkedin_url", event.target.value));
+                    clearFieldError("linkedin_url");
+                    clearFieldError("identifiers");
+                  }}
+                  maxLength={500}
+                  inputMode="url"
+                  spellCheck={false}
+                  autoComplete="off"
+                  placeholder="linkedin.com/in/name"
+                  disabled={pending}
+                  aria-invalid={Boolean(fieldErrors.linkedin_url)}
+                  aria-describedby={fieldErrors.linkedin_url ? linkedinErrorId : undefined}
+                />
+                {fieldErrors.linkedin_url ? (
+                  <p id={linkedinErrorId} className="text-xs text-destructive">
+                    {fieldErrors.linkedin_url}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+            {fieldErrors.identifiers ? (
+              <p role="alert" className="text-xs text-destructive">
+                {fieldErrors.identifiers}
               </p>
             ) : null}
           </div>
-
-          {pending ? (
-            <p
-              role="status"
-              className="flex items-center gap-2 text-sm text-muted-foreground"
-            >
-              <Loader2Icon aria-hidden="true" className="size-4 animate-spin" />
-              <LoadingWord />
-            </p>
-          ) : null}
 
           {formError !== null ? (
             <p role="alert" className="text-sm text-destructive">
@@ -272,31 +346,37 @@ export function AddLeadDialog({
             </p>
           ) : null}
 
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => handleOpenChange(false)}
-              disabled={pending}
-            >
-              {added ? "Close" : "Cancel"}
-            </Button>
-            <Button
-              type="submit"
-              variant="brand"
-              disabled={
-                pending ||
-                added ||
-                listId === "" ||
-                fullName.trim() === "" ||
-                identifier.trim() === ""
-              }
-            >
-              {pending ? <LoadingWord /> : "Find contact"}
-            </Button>
-          </DialogFooter>
+          {/* The same two columns as the fields above: the bar under the
+              domain, the buttons under the LinkedIn URL. */}
+          <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 sm:items-center">
+            <div className="min-w-0">
+              {pending ? <RocketProgress stage={stage} rocketRef={rocket.rocketRef} /> : null}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => handleOpenChange(false)}
+              >
+                {added ? "Close" : "Cancel"}
+              </Button>
+              <Button
+                type="submit"
+                variant="brand"
+                disabled={
+                  pending ||
+                  added ||
+                  listId === "" ||
+                  fullName.trim() === ""
+                }
+              >
+                Find contact
+              </Button>
+            </div>
+          </div>
         </form>
       </DialogContent>
     </Dialog>
+    </>
   );
 }

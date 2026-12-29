@@ -1,19 +1,18 @@
 import Image from "next/image";
 
 import { DEMO_URL } from "@/lib/landing/demo-url";
-import SplittingHeader from "./SplittingHeader";
 
 export default function AnnouncementAndNavigation() {
   return (
-    <SplittingHeader>
+    <header className="ann-nav">
       <div className="ann-nav-inner">
         <div className="ann-home">
           <a className="ann-brand" href="#top" aria-label="Levyr home">
             <Image
-              src="/levyr-logo-vector.png"
+              src="/levyr-wordmark.png"
               alt="Levyr"
-              width={4910}
-              height={1516}
+              width={1104}
+              height={397}
               priority
               className="ann-logo"
             />
@@ -31,6 +30,6 @@ export default function AnnouncementAndNavigation() {
           </a>
         </div>
       </div>
-    </SplittingHeader>
+    </header>
   );
 }

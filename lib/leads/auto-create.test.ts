@@ -54,41 +54,59 @@ describe("classifyIdentifier", () => {
 });
 
 describe("leadAutoCreateSchema", () => {
-  it("normalizes the name and keeps the identifier for classification", () => {
+  it("normalizes the name and accepts a profile URL alone", () => {
     const parsed = leadAutoCreateSchema.safeParse({
       full_name: "  Jane   Doe ",
-      identifier: " linkedin.com/in/jane-doe ",
+      linkedin_url: " linkedin.com/in/jane-doe ",
       list_ids: [LIST_ID],
     });
 
     expect(parsed.success).toBe(true);
     if (parsed.success) {
       expect(parsed.data.full_name).toBe("Jane Doe");
-      expect(parsed.data.identifier).toBe("linkedin.com/in/jane-doe");
+      expect(parsed.data.linkedin_url).toContain("linkedin.com/in/jane-doe");
+      expect(parsed.data.domain).toBeNull();
     }
   });
 
-  it("requires a name, an identifier, and a list", () => {
+  it("requires a name, a domain or profile, and a list", () => {
     expect(
       leadAutoCreateSchema.safeParse({
         full_name: "",
-        identifier: "acme.com",
+        domain: "acme.com",
         list_ids: [LIST_ID],
       }).success,
     ).toBe(false);
     expect(
       leadAutoCreateSchema.safeParse({
         full_name: "Jane Doe",
-        identifier: " ",
+        domain: " ",
         list_ids: [LIST_ID],
       }).success,
     ).toBe(false);
     expect(
       leadAutoCreateSchema.safeParse({
         full_name: "Jane Doe",
-        identifier: "acme.com",
+        domain: "acme.com",
         list_ids: [],
       }).success,
     ).toBe(false);
+  });
+
+  it("takes both, and refuses a profile URL typed as the domain", () => {
+    const base = { full_name: "Jane Doe", list_ids: [LIST_ID] };
+    const both = leadAutoCreateSchema.safeParse({
+      ...base,
+      domain: "acme.com",
+      linkedin_url: "linkedin.com/in/jane-doe",
+    });
+    expect(both.data?.domain).toBe("acme.com");
+    expect(both.data?.linkedin_url).toContain("/in/jane-doe");
+
+    const wrong = leadAutoCreateSchema.safeParse({
+      ...base,
+      domain: "linkedin.com/in/jane-doe",
+    });
+    expect(wrong.error?.issues[0]?.path).toEqual(["domain"]);
   });
 });

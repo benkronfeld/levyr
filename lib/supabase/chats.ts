@@ -93,6 +93,21 @@ export async function saveExchange(input: {
   throw chatError("saveExchange", "the chat kept changing");
 }
 
+/** Null when the chat no longer exists. The list order is left alone. */
+export async function renameChat(
+  id: string,
+  title: string,
+): Promise<ChatSummary | null> {
+  const { data, error } = await supabaseAdmin()
+    .from("chats")
+    .update({ title })
+    .eq("id", id)
+    .select("id,title")
+    .maybeSingle();
+  if (error) throw chatError("renameChat", error.message);
+  return data as ChatSummary | null;
+}
+
 export async function deleteChat(id: string): Promise<void> {
   const { error } = await supabaseAdmin().from("chats").delete().eq("id", id);
   if (error) throw chatError("deleteChat", error.message);

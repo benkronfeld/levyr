@@ -150,14 +150,17 @@ export function InboxUnreadBadge({
   return (
     <span
       className={cn(
-        "inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-brand px-1.5 text-xs font-medium leading-none text-black tabular-nums",
+        "inline-flex size-[18px] shrink-0 items-center justify-center rounded-full bg-[#6d4aff] text-[9px] font-semibold leading-none text-white",
         className,
       )}
     >
       <span className="sr-only">
         {count === 1 ? "1 unread" : `${count} unread`}
       </span>
-      <span aria-hidden="true">{count > 99 ? "99+" : count}</span>
+      {/* Trimmed to the digits' own height, so they sit dead centre. */}
+      <span aria-hidden="true" className="[text-box:trim-both_cap_alphabetic]">
+        {count > 99 ? "99+" : count}
+      </span>
     </span>
   );
 }

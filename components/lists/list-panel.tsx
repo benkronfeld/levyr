@@ -70,8 +70,6 @@ interface ListPanelProps {
   basePath: string;
   tree: ListTree;
   selectedListId: string | null;
-  /** Kept on list links so switching lists does not change the page size. */
-  pageSize?: number;
 }
 
 type FolderDialogState =
@@ -153,7 +151,6 @@ export function ListPanel({
   basePath,
   tree,
   selectedListId,
-  pageSize,
 }: ListPanelProps) {
   const router = useRouter();
   // Only one folder is open at a time: the one holding the list currently
@@ -177,11 +174,9 @@ export function ListPanel({
     setOpenFolderId(selectedFolderId);
   }, [selectedListId, selectedFolderId]);
 
-  /** A list link that keeps the current page size across a list switch. */
   function listHref(listId: string | null): string {
     const params = new URLSearchParams();
     if (listId !== null) params.set("list_id", listId);
-    if (pageSize !== undefined) params.set("page_size", String(pageSize));
     const query = params.toString();
     return query === "" ? basePath : `${basePath}?${query}`;
   }

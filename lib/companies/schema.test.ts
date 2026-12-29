@@ -140,7 +140,7 @@ describe("companyListQuerySchema", () => {
     expect(parsed.success).toBe(true);
     if (parsed.success) {
       expect(parsed.data.page).toBe(1);
-      expect(parsed.data.page_size).toBe(50);
+      expect(parsed.data.page_size).toBe(25);
       expect(parsed.data.q).toBeUndefined();
     }
   });

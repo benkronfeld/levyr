@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { parseLinkedInUrl } from "@/lib/import/linkedin";
+import { LEAD_PRIORITIES } from "@/lib/leads/types";
 import { paginationSchema } from "@/lib/pagination";
 import {
   optionalHttpUrlSchema,
@@ -57,6 +58,9 @@ const optionalWebsite = optionalHttpUrlSchema
   .nullable()
   .optional();
 
+/** Ranked like a contact; null clears it. */
+const prioritySchema = z.enum(LEAD_PRIORITIES).nullable().optional();
+
 const listIdSchema = z.uuid("Choose a valid list.");
 
 export const companyCreateSchema = z.object({
@@ -66,6 +70,7 @@ export const companyCreateSchema = z.object({
   industry: nullableText(100).transform((value) => value ?? null),
   size: nullableText(100).transform((value) => value ?? null),
   linkedin_url: companyLinkedIn.transform((value) => value ?? null),
+  priority: prioritySchema,
   list_id: listIdSchema,
 });
 
@@ -82,6 +87,7 @@ export const companyUpdateSchema = z.object({
   industry: nullableText(100),
   size: nullableText(100),
   linkedin_url: companyLinkedIn,
+  priority: prioritySchema,
 });
 
 export const companyListQuerySchema = z

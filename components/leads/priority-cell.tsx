@@ -34,13 +34,14 @@ const DOT_CLASS: Record<LeadPriority, string> = {
 
 interface PriorityCellProps {
   priority: LeadPriority | null;
+  /** The row's name, for the accessible label. */
   leadName: string;
   /** Saves the choice; null clears it. Throwing restores the previous value. */
   onSelect: (priority: LeadPriority | null) => Promise<unknown>;
 }
 
 /**
- * A table cell that shows the lead's priority in its color and opens a small
+ * A table cell that shows a contact's or company's priority in its color and opens a small
  * menu of Low, Medium, and High. Choosing the level already set clears the
  * priority. The badge updates immediately and reverts if the save fails.
  */

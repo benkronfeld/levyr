@@ -9,6 +9,7 @@ import {
   ListChecksIcon,
   PencilIcon,
   PlusIcon,
+  SearchIcon,
   SparklesIcon,
   Trash2Icon,
 } from "lucide-react";
@@ -20,6 +21,7 @@ import {
   type CompanyInlineField,
 } from "@/components/companies/company-columns";
 import { CompanyDialog } from "@/components/companies/company-dialog";
+import { FindCompanyDialog } from "@/components/companies/find-company-dialog";
 import { CsvImportDialog } from "@/components/import/csv-import-dialog";
 import { ManualAddDialog } from "@/components/common/manual-add-dialog";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
@@ -46,7 +48,6 @@ interface CompaniesWorkspaceProps {
   data: CompanyPage;
   allTags: Tag[];
   q: string;
-  pageSize: number;
 }
 
 interface BulkDeleteResponse {
@@ -64,7 +65,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function readSavedCompanyField(
   payload: unknown,
   field: CompanyInlineField,
-  fallback: string,
+  fallback: string | null,
 ): string | null {
   if (!isRecord(payload) || !isRecord(payload.company)) return fallback;
   const value = payload.company[field];
@@ -78,7 +79,6 @@ export function CompaniesWorkspace({
   data,
   allTags,
   q,
-  pageSize,
 }: CompaniesWorkspaceProps) {
   const router = useRouter();
   const autofill = useAutofill({
@@ -90,6 +90,7 @@ export function CompaniesWorkspace({
   const [isPending, startTransition] = useTransition();
   const [editCompany, setEditCompany] = useState<CompanyRow | null>(null);
   const [manualOpen, setManualOpen] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
   const [profileCompany, setProfileCompany] = useState<CompanyRow | null>(null);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -177,7 +178,6 @@ export function CompaniesWorkspace({
   function buildUrl(overrides: {
     q?: string;
     page?: number;
-    pageSize?: number;
   }): string {
     if (selectedList === null) return "/leads/companies";
 
@@ -189,9 +189,6 @@ export function CompaniesWorkspace({
 
     const nextPage = overrides.page ?? data.page;
     if (nextPage > 1) params.set("page", String(nextPage));
-
-    const nextPageSize = overrides.pageSize ?? pageSize;
-    params.set("page_size", String(nextPageSize));
 
     return `/leads/companies?${params.toString()}`;
   }
@@ -205,12 +202,6 @@ export function CompaniesWorkspace({
   function handlePageChange(next: number) {
     startTransition(() => {
       router.push(buildUrl({ page: next }));
-    });
-  }
-
-  function handlePageSizeChange(next: number) {
-    startTransition(() => {
-      router.replace(buildUrl({ page: 1, pageSize: next }));
     });
   }
 
@@ -337,7 +328,6 @@ export function CompaniesWorkspace({
           basePath="/leads/companies"
           tree={tree}
           selectedListId={selectedList?.id ?? null}
-          pageSize={pageSize}
         />
       </SidebarSlot>
 
@@ -363,23 +353,34 @@ export function CompaniesWorkspace({
                 />
               </div>
             )}
-            <Button
-              type="button"
-              variant="brand"
-              onClick={() => setManualOpen(true)}
-              disabled={selectedList === null}
-              className="h-9 shrink-0"
-            >
-              <PlusIcon aria-hidden="true" />
-              Add company
-            </Button>
+            <div className="equal-row shrink-0 gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setFindOpen(true)}
+                disabled={selectedList === null}
+                className="h-9 shrink-0"
+              >
+                <SearchIcon aria-hidden="true" />
+                Find company
+              </Button>
+              <Button
+                type="button"
+                variant="brand"
+                onClick={() => setManualOpen(true)}
+                disabled={selectedList === null}
+                className="h-9 shrink-0"
+              >
+                <PlusIcon aria-hidden="true" />
+                Add company
+              </Button>
+            </div>
           </div>
         </div>
 
         <SelectionToolbar
           open={selectedCompanies.length > 0}
           count={selectedCompanies.length}
-          onClear={clearSelection}
         >
             <Button
               type="button"
@@ -399,7 +400,7 @@ export function CompaniesWorkspace({
               type="button"
               variant="ghost"
               size="sm"
-              className="text-destructive hover:text-destructive"
+              className="text-destructive hover:text-red-300 focus-visible:text-red-300"
               onClick={() => {
                 setDeleteError(null);
                 setDeleteOpen(true);
@@ -408,7 +409,6 @@ export function CompaniesWorkspace({
               <Trash2Icon aria-hidden="true" />
               Delete
             </Button>
-            <span aria-hidden="true" className="mx-1 h-4 w-px bg-muted" />
             <Button
               type="button"
               variant="ghost"
@@ -464,10 +464,9 @@ export function CompaniesWorkspace({
             }}
             data={orderedCompanies}
             page={data.page}
-            pageSize={pageSize}
+            pageSize={data.page_size}
             total={data.total}
             onPageChange={handlePageChange}
-            onPageSizeChange={handlePageSizeChange}
             emptyMessage={
               q.length > 0
                 ? "No companies match your search."
@@ -499,6 +498,13 @@ export function CompaniesWorkspace({
             }}
           />
         ) : null}
+
+        <FindCompanyDialog
+          open={findOpen}
+          onOpenChange={setFindOpen}
+          listId={selectedList?.id ?? ""}
+          onAdded={() => router.refresh()}
+        />
 
         <ManualAddDialog
           kind="companies"

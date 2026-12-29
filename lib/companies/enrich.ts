@@ -20,10 +20,11 @@ import {
 import { getCompany, updateCompany } from "@/lib/supabase/companies";
 import { withUsageFeature } from "@/lib/usage/context";
 
-import { readLinkedInSize } from "./linkedin-size";
+import { readLinkedInSize, readPageSize } from "./linkedin-size";
 import {
   companyLinkedInUrl,
   findCompanySize,
+  linkedInPageSize,
   searchLinkedInCompany,
 } from "./size";
 
@@ -45,7 +46,6 @@ async function readWeb(input: {
   name: string;
   website: string;
   host: string;
-  existingTags?: readonly string[];
   query?: string;
 }) {
   const nothing = { results: [], extraction: null };
@@ -65,7 +65,6 @@ async function readWeb(input: {
         website: input.host,
         location: null,
         results,
-        existingTags: input.existingTags,
       }),
     });
     return { results, extraction };
@@ -93,9 +92,9 @@ export async function findCompanyFacts(input: {
   skipSize?: boolean;
   /** The record already has a LinkedIn page. */
   skipLinkedIn?: boolean;
-  /** The owner's tag names, for the research to pick from. */
-  existingTags?: readonly string[];
-}): Promise<Facts & { tags: string[] | null }> {
+  /** The company's LinkedIn page, when already known. */
+  linkedinUrl?: string | null;
+}): Promise<Facts> {
   const host = websiteHost(input.website);
   if (host === null) {
     return {
@@ -103,7 +102,6 @@ export async function findCompanyFacts(input: {
       size: null,
       industry: null,
       linkedin_url: null,
-      tags: null,
     };
   }
 
@@ -112,8 +110,11 @@ export async function findCompanyFacts(input: {
     readWeb({ ...input, host }),
   ]);
   const corpus = resultsCorpus(web.results);
+  // The company's own LinkedIn page outranks the record's size.
+  const page = input.linkedinUrl ?? data?.linkedin_url ?? null;
+  const pageSize =
+    input.skipSize || page === null ? null : await linkedInPageSize(page);
   const facts = {
-    tags: web.extraction?.tags ?? null,
     // The model's short label ("Fintech") reads better than the record's.
     industry:
       cleanAutoText(web.extraction?.industry ?? null, 100) ??
@@ -127,19 +128,23 @@ export async function findCompanyFacts(input: {
         corpus,
       ),
     ),
-    size: input.skipSize ? null : (data?.size ?? null),
+    size: input.skipSize ? null : (pageSize ?? data?.size ?? null),
     linkedin_url: input.skipLinkedIn ? null : (data?.linkedin_url ?? null),
   };
-  await fillGaps(facts, input, host, web.results, {
+  await fillGaps(facts, { ...input, page }, host, web.results, {
     size: groundSize(
       cleanAutoText(web.extraction?.size ?? null, 100),
       corpus,
     ),
   });
+  // A page found only now still has the last word on size.
+  if (!input.skipSize && page === null && facts.linkedin_url !== null) {
+    facts.size = (await linkedInPageSize(facts.linkedin_url)) ?? facts.size;
+  }
   return facts;
 }
 
-function fullerLocation(
+export function fullerLocation(
   record: string | null,
   web: string | null,
 ): string | null {
@@ -166,6 +171,7 @@ async function fillGaps(
     website: string;
     skipSize?: boolean;
     skipLinkedIn?: boolean;
+    page: string | null;
   },
   host: string,
   results: readonly TavilyResult[],
@@ -191,6 +197,8 @@ async function fillGaps(
         website: input.website,
         linkedin,
         webSize: web.size,
+        // Already read above when it was known.
+        page: input.page === null ? facts.linkedin_url : null,
       });
     }
     if (!wantsSize() && !wantsLinkedIn()) return;
@@ -208,7 +216,11 @@ async function fillGaps(
         );
       }
       if (wantsSize()) {
-        facts.size = readLinkedInSize(second.results, input.name, host);
+        const known = input.page ?? facts.linkedin_url;
+        facts.size =
+          known === null
+            ? readLinkedInSize(second.results, input.name, host)
+            : readPageSize(second.results, known);
       }
     } catch (error) {
       console.error(

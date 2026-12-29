@@ -12,7 +12,7 @@ import { computeDashboardStats } from "@/lib/dashboard/stats";
 import { startOfZonedDay } from "@/lib/engine/time-window";
 import { latestReplyPerThread } from "@/lib/inbox/threads";
 import type { InboxReplyRow } from "@/lib/inbox/types";
-import { isReplyUnread } from "@/lib/inbox/unread";
+import { isReplyUnread, isThreadHidden } from "@/lib/inbox/unread";
 import { deriveSendingStatus } from "@/lib/leads/status";
 import { sanitizeSearchTerm } from "@/lib/lists/search";
 import { groupListTree } from "@/lib/lists/tree";
@@ -195,6 +195,9 @@ const snapshotShape = z.strictObject({
   threadReads: z
     .array(z.strictObject({ thread_id: id, read_at: time }))
     .max(MAX.reads),
+  threadHidden: z
+    .array(z.strictObject({ thread_id: id, hidden_at: time }))
+    .max(MAX.reads),
 });
 
 export const chatSnapshotSchema = snapshotShape;
@@ -318,6 +321,9 @@ export function buildChatSnapshot(state: DemoState): ChatSnapshot {
     threadReads: Object.entries(state.threadReads)
       .slice(-MAX.reads)
       .map(([thread_id, read_at]) => ({ thread_id, read_at })),
+    threadHidden: Object.entries(state.threadHidden)
+      .slice(-MAX.reads)
+      .map(([thread_id, hidden_at]) => ({ thread_id, hidden_at })),
   };
 }
 
@@ -535,7 +541,12 @@ export function snapshotSource(
       ];
     });
     rows.sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt));
-    return latestReplyPerThread(rows);
+    const hidden = new Map(
+      snapshot.threadHidden.map((r) => [r.thread_id, r.hidden_at]),
+    );
+    return latestReplyPerThread(rows).filter(
+      (row) => !isThreadHidden(row.occurredAt, hidden.get(row.threadId)),
+    );
   }
 
   return {

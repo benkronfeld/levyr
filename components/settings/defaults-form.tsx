@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { TimePicker } from "@/components/ui/time-picker";
 import {
   Select,
   SelectContent,
@@ -351,12 +352,11 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
           <div className="grid gap-7 sm:grid-cols-2">
             <div className="space-y-3">
               <Label htmlFor={windowStartId}>Start time</Label>
-              <Input
+              <TimePicker
                 id={windowStartId}
-                type="time"
                 value={windowStart}
-                onChange={(event) => {
-                  setWindowStart(event.target.value);
+                onChange={(next) => {
+                  setWindowStart(next);
                   clearErrors("default_window_start");
                 }}
                 className="w-full"
@@ -368,12 +368,11 @@ export function DefaultsForm({ settings }: DefaultsFormProps) {
 
             <div className="space-y-3">
               <Label htmlFor={windowEndId}>End time</Label>
-              <Input
+              <TimePicker
                 id={windowEndId}
-                type="time"
                 value={windowEnd}
-                onChange={(event) => {
-                  setWindowEnd(event.target.value);
+                onChange={(next) => {
+                  setWindowEnd(next);
                   clearErrors("default_window_end");
                 }}
                 className="w-full"

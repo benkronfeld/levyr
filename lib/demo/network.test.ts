@@ -107,7 +107,7 @@ describe("leads", () => {
   };
   const body = () => ({
     full_name: "Test Person",
-    identifier: "acme.com",
+    domain: "acme.com",
     list_ids: [leadList()],
   });
 
@@ -185,9 +185,8 @@ describe("leads", () => {
       kind: "leads",
       ids: [lead.id],
     });
-    // The job title is filled already, so an unranked lead is ranked too.
-    const filled = lead.priority === null ? ["email", "priority"] : ["email"];
-    expect(Object.keys(body.results[0].values)).toEqual(filled);
+    // Priority is only ever set by hand.
+    expect(Object.keys(body.results[0].values)).toEqual(["email"]);
   });
 
   it("imports a CSV without sending it anywhere", async () => {
@@ -306,7 +305,6 @@ describe("demo profiles", () => {
         industry: "Robotics",
         size: "51-200",
         linkedin_url: "https://www.linkedin.com/company/acme-labs",
-        tags: ["Robotics"],
         logo: { src: "data:image/png;base64,AA==", background: null },
       }),
     );
@@ -318,7 +316,7 @@ describe("demo profiles", () => {
       website: "https://acmelabs.com",
       industry: "Robotics",
       size: "51-200",
-      tags: [{ name: "Robotics" }],
+      tags: [],
     });
     expect(state().logos[logoKey("Acme Labs")]?.src).toContain("data:image");
 
