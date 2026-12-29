@@ -1,5 +1,6 @@
 import "server-only";
 
+import { stopIfCancelled } from "@/lib/progress/limit";
 import { env } from "@/lib/env";
 import { ProviderError, requestJson } from "@/lib/providers/http";
 import { recordUsage } from "@/lib/usage/record";
@@ -127,6 +128,7 @@ export const hunterEmailFinder: EmailFinderProvider = {
         "A name, LinkedIn handle, or company is required",
       );
     }
+    stopIfCancelled();
     // Read before the request: a missing key sends nothing and records nothing.
     const key = hunterKey();
     let outcome: UsageOutcome = "error";

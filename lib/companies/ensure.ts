@@ -264,11 +264,23 @@ async function insertRow(
   };
 }
 
-async function deleteRow(id: string): Promise<void> {
-  const { error } = await supabaseAdmin()
-    .from("companies")
-    .delete()
-    .eq("id", id);
+/**
+ * Removes a row a cancelled find added, unless something has since taken it
+ * up: a list, a tag, or a contact at the company.
+ */
+async function deleteUnusedRow(id: string, name: string): Promise<void> {
+  const db = supabaseAdmin();
+  const count = { count: "exact", head: true } as const;
+  const exactName = name.replace(/[\\%_]/g, "\\$&");
+  const uses = await Promise.all([
+    db.from("company_list_members").select("*", count).eq("company_id", id),
+    db.from("company_tags").select("*", count).eq("company_id", id),
+    db.from("leads").select("*", count).eq("company_id", id),
+    db.from("leads").select("*", count).ilike("company", exactName),
+  ]);
+  // Kept when in doubt.
+  if (uses.some((use) => use.error || use.count !== 0)) return;
+  const { error } = await db.from("companies").delete().eq("id", id);
   if (error) console.error("delete company failed:", error.code);
 }
 
@@ -328,7 +340,9 @@ export async function ensureCompany(
   stopIfCancelled();
   const row = fresh ?? (await insertRow(company.name, website));
   // A find that is cancelled after this leaves no company behind.
-  if (!fresh) onFindCancelled(() => deleteRow(row.id));
+  if (!fresh) {
+    await onFindCancelled(() => deleteUnusedRow(row.id, company.name));
+  }
   if (!fresh && website !== null) report.filled.push("website");
 
   // Unsure: no fields, and no logo left over from a looser guess.
@@ -411,7 +425,7 @@ const running = new Map<string, Promise<void>>();
 function fill(key: string, work: () => Promise<unknown>): Promise<void> {
   const held = running.get(key);
   if (held !== undefined) return held;
-  const started = (async () => {
+  const run = async () => {
     try {
       await work();
     } catch (error) {
@@ -419,11 +433,16 @@ function fill(key: string, work: () => Promise<unknown>): Promise<void> {
         "ensure company failed:",
         error instanceof Error ? error.name : "unknown_error",
       );
-    } finally {
-      running.delete(key);
     }
-  })();
+  };
+  const started: Promise<void> = run().finally(() => {
+    if (running.get(key) === started) running.delete(key);
+  });
   running.set(key, started);
+  // A retry starts afresh rather than joining work that has been called off.
+  void onFindCancelled(async () => {
+    if (running.get(key) === started) running.delete(key);
+  });
   return started;
 }
 

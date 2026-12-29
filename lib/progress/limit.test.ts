@@ -88,4 +88,19 @@ describe("withFindLimit", () => {
     await Promise.resolve();
     expect(next).not.toHaveBeenCalled();
   });
+
+  it("undoes a write that lands after the search was cancelled", async () => {
+    const cancel = new AbortController();
+    const undo = vi.fn(async () => undefined);
+    let finish = () => {};
+    const found = withFindLimit(cancel.signal, async () => {
+      await new Promise<void>((resolve) => (finish = resolve));
+      await onFindCancelled(undo);
+    });
+    cancel.abort();
+    await expect(found).rejects.toThrow(FindCancelledError);
+
+    finish();
+    await vi.waitFor(() => expect(undo).toHaveBeenCalledOnce());
+  });
 });

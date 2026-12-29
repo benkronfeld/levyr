@@ -26,7 +26,7 @@ export function progressResponse(
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       const send = (line: Line) => {
-        // The reader can leave; the work still finishes and saves.
+        // The reader can leave; what the work does then is up to the work.
         if (open) controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`));
       };
       try {

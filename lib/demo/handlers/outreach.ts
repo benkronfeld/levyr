@@ -859,8 +859,10 @@ export const outreachRoutes: DemoRoute[] = [
   }),
   route("DELETE", THREAD, ({ params, url }) => {
     updateDemoState((state) => {
-      state.threadHidden[params.threadId] =
+      const through =
         url.searchParams.get("through") ?? new Date().toISOString();
+      state.threadHidden[params.threadId] = through;
+      state.threadReads[params.threadId] = through;
     });
     return demoJson({ count: demoUnreadCount(getDemoState()) });
   }),

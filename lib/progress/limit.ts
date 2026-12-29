@@ -28,6 +28,15 @@ interface Limit {
 
 const storage = new AsyncLocalStorage<Limit>();
 
+/** Keeps the function running for `work` after the request is answered. */
+function keepAlive(work: Promise<unknown>): void {
+  try {
+    after(() => work);
+  } catch {
+    // Outside a request there is nothing to keep the work alive for.
+  }
+}
+
 export async function withFindLimit<T>(
   cancel: AbortSignal | undefined,
   work: () => Promise<T>,
@@ -53,11 +62,18 @@ export async function withFindLimit<T>(
     stop.signal.addEventListener("abort", fail);
   });
 
+  let running: Promise<T> | undefined;
   try {
-    return await Promise.race([storage.run(limit, work), cancelled]);
+    running = storage.run(limit, work);
+    return await Promise.race([running, cancelled]);
   } catch (error) {
     if (error instanceof FindCancelledError) {
-      await Promise.allSettled(limit.undo.splice(0).map((undo) => undo()));
+      const cleanup = Promise.allSettled(
+        limit.undo.splice(0).map((undo) => undo()),
+      );
+      // The abandoned step may still write and undo, so it is waited for too.
+      keepAlive(Promise.allSettled([cleanup, running]));
+      await cleanup;
     }
     throw error;
   } finally {
@@ -78,9 +94,14 @@ export function stopIfCancelled(): void {
 }
 
 /** Registers how to remove a row written before the record itself. */
-export function onFindCancelled(undo: () => Promise<unknown>): void {
-  if (findStopped()) void undo().catch(() => undefined);
-  else storage.getStore()?.undo.push(undo);
+export async function onFindCancelled(
+  undo: () => Promise<unknown>,
+): Promise<void> {
+  if (!findStopped()) {
+    storage.getStore()?.undo.push(undo);
+    return;
+  }
+  await undo().catch(() => undefined);
 }
 
 /** Call just before the record is written; throws once the search is off. */
@@ -123,11 +144,6 @@ export async function withinFindLimit<T>(
   ]);
   clearTimeout(timer);
   if (!first.late) return first.value;
-  const rest = extra.catch(() => undefined);
-  try {
-    after(() => rest);
-  } catch {
-    // Outside a request there is nothing to keep the work alive for.
-  }
+  keepAlive(extra.catch(() => undefined));
   return fallback;
 }

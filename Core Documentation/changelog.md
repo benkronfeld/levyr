@@ -16,7 +16,7 @@
 - The demo and the app share `components/app-shell/profile-popout.tsx`. The demo's menu is unchanged.
 
 ## 2026-12-28 — Logos and branch review fixes (not deployed)
-- **Fixed:** Find contact gives up on a slow email lookup in time to save the contact; a cancelled or timed-out find starts no further paid step and removes the company it had added; `vercel.json` turns on request cancellation for the two find routes; deleting an Inbox thread no longer hides a reply that had not synced; Word uploads with no browser file type work; Find company catches duplicates that differ only in punctuation; the unreachable demo profile page is removed.
+- **Fixed:** Find contact gives up on a slow email lookup in time to save the contact; a cancelled or timed-out find starts no new paid request and removes the company it had added, unless a list, tag or contact has since taken it up, and a retry does not join its unfinished work; `vercel.json` turns on request cancellation for the two find routes; deleting an Inbox thread no longer hides a reply that had not synced, which returns as unread; Word uploads with no browser file type work; Find company catches duplicates that differ only in punctuation; the unreachable demo profile page is removed.
 - **Logos:** checked logos for EY, KPMG and Douglas C. Lane (`lib/companies/verified-logos.ts`); a logo chosen by hand is never overwritten; a miss on a known website is retried after a day.
 
 ## 2026-12-28 — Find popups line up (not deployed)

@@ -204,11 +204,11 @@ export async function hideInboxThread(
   threadId: string,
   through: string,
 ): Promise<void> {
-  const now = new Date().toISOString();
+  // Read only as far as what was shown, so a later reply returns as unread.
   const { error } = await supabaseAdmin()
     .from("inbox_reads")
     .upsert(
-      { thread_id: threadId, read_at: now, hidden_at: through },
+      { thread_id: threadId, read_at: through, hidden_at: through },
       { onConflict: "thread_id" },
     );
 

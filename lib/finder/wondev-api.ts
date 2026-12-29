@@ -1,5 +1,6 @@
 import "server-only";
 
+import { stopIfCancelled } from "@/lib/progress/limit";
 import { env } from "@/lib/env";
 import { ProviderError, requestJson } from "@/lib/providers/http";
 import { recordUsage } from "@/lib/usage/record";
@@ -38,6 +39,7 @@ export async function wondevRequest(input: {
   /** Whether the answer holds what was asked for, for the ledger. */
   found: (response: unknown) => boolean;
 }): Promise<unknown> {
+  stopIfCancelled();
   // Read before the request: a missing key sends nothing and records nothing.
   const key = env.wondevApiKey();
   if (key === null) {

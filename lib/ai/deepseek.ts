@@ -17,6 +17,7 @@ import {
 } from "ai";
 import type { z } from "zod";
 
+import { stopIfCancelled } from "@/lib/progress/limit";
 import { env, optionalEnv } from "@/lib/env";
 import { recordUsage } from "@/lib/usage/record";
 import type { UsageOutcome } from "@/lib/usage/types";
@@ -195,6 +196,7 @@ export async function generateJson<T>(input: {
       ? timeoutSignal
       : AbortSignal.any([input.signal, timeoutSignal]);
 
+  stopIfCancelled();
   let sent = false;
   let usage: LanguageModelUsage | undefined;
   let outcome: UsageOutcome = "error";
