@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { claimSave, FindCancelledError, withFindLimit } from "./limit";
+import {
+  claimSave,
+  FindCancelledError,
+  onFindCancelled,
+  stopIfCancelled,
+  withFindLimit,
+  withinFindLimit,
+} from "./limit";
 
 vi.mock("server-only", () => ({}));
 
@@ -48,5 +55,37 @@ describe("withFindLimit", () => {
     await vi.advanceTimersByTimeAsync(56_000);
 
     await expect(found).resolves.toBe("saved");
+  });
+
+  it("gives up a slow extra in time to still save the record", async () => {
+    vi.useFakeTimers();
+    const found = withFindLimit(undefined, async () => {
+      const email = await withinFindLimit(never(), null);
+      claimSave();
+      return { email };
+    });
+    await vi.advanceTimersByTimeAsync(53_000);
+
+    await expect(found).resolves.toEqual({ email: null });
+  });
+
+  it("undoes earlier writes and starts no more steps once cancelled", async () => {
+    const cancel = new AbortController();
+    const undo = vi.fn(async () => undefined);
+    const next = vi.fn();
+    let finish = () => {};
+    const found = withFindLimit(cancel.signal, async () => {
+      onFindCancelled(undo);
+      await new Promise<void>((resolve) => (finish = resolve));
+      stopIfCancelled();
+      next();
+    });
+    cancel.abort();
+
+    await expect(found).rejects.toThrow(FindCancelledError);
+    expect(undo).toHaveBeenCalledOnce();
+    finish();
+    await Promise.resolve();
+    expect(next).not.toHaveBeenCalled();
   });
 });

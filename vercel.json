@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "app/api/leads/route.ts": { "supportsCancellation": true },
+    "app/api/companies/find/route.ts": { "supportsCancellation": true }
+  }
+}

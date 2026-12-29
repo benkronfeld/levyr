@@ -49,7 +49,7 @@ export async function GET(
 
 /** DELETE /api/inbox/threads/:threadId — hide the conversation from the Inbox. */
 export async function DELETE(
-  _request: Request,
+  request: Request,
   context: ThreadRouteContext,
 ): Promise<Response> {
   const gate = await apiOwnerGate();
@@ -59,9 +59,13 @@ export async function DELETE(
   if (!threadIdSchema.safeParse(threadId).success) {
     return apiError("thread_not_found", 404);
   }
+  const through = Date.parse(
+    new URL(request.url).searchParams.get("through") ?? "",
+  );
+  if (Number.isNaN(through)) return apiError("invalid_request", 400);
 
   try {
-    await hideInboxThread(threadId);
+    await hideInboxThread(threadId, new Date(through).toISOString());
     return json({ count: await countUnreadInboxReplies() });
   } catch (error) {
     if (error instanceof DataError) {

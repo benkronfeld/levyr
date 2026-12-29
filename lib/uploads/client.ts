@@ -86,9 +86,12 @@ export async function uploadToTicket(
   ticket: { bucket: string; path: string; token: string; content_type: string },
   file: File,
 ): Promise<void> {
+  // Storage takes a file's type from the file itself, and some browsers give
+  // Word documents none.
+  const typed = new File([file], file.name, { type: ticket.content_type });
   const { error } = await storageClient()
     .storage.from(ticket.bucket)
-    .uploadToSignedUrl(ticket.path, ticket.token, file, {
+    .uploadToSignedUrl(ticket.path, ticket.token, typed, {
       contentType: ticket.content_type,
     });
 

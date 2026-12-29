@@ -1,7 +1,7 @@
 import "server-only";
 
 import { generateCompanyBio } from "@/lib/bio/service";
-import { claimSave, withinFindLimit } from "@/lib/progress/limit";
+import { claimSave, stopIfCancelled, withinFindLimit } from "@/lib/progress/limit";
 import { reportProgress } from "@/lib/progress/report";
 import { COMPANY_STAGES } from "@/lib/progress/stages";
 import { normalizeCompanyName } from "@/lib/profile/match";
@@ -24,16 +24,24 @@ import type { CompanyRow } from "./types";
 
 export class DuplicateCompanyError extends Error {}
 
-/** True when the list already holds a company of this name. */
+/**
+ * True when the list already holds a company of this name. Every row is read:
+ * a text search would miss "Acme, Inc." when "Acme Inc" is typed.
+ */
 async function isListed(name: string, listId: string): Promise<boolean> {
-  const { companies } = await listCompanies({
-    listId,
-    q: name.slice(0, 100),
-    page: 1,
-    pageSize: 100,
-  });
   const key = normalizeCompanyName(name);
-  return companies.some((row) => normalizeCompanyName(row.name) === key);
+  for (let page = 1; ; page += 1) {
+    const { companies } = await listCompanies({
+      listId,
+      q: "",
+      page,
+      pageSize: 100,
+    });
+    if (companies.some((row) => normalizeCompanyName(row.name) === key)) {
+      return true;
+    }
+    if (companies.length < 100) return false;
+  }
 }
 
 /**
@@ -54,6 +62,7 @@ export async function addCompanyFromIdentifier(
     throw new DuplicateCompanyError();
   }
 
+  stopIfCancelled();
   reportProgress(COMPANY_STAGES.search);
   const research = await withUsageFeature("add_company", () =>
     researchCompany({ name: input.name, identifier }),

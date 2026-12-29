@@ -12,13 +12,18 @@ import { after } from "next/server";
 /** Both are inside the 60 seconds the dialog waits. */
 const SEARCH_MS = 55_000;
 const ANSWER_MS = 58_000;
+/** Extras wanted in the record are given up here, leaving time to save it. */
+const SAVE_BY_MS = 53_000;
 
 export class FindCancelledError extends Error {}
 
 interface Limit {
   signal: AbortSignal;
+  saveBy: number;
   endsAt: number;
   saving: boolean;
+  /** Undoes what was written on the way to a record that was never saved. */
+  undo: (() => Promise<unknown>)[];
 }
 
 const storage = new AsyncLocalStorage<Limit>();
@@ -30,8 +35,10 @@ export async function withFindLimit<T>(
   const stop = new AbortController();
   const limit: Limit = {
     signal: stop.signal,
+    saveBy: Date.now() + SAVE_BY_MS,
     endsAt: Date.now() + ANSWER_MS,
     saving: false,
+    undo: [],
   };
   const abort = () => stop.abort();
   if (cancel?.aborted) abort();
@@ -48,10 +55,32 @@ export async function withFindLimit<T>(
 
   try {
     return await Promise.race([storage.run(limit, work), cancelled]);
+  } catch (error) {
+    if (error instanceof FindCancelledError) {
+      await Promise.allSettled(limit.undo.splice(0).map((undo) => undo()));
+    }
+    throw error;
   } finally {
     clearTimeout(timer);
     cancel?.removeEventListener("abort", abort);
   }
+}
+
+/** True once a find is off with nothing saved; false outside a find. */
+function findStopped(): boolean {
+  const limit = storage.getStore();
+  return limit !== undefined && limit.signal.aborted && !limit.saving;
+}
+
+/** Call before each paid or writing step, so a stopped search starts no more. */
+export function stopIfCancelled(): void {
+  if (findStopped()) throw new FindCancelledError();
+}
+
+/** Registers how to remove a row written before the record itself. */
+export function onFindCancelled(undo: () => Promise<unknown>): void {
+  if (findStopped()) void undo().catch(() => undefined);
+  else storage.getStore()?.undo.push(undo);
 }
 
 /** Call just before the record is written; throws once the search is off. */
@@ -62,12 +91,15 @@ export function claimSave(): void {
   limit.saving = true;
 }
 
-/** Time left to answer in; unlimited outside a find. */
+/**
+ * Time left for the current step: until the record must be saved, then until
+ * the answer is due. Unlimited outside a find.
+ */
 export function findTimeLeft(): number {
   const limit = storage.getStore();
   return limit === undefined
     ? Infinity
-    : Math.max(0, limit.endsAt - Date.now());
+    : Math.max(0, (limit.saving ? limit.endsAt : limit.saveBy) - Date.now());
 }
 
 /**

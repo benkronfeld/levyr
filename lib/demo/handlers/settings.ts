@@ -3,7 +3,6 @@
  * the real ones. Connecting and disconnecting a mailbox stay unavailable.
  */
 
-import { profileUpdateSchema } from "@/lib/account/schema";
 import {
   mailboxUpdateSchema,
   settingsUpdateSchema,
@@ -29,33 +28,6 @@ function invalid(errors: Record<string, string>): Response {
 }
 
 export const settingsRoutes: DemoRoute[] = [
-  {
-    method: "PATCH",
-    pattern: /^\/api\/profile$/,
-    handle: ({ body }) => {
-      const parsed = profileUpdateSchema.safeParse(body);
-      if (!parsed.success) return invalid(fieldErrors(parsed.error));
-
-      const profile = updateDemoState((draft) =>
-        Object.assign(draft.profile, parsed.data),
-      );
-      return demoJson({ profile });
-    },
-  },
-  {
-    method: "DELETE",
-    pattern: new RegExp("^/api/profile/documents/(?<id>[^/]+)$"),
-    handle: ({ params }) => {
-      const found = updateDemoState((draft) => {
-        const before = draft.documents.length;
-        draft.documents = draft.documents.filter((row) => row.id !== params.id);
-        return draft.documents.length < before;
-      });
-      return found
-        ? demoJson({ ok: true })
-        : demoError("document_not_found", 404);
-    },
-  },
   {
     method: "GET",
     pattern: /^\/api\/mailboxes$/,

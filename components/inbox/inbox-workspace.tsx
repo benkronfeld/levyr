@@ -473,7 +473,8 @@ export function InboxWorkspace({
 
   async function handleDelete(reply: InboxReplyRow) {
     setDeleting(true);
-    if (await changeThread(encodeURIComponent(reply.threadId), "DELETE")) {
+    const path = `${encodeURIComponent(reply.threadId)}?through=${encodeURIComponent(reply.occurredAt)}`;
+    if (await changeThread(path, "DELETE")) {
       const cutoff = Date.parse(reply.occurredAt);
       setDeletedAt((current) => new Map(current).set(reply.threadId, cutoff));
     }

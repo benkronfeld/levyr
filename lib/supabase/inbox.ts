@@ -195,13 +195,20 @@ export async function markInboxThreadUnread(threadId: string): Promise<void> {
   if (error) throw repositoryError("markInboxThreadUnread", error.message);
 }
 
-/** Deletes a conversation from the Inbox only; Gmail and events are untouched. */
-export async function hideInboxThread(threadId: string): Promise<void> {
+/**
+ * Deletes a conversation from the Inbox only; Gmail and events are untouched.
+ * `through` is the newest reply the owner was shown: a later one, even one that
+ * had already reached Gmail but not yet synced, brings the thread back.
+ */
+export async function hideInboxThread(
+  threadId: string,
+  through: string,
+): Promise<void> {
   const now = new Date().toISOString();
   const { error } = await supabaseAdmin()
     .from("inbox_reads")
     .upsert(
-      { thread_id: threadId, read_at: now, hidden_at: now },
+      { thread_id: threadId, read_at: now, hidden_at: through },
       { onConflict: "thread_id" },
     );
 

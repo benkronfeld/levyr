@@ -1,5 +1,6 @@
 import "server-only";
 
+import { onFindCancelled, stopIfCancelled } from "@/lib/progress/limit";
 import { remainingMs } from "@/lib/finder/deadline";
 import { after } from "next/server";
 import { z } from "zod";
@@ -263,6 +264,14 @@ async function insertRow(
   };
 }
 
+async function deleteRow(id: string): Promise<void> {
+  const { error } = await supabaseAdmin()
+    .from("companies")
+    .delete()
+    .eq("id", id);
+  if (error) console.error("delete company failed:", error.code);
+}
+
 /** Writes a column only while it is still empty, so nothing is overwritten. */
 async function fillEmpty(
   id: string,
@@ -316,7 +325,10 @@ export async function ensureCompany(
   const fresh =
     company.row ??
     (await readNamedCompanies()).get(normalizeCompanyName(company.name))?.row;
+  stopIfCancelled();
   const row = fresh ?? (await insertRow(company.name, website));
+  // A find that is cancelled after this leaves no company behind.
+  if (!fresh) onFindCancelled(() => deleteRow(row.id));
   if (!fresh && website !== null) report.filled.push("website");
 
   // Unsure: no fields, and no logo left over from a looser guess.
@@ -337,6 +349,7 @@ export async function ensureCompany(
     return report;
   }
 
+  stopIfCancelled();
   // The logo matters most, so it is not left waiting behind the research.
   const logoLookup = lookupCompanyLogo({
     name: company.name,

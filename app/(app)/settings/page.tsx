@@ -1,6 +1,6 @@
+import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 
-import { DemoProfilePage } from "@/components/demo/settings/demo-profile";
 import { MailboxesWorkspace } from "@/components/settings/mailboxes-workspace";
 import { ProfileDetails } from "@/components/settings/profile-details";
 import { ProfileDocuments } from "@/components/settings/profile-documents";
@@ -61,7 +61,8 @@ async function loadSettingsPageData() {
 }
 
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
-  if (isDemo()) return <DemoProfilePage />;
+  // The demo has no settings pages.
+  if (isDemo()) notFound();
 
   const owner = await requireOwner();
 

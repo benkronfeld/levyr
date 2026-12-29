@@ -46,7 +46,12 @@ import {
   isSameEmployer,
 } from "@/lib/companies/domain-company";
 import { websiteMatchesName } from "@/lib/companies/official-site";
-import { claimSave, findTimeLeft, withinFindLimit } from "@/lib/progress/limit";
+import {
+  claimSave,
+  findTimeLeft,
+  stopIfCancelled,
+  withinFindLimit,
+} from "@/lib/progress/limit";
 import { reportProgress } from "@/lib/progress/report";
 import { CONTACT_STAGES } from "@/lib/progress/stages";
 import { prepareCompany } from "@/lib/companies/ensure";
@@ -626,6 +631,7 @@ async function enrichAndCreateLead(
   const { company, email, job_title, location } = parsed.data;
   const domain =
     input.identifier.kind === "domain" ? input.identifier.domain : null;
+  stopIfCancelled();
   const bio = draftBio({
     fullName: parsed.data.full_name,
     company,
@@ -642,6 +648,7 @@ async function enrichAndCreateLead(
     );
     // Neither the identifier nor the profile gave one: look at the company.
     if (!email) {
+      stopIfCancelled();
       reportProgress(CONTACT_STAGES.email);
       const fullName = parsed.data.full_name;
       const lookUp = async () =>
