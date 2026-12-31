@@ -1,11 +1,16 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Loader2Icon, SearchIcon, XIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  commitSearchDraft,
+  createSearchEchoState,
+  observeSearchProps,
+} from "@/lib/lists/search-draft";
 import { cn } from "@/lib/utils";
 
 interface SearchInputProps {
@@ -20,7 +25,7 @@ interface SearchInputProps {
   inputClassName?: string;
 }
 
-const DEBOUNCE_MS = 300;
+const DEBOUNCE_MS = 400;
 
 export function SearchInput({
   value,
@@ -34,7 +39,7 @@ export function SearchInput({
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastCommittedRef = useRef(value);
+  const trackerRef = useRef(createSearchEchoState(value));
   const onCommitRef = useRef(onCommit);
   const [draft, setDraft] = useState(value);
 
@@ -42,41 +47,36 @@ export function SearchInput({
     onCommitRef.current = onCommit;
   }, [onCommit]);
 
-  // An externally driven value (for example a URL reset) replaces the draft.
-  // Ignore echoes of our own commits so in-flight typing is never clobbered.
-  useEffect(() => {
-    if (value === lastCommittedRef.current) return;
-    lastCommittedRef.current = value;
-    setDraft(value);
+  const cancelTimer = useCallback(() => {
     if (timerRef.current !== null) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-  }, [value]);
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) clearTimeout(timerRef.current);
-    };
   }, []);
 
+  // An externally driven value (for example a URL reset) replaces the draft.
+  // Echoes of our own commits, however late, never clobber what is being typed.
+  useEffect(() => {
+    const observed = observeSearchProps(trackerRef.current, value, pending);
+    trackerRef.current = observed.state;
+    if (!observed.replace) return;
+    cancelTimer();
+    setDraft(value);
+  }, [value, pending, cancelTimer]);
+
+  useEffect(() => cancelTimer, [cancelTimer]);
+
   function commit(next: string) {
-    if (timerRef.current !== null) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    if (next === lastCommittedRef.current) return;
-    lastCommittedRef.current = next;
-    onCommitRef.current(next);
+    cancelTimer();
+    const committed = commitSearchDraft(trackerRef.current, next);
+    trackerRef.current = committed.state;
+    if (committed.term !== null) onCommitRef.current(committed.term);
   }
 
   function schedule(next: string) {
     setDraft(next);
-    if (timerRef.current !== null) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => {
-      timerRef.current = null;
-      commit(next);
-    }, DEBOUNCE_MS);
+    cancelTimer();
+    timerRef.current = setTimeout(() => commit(next), DEBOUNCE_MS);
   }
 
   function handleClear() {
@@ -109,9 +109,13 @@ export function SearchInput({
           placeholder={placeholder}
           onChange={(event) => schedule(event.target.value)}
           onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return;
             if (event.key === "Enter") {
               event.preventDefault();
               commit(draft);
+            } else if (event.key === "Escape" && draft.length > 0) {
+              event.preventDefault();
+              handleClear();
             }
           }}
           className={cn(
@@ -139,7 +143,7 @@ export function SearchInput({
               size="icon-xs"
               aria-label="Clear search"
               onClick={handleClear}
-              className="text-muted-foreground hover:text-foreground"
+              className="text-muted-foreground hover:text-foreground focus-visible:border-transparent focus-visible:text-foreground focus-visible:ring-0"
             >
               <XIcon aria-hidden="true" />
             </Button>

@@ -126,7 +126,7 @@ describe("importLeadFromLinkedIn", () => {
 
     const result = await importLeadFromLinkedIn(PROFILE_URL);
 
-    expect(result.location).toBe("New York, New York");
+    expect(result.location).toBe("New York, New York, United States");
     expect(findWebLocation).not.toHaveBeenCalled();
   });
 

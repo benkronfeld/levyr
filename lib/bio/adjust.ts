@@ -1,6 +1,6 @@
 import "server-only";
 
-import { generatePlainText } from "@/lib/ai/deepseek";
+import { generatePlainText } from "@/lib/ai/engine";
 
 import { BIO_SHORTEN_INSTRUCTIONS, buildBioShortenPrompt } from "./prompts";
 import { bioFitsLimits, capBio, extractThreeSentences } from "./text";

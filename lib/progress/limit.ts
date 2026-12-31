@@ -29,7 +29,7 @@ interface Limit {
 const storage = new AsyncLocalStorage<Limit>();
 
 /** Keeps the function running for `work` after the request is answered. */
-function keepAlive(work: Promise<unknown>): void {
+export function keepAlive(work: Promise<unknown>): void {
   try {
     after(() => work);
   } catch {

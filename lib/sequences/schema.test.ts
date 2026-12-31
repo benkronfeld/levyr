@@ -38,9 +38,9 @@ describe("sequenceSettingsSchema", () => {
 
     expect(parsed).toMatchObject({
       mailbox_id: null,
-      window_days: [1, 2, 3, 4, 5],
-      window_start: "09:00",
-      window_end: "17:00",
+      window_days: [1, 2, 3, 4, 5, 6, 7],
+      window_start: "00:00",
+      window_end: "23:59",
       timezone: "America/New_York",
     });
   });

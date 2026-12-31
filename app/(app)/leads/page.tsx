@@ -105,7 +105,7 @@ export default async function LeadsPage({ searchParams }: LeadsPageProps) {
   if (selected === null) {
     return (
       <LeadsWorkspace
-        key={`none:${query.q}:${query.page}`}
+        key="none"
         tree={tree}
         selectedList={null}
         data={emptyPage(query)}
@@ -139,7 +139,7 @@ export default async function LeadsPage({ searchParams }: LeadsPageProps) {
     <>
       <CanonicalListUrl listId={selected.id} />
       <LeadsWorkspace
-        key={`${selected.id}:${query.q}:${data.page}`}
+        key={selected.id}
         tree={tree}
         selectedList={selected}
         data={{

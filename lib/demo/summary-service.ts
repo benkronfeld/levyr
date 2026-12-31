@@ -1,6 +1,6 @@
 import "server-only";
 
-import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
+import { generateJson, isAiConfigured } from "@/lib/ai/engine";
 import { SUMMARY_INSTRUCTIONS, SUMMARY_SCHEMA } from "@/lib/profile/summarize";
 import { acceptSummary } from "@/lib/profile/summary";
 
@@ -21,7 +21,7 @@ export async function summarizeDemoEmails(
   inviteId: string,
   emails: readonly DemoSummaryEmail[],
 ): Promise<{ summaries: (string | null)[] }> {
-  if (!isDeepseekConfigured() || process.env.DEEPSEEK_MODEL !== DEMO_MODEL) {
+  if (!isAiConfigured() || process.env.DEEPSEEK_MODEL !== DEMO_MODEL) {
     throw new DemoChatError("chat_unavailable");
   }
   const hold = await reserveBudget(inviteId, SUMMARY_HOLD_USD);

@@ -1,5 +1,5 @@
 /**
- * Real companies with fictional people and templates, as kept by Seymour, a
+ * Real companies with fictional people and templates, as kept by Alex, a
  * college sophomore studying computer science at Lehigh and looking
  * for startup internships. Every email
  * address is example.com; company facts are general and nothing claims a role
@@ -110,7 +110,7 @@ const LEADS: LeadSeed[] = [
   ["Clara Jensen", "Notion", "Product Manager", "Denver, CO", [2], { bio: "Clara Jensen is a product manager who advises students on choosing a first internship." }],
   ["Sam Whitaker", null, "Freelance Illustrator", "Portland, OR", [3], { noEmail: true, bio: "Sam Whitaker is a freelance illustrator who has worked with several startups." }],
   ["Elena Vargas", "Supabase", "Developer Advocate", "Los Angeles, CA", [4], { bio: "Elena Vargas is a developer advocate who speaks with student developer groups." }],
-  ["Noah Kim", "Gopuff", "Software Engineering Intern", null, [4], { noLinkedIn: true, bio: "Noah Kim is a Lehigh senior from Seymour's dorm who is interning in software engineering." }],
+  ["Noah Kim", "Gopuff", "Software Engineering Intern", null, [4], { noLinkedIn: true, bio: "Noah Kim is a Lehigh senior from Alex's dorm who is interning in software engineering." }],
   ["Ruth Abernathy", null, "Career Coach", "Bethlehem, PA", [2], { bio: "Ruth Abernathy is a career coach in Bethlehem who helps college students land their first engineering internships." }],
 ];
 

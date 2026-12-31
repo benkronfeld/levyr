@@ -24,7 +24,7 @@ interface ChatMenuProps {
 type View = "menu" | "rename" | "delete";
 
 const ITEM =
-  "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
+  "flex w-full items-center gap-2 px-2 py-1.5 text-left text-sm text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 
 /**
  * A saved chat's three-dot button. Its pop-out opens beside the sidebar and
@@ -83,8 +83,12 @@ export function ChatMenu({ chat, disabled, onRename, onDelete }: ChatMenuProps) 
       <PopoverContent
         side="right"
         align="start"
+        // Puts the first option level with the chat's name: its centre is 21px
+        // below the pop-out's top, the row's centre 14px below the button's.
+        alignOffset={-7}
         sideOffset={14}
-        className={view === "menu" ? "w-40 p-1" : "w-64 p-3"}
+        // One size for every view: two 32px rows. Leaves the way it came.
+        className="w-40 p-1 data-[state=closed]:slide-out-to-left-2"
       >
         {view === "menu" ? (
           <div className="space-y-0.5">
@@ -108,9 +112,10 @@ export function ChatMenu({ chat, disabled, onRename, onDelete }: ChatMenuProps) 
         ) : null}
 
         {view === "rename" ? (
-          <form onSubmit={rename} className="space-y-3">
+          <form onSubmit={rename} className="space-y-0.5">
             <Input
               aria-label="Chat name"
+              aria-invalid={error !== null}
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               onFocus={(event) => event.target.select()}
@@ -118,8 +123,9 @@ export function ChatMenu({ chat, disabled, onRename, onDelete }: ChatMenuProps) 
               autoFocus
               autoComplete="off"
               disabled={pending}
+              className="h-8 px-2 focus-visible:ring-0"
             />
-            <div className="flex justify-end gap-2">
+            <div className="grid grid-cols-2 gap-0.5">
               <Button
                 type="button"
                 variant="outline"
@@ -135,21 +141,22 @@ export function ChatMenu({ chat, disabled, onRename, onDelete }: ChatMenuProps) 
                 size="sm"
                 disabled={pending || title.trim() === ""}
               >
-                {pending ? <LoadingWord /> : "Rename"}
+                {pending ? <LoadingWord /> : error !== null ? "Retry" : "Rename"}
               </Button>
             </div>
           </form>
         ) : null}
 
         {view === "delete" ? (
-          <div className="space-y-3">
-            <div className="space-y-1">
-              <p className="text-sm font-medium">Delete this chat?</p>
-              <p className="text-xs text-muted-foreground">
-                The saved conversation is removed. Changes it made stay.
-              </p>
-            </div>
-            <div className="flex justify-end gap-2">
+          <div className="space-y-0.5">
+            <p
+              className={`flex h-8 items-center px-2 text-sm font-medium ${
+                error !== null ? "text-destructive" : ""
+              }`}
+            >
+              {error !== null ? "Not deleted" : "Delete this chat?"}
+            </p>
+            <div className="grid grid-cols-2 gap-0.5">
               <Button
                 type="button"
                 variant="outline"
@@ -169,14 +176,15 @@ export function ChatMenu({ chat, disabled, onRename, onDelete }: ChatMenuProps) 
                   void run(onDelete(chat), "That chat could not be deleted.")
                 }
               >
-                {pending ? <LoadingWord /> : "Delete"}
+                {pending ? <LoadingWord /> : error !== null ? "Retry" : "Delete"}
               </Button>
             </div>
           </div>
         ) : null}
 
+        {/* Read out, not shown: a line here would grow the box. */}
         {error !== null ? (
-          <p role="alert" className="pt-2 text-xs text-destructive">
+          <p role="alert" className="sr-only">
             {error}
           </p>
         ) : null}

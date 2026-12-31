@@ -4,6 +4,7 @@ import type {
   CompanyCreateInput,
   CompanyUpdateInput,
 } from "@/lib/companies/schema";
+import { completeLocation } from "@/lib/location/complete";
 import type { CompanyPage, CompanyRow } from "@/lib/companies/types";
 import { fetchCompanyLogoUrl } from "@/lib/companies/logo-service";
 import type { LeadPriority } from "@/lib/leads/types";
@@ -352,6 +353,14 @@ export async function createCompany(
   if (list === null) throw new DataError("list_not_found");
   if (list.type !== "companies") throw new DataError("invalid_list");
 
+  input = {
+    ...input,
+    location: await completeLocation(input.location, {
+      context: input.name,
+      unresolved: "keep",
+    }),
+  };
+
   const admin = supabaseAdmin();
   // Best effort: a missing or unreachable website leaves the avatar on initials.
   const logoUrl =
@@ -423,10 +432,17 @@ export async function updateCompany(
     linkedin_url?: string | null;
     logo_url?: string | null;
     priority?: LeadPriority | null;
+    bio?: string | null;
   } = {};
 
+  if (input.bio !== undefined) updates.bio = input.bio;
   if (input.name !== undefined) updates.name = input.name;
-  if (input.location !== undefined) updates.location = input.location;
+  if (input.location !== undefined) {
+    updates.location = await completeLocation(input.location, {
+      context: input.name ?? input.website,
+      unresolved: "keep",
+    });
+  }
   if (input.industry !== undefined) updates.industry = input.industry;
   if (input.size !== undefined) updates.size = input.size;
   if (input.priority !== undefined) updates.priority = input.priority;

@@ -24,7 +24,7 @@ export interface DemoCredit {
   providers: DemoProviderSpend[];
 }
 
-const PROVIDERS = ["deepseek", "tavily", "wondev"] as const;
+const PROVIDERS = ["wondev", "deepseek", "tavily"] as const;
 
 /** The visitor's real usage in the app's report shape, zero until they spend. */
 export function demoUsageReport(credit: DemoCredit): UsageReport {

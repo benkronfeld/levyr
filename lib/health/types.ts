@@ -34,7 +34,8 @@ export type ErrorScope =
   | "api"
   | "invariant"
   | "job"
-  | "alert";
+  | "alert"
+  | "healthcheck";
 
 export interface AppError {
   id: string;

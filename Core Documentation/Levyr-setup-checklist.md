@@ -15,7 +15,7 @@ The spec is the source of truth for the design this checklist sets up:
 3. **Vercel project** linked to the repo. Set production branch to `main`. Note the production URL. - DONE
 4. **Google Cloud project** `gatherer`. - DONE
 5. **won.dev** account: create a live API key (`WONDEV_API_KEY`), add balance, and set a daily limit.
-6. **DeepSeek** account: create an API key; fund a small balance. Model ID is "deepseek-flash" (the API also accepts `deepseek-v4-pro`; the old documented "DeepSeek-V4.1-Flash-1017" is rejected with 400). - DONE
+6. **DeepSeek** account: create an API key; fund a small balance. Model ID is "deepseek-flash" (the API also accepts `deepseek-v4-pro`; the old documented "DeepSeek V4.1 Flash-1017" is rejected with 400). - DONE
 7. **Tavily** account: create an API key (free tier is enough to start). - DONE
 
 ## B. Generate secrets
@@ -44,6 +44,8 @@ Create both yourself, store them in your password manager, and add them as envir
 2. Deploy once to get the final production URL. - DONE
 3. After the first deploy, set the URL-dependent variables: `PIXEL_BASE_URL` (the production URL, starting on `vercel.app`) and `GOOGLE_REDIRECT_URI` (production callback). Add that callback to the Google OAuth client (section D, step 4), then redeploy. - DONE
 4. Add the caveman logo to the app's `public` folder when you have it. - DONE
+
+**Later (M18, MCP connectors):** also set `MCP_ISSUER_URL` (the production origin) and `MCP_TOKEN_SIGNING_KEY` (`openssl rand -base64 32`). See `docs/reference/mcp.md`.
 
 ## F. Scheduler jobs (after the first deploy)
 1. In the Supabase SQL editor, create the two cron jobs from spec section 2.7 (tick every minute, poll every 5 minutes). - DONE. `gatherer-poll` records replies/bounces automatically; `gatherer-tick` reaches `/api/cron/tick`, which now exists (M4) and returns 200/401. Verify after deploy that both point at the production URL and that `cron.job_run_details` shows 200s.

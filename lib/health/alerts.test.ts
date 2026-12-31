@@ -115,6 +115,39 @@ describe("sendPendingAlerts", () => {
     expect(sendMessage).not.toHaveBeenCalled();
   });
 
+  it("emails a failing two-day check in fixed words, once", async () => {
+    const failing = {
+      dedupeKey: "healthcheck:app:migrations",
+      scope: "healthcheck",
+      code: "app_migrations",
+    } as const;
+    open(appError(failing));
+    await sendPendingAlerts(NOW);
+    expect(decodedBody()).toContain(
+      "A two-day check failed or needs attention.",
+    );
+    expect(decodedBody()).toContain("Code: app_migrations");
+    expect(decodedBody()).not.toContain("SECRET");
+
+    vi.mocked(sendMessage).mockClear();
+    open(appError({ ...failing, alertedAt: ago(3_000) }));
+    await sendPendingAlerts(NOW);
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("emails stopped two-day checks, and repeats that", async () => {
+    open(
+      appError({
+        dedupeKey: "healthcheck:stale",
+        scope: "healthcheck",
+        code: "stale",
+        alertedAt: ago(361),
+      }),
+    );
+    await sendPendingAlerts(NOW);
+    expect(decodedBody()).toContain("The two-day checks have stopped running.");
+  });
+
   it("repeats after six hours", async () => {
     open(appError({ alertedAt: ago(361) }));
     await sendPendingAlerts(NOW);

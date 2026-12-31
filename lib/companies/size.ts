@@ -1,6 +1,6 @@
 import "server-only";
 
-import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
+import { generateJson, isAiConfigured } from "@/lib/ai/engine";
 import {
   buildCompanyAutofillPrompt,
   cleanAutoText,
@@ -121,7 +121,7 @@ export async function findCompanySize(input: {
         ? readLinkedInSize(linkedin, input.name, host)
         : readPageSize(pageResults(linkedin, page), page);
     if (stated !== null) return stated;
-    if (known !== null || host === null || !isDeepseekConfigured()) {
+    if (known !== null || host === null || !isAiConfigured()) {
       return known;
     }
 

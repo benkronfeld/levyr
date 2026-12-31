@@ -2,6 +2,7 @@ import "server-only";
 
 import { findCompanyData } from "@/lib/finder/wondev-company";
 import { parseLinkedInUrl } from "@/lib/import/linkedin";
+import { completeLocation } from "@/lib/location/complete";
 import { reportProgress } from "@/lib/progress/report";
 import { COMPANY_STAGES } from "@/lib/progress/stages";
 import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
@@ -131,7 +132,10 @@ export async function researchCompany(input: {
   const industry = facts?.industry ?? record?.industry ?? null;
   return {
     website,
-    location: fullerLocation(record?.location ?? null, facts?.location ?? null),
+    location: await completeLocation(
+      fullerLocation(record?.location ?? null, facts?.location ?? null),
+      { context: input.name ?? website, unresolved: "blank" },
+    ),
     industry,
     size: facts?.size ?? pageSize ?? record?.size ?? null,
     linkedin_url: page ?? facts?.linkedin_url ?? null,

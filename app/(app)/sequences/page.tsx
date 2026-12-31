@@ -12,9 +12,6 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Signals" };
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export default async function AllSequencesPage({
   searchParams,
 }: {
@@ -22,17 +19,14 @@ export default async function AllSequencesPage({
 }) {
   if (isDemo()) return <DemoSequencesPage />;
   await requireOwner();
-  const { view, mailbox } = await searchParams;
+  const { view } = await searchParams;
 
   // Single-user volume: load every row and paginate the table in the client.
   const [sequences, stats] = await Promise.all([
     listSequencesWithMetrics(),
     loadDashboard({
       view: view === "month" || view === "year" ? view : "week",
-      mailboxId:
-        typeof mailbox === "string" && UUID_PATTERN.test(mailbox)
-          ? mailbox
-          : null,
+      mailboxId: null,
     }),
   ]);
 

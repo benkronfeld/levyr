@@ -2,7 +2,7 @@ import "server-only";
 
 import type { ToolSet } from "ai";
 
-import { generateWithTools, isDeepseekConfigured } from "@/lib/ai/deepseek";
+import { generateWithTools, isAiConfigured } from "@/lib/ai/engine";
 import { chatActions, type ActionLog } from "@/lib/chat/actions";
 import { chatInstructions } from "@/lib/chat/prompts";
 import { guardAfterReplies } from "@/lib/chat/reply-guard";
@@ -149,7 +149,7 @@ export async function answerDemoChat(input: {
   snapshot: ChatSnapshot;
   signal?: AbortSignal;
 }): Promise<DemoChatResponse> {
-  if (!isDeepseekConfigured() || process.env.DEEPSEEK_MODEL !== DEMO_MODEL) {
+  if (!isAiConfigured() || process.env.DEEPSEEK_MODEL !== DEMO_MODEL) {
     throw new DemoChatError("chat_unavailable");
   }
 

@@ -120,7 +120,7 @@ function RecipientPicker({
     choice.mode === "only" ? `only:${choice.email}` : choice.mode;
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
       {options.participants.length > 1 ? (
         <div
           role="group"
@@ -330,7 +330,7 @@ export function ReplyComposer({
         onBodyChange={handleBodyChange}
         showSubject={false}
         showAttributes={false}
-        editorMinHeightClass="min-h-[160px]"
+        editorMinHeightClass="min-h-[96px]"
         disabled={sending}
       />
 
@@ -356,13 +356,14 @@ export function ReplyComposer({
         ) : null}
         <Button
           type="button"
+          size="sm"
           variant="ghost"
           onClick={startOver}
           disabled={sending || !hasTemplateBodyContent(html)}
         >
           Start over
         </Button>
-        <Button type="submit" disabled={!canSend} aria-busy={sending}>
+        <Button type="submit" size="sm" disabled={!canSend} aria-busy={sending}>
           {sending ? "Sending…" : "Send"}
         </Button>
       </div>

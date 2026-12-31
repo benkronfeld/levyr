@@ -12,7 +12,7 @@
 - **Vercel free cron runs once a day**, so scheduling cannot live on Vercel. Supabase `pg_cron` + `pg_net` own it and call back into Vercel.
 - **Postgres is the queue.** There is no external job runner or message broker. Claiming, retries, gaps, and limits are all expressed in SQL and table state.
 - **Never double-send.** The claim path plus crash reconciliation are designed around this invariant.
-- **Provider boundaries** — the finder vendor (won.dev) sits behind an interface; Gmail, DeepSeek, and Tavily are called through small server-side adapters.
+- **Provider boundaries** — the finder vendor (won.dev) sits behind an interface; Gmail, DeepSeek, and Tavily are called through small server-side adapters. From V1.1 (M18) in-app calls go through one engine interface (DeepSeek, background work only), and agentic work can also come in through Levyr's own MCP server from Ben's Claude and ChatGPT (no API keys).
 
 ## Component map
 
@@ -34,9 +34,17 @@
 | M0 spike routes | Next.js Node-runtime handlers under `app/api/mailboxes/**`, `app/api/spike/**`, and `app/api/cron/poll/**` | Connect/callback, gate unlock, MIME send, history check, forced token refresh, and the automatic `CRON_SECRET`-authenticated poll; force-dynamic with `no-store` responses |
 | Email finding | won.dev behind `EmailFinderProvider` (`lib/finder/provider.ts`; Hunter adapter kept in `hunter.ts`) — M7 | Lookups are cached in `found_emails` (only `valid`/`accept_all` used) and called from the Add lead and LinkedIn import services, which also run the grounded Tavily → DeepSeek extraction. Reached from People → Add lead; there is no standalone Finder page or dialog. See [`docs/reference/finder.md`](docs/reference/finder.md). |
 | Contact profiles | Shared People/Companies profile card (`components/common/contact-profile-dialog.tsx`) — M7 follow-up | A name click opens a read-first card; a missing bio is generated on click through the shared `lib/bio/**` pipeline and cached on the lead or company. See [`docs/reference/contact-profiles.md`](docs/reference/contact-profiles.md). |
-| AI | DeepSeek + Tavily — M7 adapters | One-shot Tavily searches and DeepSeek calls (AI SDK 7) for Add lead enrichment and profile bios, LinkedIn import extraction, and table autofill |
+| AI (changing in M18) | DeepSeek + Tavily — M7 adapters | One-shot Tavily searches and DeepSeek calls (AI SDK 7) for Add lead enrichment and profile bios, LinkedIn import extraction, and table autofill |
 | Usage (M11, built, not deployed) | `lib/usage/`, `lib/supabase/api-usage.ts`, `app/(app)/settings/usage/` | Each paid adapter calls `recordUsage()` after a request it sent; the feature comes from `withUsageFeature()` (AsyncLocalStorage) at the service entry points. Recording is awaited with a 2 s timeout and never fails the feature. Rows go to `api_usage`; Settings > Usage reads them through `api_usage_summary()`. No prompt or content is stored. |
 | Tracking | Public token-keyed open pixel (M4) | Open pixel events |
+| MCP server (V1.1, M18, built, not deployed) | `app/api/mcp`, `app/api/oauth/**`, `/.well-known/oauth-*`, `app/oauth/consent`, `lib/mcp/**` | Remote MCP over HTTP with OAuth for Claude and ChatGPT. The chatbox's tool set (`lib/chat/`) only; hashed tokens in `mcp_grants`; calls logged in `agent_activity` and `api_usage`. See flow 8 and `docs/reference/mcp.md`. |
+| Connections and model picker (V1.1, M18, built, not deployed) | Settings > Profile (AI connections) and a connect pop-up; Dashboard chatbox picker; `lib/ai/engine.ts` | Picker: Claude Sonnet 5.5 (default), ChatGPT 6.2 Sol. Its pop-up shows Connected or Connect on each, and both hand a request to the connected client; tool calls are listed as Agent activity. An unconnected choice gets an automatic chat message advising to connect; a failure says "AI connection failed." In-app calls go through the engine (DeepSeek underneath). |
+| Usage bar (V1.1, M19, built, not deployed) | `GET /api/usage/month`, `lib/usage/month{,-service}.ts`, `lib/finder/wondev-account.ts`, `components/app-shell/usage-bar.tsx` | Calendar-month won.dev usage in the account pop-up: `api_usage` spend (provider `wondev`) against the monthly budget, else spend plus won.dev's remaining balance; the demo reads its search count from `GET /api/demo/credit` |
+| Loading screen (V1.1, M20, built, not deployed or verified) | `components/splash-screen.tsx` in `app/(app)/layout.tsx`, pure `lib/splash/timing.ts` | Shown on every full document load of the app and demo, 4 s minimum, 10 s maximum, no cookie gating |
+| Two-day health checks (V1.1, M21, built, not deployed or verified) | `lib/health/two-day/**`, `health_check_results`, `POST /api/cron/healthcheck`, `GET /api/demo/health` | Scheduled app and demo checks; see flow 9 |
+| Location formatter (V1.1, M23, built, not deployed) | `lib/location/format.ts` (pure) | One template for every generated Location value; used by add, find, autofill, company build and the demo |
+| Search input (V1.1, M24, planned) | `components/common/search-input.tsx` | Local input state, transition-based URL update, never unmounted while loading |
+| Profile photo editor (V1.1, M25, built, not deployed) | `components/profile/photo-editor.tsx`, pure `lib/account/photo-crop.ts`, `lib/supabase/profile-photo.ts`, `/api/profile/photo` | Round-preview crop with drag and zoom; original and crop settings stored |
 
 ## Interaction flows
 
@@ -90,7 +98,7 @@ The spike is a throwaway console that proves OAuth, send, reply detection, bounc
 ### 0.5 Queue and sequence totals (M10)
 
 - `GET /sequences` also shows totals across all sequences: active, scheduled, sent, open rate, reply rate, and sent today. Rates come from summed counts; "sent today" counts from midnight in `settings.timezone`.
-- `GET /sequences/queue` is a server page behind `requireOwner()`. `listQueue()` only reads: every `scheduled`, `sending`, and `failed` message, with its recipient, sequence, step, mailbox, and due time. `describeQueueState()` (pure) labels each row Upcoming, Due, Held, Blocked, Sending, or Failed with a reason. It restates the claim's conditions and the recipient checks, so it can drift if the claim changes; it cannot foresee preflight's live Gmail reply check. Each row is judged alone, so several can read Due although a tick claims one. A follow-up has no row until the previous step sends.
+- `GET /sequences/[id]/engagement` (a signal's Engagement tab, which holds the queue since the Queue page was removed, 2026-12-31) is a server page behind `requireOwner()`. `listQueue()` only reads: every `scheduled`, `sending`, and `failed` message, with its recipient, sequence, step, mailbox, and due time. `describeQueueState()` (pure) labels each row Upcoming, Due, Held, Blocked, Sending, or Failed with a reason. It restates the claim's conditions and the recipient checks, so it can drift if the claim changes; it cannot foresee preflight's live Gmail reply check. Each row is judged alone, so several can read Due although a tick claims one. A follow-up has no row until the previous step sends.
 
 ### 0.6 Company links and profile popups (M16)
 
@@ -136,7 +144,7 @@ Implemented in M4 (`app/api/cron/tick/route.ts`, `lib/engine/**`).
 - **Inbox list:** `GET /api/inbox[?sequence_id=]` reads `events(type='reply')` — the rows the poll already wrote — joined through `messages` (thread id, mailbox, `to_email`) and `enrollments → sequences + leads`. Newest first, collapsed to one row per `thread_id` (its latest reply), so replies from a CC'd third party stay in the same conversation; rows that cannot open a conversation or name a sender are skipped.
 - **Thread view:** `GET /api/inbox/threads/:threadId` resolves the stored `messages` row for that thread (mailbox, enrollment, subject/recipient fallbacks), fetches `threads.get?format=full`, and extracts bodies with the pure `lib/gmail/body.ts` (first `text/html`, else `text/plain`). Each message is marked `isOwn` from the `SENT` label or the mailbox address set.
 - **Reply:** `POST .../reply` anchors on the last human inbound message (`lib/inbox/reply.ts`, skipping mailer-daemon/postmaster and auto-submitted messages and preferring `Reply-To`), resolves the chosen Reply / Reply all / one-participant option against the live thread (`lib/inbox/recipients.ts`; the browser never supplies an address to send to), builds a multipart/alternative MIME message (authored HTML + a structured plain-text alternative) with `threadId`, `In-Reply-To`, `References` and one `Re: `, sends from the mailbox that sent the original, and records `manual_replies` with the browser's `client_token` (a repeated POST returns the recorded result and never resends; a definite failure can retry with the same token, and an unconfirmed send returns `reply_unknown` after thread/search reconciliation). No pixel, no opt-out footer, no daily-cap contribution, and no `messages`/`enrollments` write. An ambiguous Gmail failure is reconciled from the thread first, then the RFC 822 search; if it cannot be confirmed it is recorded `unknown` and returns `reply_unknown`, never `failed`; a post-send bookkeeping failure is swallowed so the composer cannot invite a duplicate reply.
-- **Sequence detail tabs:** `app/(app)/sequences/[id]/(detail)/` is a route group whose `layout.tsx` renders the shared header and tab bar, with Overview (`page.tsx`, including the step timeline), Performance, and Engagement as real routes; the draft editor stays outside the group.
+- **Sequence detail tabs:** `app/(app)/sequences/[id]/(detail)/` is a route group whose `layout.tsx` renders the shared header and tab bar, with Overview (`page.tsx`, including the step timeline) and Engagement as real routes; the draft editor stays outside the group.
 - **Engagement:** the tab loads every `enrollment` of the sequence (name from `leads`, email falling back to `messages.to_email`) plus that sequence's `open` and `reply` events, and reduces them with the pure `lib/engagement/aggregate.ts` into one row per contact (replied, only opened, or not engaged; opens, proxy opens, last activity). `GET /api/engagement?sequence_id=` exposes the engaged-only aggregation (one row per enrollment with at least one open or reply) over JSON; the tab's every-contact view is server-rendered.
 - **Rendering:** email HTML goes into a sandboxed `<iframe srcdoc>` with `allow-same-origin allow-popups` (never `allow-scripts`) and a `default-src 'none'` CSP; remote images and scripts never load.
 
@@ -162,6 +170,22 @@ Operations and thresholds are in [`docs/reference/reliability.md`](docs/referenc
 3. Unacknowledged problems are emailed to `OWNER_EMAIL` through an active mailbox, at most once per 6 hours. With no working mailbox, or both jobs stopped, only the in-app banner shows them.
 4. Settings → Health reads `GET /api/health`; recovery actions (`lib/recovery`) check Gmail first, refuse when in doubt, send nothing themselves, and write `recovery_actions`.
 
+### 8. MCP connection and agentic task (V1.1, M18, built, not deployed)
+
+1. Ben opens Settings > Profile, copies the MCP address, and adds it once as a custom connector in Claude and in ChatGPT.
+2. The client discovers the OAuth metadata (`/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`), registers itself (`/api/oauth/register`), and sends Ben to `/api/oauth/authorize`. That step requires his owner session and shows what the client may do. A grant is stored in `mcp_grants` with hashed tokens.
+3. The client calls `POST /api/mcp` with the bearer token. The handler checks the token, scope, audience and rate limit, then runs one tool from the chatbox set. Tools call the same owner-gated repository functions as the chatbox, so suppression, double-send protection and the reply guard are unchanged. A request that has read a reply can change nothing.
+4. Each call writes `agent_activity` (client, tool, outcome, a short safe summary) and `api_usage` (counts only). The Dashboard shows Agent activity; Settings > Profile shows last use.
+5. **Disconnect** sets `revoked_at` on every grant for that client; the next call is refused. A connection that reads a reply can change nothing for 15 minutes.
+6. From the Dashboard, the model picker opens the chosen client with the request pre-filled. Levyr cannot start the model itself, because the model runs in the client on Ben's plan.
+
+### 9. Two-day health checks (V1.1, M21, built, not deployed or verified)
+
+1. `pg_cron` fires `POST /api/cron/healthcheck` once a day. The endpoint authenticates with the cron secret and returns at once unless 47 hours have passed since the last completed run, so a missed day never stretches the gap.
+2. It runs the app checks (heartbeats, invariants, queue state, mailbox token and Gmail profile call, cursor lag, errors, migration version, RLS and grants, buckets, unauthenticated-access refusals, pixel, MCP metadata, environment names, month-to-date spend, public pages and favicon) and the demo probes (reachable, `noindex`, fixtures and chat route, no production secret or database reachable, sending/cron/pixel disabled, spend store and cap). The demo is probed from outside; if it is down only its checks fail.
+3. Nothing sends email, makes a paid lookup, or writes leads, messages or enrollments. Credentials are tested with free or auth-only calls, or by presence. Every check has a timeout.
+4. Results go to `health_check_results` and a `cron_runs` heartbeat. A warn or fail is upserted into `app_errors` and alerted once through the M17 channel; a run missing for more than 50 hours alerts as a stale heartbeat. The Health page's Two-day checks section shows the latest run, the next due time and each check, with **Run now**.
+
 ## Version 1 design (planned, not built)
 
 Requirements: spec §1.5 (features) and §1.8 (scope). Rows marked built exist locally; move each part into the sections above as it ships.
@@ -169,10 +193,10 @@ Requirements: spec §1.5 (features) and §1.8 (scope). Rows marked built exist l
 | Component | Planned design |
 |---|---|
 | Dashboard `/dashboard` (built, M12) | Owner-gated server page and new post-login home. Stats are read from `leads`, `messages`, `events`, `enrollments`, `sequences`, using the metric rules in `lib/sequences/metrics.ts`. |
-| Chatbox (built, M12) | `POST /api/chat`, owner-gated. DeepSeek tool calling over a fixed set of **read-only** repository queries (contacts, lists and tags, queue, sequences, replies, stats). No write tool, no send tool, no web search, no raw SQL. Answered exchanges are saved in `chats` (one row per chat, turns as JSON) by the route, listed in the Dashboard sidebar through `GET /api/chats` and `GET|DELETE /api/chats/:id`; the demo saves nothing. |
+| Chatbox (built, M12; changed by M18) | No in-app model since 2026-12-30: `POST /api/chat` is removed and requests are handed to Claude or ChatGPT, which use the chat tools through MCP. The Dashboard sidebar always shows, with New chat and any saved chats (Ben, 2026-12-30); hand-offs to Claude or ChatGPT are not saved. The demo still answers in the chat (`/api/demo/chat`, DeepSeek) as **DeepSeek V4.1 Flash** and saves nothing. |
 | Queue | Read-only view of `messages` not yet sent: recipient, sequence, mailbox, due time, hold reason. No scheduling change. |
 | Sign-in every 12 hours | Enforced by the app: a signed login-time value checked by `requireOwner()`/`apiOwnerGate()`; older than 12 hours requires a new sign-in. |
-| Web search | DeepSeek's built-in web tools are the candidate replacement for Tavily. Keep the Tavily adapter until a test passes for grounding and exact-profile matching (domain filtering is reportedly unsupported). |
+| Web search | **Superseded 2026-12-30:** the built-in web-search test is dropped and Tavily stays. |
 
 ### Demo deployment
 
@@ -192,6 +216,21 @@ Built (M13), not deployed. Details: [`docs/reference/demo-site.md`](docs/referen
 - The chat route answers from the fixtures plus the visitor's session changes sent with the request.
 - Because visitors never connect Gmail, the demo needs no Google OAuth verification.
 
+## Version 1.1 design (planned, not built)
+
+Requirements: spec §1.5 and §1.9 (M18–M25). Move each part into the sections above as it ships.
+
+| Area | Design |
+|---|---|
+| AI providers (M18) | Claude Sonnet 5.5 and ChatGPT 6.2 Sol (medium) answer the chat through Levyr's MCP server, on Ben's own plans with no key. DeepSeek does background work only (bios, extraction, Autofill, summaries) behind one engine interface. Anthropic does not allow subscription login in third-party apps, so Claude cannot be called from inside Levyr without an API key. |
+| Usage bar (M19) | Calendar month in `settings.timezone`. Won.dev usage only. Fills against won.dev's remaining credit when readable, otherwise against `settings.wondev_monthly_budget_usd`. Billed lookups only: not-found company records and `found_emails` cache hits are free and not counted. AI usage (MCP) is not part of the bar. |
+| Loading screen (M20, built, not deployed or verified) | A server-rendered overlay in the `(app)` route group layout (not the root layout), visible in the first HTML, so no app content flashes. A client timer keeps it up for at least 4 s and it is gone by 10 s, including a 400 ms fade; a CSS backstop also ends it at 10 s. Client navigation never remounts the layout, while every document load does, and the landing page and `/login` sit outside it, so no pathname check is needed. The cookies `levyr_splash` and `levyr_opened`, the demo's proxy cookie and `lib/auth/splash.ts` are removed. |
+| Health checks (M21) | See flow 9. |
+| Icon (M22) | `app/icon.png` and `favicon.ico` carry the rounded-corner icon (source `Levyr Icon 1024x1024.png`); `public/levyr-app-icon.png` is the square source; `app/apple-icon.png` is a full-bleed black square. The `Logo` component's icon-only form is the transparent mark (`public/levyr-mark.png`, 20px); the lockup is unchanged. `app/manifest.ts` lists the 192 and 512px copies; `proxy.ts` leaves `/manifest.webmanifest` public. |
+| Location (M23) | One pure formatter after the AI step: US `City, ST` or full state name; elsewhere `City, Country` or country, spelled out. Ambiguous or unparseable input stays as written. Typed and CSV values are untouched. A dry-run backfill script normalizes existing rows with approval. |
+| Search (M24) | The input keeps its own state and never reads the address bar while focused. The URL is updated inside a transition after a pause of about 400 ms, so the previous page stays on screen instead of a `loading.tsx` skeleton replacing the header and the box. Stale responses are ignored. |
+| Photo (M25, built) | Client-side canvas crop to 512 px, kept as a data URL in `profile.photo`. The original goes straight to the private `profile-photos` bucket on a signed URL; its path and `{x, y, scale}` are stored so **Adjust** reopens without a new upload. |
+
 ## Persistence overview
 
 | Group | Tables |
@@ -202,6 +241,7 @@ Built (M13), not deployed. Details: [`docs/reference/demo-site.md`](docs/referen
 | Email lookup | `found_emails` |
 | Config / identity | `settings` (single row, `id = 1`), `app_owner` |
 | Reliability (M17) | `cron_runs`, `app_errors`, `recovery_actions` (`20261226160000_reliability.sql`) |
+| V1.1 (planned) | `mcp_clients`, `mcp_grants`, `agent_activity` (M18); `settings.wondev_monthly_budget_usd` (M19); `health_check_results` (M21); `profile.photo_original_path`, `profile.photo_crop` (M25). All additive; names proposed. |
 | Temporary (M0) | `spike_sends`; `mailboxes.token_issued_at` is an additive column |
 
 `spike_sends` exists only so the M0 console can match replies and bounces to the email that produced them across serverless restarts. It is owner-only under RLS with a SELECT grant to `authenticated`, and is folded into `messages` or dropped when M4 lands. `mailboxes.token_issued_at` is not in spec §2.3; it records when the current refresh token was stored so the day-8 check can report its age. Reconnecting a mailbox refreshes it.
@@ -246,7 +286,9 @@ Notable constraints:
 | Recipient → app (pixel) | Token-keyed public pixel; no data leakage beyond the 1×1 GIF |
 | Secrets at rest | Gmail refresh tokens AES-256-GCM with AAD `gatherer:refresh-token:v1`; key in env and never rotated after first connect |
 | Secrets in transit to the browser | `GET /api/mailboxes` serializes an explicit public shape; `refresh_token_enc` never leaves the server |
-| Third-party | won.dev, DeepSeek, Tavily keys server-only |
+| Third-party | won.dev, DeepSeek (until M18), Tavily keys server-only |
+| MCP client → app (V1.1) | OAuth bearer token on `/api/mcp` only; consent needs the owner session; tokens hashed, scoped, audience-bound, rate-limited and revocable; the tool set has no send, launch or delete; stored text is data |
+| Health probe → demo (V1.1) | Public, read-only demo health response with safe fields only; the demo holds no production secret, so a probe can reveal none |
 
 ## Deployment topology
 
@@ -255,6 +297,7 @@ Notable constraints:
 - **Google Cloud:** OAuth client with exact redirect URIs for both environments: `http://localhost:3000/api/mailboxes/callback` and the production callback. Each environment sets `GOOGLE_REDIRECT_URI` to its own value.
 - **Env:** every variable from `.env.example` must exist in Vercel production.
 - **Reliability (M17):** heartbeats, the Health page, and checks ride the existing deployment and database. Alerts are Gmail email, so a total Gmail failure reaches only the in-app banner.
+- **V1.1 (planned):** the MCP endpoint, the usage bar, the loading screen, the two-day checks and the photo editor ride the existing Vercel deployment and Supabase project (only the loading screen is built, not deployed). The demo gets the loading screen, the icon, the location format, the stable search and the usage bar; it has no connectors or photo editor and is probed by production.
 - **Demo (built, not deployed):** a separate Vercel project with `DEMO_MODE`, fictional fixtures, and no production database or secrets. Sending, mailboxes, cron, and pixel are disabled. Visitor records stay per-browser; AI features use a demo-only key with capped credit (see Version 1 design). See [`docs/reference/demo-site.md`](docs/reference/demo-site.md).
 
 ## Failure and recovery
@@ -276,7 +319,11 @@ Notable constraints:
 | Sequence stalls (no next message, stuck `sending`, stuck `after_send_pending`) | Invariant findings on the Health page |
 | Duplicate send slips past the unique index | An invariant reports it; reconciliation still prevents the resend |
 | Database lost or corrupted | Restore steps in the runbook; retention not yet confirmed and no restore rehearsed |
+| MCP token leaked or client misbehaves (V1.1) | **Disconnect** revokes every grant; the next call is refused; `agent_activity` shows what was called |
+| Claude or ChatGPT connector stops working (V1.1) | Connections shows the last successful use; the two-day check flags an unreachable endpoint or expired grants; re-add the connector |
+| Two-day check run missed (V1.1) | Alert after 50 hours; **Run now** on the Health page |
+| Replacement AI engine unavailable (V1.1) | One-shots fall back to their deterministic floors and the add still saves what it can, as today |
 
 ## Remaining gaps
 
-As of 2026-12-19 (`project_status.md`): M1, M2, M3 and M5 are complete. M0 (production mailbox round trip, day-8 token check), M4 (bare-“stop” re-test), M6 (inbound timing, failed-send path) and M7 (remaining criteria) have open checks. The post-M7 features are merged at `3bf830f` but not production-verified. M17 (reliability) is built locally and not deployed; `project_status.md` has the current state of M8–M17.
+As of 2026-12-19 (`project_status.md`): M1, M2, M3 and M5 are complete. M0 (production mailbox round trip, day-8 token check), M4 (bare-“stop” re-test), M6 (inbound timing, failed-send path) and M7 (remaining criteria) have open checks. The post-M7 features are merged at `3bf830f` but not production-verified. M17 (reliability) is built locally and not deployed; `project_status.md` has the current state of M8–M17. M18–M25 (Version 1.1, decided 2026-12-30) are planned and not started; open design questions are in spec §1.7 items 5–9.

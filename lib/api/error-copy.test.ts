@@ -28,8 +28,11 @@ describe("friendlyApiErrorPayload", () => {
       "chat_not_configured",
       "chat_key_rejected",
     ].map((error) => friendlyApiErrorPayload({ error }));
-    expect(new Set(copy).size).toBe(4);
-    expect(copy[1]).toContain("Could not connect to DeepSeek");
+    for (const text of copy) {
+      expect(text).toContain("AI connection failed.");
+      expect(text).not.toMatch(/deepseek/i);
+    }
+    expect(copy[1]).toContain("Check your network");
   });
 
   it("maps known codes to human copy", () => {

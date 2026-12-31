@@ -1,4 +1,4 @@
-import { AiProviderError } from "@/lib/ai/deepseek";
+import { AiProviderError } from "@/lib/ai/engine";
 import { apiError, json } from "@/lib/api/responses";
 import { visitorId } from "@/lib/demo/budget";
 import { DemoChatError } from "@/lib/demo/chat-service";

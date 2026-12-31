@@ -67,12 +67,11 @@ const COPY: Record<string, string> = {
   import_failed: "The import failed. Try again.",
   lead_in_enrollments:
     "This lead has already been emailed in a signal that is still running and cannot be deleted.",
-  chat_unavailable: "DeepSeek is having trouble. Try again in a minute.",
+  chat_unavailable: "AI connection failed. Try again in a minute.",
   chat_unreachable:
-    "Could not connect to DeepSeek. Check your network, then try again.",
-  chat_not_configured:
-    "The assistant is not set up. Add the DeepSeek key and model.",
-  chat_key_rejected: "DeepSeek rejected the API key. Check the key.",
+    "AI connection failed. Check your network, then try again.",
+  chat_not_configured: "AI connection failed.",
+  chat_key_rejected: "AI connection failed.",
   chat_rate_limited: "The assistant is rate limited. Try again in a minute.",
   chat_timeout: "The assistant took too long. Try a narrower question.",
   chat_failed: "The assistant could not answer that. Try rephrasing it.",

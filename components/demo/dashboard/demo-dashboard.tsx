@@ -42,7 +42,7 @@ export function DemoDashboardPage() {
     <DashboardFrame
       footnote={
         <p className="mx-auto max-w-3xl text-center text-xs text-muted-foreground">
-          Nothing is emailed. Chats go to the AI provider. Want your own version of{" "}
+          Nothing is emailed. Chats go to DeepSeek. Want your own version of{" "}
           Levyr?{" "}
           <a
             href={CONTACT_HREF}
@@ -54,10 +54,12 @@ export function DemoDashboardPage() {
         </p>
       }
     >
-      <h1 className="intro-rise flex min-h-[2.3125rem] items-center text-2xl font-medium tracking-tight">
-        {`${greetingFor(zonedParts(now, timeZone).hour)}, Seymour`}
-      </h1>
-      <Chatbox history examples={EXAMPLES} />
+      <Chatbox
+        greeting={`${greetingFor(zonedParts(now, timeZone).hour)}, Alex`}
+        history
+        sample
+        examples={EXAMPLES}
+      />
     </DashboardFrame>
   );
 }

@@ -6,6 +6,115 @@
 >
 > **Maintenance:** Append a new dated entry (newest first) for every notable change. Update existing entries only to correct facts. Routine refactors that change no behavior can be omitted.
 
+## 2026-12-31: signal Performance page removed (built, not deployed)
+
+- A signal now has two tabs, Overview and Engagement; `/sequences/[id]/performance` is gone (app and demo). The Signals table's Performance column keeps scheduled, sent, open rate and reply rate. The detail-only counts (opened, sent to, replied, active and total enrollments) are no longer shown anywhere.
+
+## 2026-12-31: Fully typed adds save at once
+
+- Add contact with LinkedIn, email, company, job title and location all typed, and Add company with website, LinkedIn, location, industry and size all typed, now save and answer immediately; the bio, logo and company card are filled in behind (app and demo). Any blank field keeps the full wait. Not deployed or verified.
+
+## 2026-12-31: usage bar shows won.dev's own figure (built, not deployed)
+- **Changed:** the bar read the app's own log, which was $0.72 short of what won.dev had charged. It now shows won.dev's spend for the key. Settings > Usage still reads the log, and the demo's bar still counts searches. See `lib/usage/month-service.ts`.
+
+## 2026-12-31: edit side panel and chip outlines (built, not deployed)
+- **Changed:** Edit contact and Edit company are the Add side panel, filled in (`components/common/edit-panel.tsx`, replacing both edit dialogs). Lists are not changed there; a contact has no Website box, as none is stored.
+- **Changed:** every table chip has a static dark gray hairline border; only the fill animates on hover. A gradient logo continues across the chip (`lib/companies/chip-gradient.ts`; a straight-line fit). The demo gets both and needs a redeploy.
+
+## 2026-12-31: spinning mark while pages load (built, not deployed)
+- **Changed:** skeleton placeholders are gone. The spinning mark shows only when moving between main sections (2 to 8 seconds); pages and lists inside a section are fetched ahead and kept two minutes. The demo shares it. See `components/app-shell/page-loader.tsx` and `lib/use-prefetch-pages.ts`.
+
+## 2026-12-31: list headings level with the logo row (built, not deployed)
+- **Changed:** on Contacts and Companies, the folder and list name, search and Add button sit level with the logo and sidebar button, and the line under them runs from the side column to the screen edge. See `components/common/top-row.ts`.
+
+## 2026-12-31: one Add button with a side panel (built, not deployed)
+- **Changed:** Find and Add are one **Add contact** / **Add company** button on each page, opening a panel from the right. A name plus a website or LinkedIn URL is enough; typed values are kept and AI fills the blanks, except priority and tags (and phone numbers, which no source gives). Replaces the three add and find dialogs; see `components/common/add-panel.tsx`. The demo shares it and needs a redeploy.
+
+## 2026-12-31: Intelligence page and nav alignment (built, not deployed)
+- **Added:** a brain icon and an `/intelligence` page that says "On the Horizon.", with an empty side column. The demo has neither.
+- **Changed:** side-column rows (Outreach pages, chats) sit level with the rail icons, and the rail icons sit 4px lower so the gaps are even.
+
+## 2026-12-31: name cards in the contact and company tables (built, not deployed)
+- **Changed:** Full Name and Company Name cells use the card the Company column had; hovering any card fills it with its icon's background colour. The demo shares the tables. See `components/common/editable-cell.tsx` and `chip-tint.ts`.
+
+## 2026-12-31: Claude only (built, not deployed)
+- **Removed:** ChatGPT as a connection: no connect option, sign-in callback or allowed origin. The chat box has no model menu, connect pop-up or Connected label; it shows no model name. Claude is connected, and its model chosen, in Settings > Connections; the choice goes to Claude as an undocumented `model` link parameter. Old `chatgpt_*` usage rows keep their labels. This replaces the model picker entries below. The demo is unchanged apart from shared code and needs a redeploy.
+
+## 2026-12-31: list sidebar without three-dot menus (built, not deployed)
+- **Changed:** folders and lists lost their three-dot menus and folders their arrows. Double-click (or F2) renames in place; a pencil beside the Lists title holds Color, Move list and Delete. The demo shares the panel. See `components/lists/list-panel.tsx` and `inline-rename.tsx`.
+
+## 2026-12-31: chat name on top, model fixed per chat (built, not deployed)
+- **Changed:** a started chat shows its name at the top left, in smaller text than the greeting, on the same line as the sidebar's New chat. The model stays inside the chat box in the same place and cannot be changed after the first message, including one sent to Claude or ChatGPT or one the model could not take; New chat unlocks it, and a locked chat opens no pop-up. The demo gets the name and the box layout and needs a redeploy.
+
+## 2026-12-31: model picker slides open inside the chat box (built, not deployed)
+- **Changed:** the drop-down is gone. Clicking the model raises it a row and slides the other in under it, each with Connected or Connect; picking one, clicking outside or Escape closes it. Supersedes the “pop-up” wording in earlier 2026-12-30 notes.
+
+## 2026-12-31: photo editor removed (built, not deployed)
+- **Changed:** choosing a photo saves it at once, cropped to its centre. The crop editor and **Adjust** are gone, with `GET` and `PATCH /api/profile/photo`. This replaces M25. No schema change.
+
+## 2026-12-31: no model icons in the chat (built, not deployed)
+- **Changed:** the model picker and its menu show only the model name, starting under the first letter of the cycling prompts; the menu keeps its left edge and is as wide as its contents. The connect pop-up and Settings > Profile keep their logos.
+
+## 2026-12-31: Settings > Connections (built, not deployed)
+- **Changed:** the Profile page is now Connections and shows only the connected mailboxes and AIs. Name, social links and uploads have no UI (data and APIs stay). The photo is changed from the circle at the bottom left (camera on hover; Change, Adjust and Remove in its pop-out). This replaces the Profile page described elsewhere.
+- **Demo:** nothing; it has no Settings pages.
+
+## 2026-12-30: row actions in the column titles (built, not deployed)
+- **Changed:** on People and Companies the selection bar and its count are gone. While rows are selected, the first four column titles become Edit, Delete, Lists and Autofill, sliding out from the header checkbox, and the other titles are hidden (`headerActions` on `components/common/data-table.tsx`). The demo gets the same and needs a redeploy.
+
+## 2026-12-30: M24, stable search inputs (built, not deployed)
+- **Cause:** the People and Companies pages keyed the whole workspace on the search text, so each search rebuilt the box. They are now keyed by list only; selection and row state reset on a search or page change instead.
+- **Changed:** the search box ignores late or trimmed echoes of its own text (`lib/lists/search-draft.ts`), waits 400 ms and clears on Escape. The Inbox signal filter is no longer disabled while loading. Escape clears the wizard list search before closing it.
+- **Schema:** none. **Demo:** gets the same fix; it needs a redeploy.
+
+## 2026-12-30: M23, one Location format (built, not deployed)
+- **City-only locations (same day):** Levyr Surge 1.0 adds the state or country, including to typed and imported values. New demo route `POST /api/demo/location`.
+- **Changed:** generated locations (Find contact, Find company, company build, Autofill, finder answers) are stored as `City, ST` or `City, Country` by `lib/location/format.ts`. The import no longer drops the country. Typed and CSV values are unchanged. Website matching now uses a saved location's city only.
+- **Existing rows:** `scripts/normalize-locations.mjs` (dry run unless `--apply`). Applied on 2026-12-30: 12 leads and 80 companies updated.
+- **Schema:** none. **Demo:** its Find contact and Find company use the same format; it needs a redeploy.
+
+## 2026-12-30 — M25: profile photo editor (built, not deployed)
+- **Changed:** choosing a photo on Settings > Profile opens an editor (round preview, drag, zoom, Reset, Save, Cancel). It saves a 512 px crop, keeps the original, and **Adjust** reopens it. PNG, JPEG or WebP up to 10 MB; GIF is no longer accepted. Photos saved earlier have no original, so they show no Adjust.
+- **API:** `/api/profile/photo` and `/api/profile/photo/upload`; originals go straight to Storage on a signed URL. `PATCH /api/profile` no longer takes a photo.
+- **Schema:** `20261230150000_profile_photo.sql` (two `profile` columns, private `profile-photos` bucket), applied to the linked project on 2026-12-30. The two-day storage check expects the bucket.
+- **Demo:** nothing; it has no Settings pages.
+
+## 2026-12-30: simpler AI connections (built, not deployed)
+- **Changed:** the chat picker offers Claude Sonnet 5.5 (default) and ChatGPT 6.2 Sol, with logos sized to the text. Its pop-up shows Connected or Connect; the chatbox has no separate Connect button. Nothing says a model is “not set up”: an unconnected choice gets an automatic chat message advising to connect, and a failed connection says “AI connection failed.” Settings > Connections merged into Settings > Profile. The in-app chat model and `POST /api/chat` are removed, and the Dashboard chat sidebar stays, with saved chats and New chat (hand-offs are not saved). The demo has no model menu: only **DeepSeek V4.1 Flash**, which still answers in the chat.
+- **Why:** Ben asked for a much simpler connector screen. DeepSeek stays for background work only, under its own name on the Usage page; the Sign in with ChatGPT replacement engine is dropped.
+
+## 2026-12-30 — M21: two-day health checks (built, not deployed)
+- **Changed:** app and demo checks every 2 days, shown on Settings > Health with **Run now**; one alert per problem; a stale alert after 50 hours. New: `POST /api/cron/healthcheck`, `GET /api/health/checks`, `POST /api/health/checks/run`, and a public booleans-only `GET /api/demo/health`. A failing check is emailed once, not every 6 hours. The 47-hour guard counts scheduled runs only, so **Run now** cannot cause a false stale alert.
+- **Schema:** `20261230140000_health_checks.sql`, **not applied**. New variable `DEMO_URL` (optional).
+- **Why:** M17 watches only the background jobs. The demo needs a redeploy.
+- **Where:** `lib/health/two-day/`, `lib/supabase/{health-checks,health-facts}.ts`, `lib/demo/health.ts`, `components/settings/two-day-checks.tsx`, `docs/reference/reliability.md`.
+
+## 2026-12-30 — M19: monthly won.dev usage bar (built, not deployed)
+- **Changed:** a usage bar under the name in the account pop-up; `GET /api/usage/month`; a monthly budget on Settings > Usage (set to $10) that the bar fills against, shown as a purple bar with only the percentage and no hover details (Ben, 2026-12-30; the won.dev balance is used only without a budget) (migration `20261230130000_wondev_budget.sql`, applied 2026-12-30). The demo's bar shows the visitor's searches against the monthly search limit.
+- **Why:** to see won.dev cost without opening its console. won.dev exposes the balance through a free `GET /v1/account`, which resolves spec §1.7 item 7.
+
+## 2026-12-30 — M18: MCP server and connectors (built, not deployed)
+- **Changed:** Levyr serves an OAuth-protected MCP endpoint with the chatbox's tools for Claude and ChatGPT; a 15-minute lock on changes after replies are read; Settings > Connections; a model picker and Agent activity on the Dashboard (the demo shows sample choices). In-app AI calls go through `lib/ai/engine.ts`; DeepSeek stays.
+- **Schema:** `20261230120000_mcp.sql`, applied to the linked project on 2026-12-30. New variables `MCP_ISSUER_URL`, `MCP_TOKEN_SIGNING_KEY`.
+- **Why:** Ben's Version 1.1 decision. The demo needs a redeploy.
+- **Where:** `lib/mcp/`, `app/api/{mcp,oauth,connections,agent-activity}/`, `docs/reference/mcp.md`.
+
+## 2026-12-30 — M22: transparent nav mark, rounded favicon (not deployed)
+- **Changed:** the nav icon is the transparent mark again, at 20px like the other nav icons. The favicon (`app/icon.png`, now 1024px, and `favicon.ico`) has rounded corners.
+- **Why:** Ben's correction to the entry below.
+- **Where:** `components/app-shell/logo.tsx`, `app/{icon.png,favicon.ico}`.
+
+## 2026-12-30 — M22: square app icon (not deployed)
+- **Changed:** the favicon, Apple touch icon, nav icon (now 28px) and 404 page use the black square icon. Added `favicon.ico` and a web manifest. The mark + wordmark lockup and the loading screen are unchanged.
+- **Why:** Ben's Version 1.1 decision. Built, not deployed or verified; the demo needs a redeploy.
+- **Where:** `public/levyr-app-icon{,-192,-512}.png`, `app/{icon.png,apple-icon.png,favicon.ico,manifest.ts,not-found.tsx}`, `components/app-shell/logo.tsx`, `proxy.ts` (manifest is public).
+
+## 2026-12-30 — M20: loading screen on every full load (not deployed)
+- **Changed:** the loading screen shows on every full document load of the app and demo, for at least 4 seconds and gone by 10 (including a 400 ms fade), never on in-app navigation, the landing page or `/login`. The `levyr_splash` and `levyr_opened` cookies and the demo's proxy cookie are removed.
+- **Why:** Ben's Version 1.1 decision. Built, not deployed or verified; the demo needs a redeploy.
+- **Checked (2026-12-30):** lint, typecheck, build and 1,992 tests in 184 files pass on HEAD plus M20 alone. On a local demo build in headless Chrome: visible about 4.5 s on full loads and 9.8 s on a page that never reports ready, not shown on in-app navigation, still mark under reduced motion. Sign-in was not exercised.
+- **Where:** `app/(app)/layout.tsx`, `components/splash-screen.tsx`, `lib/splash/timing.ts` (tested); `lib/auth/splash.ts` is deleted. Reduced motion shows a still mark with the same timing; phones still see only the desktop notice.
+
 ## 2026-12-28 — UI polish, find progress, profile and logos merged
 - **Changed:** `ui-polish-find-profile-logos-2026-12-28-212753` is merged into `main`: the 2026-12-28 entries below, plus a progress bar and 60-second limit on Find contact and Find company (failure, cancel and time-out drop the rocket), separate company domain and LinkedIn URL fields, a manual company Priority column, Rename and Delete in a menu on each Dashboard chat, the demo person Dimo Leaver with a **Get Your Own Version** link, and the loading screen on the first app page of a browser session.
 - **Schema:** `20261228120000_company_priority.sql` and `20261228140000_inbox_hidden_threads.sql`, both applied to the linked project.
@@ -702,7 +811,7 @@
 ## 2026-11-25 — Bio failures report a reason
 
 - **Fixed:** Profile-bio generation no longer collapses every failure into “No bio could be generated.” The service now returns a `reason` (`not_configured`, `search_failed`, `empty_results`, `model_failed`, or `ungrounded`), logs that reason plus the provider kind server-side with no names, emails, or search text, and the profile card shows specific copy. A missing Tavily/DeepSeek key in a deployment now says so instead of looking like a data problem; an empty search and an ungrounded answer are distinguished too.
-- **Root cause found:** the documented model ID was invalid. `DeepSeek-V4.1-Flash-1017` is rejected by `api.deepseek.com` with 400 (“The supported API model names are deepseek-flash, deepseek-v4-pro”); with that value in `DEEPSEEK_MODEL`, every bio failed. The spec, setup checklist, `CLAUDE.md`, the Finder reference, and `.env.example` now use **`deepseek-flash`**; the deployed environment needs `DEEPSEEK_MODEL=deepseek-flash` and a redeploy.
+- **Root cause found:** the documented model ID was invalid. `DeepSeek V4.1 Flash-1017` is rejected by `api.deepseek.com` with 400 (“The supported API model names are deepseek-flash, deepseek-v4-pro”); with that value in `DEEPSEEK_MODEL`, every bio failed. The spec, setup checklist, `CLAUDE.md`, the Finder reference, and `.env.example` now use **`deepseek-flash`**; the deployed environment needs `DEEPSEEK_MODEL=deepseek-flash` and a redeploy.
 - **Why:** Bios were failing with a generic message while the exact provider pipeline was verified working locally against both Tavily and DeepSeek; the cause was hidden by the silent degradation path and a stale model ID in the setup docs.
 - **Where:** `lib/bio/service.ts`, `components/common/contact-profile-dialog.tsx`, `lib/bio/service.test.ts` (reason cases), `docs/reference/contact-profiles.md`, `gatherer-project-spec.md`, `gatherer-setup-checklist.md`, `CLAUDE.md`, and `.env.example`. Typecheck, lint, 1150 tests in 86 files, and build pass. **Merged to `main` at `4046517` (branch `m7-bio-failure-reasons-2026-11-25-011107`, kept).**
 

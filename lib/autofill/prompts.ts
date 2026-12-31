@@ -466,8 +466,14 @@ export function groundWebsite(
     containsPhrase(text, namePhrase) ||
     distinctNamesIn(text, distinctive);
 
+  // Only the city is required: results often write the state or country
+  // another way ("UK" for "United Kingdom").
   const locationTokenSets = (context?.locations ?? [])
-    .map((location) => (location ? matchTokens(location) : []))
+    .map((location) => {
+      if (!location) return [];
+      const city = matchTokens(location.split(",")[0]);
+      return city.length > 0 ? city : matchTokens(location);
+    })
     .filter((tokens) => tokens.length > 0);
 
   const supported = results.some((result) => {
@@ -573,7 +579,7 @@ Rules:
 - Keep every value plain text on a single line, with no markdown and no surrounding quotes.
 - job_title: the title of the person's current role at their main current employer.
 - company: the person's current employer, as commonly written.
-- location: the city and state where the person currently works or lives, as "City, State" (for example "Boston, MA"). Prefer the work location when the results state both. Never return a country alone.
+- location: where the person currently works or lives, as the results state it: the city, the state or region, and, outside the United States, the country (for example "Boston, Massachusetts" or "Toronto, Ontario, Canada"). Prefer the work location when the results state both.
 - linkedin_url: the person's own LinkedIn profile URL, and only when a linkedin.com/in/... profile URL appears in the results. Never return a company page, a post, or someone else's profile.
 - company_domain: the main employer's own website domain (for example acme.com), only when it appears in the results and is not a social, news, directory, or aggregator domain. Never use linkedin.com.
 - Company names are often shared (Sway, Blue, Tiger, Acme). Use every distinguishing fact — the person's full name, their employer, a known website, location, or size — to pick the one company the results actually show this person at. If the results mix several different companies with that name and nothing ties one of them to this person, return null for company_domain rather than choosing one.`;

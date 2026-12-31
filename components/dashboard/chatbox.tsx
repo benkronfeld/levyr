@@ -15,9 +15,15 @@ import { ArrowUpIcon, CheckIcon } from "lucide-react";
 import { SidebarSlot } from "@/components/app-shell/sidebar-slot";
 import { ChatList } from "@/components/dashboard/chat-list";
 import { rememberIntro } from "@/components/dashboard/intro";
+import { useConnections } from "@/components/common/use-connections";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
+import { friendlyApiErrorPayload } from "@/lib/api/error-copy";
+import {
+  AI_CONNECTION_FAILED,
+  autoReply,
+  isAiDown,
+} from "@/lib/chat/auto-reply";
 import type { ChatSummary, StoredTurn } from "@/lib/chat/history";
 import {
   CHAT_MAX_ANSWER_CHARS,
@@ -26,6 +32,15 @@ import {
   type ChatResponse,
   type ChatTurn,
 } from "@/lib/chat/schema";
+import {
+  choiceState,
+  CLIENT_NAMES,
+  handOffNote,
+  handOffUrl,
+  readClaudeModel,
+  type ModelChoice,
+} from "@/lib/chat/models";
+import type { McpProvider } from "@/lib/mcp/types";
 import { nextSuggestions } from "@/lib/chat/suggestions";
 import { cn } from "@/lib/utils";
 
@@ -58,13 +73,21 @@ const PLACEHOLDERS = [
 /**
  * Questions about Levyr's data. With `history`, each answered exchange is saved
  * and listed in the sidebar (the demo saves them in the visitor's tab).
+ * A connected Claude opens with the request; otherwise the chat replies by
+ * itself. Claude is connected in Settings, not here. With `sample` (the demo)
+ * the answers come in the chat.
  */
 export function Chatbox({
+  greeting,
   history = false,
   examples = EXAMPLES,
+  sample = false,
 }: {
+  /** The page's heading, above the box until a conversation starts. */
+  greeting: string;
   history?: boolean;
   examples?: readonly string[];
+  sample?: boolean;
 }) {
   const [chats, setChats] = useState<ChatSummary[] | null>(null);
   const [chatId, setChatId] = useState<string | null>(null);
@@ -78,11 +101,23 @@ export function Chatbox({
   const [turns, setTurns] = useState<Turn[]>([]);
   const router = useRouter();
   const [draft, setDraft] = useState("");
+  const model: ModelChoice = sample ? "demo" : "claude";
+  const { data } = useConnections(!sample);
+  const modelState = choiceState(model, data, sample);
+  const [handedOff, setHandedOff] = useState<{
+    note: string;
+    url: string;
+  } | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const [failure, setFailure] = useState<{
     question: string;
     message: string;
   } | null>(null);
+  // A message the chosen model could not take. It is not one of the turns, so
+  // it is never sent or saved.
+  const [refused, setRefused] = useState<string | null>(null);
+  // Follows the connection, so it goes away once the model connects.
+  const refusal = refused === null ? null : autoReply(model, modelState);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const busyRef = useRef(false);
   const logRef = useRef<HTMLDivElement>(null);
@@ -102,7 +137,7 @@ export function Chatbox({
     if (log && followRef.current) log.scrollTop = log.scrollHeight;
   }, []);
 
-  useEffect(scrollToEnd, [turns, asking, failure, scrollToEnd]);
+  useEffect(scrollToEnd, [turns, asking, failure, refused, scrollToEnd]);
 
   useEffect(rememberIntro, []);
 
@@ -137,6 +172,8 @@ export function Chatbox({
     setChatId(id);
     setTurns(next);
     setFailure(null);
+    setRefused(null);
+    setHandedOff(null);
     setRevealIndex(null);
     setHistoryError(null);
     setConversation((value) => value + 1);
@@ -194,14 +231,21 @@ export function Chatbox({
     return true;
   }
 
-  // Grows the textbox with its text; its max height is set in CSS. An empty box
-  // is left to CSS so that its shrinking can animate.
+  // Grows and shrinks the textbox with its text, smoothly; its max height is set
+  // in CSS. A box that is empty and never grew is left to CSS.
   useLayoutEffect(() => {
     const textarea = textareaRef.current;
     if (!textarea) return;
-    textarea.style.height = "";
-    if (draft !== "") {
-      textarea.style.height = `${textarea.scrollHeight}px`;
+    if (draft !== "" || textarea.style.height !== "") {
+      const from = textarea.offsetHeight;
+      // Measured at its natural height, then set back so the change animates.
+      textarea.style.transition = "none";
+      textarea.style.height = "";
+      const to = draft === "" ? textarea.offsetHeight : textarea.scrollHeight;
+      textarea.style.height = `${from}px`;
+      void textarea.offsetHeight;
+      textarea.style.transition = "";
+      textarea.style.height = `${to}px`;
     }
     scrollToEnd();
   }, [draft, scrollToEnd]);
@@ -213,6 +257,7 @@ export function Chatbox({
     followRef.current = true;
     setAsking(question);
     setFailure(null);
+    setRefused(null);
 
     const userTurn: ChatTurn = { role: "user", content: question };
     // Whole earlier exchanges plus the new question, within the request cap.
@@ -226,9 +271,12 @@ export function Chatbox({
         body: JSON.stringify({ chat_id: chatId, messages }),
       });
       if (!response.ok) {
+        const payload: unknown = await response.json().catch(() => null);
         setFailure({
           question,
-          message: await friendlyApiErrorResponse(response, FAILED),
+          message: isAiDown(payload)
+            ? AI_CONNECTION_FAILED
+            : friendlyApiErrorPayload(payload, FAILED),
         });
         return;
       }
@@ -269,11 +317,69 @@ export function Chatbox({
     }
   }
 
+  /**
+   * Opens the chosen client with the request. Runs straight from the click or
+   * key press, with nothing awaited first, so the new tab is not blocked.
+   */
+  function handOff(
+    provider: McpProvider,
+    request: string,
+    fromDraft: boolean,
+  ) {
+    const { url, prefilled } = handOffUrl(provider, request, readClaudeModel());
+    // Copy first: the new tab takes the focus that writing needs.
+    let copying: Promise<void>;
+    try {
+      copying = navigator.clipboard.writeText(request);
+    } catch (error) {
+      copying = Promise.reject(error);
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
+
+    const finish = (copied: boolean) => {
+      setHandedOff({
+        note: handOffNote(provider, { prefilled, copied }),
+        url,
+      });
+      // The box empties only when the request is somewhere else too.
+      if (fromDraft && (prefilled || copied)) {
+        setDraft((current) => (current.trim() === request ? "" : current));
+      } else if (!fromDraft && !prefilled && !copied) {
+        setDraft((current) => current || request);
+      }
+    };
+    void copying.then(
+      () => finish(true),
+      () => finish(false),
+    );
+  }
+
+  /** Sends a request to the chosen model. */
+  function send(request: string, fromDraft: boolean) {
+    if (busyRef.current) return;
+    if (model === "demo") {
+      if (fromDraft) setDraft("");
+      void ask(request);
+      return;
+    }
+    if (modelState === "connected") {
+      setRefused(null);
+      handOff(model, request, fromDraft);
+      return;
+    }
+    // Kept in the box to send again, never over a draft.
+    if (!fromDraft) setDraft((current) => current || request);
+    // While checking there is nothing to say yet.
+    if (modelState === "checking") return;
+    followRef.current = true;
+    setFailure(null);
+    setRefused(request);
+  }
+
   function submit() {
     const question = draft.trim();
-    if (question === "" || busyRef.current) return;
-    setDraft("");
-    void ask(question);
+    if (question === "") return;
+    send(question, true);
   }
 
   function handleSubmit(event: FormEvent) {
@@ -288,31 +394,48 @@ export function Chatbox({
     submit();
   }
 
-  const pendingQuestion = asking ?? failure?.question ?? null;
+  const pendingQuestion =
+    asking ?? failure?.question ?? (refusal === null ? null : refused);
   const hasLog = turns.length > 0 || pendingQuestion !== null;
+  const chatName = chats?.find((chat) => chat.id === chatId)?.title;
 
   return (
     <section
       aria-labelledby="chat-heading"
       data-started={hasLog || undefined}
       className={cn(
-        "mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-4",
+        "flex min-h-0 w-full flex-1 flex-col gap-4",
+        // Everything but a started chat's name keeps to the middle column.
+        "[&>:not(h1)]:mx-auto [&>:not(h1)]:w-full [&>:not(h1)]:max-w-3xl",
         // Centered until a conversation starts.
-        !hasLog && "justify-center pb-24",
+        !hasLog && "relative -top-[23px] justify-center md:top-6",
       )}
     >
-      {/* Kept for screen readers once a conversation starts, so the log has the room. */}
-      <h2
+      {/* The greeting, then the chat's name at the top left once it starts. */}
+      <h1
         id="chat-heading"
         className={cn(
-          hasLog
-            ? "sr-only"
-            : "intro-rise text-center text-2xl font-medium tracking-tight sm:text-3xl",
+          "font-medium tracking-tight",
+          !hasLog && "intro-rise text-center text-2xl sm:text-3xl",
+          // Held open while the first answer names the chat.
+          hasLog &&
+            history && [
+              "min-h-7 shrink-0 truncate border-b border-border pb-2 text-lg",
+              // A bar as tall as the side column's top row, reaching both edges
+              // of the page, so the two lines are one.
+              "md:-mx-8 md:h-16 md:px-8 md:pb-0 md:leading-[63px]",
+              // Up into the page's top padding, unless a banner is above.
+              "md:[main>:first-child>section>&]:-mt-10",
+              // With the side column shut, the line runs to the left nav and
+              // the name stays clear of the button that reopens it.
+              "md:[[data-collapsed=true]~main_&]:-ml-14 md:[[data-collapsed=true]~main_&]:pl-14",
+              "md:transition-[margin,padding] md:duration-200 md:ease-out motion-reduce:transition-none",
+            ],
+          hasLog && !history && "sr-only",
         )}
-        style={{ animationDelay: "90ms" }}
       >
-        How can I help?
-      </h2>
+        {hasLog ? (chatName ?? <span className="sr-only">Chat</span>) : greeting}
+      </h1>
 
       {history ? (
         <SidebarSlot>
@@ -329,30 +452,36 @@ export function Chatbox({
         </SidebarSlot>
       ) : null}
 
-      <div
-        ref={logRef}
-        onScroll={trackScroll}
-        role="log"
-        aria-live="polite"
-        className={cn(
-          hasLog && "min-h-40 flex-1 space-y-8 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-        )}
-      >
-        {turns.map((turn, index) => (
-          <div key={`${conversation}-${index}`} className="space-y-2">
-            <Message
-              role={turn.role}
-              content={turn.content}
-              reveal={index === revealIndex}
-              onReveal={scrollToEnd}
-            />
-            {turn.actions?.length ? <Actions actions={turn.actions} /> : null}
-          </div>
-        ))}
-        {pendingQuestion !== null ? (
-          <Message role="user" content={pendingQuestion} />
-        ) : null}
-        {asking !== null ? <Thinking /> : null}
+      {/* Meets the line under the name, so what scrolls up ends there. */}
+      <div className={cn(hasLog && "min-h-40 flex-1", hasLog && history && "-mt-4")}>
+        <div
+          ref={logRef}
+          onScroll={trackScroll}
+          role="log"
+          aria-live="polite"
+          className={cn(
+            hasLog && "h-full space-y-8 overflow-y-auto pt-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+          )}
+        >
+          {turns.map((turn, index) => (
+            <div key={`${conversation}-${index}`} className="space-y-2">
+              <Message
+                role={turn.role}
+                content={turn.content}
+                reveal={index === revealIndex}
+                onReveal={scrollToEnd}
+              />
+              {turn.actions?.length ? <Actions actions={turn.actions} /> : null}
+            </div>
+          ))}
+          {pendingQuestion !== null ? (
+            <Message role="user" content={pendingQuestion} />
+          ) : null}
+          {asking !== null ? <Thinking /> : null}
+          {refusal !== null && pendingQuestion === refused ? (
+            <Message role="assistant" content={refusal} />
+          ) : null}
+        </div>
       </div>
 
       {failure !== null ? (
@@ -376,14 +505,17 @@ export function Chatbox({
         <form
           onSubmit={handleSubmit}
           className={cn(
-            "rounded-3xl border border-border bg-card transition-[padding,box-shadow,border-color] duration-300 focus-within:border-[#6d4aff] focus-within:shadow-[0_0_24px_rgba(109,74,255,0.45)]",
-            // Once a conversation starts the box stays small.
-            hasLog ? "flex items-end gap-2 p-2" : "p-3",
+            "relative z-10 rounded-3xl border border-border/60 border-b-border/25 bg-card transition-[padding,box-shadow,border-color] duration-300 focus-within:border-[#6d4aff]/55 focus-within:[transition-duration:300ms,600ms,600ms] focus-within:shadow-[0_0_20px_rgba(109,74,255,0.2)]",
+            // Once started it is one row, as tall as the send button and
+            // the same space above and below it.
+            hasLog ? "flex items-end gap-2 p-3" : "p-3",
           )}
         >
           <div className="relative min-w-0 flex-1">
             {draft === "" ? (
               <CyclingPlaceholder
+                // On the line of the one-row box's text.
+                className={hasLog ? "-top-0.5" : "top-0"}
                 // Restarts at the first suggestion when the set changes.
                 key={`${conversation}-${turns.length}`}
                 suggestions={
@@ -394,29 +526,60 @@ export function Chatbox({
             <Textarea
               ref={textareaRef}
               value={draft}
-              onChange={(event) => setDraft(event.target.value)}
+              onChange={(event) => {
+                setDraft(event.target.value);
+                setHandedOff(null);
+              }}
               onKeyDown={handleKeyDown}
               maxLength={CHAT_MAX_QUESTION_CHARS}
               aria-label="Your question"
               rows={hasLog ? 1 : 3}
               className={cn(
-                "block max-h-[30dvh] resize-none border-0 bg-transparent px-2 text-base shadow-none transition-[min-height] duration-500 ease-out focus-visible:ring-0 motion-reduce:transition-none md:text-base dark:bg-transparent",
-                hasLog ? "min-h-10" : "min-h-22",
+                "block max-h-[30dvh] resize-none border-0 bg-transparent px-2 text-base shadow-none transition-[height,min-height] duration-200 ease-out [scrollbar-width:none] focus-visible:ring-0 motion-reduce:transition-none md:text-base dark:bg-transparent",
+                hasLog ? "min-h-9 py-1.5" : "min-h-[7.8125rem]",
               )}
             />
           </div>
-          <div className="flex justify-end">
+          <div
+            className="flex items-end justify-between gap-2"
+          >
             <Button
               type="submit"
               size="icon"
-              aria-label="Ask"
-              className="rounded-full transition-transform hover:scale-105 active:scale-95"
-              disabled={asking !== null || loadingChat || draft.trim() === ""}
+              aria-label={
+                modelState === "connected" && model !== "demo"
+                  ? `Open in ${CLIENT_NAMES[model]}`
+                  : "Ask"
+              }
+              className={cn(
+                "ml-auto rounded-full transition-transform hover:scale-105 active:scale-95",
+              )}
+              disabled={
+                asking !== null ||
+                loadingChat ||
+                modelState === "checking" ||
+                draft.trim() === ""
+              }
             >
               <ArrowUpIcon aria-hidden="true" />
             </Button>
           </div>
         </form>
+        <div aria-live="polite" className="px-3 text-sm text-muted-foreground">
+          {modelState === "connected" && handedOff !== null ? (
+            <p className="mt-2">
+              {handedOff.note}{" "}
+              <a
+                href={handedOff.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-foreground underline underline-offset-2"
+              >
+                Open again
+              </a>
+            </p>
+          ) : null}
+        </div>
       </div>
 
       {hasLog ? null : (
@@ -429,7 +592,7 @@ export function Chatbox({
               size="sm"
               className="intro-rise min-w-0 shrink rounded-full"
               style={{ animationDelay: `${270 + index * 60}ms` }}
-              onClick={() => void ask(example)}
+              onClick={() => send(example, false)}
             >
               <span className="truncate">{example}</span>
             </Button>
@@ -441,13 +604,24 @@ export function Chatbox({
 }
 
 /** Each suggestion rises into place, rests, and leaves through the top. */
-function CyclingPlaceholder({ suggestions }: { suggestions: string[] }) {
+function CyclingPlaceholder({
+  suggestions,
+  className,
+}: {
+  suggestions: string[];
+  className: string;
+}) {
   const [index, setIndex] = useState(0);
 
   return (
     <span
       aria-hidden="true"
-      className="pointer-events-none absolute inset-x-2 top-2 h-6 overflow-hidden text-base text-muted-foreground"
+      // Taller than the line, with soft edges, so the text fades in and out
+      // instead of being cut off. It rests clear of both fades.
+      className={cn(
+        "pointer-events-none absolute inset-x-2 h-10 overflow-hidden py-2 text-base text-muted-foreground [mask-image:linear-gradient(to_bottom,transparent,black_30%,black_70%,transparent)]",
+        className,
+      )}
     >
       <span
         key={index}

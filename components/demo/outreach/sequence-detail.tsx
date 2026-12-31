@@ -7,11 +7,11 @@ import { DemoLoading } from "@/components/demo/demo-loading";
 import { SequenceEngagement } from "@/components/sequences/sequence-engagement";
 import { SequenceHeader } from "@/components/sequences/sequence-header";
 import { SequenceOverviewDetail } from "@/components/sequences/sequence-overview-detail";
-import { SequencePerformance } from "@/components/sequences/sequence-performance";
 import { SequenceTabs } from "@/components/sequences/sequence-tabs";
 import {
   demoEngagement,
   demoLeadListTree,
+  demoQueue,
   demoSequenceDetail,
 } from "@/lib/demo/outreach-data";
 import { useDemoState } from "@/lib/demo/store";
@@ -56,21 +56,6 @@ export function DemoSequenceOverviewPage() {
   );
 }
 
-export function DemoSequencePerformancePage() {
-  const state = useDemoState();
-  const { id } = useParams<{ id: string }>();
-  const detail = state === null ? null : demoSequenceDetail(state, id);
-  if (detail === null) return null;
-
-  return (
-    <SequencePerformance
-      metrics={detail.metrics}
-      activeEnrollments={detail.active_enrollments}
-      totalEnrollments={detail.total_enrollments}
-    />
-  );
-}
-
 export function DemoSequenceEngagementPage() {
   const state = useDemoState();
   const { id } = useParams<{ id: string }>();
@@ -84,6 +69,7 @@ export function DemoSequenceEngagementPage() {
       <SequenceEngagement
         sequenceId={id}
         contacts={listContactEngagement(contacts, events)}
+        queue={demoQueue(state).rows.filter((row) => row.sequenceId === id)}
         referenceNow={referenceNow}
         timeZone={state.settings.timezone}
       />

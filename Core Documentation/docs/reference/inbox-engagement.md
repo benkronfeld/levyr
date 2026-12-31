@@ -92,12 +92,11 @@ Deliberately absent: the tracking pixel, the unsubscribe footer, `renderEmail`, 
 
 ## The sequence detail tabs
 
-`app/(app)/sequences/[id]/(detail)/` groups four routes under one `layout.tsx`, which renders `SequenceHeader` (name, status, created date, pause/resume, draft edit, delete) and `SequenceTabs`:
+`app/(app)/sequences/[id]/(detail)/` groups two routes under one `layout.tsx`, which renders `SequenceHeader` (name, status, created date, pause/resume, draft edit, delete) and `SequenceTabs`:
 
 | Tab | Route | Content |
 |---|---|---|
 | Overview | `/sequences/[id]` | Sender mailbox, sending days, window, timezone, audience lists, current state, opt-out line, then a simple step timeline (Opener / Follow-up label, template name when present, and the wait before each step; no email content). |
-| Performance | `/sequences/[id]/performance` | The `SequencePerformance` grid: scheduled, sent, opened, open rate, sent to, replied, reply rate, active and total enrollments. |
 | Engagement | `/sequences/[id]/engagement` | Every contact, replied / only opened / not engaged, with last activity. |
 
 The draft editor (`/sequences/[id]/edit`) sits outside the group so it keeps its own full-page layout.

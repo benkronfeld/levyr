@@ -1,5 +1,6 @@
 import "server-only";
 
+import { completeLocation } from "@/lib/location/complete";
 import type { LeadCreateInput, LeadUpdateInput } from "@/lib/leads/schema";
 import {
   deriveSendingStatus,
@@ -393,6 +394,15 @@ export async function createLead(
     await assertLeadLists(input.list_ids);
   }
 
+  // A lone city is completed, whoever wrote it. Adoption below gets it too.
+  input = {
+    ...input,
+    location: await completeLocation(input.location, {
+      context: input.company,
+      unresolved: "keep",
+    }),
+  };
+
   const { data, error } = await supabaseAdmin()
     .from("leads")
     .insert({
@@ -485,9 +495,15 @@ export async function updateLead(
   if (input.linkedin_url !== undefined) patch.linkedin_url = input.linkedin_url;
   if (input.company !== undefined) patch.company = input.company;
   if (input.job_title !== undefined) patch.job_title = input.job_title;
-  if (input.location !== undefined) patch.location = input.location;
+  if (input.location !== undefined) {
+    patch.location = await completeLocation(input.location, {
+      context: input.company,
+      unresolved: "keep",
+    });
+  }
   if (input.phone !== undefined) patch.phone = input.phone;
   if (input.priority !== undefined) patch.priority = input.priority;
+  if (input.bio !== undefined) patch.bio = input.bio;
 
   if (Object.keys(patch).length > 0) {
     const { data, error } = await supabaseAdmin()

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { MailboxStatusBadge } from "@/components/settings/status-badge";
+import { TwoDayChecks } from "@/components/settings/two-day-checks";
 import { Button } from "@/components/ui/button";
 import { friendlyApiErrorPayload } from "@/lib/api/error-copy";
 import type { RecoveryRequest } from "@/lib/health/recovery-schema";
@@ -18,6 +19,7 @@ import type {
   QueueRecord,
   QueueRecordKind,
 } from "@/lib/health/types";
+import type { TwoDayReport } from "@/lib/health/two-day/types";
 import { cn } from "@/lib/utils";
 
 const JOB_LABEL: Record<JobName, string> = {
@@ -197,9 +199,12 @@ function Job({ status, timeZone }: { status: JobStatus; timeZone: string }) {
 
 export function HealthWorkspace({
   report,
+  twoDay,
   connectionsDisabled = false,
 }: {
   report: HealthReport;
+  /** Null when the two-day results could not be loaded. */
+  twoDay: TwoDayReport | null;
   /** The public demo: reconnect is off. */
   connectionsDisabled?: boolean;
 }) {
@@ -348,12 +353,12 @@ export function HealthWorkspace({
         </dl>
       </Panel>
 
-      {/* Attention takes half of the height left under the other blocks. */}
-      <div className="min-h-0 md:flex-1">
+      {/* Attention and the two-day checks halve the height that is left. */}
+      <div className="flex min-h-0 flex-col gap-[1.875rem] md:flex-1">
       <Panel
         id="health-attention"
         title={attention === 0 ? "Attention" : `Attention (${attention})`}
-        className="min-h-28 md:h-1/2"
+        className="min-h-28 md:flex-1"
       >
         {attention === 0 ? (
           <p className="px-4 py-3 text-sm text-muted-foreground">
@@ -458,6 +463,16 @@ export function HealthWorkspace({
             })}
           </ul>
         )}
+      </Panel>
+      <Panel
+        id="health-two-day"
+        title="Two-day checks"
+        className="max-h-96 min-h-40 md:max-h-none md:flex-1"
+      >
+        <TwoDayChecks
+          report={twoDay}
+          formatWhen={(value) => formatWhen(value, timeZone)}
+        />
       </Panel>
       </div>
 

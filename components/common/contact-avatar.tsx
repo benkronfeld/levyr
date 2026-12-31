@@ -45,6 +45,7 @@ export function ContactAvatar({
   return (
     <span
       aria-hidden="true"
+      data-avatar=""
       className={cn(
         "relative inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full text-[10px] font-semibold leading-none",
         tone.bg,

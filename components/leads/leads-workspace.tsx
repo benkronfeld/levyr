@@ -9,29 +9,29 @@ import {
   ListChecksIcon,
   PencilIcon,
   PlusIcon,
-  SearchIcon,
   SparklesIcon,
-  Trash2Icon,
 } from "lucide-react";
 
 import { SidebarSlot } from "@/components/app-shell/sidebar-slot";
-import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { ContactProfileDialog } from "@/components/common/contact-profile-dialog";
 import { CompanyPopup } from "@/components/companies/company-popup";
 import type { CompanyRow } from "@/lib/companies/types";
-import { DataTable } from "@/components/common/data-table";
+import {
+  DataTable,
+  DeleteAction,
+  HeaderAction,
+} from "@/components/common/data-table";
 import { SearchInput } from "@/components/common/search-input";
-import { SelectionToolbar } from "@/components/common/selection-toolbar";
 import { useAutofill } from "@/components/common/use-autofill";
+import { TOP_ROW } from "@/components/common/top-row";
 import {
   leadColumns,
   type LeadFieldSave,
   type LeadInlineField,
 } from "@/components/leads/lead-columns";
-import { AddLeadDialog } from "@/components/leads/add-lead-dialog";
-import { LeadDialog } from "@/components/leads/lead-dialog";
 import { CsvImportDialog } from "@/components/import/csv-import-dialog";
-import { ManualAddDialog } from "@/components/common/manual-add-dialog";
+import { AddPanel } from "@/components/common/add-panel";
+import { EditPanel } from "@/components/common/edit-panel";
 import { ListBreadcrumb } from "@/components/lists/list-breadcrumb";
 import { ListMembershipDialog } from "@/components/lists/list-membership-dialog";
 import { ListPanel } from "@/components/lists/list-panel";
@@ -42,6 +42,7 @@ import { mergeRowOrder } from "@/lib/lists/member-order-schema";
 import { moveIdAfter, moveIdBefore } from "@/lib/lists/reorder";
 import { folderForList } from "@/lib/lists/tree";
 import type { AudienceList, ListTree } from "@/lib/lists/types";
+import { slideOut } from "@/lib/slide-out";
 
 interface LeadsWorkspaceProps {
   tree: ListTree;
@@ -90,21 +91,32 @@ export function LeadsWorkspace({
   const [profileLead, setProfileLead] = useState<LeadRow | null>(null);
   const [profileCompany, setProfileCompany] = useState<CompanyRow | null>(null);
   const [addOpen, setAddOpen] = useState(false);
-  const [manualOpen, setManualOpen] = useState(false);
   const [csvOpen, setCsvOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
   const [membershipOpen, setMembershipOpen] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletePending, setDeletePending] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [order, setOrder] = useState<string[] | null>(null);
   const [reorderPending, setReorderPending] = useState(false);
   const [reorderError, setReorderError] = useState<string | null>(null);
 
+  // The workspace is keyed by list only, so the search box keeps focus while
+  // results load. What belongs to the rows on screen is dropped here instead
+  // when the search or page changes. Autofill carries over.
+  const [shown, setShown] = useState({ q, page: data.page });
+  if (shown.q !== q || shown.page !== data.page) {
+    setShown({ q, page: data.page });
+    setSelectedIds(new Set());
+    setOrder(null);
+    setReorderError(null);
+    setDeleteError(null);
+    setMembershipOpen(false);
+  }
+
   // The row order shown after an optimistic drop. It is cleared on failure and
-  // whenever the workspace remounts for a different list, search, or page.
+  // whenever the list, search, or page changes.
   const orderedLeads = useMemo(() => {
     const byId = new Map(data.leads.map((lead) => [lead.id, lead]));
     return mergeRowOrder([...byId.keys()], order)
@@ -125,6 +137,7 @@ export function LeadsWorkspace({
 
   /** Keeps only rows that are on this page, so stale ids never count. */
   function handleSelectionChange(next: Set<string>) {
+    setDeleteError(null);
     const visible = new Set(data.leads.map((lead) => lead.id));
     setSelectedIds(new Set([...next].filter((id) => visible.has(id))));
   }
@@ -178,6 +191,13 @@ export function LeadsWorkspace({
   async function handleBulkDelete() {
     setDeletePending(true);
     setDeleteError(null);
+    // The rows leave as the delete is asked for, and return if it fails.
+    const ids = selectedLeads.map((lead) => lead.id);
+    const restore = await slideOut(ids);
+    const fail = (message: string) => {
+      restore();
+      setDeleteError(message);
+    };
 
     try {
       const response = await fetch("/api/leads/bulk", {
@@ -188,12 +208,12 @@ export function LeadsWorkspace({
         },
         body: JSON.stringify({
           action: "delete",
-          ids: selectedLeads.map((lead) => lead.id),
+          ids,
         }),
       });
 
       if (!response.ok) {
-        setDeleteError(await friendlyApiErrorResponse(response));
+        fail(await friendlyApiErrorResponse(response));
         return;
       }
 
@@ -210,14 +230,13 @@ export function LeadsWorkspace({
         if (result.failed > 0) {
           parts.push(`${result.failed} could not be deleted. Try again.`);
         }
-        setDeleteError(parts.join(" "));
+        fail(parts.join(" "));
         return;
       }
 
-      setDeleteOpen(false);
       clearSelection();
     } catch {
-      setDeleteError(GENERIC_ERROR);
+      fail(GENERIC_ERROR);
     } finally {
       setDeletePending(false);
     }
@@ -327,7 +346,7 @@ export function LeadsWorkspace({
       </SidebarSlot>
 
       <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 min-h-[3.0625rem] border-b border-border pb-3">
+        <div className={TOP_ROW}>
           <h1 className="flex min-w-0 items-baseline gap-2 text-lg font-medium tracking-tight text-foreground">
             <ListBreadcrumb
               defaultLabel="Contacts"
@@ -347,88 +366,28 @@ export function LeadsWorkspace({
                 inputClassName="placeholder:text-xs"
               />
             </div>
-            <div className="equal-row shrink-0 gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setAddOpen(true)}
-                disabled={selectedList === null}
-                className="h-9 shrink-0"
-              >
-                <SearchIcon aria-hidden="true" />
-                Find contact
-              </Button>
-              <Button
-                type="button"
-                variant="brand"
-                onClick={() => setManualOpen(true)}
-                disabled={selectedList === null}
-                className="h-9 shrink-0"
-              >
-                <PlusIcon aria-hidden="true" />
-                Add contact
-              </Button>
-            </div>
+            <Button
+              type="button"
+              variant="brand"
+              onClick={() => setAddOpen(true)}
+              disabled={selectedList === null}
+              className="h-[34px] shrink-0"
+            >
+              <PlusIcon aria-hidden="true" className="-ml-[2.5px]" />
+              Add contact
+            </Button>
           </div>
         </div>
-
-        <SelectionToolbar
-          open={selectedLeads.length > 0}
-          count={selectedLeads.length}
-        >
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={singleSelected === null}
-              onClick={() => {
-                if (singleSelected !== null) {
-                  setEditLead(singleSelected);
-                }
-              }}
-            >
-              <PencilIcon aria-hidden="true" />
-              Edit
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="text-destructive hover:text-red-300 focus-visible:text-red-300"
-              onClick={() => {
-                setDeleteError(null);
-                setDeleteOpen(true);
-              }}
-            >
-              <Trash2Icon aria-hidden="true" />
-              Delete
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setMembershipOpen(true)}
-            >
-              <ListChecksIcon aria-hidden="true" />
-              Lists
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={autofill.running}
-              onClick={() => {
-                void autofill.run(selectedLeads.map((lead) => lead.id));
-              }}
-            >
-              <SparklesIcon aria-hidden="true" />
-              {autofill.running ? <LoadingWord /> : "Autofill"}
-            </Button>
-        </SelectionToolbar>
 
         {autofill.error !== null ? (
           <p role="alert" className="text-sm text-destructive">
             {autofill.error}
+          </p>
+        ) : null}
+
+        {deleteError !== null ? (
+          <p role="alert" className="text-sm text-destructive">
+            {deleteError}
           </p>
         ) : null}
 
@@ -456,6 +415,49 @@ export function LeadsWorkspace({
           total={data.total}
           onPageChange={handlePageChange}
           emptyMessage={emptyMessage}
+          headerActions={{
+            full_name: (
+              <HeaderAction
+                disabled={singleSelected === null}
+                onClick={() => {
+                  if (singleSelected !== null) {
+                    setEditLead(singleSelected);
+                  }
+                }}
+              >
+                <PencilIcon aria-hidden="true" />
+                Edit
+              </HeaderAction>
+            ),
+            phone: (
+              <HeaderAction
+                disabled={singleSelected === null}
+                onClick={() => setMembershipOpen(true)}
+              >
+                <ListChecksIcon aria-hidden="true" />
+                Lists
+              </HeaderAction>
+            ),
+            company: (
+              <HeaderAction
+                disabled={autofill.running}
+                onClick={() => {
+                  void autofill.run(selectedLeads.map((lead) => lead.id));
+                }}
+              >
+                <SparklesIcon aria-hidden="true" />
+                {autofill.running ? <LoadingWord /> : "Autofill"}
+              </HeaderAction>
+            ),
+            email: (
+              <DeleteAction
+                // A changed selection must be confirmed afresh.
+                key={[...selectedIds].join()}
+                disabled={deletePending}
+                onConfirm={() => void handleBulkDelete()}
+              />
+            ),
+          }}
           getRowId={(row) => row.id}
           selection={{
             selected: selectedIds,
@@ -469,24 +471,13 @@ export function LeadsWorkspace({
           }}
         />
 
-        <ManualAddDialog
+        <AddPanel
           kind="leads"
-          open={manualOpen}
-          onOpenChange={setManualOpen}
-          listId={selectedList?.id ?? ""}
-          onAdded={() => router.refresh()}
-          onImportCsv={() => setCsvOpen(true)}
-        />
-
-        <AddLeadDialog
           open={addOpen}
           onOpenChange={setAddOpen}
           listId={selectedList?.id ?? ""}
-          onAdded={() => {
-            setAddOpen(false);
-            router.refresh();
-          }}
-          onNothingFound={() => router.refresh()}
+          onAdded={() => router.refresh()}
+          onImportCsv={() => setCsvOpen(true)}
         />
 
         <CsvImportDialog
@@ -498,14 +489,11 @@ export function LeadsWorkspace({
         />
 
         {editLead !== null ? (
-          <LeadDialog
+          <EditPanel
             key={editLead.id}
-            open
-            onOpenChange={(open) => {
-              if (!open) setEditLead(null);
-            }}
-            lead={editLead}
-            tree={tree}
+            kind="leads"
+            record={editLead}
+            onClose={() => setEditLead(null)}
             onSaved={handleSaved}
           />
         ) : null}
@@ -521,11 +509,6 @@ export function LeadsWorkspace({
             lead={profileLead}
             onNavigate={() => setProfileLead(null)}
             bio={profileLead.bio}
-            onEdit={() => {
-              const lead = profileLead;
-              setProfileLead(null);
-              setEditLead(lead);
-            }}
           />
         ) : null}
 
@@ -536,26 +519,6 @@ export function LeadsWorkspace({
           />
         ) : null}
 
-        <ConfirmDialog
-          open={deleteOpen}
-          onOpenChange={(open) => {
-            if (!open) {
-              setDeleteOpen(false);
-              setDeleteError(null);
-            }
-          }}
-          title={`Delete ${selectedLeads.length} ${
-            selectedLeads.length === 1 ? "contact" : "contacts"
-          }?`}
-          description={
-            deleteError ??
-            "This removes them from every list. This cannot be undone."
-          }
-          confirmLabel="Delete"
-          onConfirm={handleBulkDelete}
-          pending={deletePending}
-          destructive
-        />
 
         {membershipOpen ? (
           <ListMembershipDialog

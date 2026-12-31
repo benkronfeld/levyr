@@ -17,7 +17,10 @@ import type {
   SequenceContactInput,
 } from "@/lib/engagement/types";
 import { startOfZonedDay } from "@/lib/engine/time-window";
-import { latestReplyPerThread } from "@/lib/inbox/threads";
+import {
+  latestReplyPerThread,
+  orderByLatestActivity,
+} from "@/lib/inbox/threads";
 import type { InboxReplyRow, InboxSequenceOption } from "@/lib/inbox/types";
 import { isReplyUnread, isThreadHidden } from "@/lib/inbox/unread";
 import { groupListTree } from "@/lib/lists/tree";
@@ -290,6 +293,7 @@ export function demoQueue(state: DemoState, now: Date = new Date()): QueueData {
     return [
       {
         id: message.id,
+        enrollmentId: message.enrollment_id,
         leadName: lead?.full_name ?? null,
         email: leadEmail ?? message.to_email,
         sequenceId: sequence.id,
@@ -363,10 +367,18 @@ export function demoInboxReplies(
       ];
     });
 
-  return latestReplyPerThread(replies).filter(
+  const shown = latestReplyPerThread(replies).filter(
     (reply) =>
       !isThreadHidden(reply.occurredAt, state.threadHidden[reply.threadId]),
   );
+  const sentAt = new Map<string, string>();
+  for (const thread of state.threads) {
+    // Messages are oldest first, so the last of the owner's wins.
+    for (const message of thread.messages) {
+      if (message.isOwn) sentAt.set(thread.threadId, message.date);
+    }
+  }
+  return orderByLatestActivity(shown, sentAt);
 }
 
 export function demoUnreadCount(state: DemoState): number {
@@ -517,6 +529,9 @@ export function demoAudienceLead(
     email: lead.email,
     company: lead.company,
     job_title: lead.job_title,
+    phone: lead.phone,
+    location: lead.location,
+    linkedin_url: lead.linkedin_url,
     list_ids: [...listIds],
   };
 }

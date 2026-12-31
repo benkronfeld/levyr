@@ -1,6 +1,6 @@
 import "server-only";
 
-import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
+import { generateJson, isAiConfigured } from "@/lib/ai/engine";
 import { companyUpdateSchema } from "@/lib/companies/schema";
 import {
   companyLinkedInUrl,
@@ -10,6 +10,8 @@ import {
 import type { CompanyRow } from "@/lib/companies/types";
 import { withRequestDeadline } from "@/lib/finder/deadline";
 import { lookupEmailCached } from "@/lib/finder/service";
+import { cityOnly } from "@/lib/location/city";
+import { completeLocation } from "@/lib/location/complete";
 import { normalizeCompanyName } from "@/lib/profile/match";
 import { isDisplayableStatus } from "@/lib/finder/types";
 import {
@@ -20,6 +22,7 @@ import { findEmployerEmail } from "@/lib/leads/employer-email";
 import { findLinkedInProfileLocation } from "@/lib/leads/location-service";
 import { leadUpdateSchema } from "@/lib/leads/schema";
 import type { LeadRow } from "@/lib/leads/types";
+import { formatLocation } from "@/lib/location/format";
 import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
 import {
   resultsCorpus,
@@ -62,9 +65,9 @@ import type {
   LeadAutofillField,
 } from "./types";
 
-/** The AI providers are not configured; the action is unavailable (503). */
+/** A provider is unavailable (503). The message is shown to the owner. */
 export class AutofillUnavailableError extends Error {
-  constructor(message = "Autofill is not configured") {
+  constructor(message: string) {
     super(message);
     this.name = "AutofillUnavailableError";
   }
@@ -126,8 +129,11 @@ function isDuplicateEmail(error: unknown): boolean {
 }
 
 function ensureAutofillConfigured(): void {
-  if (!isTavilyConfigured() || !isDeepseekConfigured()) {
-    throw new AutofillUnavailableError();
+  if (!isAiConfigured()) {
+    throw new AutofillUnavailableError("AI connection failed.");
+  }
+  if (!isTavilyConfigured()) {
+    throw new AutofillUnavailableError("Autofill is unavailable right now.");
   }
 }
 
@@ -429,8 +435,29 @@ async function autofillLeadRow(lead: LeadRow): Promise<AutofillRowResult> {
     if (email !== null) accepted.email = email;
     // The finder's record of a missing field wins over the web's.
     for (const field of Object.keys(stated) as (keyof LeadPatch)[]) {
-      if (missing.includes(field)) accepted[field] = stated[field] as never;
+      if (!missing.includes(field)) continue;
+      // A location the format drops, or a lone city, must not replace a fuller one.
+      if (
+        field === "location" &&
+        (formatLocation(stated[field]) === null ||
+          (cityOnly(stated[field]) !== null &&
+            formatLocation(accepted.location) !== null &&
+            cityOnly(accepted.location) === null))
+      ) {
+        continue;
+      }
+      accepted[field] = stated[field] as never;
     }
+  }
+
+  // Formatted after grounding and the finder's answer, whichever supplied it.
+  if (accepted.location !== undefined) {
+    const location = await completeLocation(accepted.location, {
+      context: accepted.company ?? lead.company,
+      unresolved: "blank",
+    });
+    if (location === null) delete accepted.location;
+    else accepted.location = location;
   }
 
   // Accepted fields are no longer "not found"; a failed save adds them back.
@@ -512,7 +539,14 @@ async function autofillCompanyRow(
     }
 
     if (missing.includes("location")) {
-      const value = canonicalCompanyValue("location", groundedLocation);
+      // Website grounding above keeps the raw words; only the save is formatted.
+      const value = canonicalCompanyValue(
+        "location",
+        await completeLocation(groundedLocation, {
+          context: company.name,
+          unresolved: "blank",
+        }),
+      );
       if (value !== null) accepted.location = value;
     }
 

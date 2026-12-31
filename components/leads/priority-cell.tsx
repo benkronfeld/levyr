@@ -14,19 +14,19 @@ import { cn } from "@/lib/utils";
 
 const GENERIC_ERROR = "Could not save. Try again.";
 
-const PRIORITY_LABELS: Record<LeadPriority, string> = {
+export const PRIORITY_LABELS: Record<LeadPriority, string> = {
   low: "Low",
   medium: "Medium",
   high: "High",
 };
 
-const BADGE_CLASS: Record<LeadPriority, string> = {
+export const PRIORITY_BADGE_CLASS: Record<LeadPriority, string> = {
   low: "border border-blue-400/60 text-blue-300",
   medium: "border border-amber-400/60 text-amber-300",
   high: "border border-red-400/60 text-red-300",
 };
 
-const DOT_CLASS: Record<LeadPriority, string> = {
+export const PRIORITY_DOT_CLASS: Record<LeadPriority, string> = {
   low: "bg-blue-500",
   medium: "bg-amber-500",
   high: "bg-red-500",
@@ -105,7 +105,7 @@ export function PriorityCell({ priority, leadName, onSelect }: PriorityCellProps
           ) : (
             <Badge
               variant="outline"
-              className={cn("font-normal", BADGE_CLASS[current])}
+              className={cn("font-normal", PRIORITY_BADGE_CLASS[current])}
             >
               {PRIORITY_LABELS[current]}
             </Badge>
@@ -133,7 +133,7 @@ export function PriorityCell({ priority, leadName, onSelect }: PriorityCellProps
             >
               <span
                 aria-hidden="true"
-                className={cn("size-2.5 shrink-0 rounded-full", DOT_CLASS[value])}
+                className={cn("size-2.5 shrink-0 rounded-full", PRIORITY_DOT_CLASS[value])}
               />
               <span className="flex-1">{PRIORITY_LABELS[value]}</span>
               {current === value ? (

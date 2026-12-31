@@ -7,6 +7,7 @@
 
 import { z } from "zod";
 
+import { cityOnly } from "@/lib/location/city";
 import { autofillBodySchema } from "@/lib/autofill/schema";
 import { missingCompanyFields, missingLeadFields } from "@/lib/autofill/prompts";
 import {
@@ -711,6 +712,40 @@ async function buildCompany(
   return { looked, bio, domain };
 }
 
+/** Each is a paid request, so one import asks about this many at most. */
+const MAX_IMPORT_CITIES = 25;
+
+/**
+ * A typed city on its own is completed on the server, as the app does. Kept as
+ * typed when the server refuses or fails.
+ */
+async function completeCity(
+  { serverFetch, signal }: DemoRequest,
+  location: string | null | undefined,
+  context: string | null | undefined,
+): Promise<string | null> {
+  const typed = location ?? null;
+  if (typed === null || cityOnly(typed) === null) return typed;
+  try {
+    const response = await serverFetch("/api/demo/location", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        location: typed,
+        context: context?.slice(0, 200) ?? null,
+      }),
+      signal,
+    });
+    if (response.ok) {
+      const body = (await response.json()) as { location?: unknown };
+      if (typeof body.location === "string") return body.location;
+    }
+  } catch {
+    // Saved as typed.
+  }
+  return typed;
+}
+
 function takeUnlisted(draft: DemoState, name: string): CompanyRow | null {
   const found = findCompanyByName(
     draft.companies.filter((row) => row.list_ids.length === 0),
@@ -722,12 +757,75 @@ function takeUnlisted(draft: DemoState, name: string): CompanyRow | null {
   return found;
 }
 
+async function fillTypedContact(
+  request: DemoRequest,
+  lead: DemoLead,
+  domain: string | null | undefined,
+): Promise<void> {
+  const company = await buildCompany(request, {
+    name: lead.company,
+    website: domain ?? null,
+    ownWebsite: false,
+    job_title: lead.job_title,
+    location: lead.location,
+  });
+  const person = await lookUpBio(request, {
+    kind: "person",
+    name: lead.full_name,
+    company: lead.company,
+    domain: domain ?? company.domain,
+  });
+  updateDemoState((draft) => {
+    const row = draft.leads.find((other) => other.id === lead.id);
+    // Deleted while it was being written: nothing to fill.
+    if (row === undefined) return demoJson({});
+    row.bio ??= person.bio;
+    ensureCompany(draft, row.company, company.looked, company.bio);
+    return demoJson({});
+  });
+}
+
 async function addLead(request: DemoRequest): Promise<Response> {
   const input = leadAutoCreateSchema.safeParse(request.body);
   if (!input.success) return invalid(input.error);
-  const { full_name, domain, linkedin_url, list_ids } = input.data;
+  const { full_name, domain, linkedin_url, list_ids, ...typed } = input.data;
   if (!allListsOfType(getDemoState(), list_ids, "leads")) {
     return demoError("invalid_list", 400);
+  }
+  if (typed.email && emailTaken(getDemoState(), typed.email)) {
+    return DUPLICATE_EMAIL();
+  }
+
+  // Everything typed: save and answer now, as the app does. The bio and the
+  // company follow.
+  if (
+    linkedin_url &&
+    typed.email &&
+    typed.company &&
+    typed.job_title &&
+    typed.location
+  ) {
+    const location = await completeCity(request, typed.location, typed.company);
+    const lead: DemoLead = {
+      id: newId(),
+      full_name,
+      email: typed.email,
+      linkedin_url,
+      company: typed.company,
+      job_title: typed.job_title,
+      location,
+      phone: typed.phone ?? null,
+      priority: typed.priority ?? null,
+      bio: null,
+      created_at: new Date().toISOString(),
+      list_ids: [...list_ids].sort(),
+    };
+    const saved = updateDemoState((draft) => {
+      draft.leads.unshift(lead);
+      return demoJson({ lead: leadView(draft, lead) }, 201);
+    });
+    void fillTypedContact({ ...request, signal: undefined }, lead, domain);
+    return saved;
   }
 
   request.report?.(CONTACT_STAGES.search);
@@ -737,7 +835,28 @@ async function addLead(request: DemoRequest): Promise<Response> {
     ...(domain && linkedin_url ? { profile_url: linkedin_url } : {}),
   });
   if (!response.ok) return response;
-  const found = (await response.json()) as FoundLead;
+  const researched = (await response.json()) as FoundLead;
+  // What was typed is kept; only the blanks take what was found.
+  const found: FoundLead = {
+    ...researched,
+    email: typed.email || researched.email,
+    company: typed.company || researched.company,
+    job_title: typed.job_title || researched.job_title,
+    location: typed.location
+      ? await completeCity(
+          request,
+          typed.location,
+          typed.company || researched.company,
+        )
+      : researched.location,
+    // A found mail domain belongs to the found employer, not a typed one.
+    company_domain:
+      typed.company &&
+      normalizeCompanyName(typed.company) !==
+        normalizeCompanyName(researched.company ?? "")
+        ? null
+        : researched.company_domain,
+  };
 
   const identified = domain;
   const lookUpPerson = (domain: string | null) =>
@@ -790,8 +909,8 @@ async function addLead(request: DemoRequest): Promise<Response> {
     company: found.company,
     job_title: found.job_title,
     location: found.location,
-    phone: null,
-    priority: null,
+    phone: typed.phone ?? null,
+    priority: typed.priority ?? null,
     bio: person.bio,
     created_at: new Date().toISOString(),
     list_ids: [...list_ids].sort(),
@@ -829,6 +948,13 @@ function patchLead(request: DemoRequest): Response | Promise<Response> {
         input.company && input.company !== current.company
           ? await lookUpCompany(request, { ...current, name: input.company })
           : null;
+      if (input.location !== undefined) {
+        input.location = await completeCity(
+          request,
+          input.location,
+          input.company ?? current.company,
+        );
+      }
 
       return updateDemoState((draft) => {
         // It can be deleted while its new company is looked up.
@@ -1011,11 +1137,12 @@ function profileBase(
   state: DemoState,
   listIds: readonly string[],
 ): Omit<CompanyProfile, "contacts"> {
+  const lists = state.lists
+    .filter((list) => listIds.includes(list.id))
+    .sort((a, b) => a.name.localeCompare(b.name));
   return {
-    list_names: state.lists
-      .filter((list) => listIds.includes(list.id))
-      .map((list) => list.name)
-      .sort((a, b) => a.localeCompare(b)),
+    list_ids: lists.map((list) => list.id),
+    list_names: lists.map((list) => list.name),
     bio_sources: [],
     bio_generated_at: null,
     time_zone: state.settings.timezone,
@@ -1188,9 +1315,12 @@ function addContact(request: DemoRequest): Response | Promise<Response> {
       domain,
     });
 
+    const location = await completeCity(request, input.location, input.company);
+
     return updateDemoState((draft) => {
       const lead: DemoLead = {
         ...input,
+        location,
         list_ids: [...input.list_ids].sort(),
         id: newId(),
         bio: person.bio,
@@ -1215,7 +1345,33 @@ function tracked(handle: (request: DemoRequest) => Promise<Response>) {
       : handle(request);
 }
 
-/** Find company: the server researches it, and the tab keeps the result. */
+async function fillTypedCompany(
+  request: DemoRequest,
+  { id, name, website }: { id: string; name: string; website: string },
+): Promise<void> {
+  const [looked, written] = await Promise.all([
+    lookUpCompany(request, {
+      name,
+      website,
+      ownWebsite: true,
+      logoOnly: true,
+    }),
+    lookUpBio(request, {
+      kind: "company",
+      name,
+      domain: domainOf(website),
+    }),
+  ]);
+  updateDemoState((draft) => {
+    const row = draft.companies.find((company) => company.id === id);
+    if (row === undefined) return demoJson({});
+    if (looked?.logo.src) draft.logos[logoKey(name)] = looked.logo;
+    row.bio ??= written.bio;
+    return demoJson({});
+  });
+}
+
+/** Add company: the server researches the blanks, and the tab keeps the result. */
 async function findCompany(request: DemoRequest): Promise<Response> {
   const input = companyFindSchema.safeParse(request.body);
   if (!input.success) return invalid(input.error);
@@ -1228,6 +1384,51 @@ async function findCompany(request: DemoRequest): Promise<Response> {
   const inList = state.companies.filter((row) => row.list_ids.includes(list_id));
   if (findCompanyByName(inList, name) !== null) {
     return demoError("duplicate_company", 409);
+  }
+
+  const complete = Boolean(
+    input.data.domain &&
+      input.data.linkedin_url &&
+      input.data.location &&
+      input.data.industry &&
+      input.data.size,
+  );
+  if (complete) {
+    const typed = input.data;
+    const location = await completeCity(request, typed.location!, name);
+    let id = "";
+    const saved = updateDemoState((draft) => {
+      const tagged = (typed.tags ?? "")
+        .split(",")
+        .map((tag) => tag.trim())
+        .filter((tag) => tag !== "")
+        .map((tag) => createOrGetTag(draft, tag).tag);
+      const unlisted = takeUnlisted(draft, name);
+      id = unlisted?.id ?? newId();
+      const company: CompanyRow = {
+        id,
+        name,
+        website: typed.domain,
+        location,
+        industry: typed.industry!,
+        size: typed.size!,
+        linkedin_url: typed.linkedin_url!,
+        priority: typed.priority ?? unlisted?.priority ?? null,
+        bio: unlisted?.bio ?? null,
+        logo_url: NO_LOGO,
+        created_at: new Date().toISOString(),
+        tags: tagged.length > 0 ? [...new Set(tagged)] : (unlisted?.tags ?? []),
+        list_ids: [list_id],
+      };
+      draft.companies.unshift(company);
+      return demoJson({ company, found: true }, 201);
+    });
+    void fillTypedCompany({ ...request, signal: undefined }, {
+      id,
+      name,
+      website: typed.domain!,
+    });
+    return saved;
   }
 
   request.report?.(COMPANY_STAGES.search);
@@ -1256,29 +1457,43 @@ async function findCompany(request: DemoRequest): Promise<Response> {
     domain: domainOf(looked.website),
   });
 
+  const typed = input.data;
+  const location = typed.location
+    ? await completeCity(request, typed.location, name)
+    : null;
+
   // Cancelled or out of time: nothing is added.
   if (request.signal?.aborted) return demoError("find_timed_out", 408);
 
   return updateDemoState((draft) => {
+    const tagged = (typed.tags ?? "")
+      .split(",")
+      .map((tag) => tag.trim())
+      .filter((tag) => tag !== "")
+      .map((tag) => createOrGetTag(draft, tag).tag);
     if (looked.logo.src) draft.logos[logoKey(name)] = looked.logo;
     const unlisted = takeUnlisted(draft, name);
     const company: CompanyRow = {
       id: unlisted?.id ?? newId(),
       name,
       website: looked.website ?? unlisted?.website ?? null,
-      location: looked.location ?? unlisted?.location ?? null,
-      industry: looked.industry ?? unlisted?.industry ?? null,
-      size: looked.size ?? unlisted?.size ?? null,
-      linkedin_url: looked.linkedin_url ?? unlisted?.linkedin_url ?? null,
-      priority: unlisted?.priority ?? null,
+      location: location ?? looked.location ?? unlisted?.location ?? null,
+      industry: typed.industry || looked.industry || unlisted?.industry || null,
+      size: typed.size || looked.size || unlisted?.size || null,
+      linkedin_url:
+        typed.linkedin_url ??
+        looked.linkedin_url ??
+        unlisted?.linkedin_url ??
+        null,
+      priority: typed.priority ?? unlisted?.priority ?? null,
       bio: written.bio ?? unlisted?.bio ?? null,
       logo_url: NO_LOGO,
       created_at: new Date().toISOString(),
-      tags: unlisted?.tags ?? [],
+      tags: tagged.length > 0 ? [...new Set(tagged)] : (unlisted?.tags ?? []),
       list_ids: [list_id],
     };
     draft.companies.unshift(company);
-    const found = Boolean(looked.location || looked.industry || looked.size);
+    const found = Boolean(company.location || company.industry || company.size);
     return demoJson({ company, found }, 201);
   });
 }
@@ -1300,6 +1515,7 @@ function addTypedCompany(request: DemoRequest): Response | Promise<Response> {
       name: input.name,
       domain: domainOf(input.website),
     });
+    const location = await completeCity(request, input.location, input.name);
     return updateDemoState((draft) => {
       if (found?.logo.src) draft.logos[logoKey(input.name)] = found.logo;
       const unlisted = takeUnlisted(draft, input.name);
@@ -1311,7 +1527,7 @@ function addTypedCompany(request: DemoRequest): Response | Promise<Response> {
         id: unlisted?.id ?? newId(),
         name: input.name,
         website: input.website,
-        location: input.location,
+        location,
         industry: input.industry ?? null,
         size: input.size ?? null,
         linkedin_url: input.linkedin_url ?? null,
@@ -1328,10 +1544,18 @@ function addTypedCompany(request: DemoRequest): Response | Promise<Response> {
   });
 }
 
-function patchCompany(request: DemoRequest): Response {
+function patchCompany(request: DemoRequest): Response | Promise<Response> {
   return withId(request, "company_not_found", (id) =>
-    withBody(companyUpdateSchema, request, (input) =>
-      updateDemoState((draft) => {
+    withBody(companyUpdateSchema, request, async (input) => {
+      if (input.location !== undefined) {
+        const held = getDemoState().companies.find((row) => row.id === id);
+        input.location = await completeCity(
+          request,
+          input.location,
+          input.name ?? held?.name,
+        );
+      }
+      return updateDemoState((draft) => {
         const company = draft.companies.find((row) => row.id === id);
         if (company === undefined) return demoError("company_not_found", 404);
         Object.assign(
@@ -1341,8 +1565,8 @@ function patchCompany(request: DemoRequest): Response {
           ),
         );
         return demoJson({ company });
-      }),
-    ),
+      });
+    }),
   );
 }
 
@@ -1588,6 +1812,28 @@ async function importCsv(request: DemoRequest): Promise<Response> {
     });
   }
 
+  // Lone cities are completed first, one request per city and company.
+  const cities = new Map<string, string>();
+  const locationColumn = columns.location;
+  const contextColumn = kind === "leads" ? columns.company : columns.name;
+  if (locationColumn !== null && locationColumn !== undefined) {
+    for (const row of parsed.rows) {
+      const typed = (row[locationColumn] ?? "").trim();
+      if (cities.has(typed) || cityOnly(typed) === null) continue;
+      if (cities.size >= MAX_IMPORT_CITIES) break;
+      const context =
+        contextColumn === null || contextColumn === undefined
+          ? null
+          : (row[contextColumn] ?? null);
+      cities.set(
+        typed,
+        (await completeCity(request, typed, context)) ?? typed,
+      );
+    }
+  }
+  const located = (value: string | null): string | null =>
+    value === null ? null : (cities.get(value) ?? value);
+
   return updateDemoState((draft) => {
     let imported = 0;
     let skipped = 0;
@@ -1614,7 +1860,7 @@ async function importCsv(request: DemoRequest): Promise<Response> {
           linkedin_url: cell("linkedin_url"),
           company: cell("company"),
           job_title: cell("job_title"),
-          location: cell("location"),
+          location: located(cell("location")),
           phone: cell("phone"),
           list_ids: [listId],
         });
@@ -1639,7 +1885,7 @@ async function importCsv(request: DemoRequest): Promise<Response> {
         const company = companyCreateSchema.safeParse({
           name: cell("name") ?? "",
           website: cell("website"),
-          location: cell("location"),
+          location: located(cell("location")),
           industry: cell("industry"),
           size: cell("size"),
           linkedin_url: cell("linkedin_url"),

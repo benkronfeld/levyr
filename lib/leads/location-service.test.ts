@@ -85,7 +85,7 @@ describe("findLinkedInProfileLocation", () => {
       includeDomains: ["linkedin.com"],
       maxResults: 10,
     });
-    expect(location).toBe("New York, New York");
+    expect(location).toBe("New York, New York, United States");
     expect(generateJson).not.toHaveBeenCalled();
   });
 
@@ -108,12 +108,12 @@ describe("findLinkedInProfileLocation", () => {
     });
 
     await expect(findLinkedInProfileLocation(PROFILE_URL)).resolves.toBe(
-      "New York, New York",
+      "New York, New York, United States",
     );
 
     vi.mocked(generateJson).mockRejectedValue(new Error("401"));
     await expect(findLinkedInProfileLocation(PROFILE_URL)).resolves.toBe(
-      "New York, New York",
+      "New York, New York, United States",
     );
   });
 

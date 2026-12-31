@@ -8,11 +8,11 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { EmptyState } from "@/components/common/empty-state";
 import { useInboxUnread } from "@/components/app-shell/inbox-unread";
 import { SequenceFilter } from "@/components/sequences/sequence-filter";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
+import { orderByLatestActivity } from "@/lib/inbox/threads";
 import type {
   ReplyOptions,
   ReplyRecipient,
@@ -27,7 +27,6 @@ import type {
 } from "@/lib/inbox/types";
 
 import { ReplyComposer, type SentReplyBody } from "./reply-composer";
-import { displayName } from "./format";
 import { ReplyList } from "./reply-list";
 import { ThreadView } from "./thread-view";
 
@@ -196,15 +195,21 @@ export function InboxWorkspace({
   const [deletedAt, setDeletedAt] = useState<ReadonlyMap<string, number>>(
     () => new Map(),
   );
-  const [pendingDelete, setPendingDelete] = useState<InboxReplyRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   // A thread just marked unread must not be re-read by a refetch of it.
   const keepUnreadRef = useRef<string | null>(null);
-  const replies = allReplies.filter((reply) => {
-    const cutoff = deletedAt.get(reply.threadId);
-    return cutoff === undefined || Date.parse(reply.occurredAt) > cutoff;
-  });
+  // Replies sent here, so their conversation moves to the top at once.
+  const [sentAt, setSentAt] = useState<ReadonlyMap<string, string>>(
+    () => new Map(),
+  );
+  const replies = orderByLatestActivity(
+    allReplies.filter((reply) => {
+      const cutoff = deletedAt.get(reply.threadId);
+      return cutoff === undefined || Date.parse(reply.occurredAt) > cutoff;
+    }),
+    sentAt,
+  );
   // The last successfully loaded view, so a failed refetch of the thread on
   // screen keeps it (and the composer's draft/token) mounted.
   const readyViewRef = useRef<{ threadId: string; view: ThreadViewData } | null>(
@@ -399,6 +404,9 @@ export function InboxWorkspace({
       body: SentReplyBody,
     ) => {
       setRefreshError(null);
+      setSentAt((current) =>
+        new Map(current).set(message.threadId, message.date),
+      );
       setResult((current) => {
         if (current === null || current.status !== "ready") return current;
         if (current.threadId !== message.threadId) return current;
@@ -479,7 +487,11 @@ export function InboxWorkspace({
       setDeletedAt((current) => new Map(current).set(reply.threadId, cutoff));
     }
     setDeleting(false);
-    setPendingDelete(null);
+  }
+
+  function handleMarkRead(reply: InboxReplyRow) {
+    keepUnreadRef.current = null;
+    markThreadRead(reply.threadId, Date.parse(reply.occurredAt));
   }
 
   // Opening a row reads it, including the one already on screen.
@@ -517,38 +529,25 @@ export function InboxWorkspace({
         </div>
       ) : null}
 
-      <ConfirmDialog
-        open={pendingDelete !== null}
-        onOpenChange={(open) => {
-          if (!open && !deleting) setPendingDelete(null);
-        }}
-        title="Delete this conversation?"
-        description={`It leaves this Inbox but stays in Gmail. A new reply from ${pendingDelete === null ? "them" : displayName(pendingDelete)} brings it back.`}
-        confirmLabel="Delete"
-        destructive
-        pending={deleting}
-        onConfirm={() => {
-          if (pendingDelete !== null) void handleDelete(pendingDelete);
-        }}
-      />
-
       {replies.length === 0 ? (
         <EmptyState title="No replies yet" />
       ) : (
-        <div className="grid items-start gap-4 md:grid-cols-[22rem_minmax(0,1fr)]">
+        <div className="grid items-start gap-4 md:grid-cols-[18rem_minmax(0,1fr)] md:gap-5">
           <ReplyList
             replies={replies}
             selectedId={selectedId}
             onSelect={handleSelect}
             unreadThreadIds={unreadThreadIds}
             onMarkUnread={(threadId) => void handleMarkUnread(threadId)}
-            onDelete={setPendingDelete}
+            onMarkRead={handleMarkRead}
+            onDelete={(reply) => void handleDelete(reply)}
+            deletePending={deleting}
             referenceNow={referenceNow}
             timeZone={timeZone}
             readThreadCutoffs={readThreadCutoffs}
           />
 
-          <div className="flex min-w-0 flex-col gap-3">
+          <div className="flex min-w-0 flex-col gap-3 md:border-l md:border-border md:pl-5">
             {selectedReply === null ? (
               // Mobile has no room for a second pane until a reply is picked.
               <div className="hidden md:block">

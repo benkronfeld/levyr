@@ -22,10 +22,9 @@ function wizardProps(state: DemoState) {
     listTree: demoLeadListTree(state),
     templates: demoWizardTemplates(state),
     mailboxes: state.mailboxes,
-    defaultTimezone: state.settings.timezone,
-    defaultWindowDays: state.settings.default_window_days,
-    defaultWindowStart: state.settings.default_window_start,
-    defaultWindowEnd: state.settings.default_window_end,
+    defaultMailboxId:
+      state.mailboxes.find((mailbox) => mailbox.status === "active")?.id ??
+      null,
   };
 }
 

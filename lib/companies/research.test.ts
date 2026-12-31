@@ -64,7 +64,7 @@ describe("researchCompany", () => {
       });
     expect(found).toMatchObject({
       website: "https://acme.com",
-      location: "Boston, Massachusetts",
+      location: "Boston, MA",
       size: "11-50",
       linkedin_url: page,
     });

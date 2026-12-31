@@ -435,6 +435,7 @@ export function snapshotSource(
       );
       rows.push({
         id: message.id,
+        enrollmentId: message.enrollment_id,
         leadName: lead?.full_name ?? null,
         email: leadEmail ?? message.to_email,
         sequenceId: sequence.id,

@@ -3,7 +3,7 @@
 import { type ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
-import type { LeadPriority, SendingStatus } from "@/lib/leads/types";
+import type { LeadPriority } from "@/lib/leads/types";
 import { cn } from "@/lib/utils";
 
 /** The muted dash used when a profile fact is empty. */
@@ -116,54 +116,11 @@ export function EmailLink({ email }: { email: string }) {
   );
 }
 
-const STATUS_LABELS: Record<SendingStatus, string> = {
-  not_enrolled: "Not enrolled",
-  active: "Active",
-  replied: "Replied",
-  bounced: "Bounced",
-  completed: "Completed",
-  stopped: "Stopped",
-};
-
-const STATUS_CLASS: Record<SendingStatus, string> = {
-  not_enrolled: "bg-muted text-foreground",
-  active: "bg-brand text-black",
-  replied: "bg-emerald-200 text-black",
-  bounced: "bg-muted text-foreground",
-  completed: "bg-emerald-200 text-black",
-  stopped: "bg-muted text-foreground",
-};
-
-export function StatusBadge({ status }: { status: SendingStatus }) {
-  return (
-    <Badge variant="outline" className={cn("font-normal", STATUS_CLASS[status])}>
-      {STATUS_LABELS[status]}
-    </Badge>
-  );
-}
-
 export const PRIORITY_LABELS: Record<LeadPriority, string> = {
   low: "Low",
   medium: "Medium",
   high: "High",
 };
-
-const PRIORITY_CLASS: Record<LeadPriority, string> = {
-  low: "border border-blue-400/60 text-blue-300",
-  medium: "border border-amber-400/60 text-amber-300",
-  high: "border border-red-400/60 text-red-300",
-};
-
-export function PriorityBadge({ priority }: { priority: LeadPriority }) {
-  return (
-    <Badge
-      variant="outline"
-      className={cn("font-normal", PRIORITY_CLASS[priority])}
-    >
-      {PRIORITY_LABELS[priority]} priority
-    </Badge>
-  );
-}
 
 export function ListNames({ names }: { names: readonly string[] }) {
   if (names.length === 0) return <Note>Not in any list.</Note>;
@@ -184,25 +141,13 @@ export function ListNames({ names }: { names: readonly string[] }) {
 }
 
 /**
- * The two-column body shared by both profiles; one column on small screens. It
- * fills the popup's fixed height and scrolls inside it: each column on its own,
- * or the whole body when there is one column.
+ * The body shared by both profiles: one column that fills the side panel and
+ * scrolls inside it.
  */
-export function ProfileColumns({
-  left,
-  right,
-}: {
-  left: ReactNode;
-  right: ReactNode;
-}) {
+export function ProfileBody({ children }: { children: ReactNode }) {
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-1 content-start gap-6 overflow-y-auto border-t border-border pt-3 md:grid-cols-2 md:grid-rows-1 md:content-stretch md:gap-0 md:overflow-hidden [scrollbar-color:rgb(255_255_255/0.2)_transparent] [scrollbar-width:thin]">
-      <div className="min-w-0 space-y-5 md:min-h-0 md:overflow-y-auto md:pr-8 [scrollbar-color:rgb(255_255_255/0.2)_transparent] [scrollbar-width:thin]">
-        {left}
-      </div>
-      <div className="min-w-0 space-y-6 md:min-h-0 md:overflow-y-auto md:border-l md:border-border md:pr-2 md:pl-8 [scrollbar-color:rgb(255_255_255/0.2)_transparent] [scrollbar-width:thin]">
-        {right}
-      </div>
+    <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-6">
+      {children}
     </div>
   );
 }

@@ -90,7 +90,7 @@ function InfoBanner({
   );
 }
 
-/** The Profile page's mailbox list, with inline daily-cap editing, reconnect, and disconnect. */
+/** The Connections page's mailbox list, with inline daily-cap editing, reconnect, and disconnect. */
 export function MailboxesWorkspace({
   mailboxes,
   connected,

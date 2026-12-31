@@ -107,8 +107,8 @@ export function TemplatesWorkspace({ templates }: TemplatesWorkspaceProps) {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 min-h-[3.0625rem] border-b border-border pb-3">
         <h1 className="text-lg font-medium tracking-tight text-foreground">Templates</h1>
-        <Button asChild variant="brand" className="ml-auto shrink-0">
-          <Link href="/sequences/templates/new">
+        <Button asChild variant="brand" className="ml-auto w-[139px] shrink-0 pl-0 pr-[3px] has-[>svg]:pl-0 has-[>svg]:pr-[3px]">
+          <Link href="/sequences/templates/new" prefetch={true}>
             <PlusIcon aria-hidden="true" />
             Add template
           </Link>
@@ -125,9 +125,9 @@ export function TemplatesWorkspace({ templates }: TemplatesWorkspaceProps) {
         <EmptyState title="No templates yet" />
       ) : (
         <div ref={setContainerRef} className="flex flex-col">
-          <div className="flex items-center gap-8 px-3 pb-2 text-xs font-medium tracking-wide text-muted-foreground">
+          <div className="flex items-center gap-8 pr-3 pb-2 text-xs font-medium tracking-wide text-muted-foreground">
             <span className="min-w-0 flex-1">Email template</span>
-            <span className="hidden w-28 shrink-0 sm:block">Created</span>
+            <span className="-mr-8 hidden w-[111px] shrink-0 sm:block">Created</span>
             <span aria-hidden="true" className="size-4 shrink-0" />
           </div>
           <ul className="flex flex-col divide-y divide-border">
@@ -141,7 +141,8 @@ export function TemplatesWorkspace({ templates }: TemplatesWorkspaceProps) {
               >
                 <Link
                   href={`/sequences/templates/${template.id}`}
-                  className="group flex items-center gap-8 rounded-md px-3 py-4 hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+                  prefetch={true}
+                  className="group -ml-3 flex items-center gap-8 rounded-md px-3 py-4 hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
@@ -159,7 +160,7 @@ export function TemplatesWorkspace({ templates }: TemplatesWorkspaceProps) {
                         (templateBodyText(template.body) || "—")}
                     </p>
                   </div>
-                  <span className="hidden w-28 shrink-0 text-sm sm:block text-muted-foreground">
+                  <span className="-mr-8 hidden w-[111px] shrink-0 text-sm text-muted-foreground sm:block">
                     {formatTemplateDate(template.created_at)}
                   </span>
                   <ChevronRightIcon

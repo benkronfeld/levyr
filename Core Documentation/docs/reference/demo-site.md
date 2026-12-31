@@ -21,7 +21,7 @@
 | Data | `lib/demo/fixtures/` seeds an in-memory store (`lib/demo/store.ts`), with dates relative to today. **Reloading the page resets the demo** (Ben, 2026-12-25): never persist demo data in browser storage. Saved Dashboard chats are hand-written in `fixtures/chats.ts` and must agree with the other fixtures; new questions are kept in the same store until a reload. |
 | `/api/*` | A `window.fetch` shim (`lib/demo/router.ts`, `lib/demo/handlers/`) answers from the store. An unknown path returns `demo_unavailable`. Only chat and credit reach the server. |
 | Sending and lookups | Launch, pause, resume, and Inbox replies are simulated. Find contact searches the web for real (see below); bios and Autofill return sample results. Mailbox connect and uploads are disabled. |
-| Proxy | Deny by default: the listed app pages, `GET /api/demo/credit`, `POST /api/demo/chat`, and `POST /api/demo/find`. Server Actions and every other route are refused. `/`, `/login`, and `/demo` redirect to `/dashboard`. |
+| Proxy | Deny by default: the listed app pages, `GET /api/demo/credit`, `GET /api/demo/health` (booleans only, for production's two-day checks), `POST /api/demo/chat`, and `POST /api/demo/find`. Server Actions and every other route are refused. `/`, `/login`, and `/demo` redirect to `/dashboard`. |
 | Fail closed | `assertDemoEnv()` (`lib/demo/mode.ts`) runs at build and startup and throws if a production variable is set. |
 | Indexing | Every response is `noindex`. |
 
@@ -36,10 +36,13 @@ A new page or API route is unreachable in the demo until it is added to the list
 - Every paid call a visitor causes (DeepSeek, Tavily, won.dev) is charged to their $1 at list price; Tavily's free monthly credits are not subtracted. `recordUsage()` collects a request's calls (`lib/usage/demo-meter.ts`, `lib/demo/spend.ts`).
 - `demo_reserve()` holds credit before a request (chat $0.18624, Find contact $0.15, bio or company $0.08, summaries $0.02), and `demo_settle_usage()` replaces the hold with the real cost and adds to the per-provider counts, whether or not the request succeeded. A DeepSeek call that was given up on has no token count and is charged $0.02304. Credit smaller than a hold cannot be spent on that action.
 - Settings > Usage shows the visitor's own figures from `GET /api/demo/credit`, starting at $0.00 of $1.00. They survive a reload. There are no sample figures.
+- The account pop-up's bar (M19) shows the visitor's searches and won.dev lookups this UTC month against `DEMO_TAVILY_VISITOR_CREDITS`, from the `searches` field of the same route. No new SQL.
 - The store needs `supabase-demo/schema.sql`, `search-credits.sql` and `usage.sql`, in that order. Without `usage.sql`, holds are never replaced and the Usage page is unavailable.
 - If the store is unreachable, no model call is made.
 - Demo chat requires `DEEPSEEK_MODEL=deepseek-flash`, runs the app's own chat tools (web research on the demo's search limits), and allows 6 steps of 1,200 output tokens. The server changes its copy of the snapshot and returns the changes, which the tab repeats (`lib/demo/handlers/chat-ops.ts`). Nothing sends, and as in the app nothing changes in a message that read a reply. The question and a snapshot of the visitor's data go to DeepSeek and are not stored. A new chat tool needs a demo store method (`lib/demo/chat-actions.ts`).
 - History summaries for emails that are not samples come from `POST /api/demo/summary`, paid from the same credit and kept in the tab until a reload.
+
+- The Dashboard has one model, **DeepSeek V4.1 Flash**, shown as a label with no menu; it answers in the chat on the capped demo engine. Claude and ChatGPT are not offered and there is no MCP endpoint (Ben, 2026-12-30).
 
 ## Find contact
 

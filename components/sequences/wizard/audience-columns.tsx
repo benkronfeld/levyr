@@ -2,7 +2,6 @@
 
 import type { ColumnDef } from "@tanstack/react-table";
 
-import { ContactAvatar } from "@/components/common/contact-avatar";
 import type { AudienceEntry } from "@/lib/sequences/types";
 import { cn } from "@/lib/utils";
 
@@ -14,88 +13,51 @@ function audienceLabel(entry: AudienceEntry): string {
   return readReasonLabel(entry);
 }
 
-const AUDIENCE_STYLE: Record<AudienceEntry["bucket"], string> = {
-  included: "text-muted-foreground",
-  warned: "text-amber-300",
-  blocked: "text-muted-foreground",
-};
+function text(
+  id: string,
+  header: string,
+  read: (entry: AudienceEntry) => string | null | undefined,
+  className = "text-muted-foreground",
+): ColumnDef<AudienceEntry> {
+  return {
+    id,
+    header,
+    enableSorting: false,
+    cell: ({ row }) => (
+      <span className={cn("block max-w-60 truncate", className)}>
+        {read(row.original) || "—"}
+      </span>
+    ),
+  };
+}
 
-/** Read-only People-style columns for choosing the sequence audience. */
+/** The Network page's Contacts columns as plain text, plus who can be emailed. */
 export function audienceColumns(): ColumnDef<AudienceEntry>[] {
   return [
+    text("full_name", "Full Name", ({ lead }) => lead.full_name, "text-foreground"),
+    text("email", "Email", ({ lead }) => lead.email),
+    text("phone", "Phone Number", ({ lead }) => lead.phone),
+    text("company", "Company", ({ lead }) => lead.company),
+    text("job_title", "Job Title", ({ lead }) => lead.job_title),
+    text("location", "Location", ({ lead }) => lead.location),
     {
-      id: "full_name",
-      header: "Full Name",
+      id: "linkedin_url",
+      header: "LinkedIn",
       enableSorting: false,
-      cell: ({ row }) => (
-        <span className="flex max-w-[12rem] items-center gap-2">
-          <ContactAvatar
-            name={row.original.lead.full_name}
-            seed={row.original.lead.id}
-            kind="person"
-          />
-          <span
-            className="min-w-0 truncate font-medium text-foreground"
-            title={row.original.lead.full_name}
+      cell: ({ row }) =>
+        row.original.lead.linkedin_url ? (
+          <a
+            href={row.original.lead.linkedin_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-foreground underline-offset-4 hover:underline"
           >
-            {row.original.lead.full_name}
-          </span>
-        </span>
-      ),
+            LinkedIn
+          </a>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        ),
     },
-    {
-      id: "email",
-      header: "Email",
-      enableSorting: false,
-      cell: ({ row }) => (
-        <span
-          className="block max-w-[13rem] truncate text-foreground/90"
-          title={row.original.lead.email ?? undefined}
-        >
-          {row.original.lead.email ?? "—"}
-        </span>
-      ),
-    },
-    {
-      id: "company",
-      header: "Company",
-      enableSorting: false,
-      cell: ({ row }) => (
-        <span
-          className="block max-w-[9rem] truncate text-foreground/90"
-          title={row.original.lead.company ?? undefined}
-        >
-          {row.original.lead.company ?? "—"}
-        </span>
-      ),
-    },
-    {
-      id: "job_title",
-      header: "Job Title",
-      enableSorting: false,
-      cell: ({ row }) => (
-        <span
-          className="block max-w-[9rem] truncate text-foreground/90"
-          title={row.original.lead.job_title ?? undefined}
-        >
-          {row.original.lead.job_title ?? "—"}
-        </span>
-      ),
-    },
-    {
-      id: "audience",
-      header: "Audience",
-      enableSorting: false,
-      cell: ({ row }) => (
-        <span
-          className={cn(
-            "whitespace-nowrap text-sm",
-            AUDIENCE_STYLE[row.original.bucket],
-          )}
-        >
-          {audienceLabel(row.original)}
-        </span>
-      ),
-    },
+    text("audience", "Audience", audienceLabel),
   ];
 }

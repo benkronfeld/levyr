@@ -65,6 +65,56 @@ Requeue and reactivate change nothing when:
 
 After a requeue finds the email already sent, the contact stays stopped until you reactivate them. None of the actions sends anything itself: the tick does, inside the send window.
 
+## Two-day checks (M21)
+
+Settings → Health → **Two-day checks**. A daily scheduler job calls `POST /api/cron/healthcheck`, which runs only when 47 hours have passed since the last **scheduled** run (**Run now** does not move the schedule). No run of either kind for more than 50 hours alerts as stale. Each warn or fail is one `app_errors` row (scope `healthcheck`), emailed **once** (no 6-hour repeat) and closed when the check passes; the stale alert does repeat. A check that is renamed or removed leaves its row to be resolved by hand. If results cannot be stored (migration not applied), the run answers 500 and alerts nothing. Each check has 10 seconds. None sends sequence email, makes a paid lookup or writes to `leads`, `messages` or `enrollments`. Results are kept 90 days.
+
+Scheduler job (Supabase SQL editor; `<APP_URL>` and `<CRON_SECRET>` as for the tick):
+
+```sql
+select cron.schedule('gatherer-healthcheck', '17 8 * * *', $$
+  select net.http_post(
+    url := '<APP_URL>/api/cron/healthcheck',
+    headers := jsonb_build_object('Authorization', 'Bearer <CRON_SECRET>')
+  );
+$$);
+```
+
+### App checks
+
+| Key | Fails or warns when | Fix |
+|---|---|---|
+| `tick_heartbeat`, `poll_heartbeat` | Warn: late. Fail: stopped or never ran | As for "has stopped running" above |
+| `invariants` | Fail: any M17 finding | Open the finding under Attention |
+| `queue` | Fail: overdue or stuck sending. Warn: follow-up unscheduled, or failed messages | Recovery actions above |
+| `errors` | Warn: any unresolved error | Fix, then Resolve |
+| `migrations` | Fail: a repository migration is not applied. Warn: the database has one this build lacks | `npx supabase db push --remote`, or deploy |
+| `row_level_security`, `write_grants` | Fail: a table without RLS, or `anon`/`authenticated` can write | Add a migration that fixes it |
+| `storage_buckets` | Fail: `email-attachments`, `profile-documents` or `profile-photos` missing, or public when it should not be | Check the bucket and its migration |
+| `env_vars` | Fail: a sign-in, send or AI variable is missing. Warn: pixel, finder, search or MCP | Set it in Vercel and redeploy |
+| `spend`, `wondev_spend` | Warn: 80% of $49, or of the won.dev budget | Settings → Usage |
+| `wondev_source` | Warn: the usage bar has nothing to fill against | Set a won.dev budget (`PATCH /api/settings`; there is no field in the app) |
+| `mailboxes` | Fail: paused, token refresh or Gmail failed. Warn: none connected | Reconnect |
+| `history_cursor` | Warn: more than 50 new messages waiting. Fail: cursor expired or missing | Re-run the reply check |
+| `endpoint_auth` | A cron or owner endpoint did not refuse a call without credentials | Treat as a security fault; check the deploy and `proxy.ts` |
+| `tracking_pixel` | The pixel did not return a GIF | Check the deploy logs |
+| `mcp_endpoint` | Fail: MCP or its OAuth metadata did not respond. Warn: not configured | Set the `MCP_*` variables |
+| `mcp_grants` | Warn: an expired connection | Settings → Profile: disconnect and add it again |
+| `public_pages` | The landing page, `/login`, `/dashboard` redirect or favicon failed | Check the deploy |
+
+### Demo checks
+
+Probed from production at `DEMO_URL`. A demo that is down fails only these.
+
+| Key | Checks | Fix |
+|---|---|---|
+| `demo_reachable`, `demo_noindex`, `demo_fixtures`, `demo_chat` | It answers, is `noindex`, has its sample data, and its chat route rejects an empty request without charge | Redeploy the demo |
+| `demo_isolation` | No Gmail key and no production variable | Remove the variable from the demo project and redeploy |
+| `demo_refused_routes` | Cron, pixel, send and mailbox routes are refused | Check `demoProxy` in `proxy.ts` |
+| `demo_store`, `demo_spend` | The invite store is reachable and spend is under the global cap | Check the demo's Supabase project and `DEMO_GLOBAL_CAP_USD` |
+
+`GET /api/demo/health` is public and returns booleans only.
+
 ## Backup and restore
 
 1. In the Supabase dashboard, open **Database → Backups** and record what the plan actually keeps. The free plan may keep none; if so, take your own dumps: `npx supabase db dump --data-only -f backup.sql` (and `-f schema.sql` without `--data-only`). Store them outside the repo: they contain contacts and email bodies.

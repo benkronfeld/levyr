@@ -11,11 +11,11 @@ export default function NotFound() {
   return (
     <main className="flex min-h-svh flex-col items-center justify-center bg-background px-4 py-12 text-center text-foreground">
       <Image
-        src="/levyr-mark.png"
+        src="/levyr-app-icon.png"
         alt="Levyr"
-        width={437}
-        height={544}
-        className="h-8 w-auto"
+        width={32}
+        height={32}
+        className="size-8"
       />
       <h1 className="mt-6 text-xl font-medium tracking-tight">Page not found</h1>
       <p className="mt-2 text-sm text-muted-foreground">

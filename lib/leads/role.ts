@@ -1,6 +1,6 @@
 import "server-only";
 
-import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
+import { generateJson, isAiConfigured } from "@/lib/ai/engine";
 import {
   buildLeadAutofillPrompt,
   cleanAutoText,
@@ -33,7 +33,7 @@ export async function fillRole<T extends Role>(
     found = { ...found, job_title: null };
   }
   if (company === null || (found.job_title && found.location)) return found;
-  if (!isTavilyConfigured() || !isDeepseekConfigured()) return found;
+  if (!isTavilyConfigured() || !isAiConfigured()) return found;
   try {
     const response = await searchTavily({
       query: `"${fullName}" ${company} job title`,

@@ -18,3 +18,36 @@ export function latestReplyPerThread<T extends { threadId: string }>(
 
   return rows;
 }
+
+/** The thread's newest message: their latest reply or the owner's answer. */
+export function latestActivityAt(row: {
+  occurredAt: string;
+  lastSentAt?: string;
+}): string {
+  return row.lastSentAt !== undefined &&
+    Date.parse(row.lastSentAt) > Date.parse(row.occurredAt)
+    ? row.lastSentAt
+    : row.occurredAt;
+}
+
+/**
+ * Conversations with the newest message first, counting the owner's own
+ * replies. `sentAt` holds the latest one per thread id.
+ */
+export function orderByLatestActivity<
+  Row extends { threadId: string; occurredAt: string; lastSentAt?: string },
+>(rows: readonly Row[], sentAt: ReadonlyMap<string, string>): Row[] {
+  return rows
+    .map((row) => {
+      const sent = sentAt.get(row.threadId);
+      return sent !== undefined &&
+        (row.lastSentAt === undefined ||
+          Date.parse(sent) > Date.parse(row.lastSentAt))
+        ? { ...row, lastSentAt: sent }
+        : row;
+    })
+    .sort(
+      (a, b) =>
+        Date.parse(latestActivityAt(b)) - Date.parse(latestActivityAt(a)),
+    );
+}

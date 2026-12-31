@@ -88,6 +88,7 @@ export const companyUpdateSchema = z.object({
   size: nullableText(100),
   linkedin_url: companyLinkedIn,
   priority: prioritySchema,
+  bio: nullableText(400),
 });
 
 export const companyListQuerySchema = z

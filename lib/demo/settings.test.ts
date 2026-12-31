@@ -140,9 +140,9 @@ describe("demo usage", () => {
       hasUsage: true,
     });
     expect(report.providers.map((row) => [row.label, row.calls])).toEqual([
+      ["won.dev", 0],
       ["DeepSeek", 0],
       ["Tavily", 0],
-      ["won.dev", 0],
     ]);
   });
 
@@ -165,7 +165,7 @@ describe("demo usage", () => {
     });
     expect(report.budgetShare).toBeCloseTo(0.208);
     expect(report.pendingUsd).toBeCloseTo(0.2);
-    expect(report.providers[1]).toMatchObject({ credits: 1, costUsd: 0.008 });
+    expect(report.providers[2]).toMatchObject({ credits: 1, costUsd: 0.008 });
   });
 
   it("accepts only a credit balance", () => {

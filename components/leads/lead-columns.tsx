@@ -115,7 +115,8 @@ export const leadColumns: ColumnDef<LeadRow>[] = [
           onSave={(value) => onSaveField(row.original.id, "full_name", value)}
           validate={(value) => validateField("full_name", value)}
           maxLength={200}
-          displayClassName="font-medium text-foreground"
+          card
+          displayClassName="truncate font-medium"
           onActivate={
             onOpenLead === undefined
               ? undefined
@@ -126,6 +127,7 @@ export const leadColumns: ColumnDef<LeadRow>[] = [
               name={row.original.full_name}
               seed={row.original.id}
               kind="person"
+              className="rounded-md"
             />
           }
         />
@@ -213,12 +215,10 @@ export const leadColumns: ColumnDef<LeadRow>[] = [
               ? undefined
               : () => onOpenCompany(company)
           }
-          contentClassName={
-            company === null
-              ? undefined
-              : "-my-1.5 inline-flex max-w-60 rounded-lg border border-border bg-card py-1 pr-3 pl-1.5 transition-colors duration-150 group-hover/cell:border-white/40 group-hover/cell:bg-white/10 group-focus-visible/cell:border-white/40 group-focus-visible/cell:bg-white/10 motion-reduce:transition-none"
+          card={company !== null}
+          displayClassName={
+            company === null ? "truncate text-foreground" : "truncate"
           }
-          displayClassName="truncate text-foreground"
           leading={
             company === null ? undefined : (
               <CompanyAvatar

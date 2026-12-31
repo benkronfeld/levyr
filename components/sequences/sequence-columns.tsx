@@ -1,36 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { MoreHorizontalIcon } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 
 import { SequencePerformanceSummary } from "@/components/sequences/sequence-performance";
 import { SequenceProgressionBar } from "@/components/sequences/sequence-progression";
 import { SequenceListStatusBadge } from "@/components/sequences/sequence-status-badge";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import type { SequenceListRow } from "@/lib/sequences/types";
 import { formatTemplateDate } from "@/lib/templates/format";
 
-export interface SequenceColumnActions {
-  /** Pause when running; resume when paused. Only active rows have this. */
-  onTogglePause: (sequence: SequenceListRow) => void;
-  /** Opens the delete confirmation in the workspace. Any status. */
-  onDelete: (sequence: SequenceListRow) => void;
-  /** The row whose pause/resume request is in flight. */
-  busyId: string | null;
-}
-
-export function sequenceColumns({
-  onTogglePause,
-  onDelete,
-  busyId,
-}: SequenceColumnActions): ColumnDef<SequenceListRow, unknown>[] {
+export function sequenceColumns(): ColumnDef<SequenceListRow, unknown>[] {
   return [
     {
       id: "name",
@@ -40,6 +19,7 @@ export function sequenceColumns({
       cell: ({ row }) => (
         <Link
           href={`/sequences/${row.original.id}`}
+          prefetch={true}
           className="block font-medium text-foreground hover:underline"
         >
           {row.original.name}
@@ -81,57 +61,6 @@ export function sequenceColumns({
       cell: ({ row }) => (
         <SequencePerformanceSummary metrics={row.original.metrics} />
       ),
-    },
-    {
-      id: "actions",
-      header: "Actions",
-      enableSorting: false,
-      cell: ({ row }) => {
-        const sequence = row.original;
-        const paused =
-          sequence.status === "active" && sequence.paused_at !== null;
-        const busy = busyId === sequence.id;
-
-        return (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Actions for ${sequence.name}`}
-                disabled={busy}
-              >
-                <MoreHorizontalIcon aria-hidden="true" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem asChild>
-                <Link href={`/sequences/${sequence.id}`}>Open</Link>
-              </DropdownMenuItem>
-              {sequence.status === "draft" ? (
-                <DropdownMenuItem asChild>
-                  <Link href={`/sequences/${sequence.id}/edit`}>Edit</Link>
-                </DropdownMenuItem>
-              ) : null}
-              {sequence.status === "active" ? (
-                <DropdownMenuItem
-                  disabled={busy}
-                  onSelect={() => onTogglePause(sequence)}
-                >
-                  {paused ? "Resume" : "Pause"}
-                </DropdownMenuItem>
-              ) : null}
-              <DropdownMenuItem
-                variant="destructive"
-                onSelect={() => onDelete(sequence)}
-              >
-                Delete
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        );
-      },
     },
   ];
 }

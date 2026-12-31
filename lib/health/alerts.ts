@@ -40,6 +40,11 @@ function alertText(error: AppError): string | null {
   if (error.scope === "send" && error.code === "repeated_failures") {
     return "Several emails failed to send in the last hour.";
   }
+  if (error.scope === "healthcheck") {
+    return error.code === "stale"
+      ? "The two-day checks have stopped running."
+      : "A two-day check failed or needs attention.";
+  }
   return null;
 }
 
@@ -51,6 +56,11 @@ function isDue(error: AppError, now: Date): boolean {
     now.getTime() - Date.parse(error.firstSeenAt) < ALERT_CONFIRM_MS
   ) {
     return false;
+  }
+  // A check stays open until the next run, so it is emailed once, not every
+  // few hours.
+  if (error.scope === "healthcheck" && error.code !== "stale") {
+    return error.alertedAt === null;
   }
   return (
     error.alertedAt === null ||
@@ -65,7 +75,7 @@ async function dueErrors(now: Date): Promise<AppError[]> {
 }
 
 /** The app's own origin; links are left relative when it is not configured. */
-function appOrigin(): string {
+export function appOrigin(): string {
   try {
     return new URL(env.googleRedirectUri()).origin;
   } catch {

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { generatePlainText, isDeepseekConfigured } from "@/lib/ai/deepseek";
+import { generatePlainText, isAiConfigured } from "@/lib/ai/engine";
 import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
 import { PUBLIC_MAIL_DOMAINS } from "@/lib/autofill/prompts";
 import { emailDomain } from "@/lib/email/domain";
@@ -94,7 +94,7 @@ async function runBioPipeline(input: {
   instructions: string;
   buildPrompt: (results: readonly TavilyResult[]) => string;
 }): Promise<BioResult> {
-  if (!isTavilyConfigured() || !isDeepseekConfigured()) {
+  if (!isTavilyConfigured() || !isAiConfigured()) {
     return failedBio("not_configured");
   }
 

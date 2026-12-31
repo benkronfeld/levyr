@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { DemoDashboardPage } from "@/components/demo/dashboard/demo-dashboard";
+import { AgentActivityList } from "@/components/dashboard/agent-activity";
 import { Chatbox } from "@/components/dashboard/chatbox";
 import { DashboardFrame } from "@/components/dashboard/dashboard-frame";
 import { requireOwner } from "@/lib/auth/current-user";
@@ -25,11 +26,11 @@ export default async function DashboardPage() {
   const { timezone } = await getSettings();
 
   return (
-    <DashboardFrame>
-      <h1 className="intro-rise flex min-h-[2.3125rem] items-center text-2xl font-medium tracking-tight">
-        {`${greetingFor(zonedParts(new Date(), timezone).hour)}, Ben`}
-      </h1>
-      <Chatbox history />
+    <DashboardFrame footnote={<AgentActivityList timeZone={timezone} />}>
+      <Chatbox
+        greeting={`${greetingFor(zonedParts(new Date(), timezone).hour)}, Ben`}
+        history
+      />
     </DashboardFrame>
   );
 }

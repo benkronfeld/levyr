@@ -6,6 +6,7 @@ vi.mock("@/lib/supabase/app-errors", () => ({
   resolveAppErrorsByKey: vi.fn(),
 }));
 vi.mock("@/lib/supabase/cron-runs", () => ({ getLatestRun: vi.fn() }));
+vi.mock("@/lib/supabase/health-checks", () => ({ getLastRunAt: vi.fn() }));
 vi.mock("@/lib/supabase/health", () => ({
   countSendFailuresSince: vi.fn(),
   loadHealthData: vi.fn(),
@@ -25,6 +26,7 @@ import {
   countSendFailuresSince,
   loadResolvedErrorKeys,
 } from "@/lib/supabase/health";
+import { getLastRunAt } from "@/lib/supabase/health-checks";
 import { listMailboxes } from "@/lib/supabase/mailboxes";
 
 import { sendPendingAlerts } from "./alerts";
@@ -57,6 +59,7 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   open();
   vi.mocked(getLatestRun).mockResolvedValue(null);
+  vi.mocked(getLastRunAt).mockResolvedValue(null);
   vi.mocked(listMailboxes).mockResolvedValue([]);
   vi.mocked(countSendFailuresSince).mockResolvedValue(0);
   vi.mocked(findInvariants).mockReturnValue([]);
@@ -117,6 +120,36 @@ describe("runHealthChecks", () => {
     ]);
     await runHealthChecks("tick");
     expect(recordAppError).not.toHaveBeenCalled();
+  });
+
+  it.each(["tick", "poll"] as const)(
+    "raises a stale two-day heartbeat from the %s",
+    async (job) => {
+      vi.mocked(getLastRunAt).mockResolvedValue(
+        new Date(Date.now() - 51 * 3_600_000).toISOString(),
+      );
+      await runHealthChecks(job);
+      expect(recorded()).toContain("healthcheck:stale");
+    },
+  );
+
+  it("clears the two-day heartbeat once a run is recent", async () => {
+    open("healthcheck:stale");
+    vi.mocked(getLastRunAt).mockResolvedValue(new Date().toISOString());
+    await runHealthChecks("poll");
+    expect(resolved()).toContain("healthcheck:stale");
+  });
+
+  it("says nothing before the first two-day run", async () => {
+    await runHealthChecks("poll");
+    expect(recordAppError).not.toHaveBeenCalled();
+  });
+
+  it("keeps the other checks when the results table is missing", async () => {
+    vi.mocked(getLastRunAt).mockRejectedValue(new Error("no table"));
+    vi.mocked(countSendFailuresSince).mockResolvedValue(3);
+    await runHealthChecks("poll");
+    expect(recorded()).toEqual(["send:repeated_failures"]);
   });
 
   it("never throws, and still alerts when a check fails", async () => {

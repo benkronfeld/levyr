@@ -1,9 +1,9 @@
 "use client";
 
+import { ContactAvatar } from "@/components/common/contact-avatar";
 import { Button } from "@/components/ui/button";
 import { formatMessageDate } from "@/lib/format/relative-time";
 import type { ThreadMessageView, ThreadView as ThreadViewData } from "@/lib/inbox/types";
-import { cn } from "@/lib/utils";
 
 import { EmailBody } from "@/components/common/email-body";
 
@@ -25,6 +25,15 @@ function ThreadSkeleton() {
   );
 }
 
+/** `Jane Doe <jane@acme.com>` as its name; a bare address stays as it is. */
+function shortNames(addresses: string): string {
+  return addresses.replace(/\s*<[^<>]*>/g, (match, offset: number) =>
+    addresses.slice(0, offset).trim().replace(/.*,/, "").trim() === ""
+      ? match.replace(/[<>]/g, "").trim()
+      : "",
+  );
+}
+
 function ThreadMessage({
   message,
   timeZone,
@@ -33,32 +42,41 @@ function ThreadMessage({
   timeZone: string;
 }) {
   const dateLabel = formatMessageDate(message.date, timeZone);
+  const sender = message.isOwn ? "You" : shortNames(message.from);
+  const address = message.fromEmail ?? message.from;
 
   return (
-    <li
-      // Same fill for both sides; the outline's shade tells them apart.
-      className={cn(
-        "rounded-lg border bg-card px-4 py-4",
-        message.isOwn ? "border-brand/50" : "border-border",
-      )}
-    >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <p className="min-w-0 truncate text-sm font-medium text-foreground">
-          {message.from}
-        </p>
-        <time
-          dateTime={message.date}
-          title={dateLabel}
-          className="shrink-0 text-xs tabular-nums text-muted-foreground"
+    <li className="flex gap-3 px-4 pt-4 pb-[10px]">
+      <ContactAvatar
+        name={sender}
+        seed={address}
+        kind="person"
+      />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline justify-between gap-3">
+          <p
+            title={message.from}
+            className="min-w-0 truncate text-sm font-medium text-foreground"
+          >
+            {sender}
+          </p>
+          <time
+            dateTime={message.date}
+            title={dateLabel}
+            className="shrink-0 text-xs tabular-nums text-muted-foreground"
+          >
+            {dateLabel}
+          </time>
+        </div>
+        <p
+          title={[message.to, message.cc].filter(Boolean).join(", ")}
+          className="mb-2 truncate text-xs text-muted-foreground"
         >
-          {dateLabel}
-        </time>
+          {message.to !== "" ? `to ${shortNames(message.to)}` : null}
+          {message.cc ? ` · cc ${shortNames(message.cc)}` : null}
+        </p>
+        <EmailBody html={message.html} text={message.text?.trim() ?? null} />
       </div>
-      <p className="mt-0.5 mb-3 text-xs break-words text-muted-foreground">
-        {message.to !== "" ? `to ${message.to}` : null}
-        {message.cc ? ` · cc ${message.cc}` : null}
-      </p>
-      <EmailBody html={message.html} text={message.text} />
     </li>
   );
 }
@@ -110,15 +128,16 @@ export function ThreadView({
 
   return (
     <section>
-      <header className="border-b border-border pb-3">
+      <header>
         <h2 className="text-base font-medium text-foreground">{view.subject}</h2>
-        <p className="mt-1 text-xs text-muted-foreground">
+        <p className="mt-0.5 text-xs text-muted-foreground">
           {recipientLabel !== null ? `to ${recipientLabel} from ` : "from "}
           {view.mailboxAddress}
         </p>
       </header>
 
-      <ol className="flex flex-col gap-3 pt-3">
+      {/* One card, so the conversation reads as a single thread. */}
+      <ol className="mt-3 divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
         {view.messages.map((message) => (
           <ThreadMessage key={message.id} message={message} timeZone={timeZone} />
         ))}

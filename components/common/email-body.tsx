@@ -19,6 +19,8 @@ function bodyStyles(background: string): string {
     `html,body{background:${background};color:#e7e7e7;color-scheme:dark}`,
     // Gmail's reading view: 14px Arial, normal line height, no added spacing.
     "body{display:flow-root;margin:0;font:14px/1.5 Arial,Helvetica,sans-serif;word-break:break-word}",
+    // No blank space above the first block or below the last one.
+    "body>:first-child{margin-top:0}body>:last-child{margin-bottom:0}",
     "body *{color:#e7e7e7 !important;background-color:transparent !important;border-color:#3a3a3a !important}",
     "b,strong{font-weight:700}",
     "img{max-width:100%;height:auto}",
@@ -143,7 +145,7 @@ export function EmailBody({
 
   if (text !== null && text.trim().length > 0) {
     return (
-      <pre className="whitespace-pre-wrap font-sans text-sm leading-6 text-foreground/90">
+      <pre className="whitespace-pre-wrap font-sans text-sm leading-normal text-foreground/90">
         {text}
       </pre>
     );

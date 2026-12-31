@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { RocketIcon } from "lucide-react";
 
@@ -59,6 +59,28 @@ interface SettingsStageProps {
 function FieldError({ message }: { message?: string }) {
   if (message === undefined) return null;
   return <p className="text-xs text-destructive">{message}</p>;
+}
+
+/** One setting: its name on the left, its control on the right. */
+function Row({
+  label,
+  htmlFor,
+  labelId,
+  children,
+}: {
+  label: string;
+  htmlFor?: string;
+  labelId?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="grid gap-2 px-4 py-4 sm:grid-cols-[11rem_1fr] sm:gap-4 sm:px-5">
+      <Label id={labelId} htmlFor={htmlFor} className="sm:h-9">
+        {label}
+      </Label>
+      <div className="min-w-0 space-y-1.5">{children}</div>
+    </div>
+  );
 }
 
 /** Stage 4: sending mailbox, weekday window, times, timezone, and Launch. */
@@ -126,18 +148,8 @@ export function SettingsStage({
         </div>
       ) : null}
 
-      <section
-        aria-labelledby="settings-sender-heading"
-        className="py-1"
-      >
-        <h2
-          id="settings-sender-heading"
-          className="text-sm font-medium text-foreground"
-        >
-          Sender
-        </h2>
-        <div className="mt-3 max-w-xl space-y-1.5">
-          <Label htmlFor="sequence-mailbox">Sending mailbox</Label>
+      <div className="divide-y divide-border rounded-lg border border-border bg-card">
+        <Row label="Sending mailbox" htmlFor="sequence-mailbox">
           <Select
             value={mailboxId ?? undefined}
             onValueChange={(value) => onMailboxChange(value)}
@@ -173,89 +185,9 @@ export function SettingsStage({
               .
             </p>
           ) : null}
-        </div>
-      </section>
+        </Row>
 
-      <section
-        aria-labelledby="settings-window-heading"
-        className="py-1"
-      >
-        <h2
-          id="settings-window-heading"
-          className="text-sm font-medium text-foreground"
-        >
-          Sending window
-        </h2>
-
-        <fieldset className="mt-3">
-          <legend className="text-sm font-medium text-foreground/90">Days</legend>
-          <div className="mt-1.5 flex flex-wrap gap-3">
-            {WEEKDAYS.map((day) => {
-              const checkboxId = `sequence-day-${day.iso}`;
-              return (
-                <label
-                  key={day.iso}
-                  htmlFor={checkboxId}
-                  className={
-                    locked
-                      ? "flex cursor-not-allowed items-center gap-2 text-sm text-muted-foreground/80"
-                      : "flex cursor-pointer items-center gap-2 text-sm text-foreground/90"
-                  }
-                >
-                  <Checkbox
-                    id={checkboxId}
-                    checked={windowDays.includes(day.iso)}
-                    disabled={locked}
-                    onCheckedChange={() => onToggleWindowDay(day.iso)}
-                  />
-                  {day.short}
-                </label>
-              );
-            })}
-          </div>
-          <FieldError message={errors.windowDays} />
-        </fieldset>
-
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="sequence-window-start">Start time</Label>
-            <TimePicker
-              id="sequence-window-start"
-              value={windowStart}
-              onChange={onWindowStartChange}
-              disabled={locked}
-              aria-invalid={errors.windowStart !== undefined}
-              className="w-36"
-            />
-            <FieldError message={errors.windowStart} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="sequence-window-end">End time</Label>
-            <TimePicker
-              id="sequence-window-end"
-              value={windowEnd}
-              onChange={onWindowEndChange}
-              disabled={locked}
-              aria-invalid={errors.windowEnd !== undefined}
-              className="w-36"
-            />
-            <FieldError message={errors.windowEnd} />
-          </div>
-        </div>
-      </section>
-
-      <section
-        aria-labelledby="settings-timezone-heading"
-        className="py-1"
-      >
-        <h2
-          id="settings-timezone-heading"
-          className="text-sm font-medium text-foreground"
-        >
-          Timezone
-        </h2>
-        <div className="mt-3 max-w-xl space-y-1.5">
-          <Label htmlFor="sequence-timezone">Timezone</Label>
+        <Row label="Timezone" htmlFor="sequence-timezone">
           <Select
             value={timezoneChoice}
             onValueChange={(value) => {
@@ -279,38 +211,83 @@ export function SettingsStage({
                   {zone}
                 </SelectItem>
               ))}
-              <SelectItem value={CUSTOM_ZONE}>
-                Other — type a zone
-              </SelectItem>
+              <SelectItem value={CUSTOM_ZONE}>Other — type a zone</SelectItem>
             </SelectContent>
           </Select>
-
           {timezoneChoice === CUSTOM_ZONE ? (
-            <div className="mt-2 space-y-1.5">
-              <Label
-                htmlFor="sequence-timezone-custom"
-                className="text-xs text-muted-foreground"
-              >
-                IANA timezone
-              </Label>
-              <Input
-                id="sequence-timezone-custom"
-                value={customTimezone}
-                onChange={(event) => {
-                  setCustomTimezone(event.target.value);
-                  onTimezoneChange(event.target.value);
-                }}
-                placeholder="America/New_York"
-                autoComplete="off"
-                spellCheck={false}
-                disabled={locked}
-                aria-invalid={errors.timezone !== undefined}
-              />
-            </div>
+            <Input
+              id="sequence-timezone-custom"
+              aria-label="IANA timezone"
+              value={customTimezone}
+              onChange={(event) => {
+                setCustomTimezone(event.target.value);
+                onTimezoneChange(event.target.value);
+              }}
+              placeholder="America/New_York"
+              autoComplete="off"
+              spellCheck={false}
+              disabled={locked}
+              aria-invalid={errors.timezone !== undefined}
+            />
           ) : null}
           <FieldError message={errors.timezone} />
-        </div>
-      </section>
+        </Row>
+
+        <Row label="Send days" labelId="sequence-days">
+          <div
+            role="group"
+            aria-labelledby="sequence-days"
+            className="grid min-h-9 grid-cols-4 items-center gap-3 sm:flex sm:justify-between"
+          >
+            {WEEKDAYS.map((day) => (
+              <label
+                key={day.iso}
+                htmlFor={`sequence-day-${day.iso}`}
+                className={
+                  locked
+                    ? "flex cursor-not-allowed items-center gap-2 text-sm text-muted-foreground/80"
+                    : "flex cursor-pointer items-center gap-2 text-sm text-foreground/90"
+                }
+              >
+                <Checkbox
+                  id={`sequence-day-${day.iso}`}
+                  checked={windowDays.includes(day.iso)}
+                  disabled={locked}
+                  onCheckedChange={() => onToggleWindowDay(day.iso)}
+                />
+                {day.short}
+              </label>
+            ))}
+          </div>
+          <FieldError message={errors.windowDays} />
+        </Row>
+
+        <Row label="Send window" htmlFor="sequence-window-start">
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+            <TimePicker
+              id="sequence-window-start"
+              aria-label="Start time"
+              value={windowStart}
+              onChange={onWindowStartChange}
+              disabled={locked}
+              aria-invalid={errors.windowStart !== undefined}
+              className="w-full"
+            />
+            <span className="text-sm text-muted-foreground">to</span>
+            <TimePicker
+              id="sequence-window-end"
+              aria-label="End time"
+              value={windowEnd}
+              onChange={onWindowEndChange}
+              disabled={locked}
+              aria-invalid={errors.windowEnd !== undefined}
+              className="w-full"
+            />
+          </div>
+          <FieldError message={errors.windowStart} />
+          <FieldError message={errors.windowEnd} />
+        </Row>
+      </div>
 
       <section
         aria-labelledby="settings-summary-heading"

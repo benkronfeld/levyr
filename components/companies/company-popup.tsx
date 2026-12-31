@@ -14,12 +14,9 @@ import type { LeadRow } from "@/lib/leads/types";
 export function CompanyPopup({
   company,
   onClose,
-  onEdit,
 }: {
   company: CompanyRow;
   onClose: () => void;
-  /** Omit to hide the Edit button. */
-  onEdit?: () => void;
 }) {
   const data = usePopupData();
   const [contactId, setContactId] = useState<string | null>(null);
@@ -72,7 +69,6 @@ export function CompanyPopup({
       company={company}
       onOpenContact={openContact}
       bio={company.bio}
-      onEdit={onEdit}
     />
   );
 }

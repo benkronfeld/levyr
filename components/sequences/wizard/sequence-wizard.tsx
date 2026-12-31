@@ -30,6 +30,7 @@ import type { MailboxPublic } from "@/lib/gmail/types";
 import type { ListTree } from "@/lib/lists/types";
 import {
   SEQUENCE_NAME_MAX,
+  DEFAULT_SEND_WINDOW,
   sequenceSettingsSchema,
 } from "@/lib/sequences/schema";
 import {
@@ -52,21 +53,13 @@ import type {
 import type { TemplateRow } from "@/lib/templates/types";
 
 const GENERIC_ERROR = "Something went wrong. Try again.";
-const DEFAULT_WINDOW_DAYS = [1, 2, 3, 4, 5];
-
 export interface SequenceWizardProps {
   mode: "create" | "edit";
   listTree: ListTree;
   templates: TemplateRow[];
   mailboxes: MailboxPublic[];
-  /** `settings.timezone` on create, the sequence's zone on edit. */
-  defaultTimezone: string;
-  /** Settings defaults for a new sequence's send window. */
-  defaultWindowDays: number[];
-  /** Postgres `time`, e.g. "09:00:00". */
-  defaultWindowStart: string;
-  /** Postgres `time`, e.g. "17:00:00". */
-  defaultWindowEnd: string;
+  /** The mailbox a signal without one starts on. */
+  defaultMailboxId: string | null;
   /** Present only in edit mode. */
   sequence?: SequenceDetail;
 }
@@ -102,10 +95,7 @@ export function SequenceWizard({
   listTree,
   templates,
   mailboxes,
-  defaultTimezone,
-  defaultWindowDays,
-  defaultWindowStart,
-  defaultWindowEnd,
+  defaultMailboxId,
   sequence,
 }: SequenceWizardProps) {
   const router = useRouter();
@@ -132,9 +122,7 @@ export function SequenceWizard({
   const [classificationState, setClassificationState] =
     useState<ListClassificationState | null>(() => {
       const first = saved?.audience_list_ids[0];
-      return first === undefined
-        ? null
-        : { listId: first, status: "loading" };
+      return first === undefined ? null : { listId: first, status: "loading" };
     });
   const [classificationNonce, setClassificationNonce] = useState(0);
 
@@ -178,32 +166,24 @@ export function SequenceWizard({
   const [stepSaveUncertain, setStepSaveUncertain] = useState(false);
 
   const [mailboxId, setMailboxId] = useState<string | null>(
-    saved?.mailbox_id ?? null,
+    saved?.mailbox_id ?? defaultMailboxId,
   );
-  const [windowDays, setWindowDays] = useState<number[]>(() => {
-    const days = (saved?.window_days ?? defaultWindowDays).filter(
-      (day) => day >= 1 && day <= 7,
-    );
-    const unique = [...new Set(days)].sort((left, right) => left - right);
-    return unique.length > 0 ? unique : [...DEFAULT_WINDOW_DAYS];
-  });
+  const [windowDays, setWindowDays] = useState<number[]>(() => [
+    ...(saved?.window_days ?? DEFAULT_SEND_WINDOW.days),
+  ]);
   const [windowStart, setWindowStart] = useState(() =>
-    toTimeInput(saved?.window_start ?? defaultWindowStart),
+    toTimeInput(saved?.window_start ?? DEFAULT_SEND_WINDOW.start),
   );
   const [windowEnd, setWindowEnd] = useState(() =>
-    toTimeInput(saved?.window_end ?? defaultWindowEnd),
+    toTimeInput(saved?.window_end ?? DEFAULT_SEND_WINDOW.end),
   );
   const [timezone, setTimezone] = useState(
-    saved?.timezone ?? defaultTimezone,
+    saved?.timezone ?? DEFAULT_SEND_WINDOW.timezone,
   );
 
-  const [audienceErrors, setAudienceErrors] = useState<AudienceStageErrors>(
-    {},
-  );
+  const [audienceErrors, setAudienceErrors] = useState<AudienceStageErrors>({});
   const [stepErrors, setStepErrors] = useState<string[]>([]);
-  const [settingsErrors, setSettingsErrors] = useState<SettingsStageErrors>(
-    {},
-  );
+  const [settingsErrors, setSettingsErrors] = useState<SettingsStageErrors>({});
   const [locked, setLocked] = useState(false);
 
   const [audiencePending, setAudiencePending] = useState(false);
@@ -235,10 +215,7 @@ export function SequenceWizard({
         if (controller.signal.aborted) return;
 
         if (!response.ok) {
-          const error = await friendlyApiErrorResponse(
-            response,
-            GENERIC_ERROR,
-          );
+          const error = await friendlyApiErrorResponse(response, GENERIC_ERROR);
           if (controller.signal.aborted) return;
           setClassificationState({
             listId: activeListId,
@@ -297,10 +274,7 @@ export function SequenceWizard({
       ? classificationState.error
       : null;
 
-  const previewLeadIds = useMemo(
-    () => [...selectedLeadIds],
-    [selectedLeadIds],
-  );
+  const previewLeadIds = useMemo(() => [...selectedLeadIds], [selectedLeadIds]);
 
   function clearAudienceError(field: keyof AudienceStageErrors) {
     setAudienceErrors((current) => {
@@ -349,10 +323,7 @@ export function SequenceWizard({
     clearAudienceError("form");
   }
 
-  function handleStepChange(
-    position: number,
-    patch: Partial<StepEditorValue>,
-  ) {
+  function handleStepChange(position: number, patch: Partial<StepEditorValue>) {
     setSteps((current) =>
       current.map((step, index) =>
         index === position ? { ...step, ...patch } : step,
@@ -440,9 +411,6 @@ export function SequenceWizard({
 
   function goToPreviousStage() {
     switch (stage) {
-      case "audience":
-        router.push("/sequences");
-        return;
       case "content":
         setStage("audience");
         return;
@@ -753,7 +721,8 @@ export function SequenceWizard({
           <Link
             href="/sequences"
             aria-label="Back to signals"
-            className="-ml-1.5 inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
+            // Puts the drawn arrow, not the button, on the page's left edge.
+            className="-ml-[8.67px] inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
           >
             <ArrowLeftIcon className="size-4" aria-hidden="true" />
           </Link>
@@ -783,9 +752,6 @@ export function SequenceWizard({
             )}
           </div>
         </div>
-        <span className="rounded-sm bg-amber-200 px-2 py-0.5 text-xs font-medium text-black">
-          Draft
-        </span>
       </div>
 
       <StageIndicator stage={stage} onSelect={handleStageSelect} />
@@ -848,14 +814,16 @@ export function SequenceWizard({
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
         <div className="flex items-center gap-3 *:min-w-28">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={goToPreviousStage}
-            disabled={busy}
-          >
-            {stage === "audience" ? "Cancel" : "Back"}
-          </Button>
+          {stage === "audience" ? null : (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={goToPreviousStage}
+              disabled={busy}
+            >
+              Back
+            </Button>
+          )}
         </div>
 
         {stage === "audience" ? (

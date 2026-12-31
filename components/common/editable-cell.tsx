@@ -10,7 +10,37 @@ import {
   type ReactNode,
 } from "react";
 
+import { tintChip } from "@/components/common/chip-tint";
 import { cn } from "@/lib/utils";
+
+/**
+ * A bordered card around an icon and a name. Hovering fills it with the icon's
+ * colour, starting at the icon and spreading out to the card's edges. Its dark
+ * gray hairline border is always there and does not move.
+ */
+const CARD =
+  "relative isolate -my-1.5 inline-flex max-w-60 rounded-lg border-[0.5px] border-border bg-card py-1 pr-3 pl-1.5 text-foreground " +
+  "transition-colors duration-200 ease-out " +
+  "group-hover/cell:text-(color:--chip-fg,var(--foreground)) " +
+  "group-focus-visible/cell:text-(color:--chip-fg,var(--foreground)) " +
+  "group-hover/cell:duration-267 " +
+  "group-focus-visible/cell:duration-267 " +
+  "before:absolute before:inset-0 before:-z-10 before:rounded-[7.5px] before:[background:var(--chip-bg,rgb(255_255_255/0.1))] " +
+  "before:[clip-path:inset(3px_calc(100%_-_29px)_3px_7px_round_5px)] before:transition-[clip-path] before:duration-200 before:ease-out " +
+  "group-hover/cell:before:[clip-path:inset(0_0_0_0_round_7px)] " +
+  "group-focus-visible/cell:before:[clip-path:inset(0_0_0_0_round_7px)] " +
+  "group-hover/cell:before:duration-533 " +
+  "group-focus-visible/cell:before:duration-533 " +
+  "[&_[data-avatar]]:transition-[border-radius] [&_[data-avatar]]:duration-200 [&_img]:transition-[border-radius] [&_img]:duration-200 " +
+  "group-hover/cell:[&_[data-avatar]]:rounded-none " +
+  "group-focus-visible/cell:[&_[data-avatar]]:rounded-none " +
+  "group-hover/cell:[&_[data-avatar]]:duration-533 " +
+  "group-focus-visible/cell:[&_[data-avatar]]:duration-533 " +
+  "group-hover/cell:[&_img]:rounded-none " +
+  "group-focus-visible/cell:[&_img]:rounded-none " +
+  "group-hover/cell:[&_img]:duration-533 " +
+  "group-focus-visible/cell:[&_img]:duration-533 " +
+  "motion-reduce:transition-none motion-reduce:before:transition-none";
 
 const DEFAULT_EMPTY_LABEL = "—";
 const GENERIC_ERROR = "Could not save. Try again.";
@@ -43,8 +73,8 @@ export interface EditableCellProps {
    * not render it.
    */
   leading?: ReactNode;
-  /** Extra classes around `leading` and a shown value, e.g. a card border. */
-  contentClassName?: string;
+  /** Shows `leading` and the value together as a card. */
+  card?: boolean;
   /**
    * Runs on a single click (after a short delay that a double-click cancels).
    * Name cells use it to open the row's edit dialog; other cells omit it.
@@ -76,7 +106,7 @@ export function EditableCell({
   format,
   displayClassName,
   leading,
-  contentClassName,
+  card = false,
   onActivate,
   notice,
 }: EditableCellProps) {
@@ -252,7 +282,7 @@ export function EditableCell({
             <p
               id={errorId}
               role="alert"
-              className="mt-1 max-w-56 text-xs whitespace-normal text-destructive"
+              className="mt-1 text-xs whitespace-nowrap text-destructive"
             >
               {error}
             </p>
@@ -262,6 +292,10 @@ export function EditableCell({
         <button
           type="button"
           onClick={handleClick}
+          onPointerEnter={
+            card ? (event) => tintChip(event.currentTarget) : undefined
+          }
+          onFocus={card ? (event) => tintChip(event.currentTarget) : undefined}
           onDoubleClick={handleDoubleClick}
           aria-label={`Edit ${fieldLabel} for ${rowLabel}`}
           className={cn(
@@ -270,9 +304,10 @@ export function EditableCell({
           )}
         >
           <span
+            data-chip={card ? "" : undefined}
             className={cn(
               "flex items-center gap-2",
-              displayValue !== "" && !notice && contentClassName,
+              card && displayValue !== "" && !notice && CARD,
             )}
           >
             {leading !== undefined && leading !== null ? (

@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 
 import { z } from "zod";
 
-import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
+import { generateJson, isAiConfigured } from "@/lib/ai/engine";
 import { acceptSummary } from "@/lib/profile/summary";
 import type { ConversationEntry } from "@/lib/profile/types";
 import { withUsageFeature } from "@/lib/usage/context";
@@ -45,7 +45,7 @@ export async function summarizeHistory(
     .slice(-MAX_EMAILS)
     .filter((entry) => !cache.has(cacheKey(entry)));
 
-  if (missing.length > 0 && isDeepseekConfigured()) {
+  if (missing.length > 0 && isAiConfigured()) {
     try {
       const { summaries } = await withUsageFeature("profile_summary", () =>
         generateJson({

@@ -10,7 +10,6 @@ import { isDemo } from "@/lib/demo/mode";
 import { getListTree } from "@/lib/supabase/lists";
 import { listMailboxes } from "@/lib/supabase/mailboxes";
 import { getSequenceDetail } from "@/lib/supabase/sequences";
-import { getSettings } from "@/lib/supabase/settings";
 import { listTemplates } from "@/lib/supabase/templates";
 
 export const dynamic = "force-dynamic";
@@ -28,12 +27,11 @@ export default async function EditSequencePage({ params }: PageProps) {
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
 
-  const [detail, listTree, templates, mailboxes, settings] = await Promise.all([
+  const [detail, listTree, templates, mailboxes] = await Promise.all([
     getSequenceDetail(id),
     getListTree("leads"),
     listTemplates({ withRates: false }),
     listMailboxes(),
-    getSettings(),
   ]);
 
   if (detail === null) notFound();
@@ -50,10 +48,13 @@ export default async function EditSequencePage({ params }: PageProps) {
         listTree={listTree}
         templates={templates}
         mailboxes={mailboxes}
-        defaultTimezone={settings.timezone}
-        defaultWindowDays={settings.default_window_days}
-        defaultWindowStart={settings.default_window_start}
-        defaultWindowEnd={settings.default_window_end}
+        defaultMailboxId={
+          mailboxes.find(
+            (mailbox) =>
+              mailbox.status === "active" &&
+              mailbox.address.toLowerCase().startsWith("bek"),
+          )?.id ?? null
+        }
       />
     </div>
   );

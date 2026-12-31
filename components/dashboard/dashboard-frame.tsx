@@ -2,7 +2,7 @@ import type { ComponentProps, ReactNode } from "react";
 
 /**
  * The dashboard's page layout, shared by the app, the demo and the loading
- * skeleton so the greeting and chatbox sit in the same place in all three.
+ * skeleton so the chatbox and its greeting sit in the same place in all three.
  */
 export function DashboardFrame({
   children,

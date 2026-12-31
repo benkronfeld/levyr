@@ -1,25 +1,14 @@
 "use client";
 
-import {
-  useCallback,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { PlusIcon } from "lucide-react";
 
-import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { DataTable } from "@/components/common/data-table";
 import { sequenceColumns } from "@/components/sequences/sequence-columns";
 import { Button } from "@/components/ui/button";
-import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
 import { SEQUENCE_PAGE_SIZE } from "@/lib/pagination";
-import { deleteSequenceDescription } from "@/lib/sequences/delete";
 import type { SequenceListRow } from "@/lib/sequences/types";
-
-const GENERIC_ERROR = "Something went wrong. Try again.";
 
 interface SequencesWorkspaceProps {
   sequences: SequenceListRow[];
@@ -31,14 +20,7 @@ export function SequencesWorkspace({
   sequences,
   overview,
 }: SequencesWorkspaceProps) {
-  const router = useRouter();
   const [page, setPage] = useState(1);
-  const [actionPendingId, setActionPendingId] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<SequenceListRow | null>(null);
-  const [deletePending, setDeletePending] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-
   const total = sequences.length;
   const pageCount = Math.max(1, Math.ceil(total / SEQUENCE_PAGE_SIZE));
   // Deleting the last row of the final page leaves `page` past the end; clamp
@@ -49,78 +31,7 @@ export function SequencesWorkspace({
     [sequences, safePage],
   );
 
-  const handleTogglePause = useCallback(
-    async (sequence: SequenceListRow) => {
-      if (sequence.status !== "active") return;
-
-      const action = sequence.paused_at === null ? "pause" : "resume";
-      setActionPendingId(sequence.id);
-      setActionError(null);
-
-      try {
-        const response = await fetch(`/api/sequences/${sequence.id}/${action}`, {
-          method: "POST",
-          headers: { Accept: "application/json" },
-        });
-
-        if (!response.ok) {
-          setActionError(await friendlyApiErrorResponse(response));
-          return;
-        }
-
-        router.refresh();
-      } catch {
-        setActionError(GENERIC_ERROR);
-      } finally {
-        setActionPendingId(null);
-      }
-    },
-    [router],
-  );
-
-  const requestDelete = useCallback((sequence: SequenceListRow) => {
-    setDeleteError(null);
-    setDeleteTarget(sequence);
-  }, []);
-
-  const columns = useMemo(
-    () =>
-      sequenceColumns({
-        onTogglePause: (sequence) => {
-          void handleTogglePause(sequence);
-        },
-        onDelete: requestDelete,
-        busyId: actionPendingId,
-      }),
-    [handleTogglePause, requestDelete, actionPendingId],
-  );
-
-  async function handleDelete() {
-    if (deleteTarget === null) return;
-
-    setDeletePending(true);
-    setDeleteError(null);
-
-    try {
-      const response = await fetch(`/api/sequences/${deleteTarget.id}`, {
-        method: "DELETE",
-        headers: { Accept: "application/json" },
-      });
-
-      // A 404 means the sequence is already gone; treat it as success.
-      if (!response.ok && response.status !== 404) {
-        setDeleteError(await friendlyApiErrorResponse(response));
-        return;
-      }
-
-      setDeleteTarget(null);
-      router.refresh();
-    } catch {
-      setDeleteError(GENERIC_ERROR);
-    } finally {
-      setDeletePending(false);
-    }
-  }
+  const columns = useMemo(() => sequenceColumns(), []);
 
   return (
     <div className="flex flex-col gap-3">
@@ -128,8 +39,13 @@ export function SequencesWorkspace({
         <h1 className="text-lg font-medium tracking-tight text-foreground">
           Signals
         </h1>
-        <Button asChild variant="brand" className="ml-auto shrink-0">
-          <Link href="/sequences/new">
+        {/* The padding makes the visible space beside the icon and the label even. */}
+        <Button
+          asChild
+          variant="brand"
+          className="ml-auto shrink-0 has-[>svg]:pr-[13.33px] has-[>svg]:pl-[10.67px]"
+        >
+          <Link href="/sequences/new" prefetch={true}>
             <PlusIcon aria-hidden="true" />
             New signal
           </Link>
@@ -138,52 +54,30 @@ export function SequencesWorkspace({
 
       {overview}
 
-      {actionError !== null ? (
-        <p
-          role="alert"
-          className="rounded-md border border-red-500/30 bg-red-500/15 px-3 py-2 text-sm text-red-300"
-        >
-          {actionError}
-        </p>
-      ) : null}
-
-      <DataTable
-        columns={columns}
-        data={visibleRows}
-        page={safePage}
-        pageSize={SEQUENCE_PAGE_SIZE}
-        total={total}
-        onPageChange={setPage}
-        emptyMessage="No signals yet."
-        getRowId={(row) => row.id}
-      />
-
-      <ConfirmDialog
-        open={deleteTarget !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setDeleteTarget(null);
-            setDeleteError(null);
-          }
+      {/* Name takes the spare width. Every other column shrinks to its widest
+          item, so that item has the same margin on both sides. Columns 2 to 5
+          (Status to Performance) get 20px margins. A click anywhere on a row
+          opens the signal, where Pause, Edit and Delete are. Rows are 53px tall
+          (Ben, 2026-12-31 screenshot), whatever their contents. */}
+      <div
+        onClick={(event) => {
+          const target = event.target as HTMLElement;
+          if (target.closest("a, button")) return;
+          target.closest("tbody tr")?.querySelector("a")?.click();
         }}
-        title={
-          deleteTarget === null
-            ? "Delete signal?"
-            : `Delete ${deleteTarget.name}?`
-        }
-        description={
-          deleteError ??
-          (deleteTarget === null
-            ? ""
-            : deleteSequenceDescription(deleteTarget.status))
-        }
-        confirmLabel="Delete"
-        onConfirm={() => {
-          void handleDelete();
-        }}
-        pending={deletePending}
-        destructive
-      />
+        className="[&_tbody_tr]:cursor-pointer [&_tbody_td]:h-[53px] [&_td]:w-px [&_td:first-child]:w-full [&_th]:w-px [&_th:first-child]:w-full [&_td:nth-child(n+2):nth-child(-n+5)]:px-5 [&_th:nth-child(n+2):nth-child(-n+5)]:px-5"
+      >
+        <DataTable
+          columns={columns}
+          data={visibleRows}
+          page={safePage}
+          pageSize={SEQUENCE_PAGE_SIZE}
+          total={total}
+          onPageChange={setPage}
+          emptyMessage="No signals yet."
+          getRowId={(row) => row.id}
+        />
+      </div>
     </div>
   );
 }

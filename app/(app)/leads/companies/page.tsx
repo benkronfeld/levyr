@@ -84,7 +84,7 @@ export default async function CompaniesPage({
     <>
       <CanonicalListUrl listId={selectedList.id} />
       <CompaniesWorkspace
-        key={`${selectedList.id}:${q}:${data.page}:${data.page_size}`}
+        key={selectedList.id}
         tree={tree}
         selectedList={selectedList}
         data={{

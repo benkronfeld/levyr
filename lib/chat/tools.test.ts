@@ -91,6 +91,7 @@ describe("chat tools", () => {
       timeZone: "America/New_York",
       rows: Array.from({ length: 60 }, (_, index) => ({
         id: `${index}`,
+        enrollmentId: `e${index}`,
         leadName: "Jane Doe",
         email: "jane@acme.com",
         sequenceId: "s",

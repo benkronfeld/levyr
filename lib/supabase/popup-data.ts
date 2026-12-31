@@ -91,6 +91,7 @@ async function build(
       })
       .sort((a, b) => a.name.localeCompare(b.name));
   const base = (ids: readonly string[], bio: BioRecord | undefined) => ({
+    list_ids: sorted(ids).map((list) => list.id),
     list_names: sorted(ids).map((list) => list.name),
     bio_sources: httpSources(bio?.bio_sources),
     bio_generated_at: bio?.bio_generated_at ?? null,

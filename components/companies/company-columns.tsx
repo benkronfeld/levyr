@@ -88,14 +88,18 @@ export const companyColumns: ColumnDef<CompanyRow, unknown>[] = [
           onSave={(value) => actions.onSaveField(row.original.id, "name", value)}
           validate={(value) => validateField("name", value)}
           maxLength={200}
-          displayClassName="font-medium text-foreground"
+          card
+          displayClassName="truncate font-medium"
           onActivate={
             actions.onOpenCompany === undefined
               ? undefined
               : () => actions.onOpenCompany?.(row.original)
           }
           leading={
-            <CompanyAvatar company={row.original} />
+            <CompanyAvatar
+              company={row.original}
+              className="rounded-md [&_img]:rounded-md"
+            />
           }
         />
       );

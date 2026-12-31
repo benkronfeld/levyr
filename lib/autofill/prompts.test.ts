@@ -366,6 +366,24 @@ describe("groundWebsite", () => {
       }),
     ).toBeNull();
   });
+
+  it("requires only the city of a known location", () => {
+    const results: TavilyResult[] = [
+      {
+        title: "Sway - Events in London",
+        url: "https://trysway.co",
+        content: "Sway is based in London, UK.",
+        score: 0.8,
+      },
+    ];
+    const ground = (location: string) =>
+      groundWebsite("https://trysway.co", results, "Sway", {
+        locations: [location],
+      });
+
+    expect(ground("London, United Kingdom")).toBe("https://trysway.co/");
+    expect(ground("Toronto, Canada")).toBeNull();
+  });
 });
 
 describe("groundLocation and groundSize", () => {
@@ -478,7 +496,7 @@ describe("prompts", () => {
     );
     expect(LEAD_AUTOFILL_INSTRUCTIONS).toContain("company_domain");
     expect(LEAD_AUTOFILL_INSTRUCTIONS).toContain("linkedin.com/in/");
-    expect(LEAD_AUTOFILL_INSTRUCTIONS).toContain("City, State");
+    expect(LEAD_AUTOFILL_INSTRUCTIONS).toContain("outside the United States, the country");
     expect(COMPANY_AUTOFILL_INSTRUCTIONS).toContain(
       "employee-count band",
     );

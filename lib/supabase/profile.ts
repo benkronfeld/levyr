@@ -431,6 +431,7 @@ export async function getPersonProfile(
   ]);
 
   return {
+    list_ids: lists.map((list) => list.id),
     list_names: lists.map((list) => list.name),
     first_list_id: lists[0]?.id ?? null,
     bio_sources: httpSources(lead.bio_sources),
@@ -498,6 +499,7 @@ export async function getCompanyProfile(
 
   return {
     contacts,
+    list_ids: lists.map((list) => list.id),
     list_names: lists.map((list) => list.name),
     bio_sources: httpSources(company.bio_sources),
     bio_generated_at: company.bio_generated_at,
@@ -516,6 +518,7 @@ export async function getUnsavedCompanyProfile(
 
   return {
     contacts,
+    list_ids: [],
     list_names: [],
     bio_sources: [],
     bio_generated_at: null,

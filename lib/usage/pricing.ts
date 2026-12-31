@@ -71,6 +71,9 @@ export function usageCostUsd(entry: UsageEntry, at: Date): number {
       // The response states what it charged.
       cost = entry.costUsd !== undefined && entry.costUsd > 0 ? entry.costUsd : 0;
       break;
+    case "claude_mcp":
+    case "chatgpt_mcp":
+    case "chatgpt_plan":
     case "generect":
     case "hunter":
       cost = 0;

@@ -6,6 +6,8 @@ import { ChevronRightIcon } from "lucide-react";
 
 import { ContactAvatar } from "@/components/common/contact-avatar";
 import { EmailBody } from "@/components/common/email-body";
+import { QueueStatusBadge } from "@/components/sequences/queue-status-badge";
+import { stepLabel } from "@/components/sequences/wizard/wizard-utils";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
 import type {
   EngagementMessage,
@@ -16,19 +18,21 @@ import {
   formatMessageDate,
   formatRelativeTime,
 } from "@/lib/format/relative-time";
+import type { QueueRow } from "@/lib/sequences/queue-types";
 import { cn } from "@/lib/utils";
 
-const REPLIED_BADGE = "bg-emerald-200 text-black";
-const OPENED_BADGE = "bg-brand-soft text-black";
-const NONE_BADGE = "bg-muted text-foreground";
+// Every status is outlined, never filled.
+const REPLIED_BADGE = "border-emerald-400/60 text-emerald-300";
+const OPENED_BADGE = "border-foreground/60 text-foreground";
+const NONE_BADGE = "border-border text-muted-foreground";
 
 const MESSAGE_BADGE: Record<EngagementMessageStatus, string> = {
-  scheduled: "bg-amber-200 text-black",
-  sending: "bg-brand text-black",
-  sent: "bg-emerald-200 text-black",
-  failed: "bg-muted text-foreground",
-  cancelled: "bg-muted text-foreground",
-  upcoming: "bg-muted text-foreground",
+  scheduled: "border-amber-400/60 text-amber-300",
+  sending: "border-foreground/60 text-foreground",
+  sent: "border-emerald-400/60 text-emerald-300",
+  failed: "border-border text-muted-foreground",
+  cancelled: "border-border text-muted-foreground",
+  upcoming: "border-border text-muted-foreground",
 };
 
 const MESSAGE_LABEL: Record<EngagementMessageStatus, string> = {
@@ -42,9 +46,15 @@ const MESSAGE_LABEL: Record<EngagementMessageStatus, string> = {
 
 const GENERIC_ERROR = "Could not load messages. Try again.";
 
+/** Row text: gray until its contact is hovered, focused or open. */
+const ROW_TEXT =
+  "text-muted-foreground transition-colors group-hover:text-foreground group-focus-visible:text-foreground group-aria-expanded:text-foreground";
+
 interface SequenceEngagementProps {
   sequenceId: string;
   contacts: SequenceContactRow[];
+  /** This signal's unsent messages, soonest first and failed last. */
+  queue: QueueRow[];
   /** Server `Date.now()` so relative times hydrate identically. */
   referenceNow: number;
   /** The owner's timezone from Settings > Defaults. */
@@ -79,6 +89,38 @@ function messageDate(message: EngagementMessage, timeZone: string): string {
   return "";
 }
 
+/** The contact's next unsent email: its queue state over its step and time. */
+function NextEmail({
+  row,
+  timeZone,
+}: {
+  row: QueueRow;
+  timeZone: string;
+}) {
+  // Only a stuck email needs its reason spelled out.
+  const stuck =
+    row.state === "held" || row.state === "blocked" || row.state === "failed";
+
+  return (
+    <>
+      <span className="flex h-5 items-center">
+        <QueueStatusBadge state={row.state} />
+      </span>
+      <span className={cn("h-4 max-w-full truncate text-xs", ROW_TEXT)}>
+        {stepLabel(row.stepPosition)} · {formatMessageDate(row.dueAt, timeZone)}
+      </span>
+      {stuck ? (
+        <span
+          title={row.reason}
+          className={cn("max-w-full truncate text-xs", ROW_TEXT)}
+        >
+          {row.reason}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
 function LastActivity({
   value,
   referenceNow,
@@ -88,19 +130,76 @@ function LastActivity({
   referenceNow: number;
   timeZone: string;
 }) {
-  if (value === null) {
-    // Keep the column so badges line up, but show nothing: a dash here reads
-    // as a stray line beside the expansion chevron.
-    return <span aria-hidden="true" className="hidden w-20 shrink-0 sm:block" />;
-  }
+  if (value === null) return null;
 
   return (
     <span
       title={formatMessageDate(value, timeZone)}
-      className="hidden w-20 shrink-0 text-right text-xs text-muted-foreground sm:block"
+      className={cn("h-4 text-xs", ROW_TEXT)}
     >
       {formatRelativeTime(value, referenceNow, timeZone)}
     </span>
+  );
+}
+
+/** One contact's outbound emails, drawn as the Inbox draws a thread. */
+function MessageThread({
+  messages,
+  to,
+  timeZone,
+}: {
+  messages: EngagementMessage[];
+  to: string;
+  timeZone: string;
+}) {
+  const subjectOf = (message: EngagementMessage) =>
+    message.subject.trim() === "" ? "(no subject)" : message.subject;
+  const subject = subjectOf(messages[0]);
+
+  return (
+    <section>
+      <header>
+        <h3 className="text-base font-medium text-foreground">{subject}</h3>
+        <p className="mt-0.5 text-xs text-muted-foreground">to {to}</p>
+      </header>
+
+      <ol className="mt-3 divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+        {messages.map((message) => (
+          <li key={message.id} className="flex gap-3 px-2 pt-2 pb-[5px]">
+            <ContactAvatar name="You" seed="you" kind="person" />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="flex min-w-0 items-center gap-2">
+                  <span className="text-sm font-medium text-foreground">
+                    You
+                  </span>
+                  <span
+                    className={cn(
+                      "rounded-sm border px-2 text-xs/[18px] font-medium whitespace-nowrap",
+                      MESSAGE_BADGE[message.status],
+                    )}
+                  >
+                    {MESSAGE_LABEL[message.status]}
+                  </span>
+                </p>
+                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                  {messageDate(message, timeZone)}
+                </span>
+              </div>
+              <p className="mb-2 truncate text-xs text-muted-foreground">
+                to {to} · {message.label}
+              </p>
+              {subjectOf(message) !== subject ? (
+                <p className="mb-2 text-sm font-medium text-foreground">
+                  {subjectOf(message)}
+                </p>
+              ) : null}
+              <EmailBody html={message.html} text={message.text} />
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -109,10 +208,12 @@ function LastActivity({
  * never engaged. Clicking a contact opens that contact's outbound messages —
  * the opener and any follow-ups, with their subject and body — so the next
  * scheduled email can be checked before it sends. Replies stay in the Inbox.
+ * A contact with an email still to go also shows its place in the queue.
  */
 export function SequenceEngagement({
   sequenceId,
   contacts,
+  queue,
   referenceNow,
   timeZone,
 }: SequenceEngagementProps) {
@@ -179,13 +280,32 @@ export function SequenceEngagement({
     }
   }
 
+  // The queue is soonest first, so the first row seen is the next email.
+  const nextByEnrollment = new Map<string, QueueRow>();
+  for (const row of queue) {
+    if (!nextByEnrollment.has(row.enrollmentId)) {
+      nextByEnrollment.set(row.enrollmentId, row);
+    }
+  }
+  const nothingWaiting =
+    queue.length === 0 ? (
+      <p className="mt-3 text-sm text-muted-foreground">
+        Nothing waiting to send.
+      </p>
+    ) : null;
+
   if (contacts.length === 0) {
     return (
-      <p className="mt-3 text-sm text-muted-foreground">No contacts in this signal.</p>
+      <>
+        {nothingWaiting}
+        <p className="mt-3 text-sm text-muted-foreground">No contacts in this signal.</p>
+      </>
     );
   }
 
   return (
+    <>
+    {nothingWaiting}
     <ul className="mt-3 divide-y divide-border">
       {contacts.map((row) => {
         const name = row.name ?? row.email;
@@ -195,6 +315,7 @@ export function SequenceEngagement({
         const error = errorByEnrollment.get(row.enrollmentId) ?? null;
         const loading = loadingId === row.enrollmentId;
         const panelId = `engagement-messages-${row.enrollmentId}`;
+        const next = nextByEnrollment.get(row.enrollmentId);
 
         return (
           <li key={row.enrollmentId}>
@@ -203,47 +324,58 @@ export function SequenceEngagement({
               onClick={() => toggle(row.enrollmentId)}
               aria-expanded={open}
               aria-controls={panelId}
-              className="flex w-full items-center gap-3 rounded-md px-1 py-2 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+              // Fixed columns, so badges and dates line up down the list.
+              className="group grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 py-2 text-left outline-none md:grid-cols-[auto_18rem_minmax(0,1fr)_auto]"
             >
               <ContactAvatar
                 name={name}
                 seed={row.enrollmentId}
                 kind="person"
               />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium text-foreground">
-                  {name}
+              <span className="flex min-w-0 flex-col items-start gap-0.5">
+                <span className="flex h-5 max-w-full items-center gap-1">
+                  <span className={cn("truncate text-sm font-medium", ROW_TEXT)}>
+                    {name}
+                  </span>
+                  <ChevronRightIcon
+                    aria-hidden="true"
+                    className={cn(
+                      "size-4 shrink-0 text-muted-foreground/80 transition-transform",
+                      open && "rotate-90",
+                    )}
+                  />
                 </span>
                 {showEmail ? (
-                  <span className="block truncate text-xs text-muted-foreground">
+                  <span className={cn("h-4 max-w-full truncate text-xs", ROW_TEXT)}>
                     {row.email}
                   </span>
                 ) : null}
               </span>
 
-              <span
-                title={proxyHint(row)}
-                className={cn(
-                  "shrink-0 rounded-sm px-2 py-0.5 text-xs font-medium whitespace-nowrap",
-                  statusBadgeClass(row),
-                )}
-              >
-                {statusLabel(row)}
+              <span className="col-start-3 row-start-1 flex flex-col items-end gap-0.5 md:col-start-4">
+                <span className="flex h-5 items-center">
+                  <span
+                    title={proxyHint(row)}
+                    className={cn(
+                      "rounded-sm border px-2 text-xs/[18px] font-medium whitespace-nowrap",
+                      statusBadgeClass(row),
+                    )}
+                  >
+                    {statusLabel(row)}
+                  </span>
+                </span>
+                <LastActivity
+                  value={row.lastActivityAt}
+                  referenceNow={referenceNow}
+                  timeZone={timeZone}
+                />
               </span>
 
-              <LastActivity
-                value={row.lastActivityAt}
-                referenceNow={referenceNow}
-                timeZone={timeZone}
-              />
-
-              <ChevronRightIcon
-                aria-hidden="true"
-                className={cn(
-                  "size-4 shrink-0 text-muted-foreground/80 transition-transform",
-                  open && "rotate-90",
-                )}
-              />
+              {next ? (
+                <span className="col-start-2 flex min-w-0 flex-col items-start gap-0.5 md:col-start-3 md:row-start-1">
+                  <NextEmail row={next} timeZone={timeZone} />
+                </span>
+              ) : null}
             </button>
 
             {open ? (
@@ -272,45 +404,11 @@ export function SequenceEngagement({
                     No messages yet.
                   </p>
                 ) : (
-                  // Full emails, laid out like the Inbox thread: one card per
-                  // step with its label, status, date, subject, and body.
-                  <ol className="flex flex-col gap-2">
-                    {messages.map((message) => (
-                      <li
-                        key={message.id}
-                        className="rounded-lg border border-border bg-card px-4 py-4"
-                      >
-                        <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                          <span className="flex min-w-0 items-center gap-2">
-                            <span className="text-sm font-medium text-foreground">
-                              {message.label}
-                            </span>
-                            <span
-                              className={cn(
-                                "rounded-sm px-2 py-0.5 text-xs font-medium whitespace-nowrap",
-                                MESSAGE_BADGE[message.status],
-                              )}
-                            >
-                              {MESSAGE_LABEL[message.status]}
-                            </span>
-                          </span>
-                          {messageDate(message, timeZone) !== "" ? (
-                            <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                              {messageDate(message, timeZone)}
-                            </span>
-                          ) : null}
-                        </div>
-
-                        <p className="mb-2 text-sm font-medium text-foreground">
-                          {message.subject.trim() === ""
-                            ? "(no subject)"
-                            : message.subject}
-                        </p>
-
-                        <EmailBody html={message.html} text={message.text} />
-                      </li>
-                    ))}
-                  </ol>
+                  <MessageThread
+                    messages={messages}
+                    to={row.email}
+                    timeZone={timeZone}
+                  />
                 )}
               </div>
             ) : null}
@@ -318,5 +416,6 @@ export function SequenceEngagement({
         );
       })}
     </ul>
+    </>
   );
 }

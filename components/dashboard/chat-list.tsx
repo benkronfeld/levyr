@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { PlusIcon } from "lucide-react";
 
 import { ChatMenu } from "@/components/dashboard/chat-menu";
@@ -31,18 +32,40 @@ export function ChatList({
   onRename,
   onDelete,
 }: ChatListProps) {
+  // Each click remounts the plus and the label, which replays their animation.
+  const [starts, setStarts] = useState(0);
+
   return (
-    <div className="space-y-2">
+    // Lined up with the nav rail: New chat beside the first icon, then one chat
+    // beside each icon below, at the rail's spacing.
+    <div className="space-y-1">
       <Button
         type="button"
         variant="outline"
         size="sm"
-        className="w-full justify-start border-transparent px-0 has-[>svg]:px-0 md:h-10"
+        // Never lights up: it moves instead.
+        className="group/new w-full justify-start border-transparent px-0 hover:bg-card has-[>svg]:px-0 md:h-10"
         disabled={disabled}
-        onClick={onNew}
+        onClick={() => {
+          setStarts((count) => count + 1);
+          onNew();
+        }}
       >
-        <PlusIcon aria-hidden="true" />
-        New chat
+        {/* Hover turns the plus a quarter and eases the label away from it.
+            Pulls the plus itself, not its empty box, to the names' left edge. */}
+        <span className="-ml-[3px] flex motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover/new:rotate-90">
+          <PlusIcon
+            key={starts}
+            aria-hidden="true"
+            className={cn("size-4", starts > 0 && "new-chat-pop")}
+          />
+        </span>
+        {/* A click eases the label away and glides up a fresh one. */}
+        <span className="flex motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover/new:translate-x-0.5">
+          <span key={starts} className={cn(starts > 0 && "new-chat-roll")}>
+            New chat
+          </span>
+        </span>
       </Button>
 
       {error !== null ? (
@@ -70,7 +93,7 @@ export function ChatList({
                 title={chat.title}
                 disabled={disabled}
                 onClick={() => onSelect(chat.id)}
-                className="min-w-0 flex-1 truncate rounded-md py-2 pr-1 text-left text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:pr-0 md:group-focus-within:pr-7 md:group-hover:pr-7"
+                className="min-w-0 flex-1 truncate rounded-md py-2.5 pr-1 text-left text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:pr-0 md:group-focus-within:pr-7 md:group-hover:pr-7"
               >
                 {chat.title}
               </button>

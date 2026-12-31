@@ -1,6 +1,6 @@
 import "server-only";
 
-import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
+import { generateJson, isAiConfigured } from "@/lib/ai/engine";
 import {
   buildLeadAutofillPrompt,
   cleanAutoText,
@@ -64,7 +64,7 @@ export async function findLinkedInProfileLocation(
   if (page === null) return null;
 
   const snippetLocation = extractLeadFromSnippet(page).location;
-  if (!isDeepseekConfigured()) return snippetLocation;
+  if (!isAiConfigured()) return snippetLocation;
 
   try {
     const extracted = await generateJson({
@@ -90,7 +90,7 @@ export async function findWebLocation(input: {
   email: string | null;
 }): Promise<string | null> {
   if (input.fullName === null || input.fullName.trim() === "") return null;
-  if (!isTavilyConfigured() || !isDeepseekConfigured()) return null;
+  if (!isTavilyConfigured() || !isAiConfigured()) return null;
 
   try {
     const response = await searchTavily({

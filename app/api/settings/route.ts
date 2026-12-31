@@ -2,6 +2,7 @@ import { apiOwnerGate } from "@/lib/api/owner";
 import { apiError, fieldErrors, json, parseJson } from "@/lib/api/responses";
 import { settingsUpdateSchema } from "@/lib/settings/schema";
 import { getSettings, updateSettings } from "@/lib/supabase/settings";
+import { setWondevBudget } from "@/lib/supabase/wondev-budget";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -55,6 +56,13 @@ export async function PATCH(request: Request): Promise<Response> {
 
   try {
     const current = await getSettings();
+    // The budget is saved apart from the other settings (see wondev-budget.ts).
+    const { wondev_monthly_budget_usd: budget, ...patch } = parsed.data;
+    if (budget !== undefined && Object.keys(patch).length === 0) {
+      await setWondevBudget(budget);
+      return json({ settings: current });
+    }
+
     const merged = settingsUpdateSchema.safeParse({
       default_daily_cap: parsed.data.default_daily_cap ?? current.default_daily_cap,
       timezone: parsed.data.timezone ?? current.timezone,
@@ -74,7 +82,9 @@ export async function PATCH(request: Request): Promise<Response> {
       });
     }
 
-    const settings = await updateSettings(parsed.data);
+    // Budget first, so a failed budget write leaves nothing half saved.
+    if (budget !== undefined) await setWondevBudget(budget);
+    const settings = await updateSettings(patch);
     return json({ settings });
   } catch (error) {
     logFailure("PATCH /api/settings", error);

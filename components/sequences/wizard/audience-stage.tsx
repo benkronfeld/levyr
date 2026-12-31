@@ -1,7 +1,7 @@
 "use client";
 
 import { LoadingWord } from "@/components/common/loading-word";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Loader2Icon } from "lucide-react";
 
@@ -17,7 +17,7 @@ import type {
 } from "@/lib/sequences/types";
 
 import { audienceColumns } from "./audience-columns";
-import { AudienceListPicker } from "./audience-list-picker";
+import { AudienceLists } from "./audience-lists";
 import { AUDIENCE_BUCKET_LABEL, isSelectableBucket } from "./wizard-utils";
 
 export interface AudienceStageErrors {
@@ -53,8 +53,8 @@ function matchesQuery(entry: AudienceEntry, query: string): boolean {
 }
 
 /**
- * Stage 1: a list picker popup and the familiar People table for selecting
- * exactly who the sequence emails. The sequence name is edited in the wizard
+ * Stage 1: the Network page in miniature, its lists beside its Contacts table,
+ * for selecting exactly who the sequence emails. The sequence name is edited in the wizard
  * header. Selection starts empty and is kept when the user switches lists, so
  * the audience can span several lists.
  */
@@ -77,14 +77,20 @@ export function AudienceStage({
     listId: string | null;
     page: number;
   }>({ listId: activeListId, page: 1 });
-  const [pickerOpen, setPickerOpen] = useState(false);
-
 
   const lists = useMemo(() => flattenLists(listTree), [listTree]);
   const activeList =
     lists.find((list) => list.id === activeListId) ?? null;
   const activeFolder =
     activeList === null ? null : folderNameForList(listTree, activeList);
+
+  // A list is open from the start, as on the Network page.
+  const firstListId = lists[0]?.id;
+  useEffect(() => {
+    if (activeList === null && firstListId !== undefined) {
+      onChooseList(firstListId);
+    }
+  }, [activeList, firstListId, onChooseList]);
 
   const filtered = useMemo(
     () =>
@@ -132,43 +138,43 @@ export function AudienceStage({
 
   return (
     <div className="flex flex-col gap-4">
-      <section
-        aria-labelledby="audience-leads-heading"
-        className="py-1"
-        aria-busy={classificationLoading}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <div className="min-w-0">
+      {/* Zoomed out a little, so more of it fits. */}
+      <div className="flex flex-col overflow-hidden rounded-lg border border-border [zoom:0.9] md:min-h-[32rem] md:flex-row">
+        <aside
+          aria-label="Lists"
+          className="shrink-0 border-b border-border bg-card px-3.5 py-4 md:w-[12.75rem] md:border-r md:border-b-0"
+        >
+          <AudienceLists
+            tree={listTree}
+            selectedListId={activeListId}
+            onSelect={onChooseList}
+          />
+        </aside>
+        <section
+          aria-labelledby="audience-leads-heading"
+          className="min-w-0 flex-1 p-4"
+          aria-busy={classificationLoading}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <h2
               id="audience-leads-heading"
-              className="text-sm font-medium text-foreground"
+              className="min-w-0 truncate text-lg font-medium tracking-tight text-foreground"
             >
-              Audience
+              {activeList === null ? (
+                "Contacts"
+              ) : (
+                <>
+                  {activeFolder === null ? null : (
+                    <span className="text-muted-foreground">{`${activeFolder} / `}</span>
+                  )}
+                  {activeList.name}
+                </>
+              )}
             </h2>
-            {activeList !== null ? (
-              <p className="text-xs text-muted-foreground">
-                {`${activeFolder === null ? "" : `${activeFolder} / `}${
-                  activeList.name
-                }, ${activeList.member_count ?? 0} ${
-                  (activeList.member_count ?? 0) === 1 ? "member" : "members"
-                }`}
-              </p>
-            ) : null}
-          </div>
-          <div className="flex shrink-0 items-center gap-3">
             <span className="text-sm text-foreground/90 tabular-nums">
               {selectedLeadIds.size} selected
             </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setPickerOpen(true)}
-            >
-              {activeList === null ? "Choose list" : "Change list"}
-            </Button>
           </div>
-        </div>
 
         {activeListId === null ? (
           lists.length === 0 ? (
@@ -228,7 +234,8 @@ export function AudienceStage({
               ) : null}
             </div>
 
-            <div className="mt-3">
+            {/* Plain rows: no column rules and no header fill. */}
+            <div className="mt-3 [&_td]:border-x-0 [&_th]:border-x-0 [&_th]:bg-transparent [&_thead]:bg-transparent">
               <DataTable
                 columns={columns}
                 data={pageRows}
@@ -252,6 +259,7 @@ export function AudienceStage({
           <p className="mt-3 text-xs text-destructive">{errors.audience}</p>
         ) : null}
       </section>
+      </div>
 
       {errors.form !== undefined ? (
         <div
@@ -262,13 +270,6 @@ export function AudienceStage({
         </div>
       ) : null}
 
-      <AudienceListPicker
-        open={pickerOpen}
-        onOpenChange={setPickerOpen}
-        listTree={listTree}
-        activeListId={activeListId}
-        onChoose={onChooseList}
-      />
     </div>
   );
 }

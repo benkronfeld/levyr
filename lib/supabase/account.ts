@@ -10,7 +10,7 @@ import {
 } from "@/lib/account/types";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
-const PROFILE_COLUMNS =
+export const PROFILE_COLUMNS =
   "full_name,photo,linkedin_url,instagram_url,github_url,website_url";
 const DOCUMENT_COLUMNS = "id,file_name,content_type,size_bytes,created_at";
 

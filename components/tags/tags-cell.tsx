@@ -343,7 +343,7 @@ export function TagsCell({
         <button
           type="button"
           aria-label={`Edit tags for ${entityLabel}`}
-          className="flex min-h-7 w-full max-w-[16rem] flex-wrap items-center gap-1 rounded px-1 py-0.5 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:outline-none"
+          className="flex min-h-7 w-max min-w-full flex-nowrap items-center gap-1 rounded px-1 py-0.5 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:outline-none"
         >
           {applied.length === 0 ? (
             <span className="text-muted-foreground">—</span>
@@ -393,7 +393,7 @@ export function TagsCell({
                       onClick={() => {
                         void handleRemove(tag);
                       }}
-                      className="rounded-full p-0.5 opacity-60 hover:bg-card/10 hover:opacity-100 disabled:opacity-50"
+                      className="rounded-full p-0.5 opacity-60 outline-none hover:bg-card/10 hover:opacity-100 focus-visible:opacity-100 disabled:opacity-50"
                     >
                       <XIcon aria-hidden="true" className="size-3" />
                     </button>

@@ -5,7 +5,7 @@ import { remainingMs } from "@/lib/finder/deadline";
 import { after } from "next/server";
 import { z } from "zod";
 
-import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
+import { generateJson, isAiConfigured } from "@/lib/ai/engine";
 import { generateCompanyBio } from "@/lib/bio/service";
 import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
 import { trimResults } from "@/lib/providers/tavily-format";
@@ -200,7 +200,7 @@ async function proposedWebsite(
 export async function searchWebsite(
   company: NamedCompany,
 ): Promise<{ website: string | null; reason: string }> {
-  if (!isTavilyConfigured() || !isDeepseekConfigured()) {
+  if (!isTavilyConfigured() || !isAiConfigured()) {
     return { website: null, reason: SEARCH_UNAVAILABLE };
   }
 

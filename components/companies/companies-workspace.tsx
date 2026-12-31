@@ -9,9 +9,7 @@ import {
   ListChecksIcon,
   PencilIcon,
   PlusIcon,
-  SearchIcon,
   SparklesIcon,
-  Trash2Icon,
 } from "lucide-react";
 
 import { SidebarSlot } from "@/components/app-shell/sidebar-slot";
@@ -20,17 +18,19 @@ import {
   type CompanyFieldSave,
   type CompanyInlineField,
 } from "@/components/companies/company-columns";
-import { CompanyDialog } from "@/components/companies/company-dialog";
-import { FindCompanyDialog } from "@/components/companies/find-company-dialog";
 import { CsvImportDialog } from "@/components/import/csv-import-dialog";
-import { ManualAddDialog } from "@/components/common/manual-add-dialog";
-import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import { AddPanel } from "@/components/common/add-panel";
+import { EditPanel } from "@/components/common/edit-panel";
 import { CompanyPopup } from "@/components/companies/company-popup";
-import { DataTable } from "@/components/common/data-table";
+import {
+  DataTable,
+  DeleteAction,
+  HeaderAction,
+} from "@/components/common/data-table";
 import { EmptyState } from "@/components/common/empty-state";
 import { SearchInput } from "@/components/common/search-input";
-import { SelectionToolbar } from "@/components/common/selection-toolbar";
 import { useAutofill } from "@/components/common/use-autofill";
+import { TOP_ROW } from "@/components/common/top-row";
 import { ListBreadcrumb } from "@/components/lists/list-breadcrumb";
 import { ListMembershipDialog } from "@/components/lists/list-membership-dialog";
 import { ListPanel } from "@/components/lists/list-panel";
@@ -41,6 +41,7 @@ import { mergeRowOrder } from "@/lib/lists/member-order-schema";
 import { moveIdAfter, moveIdBefore } from "@/lib/lists/reorder";
 import { folderForList } from "@/lib/lists/tree";
 import type { AudienceList, ListTree } from "@/lib/lists/types";
+import { slideOut } from "@/lib/slide-out";
 
 interface CompaniesWorkspaceProps {
   tree: ListTree;
@@ -89,23 +90,34 @@ export function CompaniesWorkspace({
   const clearAutofillRow = autofill.clearRow;
   const [isPending, startTransition] = useTransition();
   const [editCompany, setEditCompany] = useState<CompanyRow | null>(null);
-  const [manualOpen, setManualOpen] = useState(false);
-  const [findOpen, setFindOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const [profileCompany, setProfileCompany] = useState<CompanyRow | null>(null);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
   const [csvOpen, setCsvOpen] = useState(false);
   const [membershipOpen, setMembershipOpen] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletePending, setDeletePending] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [order, setOrder] = useState<string[] | null>(null);
   const [reorderPending, setReorderPending] = useState(false);
   const [reorderError, setReorderError] = useState<string | null>(null);
 
+  // The workspace is keyed by list only, so the search box keeps focus while
+  // results load. What belongs to the rows on screen is dropped here instead
+  // when the search or page changes. Autofill carries over.
+  const [shown, setShown] = useState({ q, page: data.page });
+  if (shown.q !== q || shown.page !== data.page) {
+    setShown({ q, page: data.page });
+    setSelectedIds(new Set());
+    setOrder(null);
+    setReorderError(null);
+    setDeleteError(null);
+    setMembershipOpen(false);
+  }
+
   // The row order shown after an optimistic drop. It is cleared on failure and
-  // whenever the workspace remounts for a different list, search, or page.
+  // whenever the list, search, or page changes.
   const orderedCompanies = useMemo(() => {
     const byId = new Map(data.companies.map((company) => [company.id, company]));
     return mergeRowOrder([...byId.keys()], order)
@@ -128,6 +140,7 @@ export function CompaniesWorkspace({
 
   /** Keeps only rows that are on this page, so stale ids never count. */
   function handleSelectionChange(next: Set<string>) {
+    setDeleteError(null);
     const visible = new Set(data.companies.map((company) => company.id));
     setSelectedIds(new Set([...next].filter((id) => visible.has(id))));
   }
@@ -212,6 +225,13 @@ export function CompaniesWorkspace({
   async function handleBulkDelete() {
     setDeletePending(true);
     setDeleteError(null);
+    // The rows leave as the delete is asked for, and return if it fails.
+    const ids = selectedCompanies.map((company) => company.id);
+    const restore = await slideOut(ids);
+    const fail = (message: string) => {
+      restore();
+      setDeleteError(message);
+    };
 
     try {
       const response = await fetch("/api/companies/bulk", {
@@ -222,12 +242,12 @@ export function CompaniesWorkspace({
         },
         body: JSON.stringify({
           action: "delete",
-          ids: selectedCompanies.map((company) => company.id),
+          ids,
         }),
       });
 
       if (!response.ok) {
-        setDeleteError(await friendlyApiErrorResponse(response));
+        fail(await friendlyApiErrorResponse(response));
         return;
       }
 
@@ -235,16 +255,15 @@ export function CompaniesWorkspace({
       router.refresh();
 
       if (result.failed > 0) {
-        setDeleteError(
+        fail(
           `${result.deleted} deleted. ${result.failed} could not be deleted. Try again.`,
         );
         return;
       }
 
-      setDeleteOpen(false);
       clearSelection();
     } catch {
-      setDeleteError(GENERIC_ERROR);
+      fail(GENERIC_ERROR);
     } finally {
       setDeletePending(false);
     }
@@ -332,7 +351,7 @@ export function CompaniesWorkspace({
       </SidebarSlot>
 
       <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 min-h-[3.0625rem] border-b border-border pb-3">
+        <div className={TOP_ROW}>
           <h1 className="flex min-w-0 items-baseline gap-2 text-lg font-medium tracking-tight text-foreground">
             <ListBreadcrumb
               defaultLabel="Companies"
@@ -353,90 +372,28 @@ export function CompaniesWorkspace({
                 />
               </div>
             )}
-            <div className="equal-row shrink-0 gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setFindOpen(true)}
-                disabled={selectedList === null}
-                className="h-9 shrink-0"
-              >
-                <SearchIcon aria-hidden="true" />
-                Find company
-              </Button>
-              <Button
-                type="button"
-                variant="brand"
-                onClick={() => setManualOpen(true)}
-                disabled={selectedList === null}
-                className="h-9 shrink-0"
-              >
-                <PlusIcon aria-hidden="true" />
-                Add company
-              </Button>
-            </div>
+            <Button
+              type="button"
+              variant="brand"
+              onClick={() => setAddOpen(true)}
+              disabled={selectedList === null}
+              className="h-[34px] shrink-0"
+            >
+              <PlusIcon aria-hidden="true" className="-ml-[2.5px]" />
+              Add company
+            </Button>
           </div>
         </div>
-
-        <SelectionToolbar
-          open={selectedCompanies.length > 0}
-          count={selectedCompanies.length}
-        >
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={singleSelected === null}
-              onClick={() => {
-                if (singleSelected !== null) {
-                  setEditCompany(singleSelected);
-                }
-              }}
-            >
-              <PencilIcon aria-hidden="true" />
-              Edit
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="text-destructive hover:text-red-300 focus-visible:text-red-300"
-              onClick={() => {
-                setDeleteError(null);
-                setDeleteOpen(true);
-              }}
-            >
-              <Trash2Icon aria-hidden="true" />
-              Delete
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setMembershipOpen(true)}
-            >
-              <ListChecksIcon aria-hidden="true" />
-              Lists
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={autofill.running}
-              onClick={() => {
-                void autofill.run(
-                  selectedCompanies.map((company) => company.id),
-                );
-              }}
-            >
-              <SparklesIcon aria-hidden="true" />
-              {autofill.running ? <LoadingWord /> : "Autofill"}
-            </Button>
-        </SelectionToolbar>
 
         {autofill.error !== null ? (
           <p role="alert" className="text-sm text-destructive">
             {autofill.error}
+          </p>
+        ) : null}
+
+        {deleteError !== null ? (
+          <p role="alert" className="text-sm text-destructive">
+            {deleteError}
           </p>
         ) : null}
 
@@ -472,6 +429,51 @@ export function CompaniesWorkspace({
                 ? "No companies match your search."
                 : "No companies in this list yet."
             }
+            headerActions={{
+              name: (
+                <HeaderAction
+                  disabled={singleSelected === null}
+                  onClick={() => {
+                    if (singleSelected !== null) {
+                      setEditCompany(singleSelected);
+                    }
+                  }}
+                >
+                  <PencilIcon aria-hidden="true" />
+                  Edit
+                </HeaderAction>
+              ),
+              location: (
+                <HeaderAction
+                  disabled={singleSelected === null}
+                  onClick={() => setMembershipOpen(true)}
+                >
+                  <ListChecksIcon aria-hidden="true" />
+                  Lists
+                </HeaderAction>
+              ),
+              industry: (
+                <HeaderAction
+                  disabled={autofill.running}
+                  onClick={() => {
+                    void autofill.run(
+                      selectedCompanies.map((company) => company.id),
+                    );
+                  }}
+                >
+                  <SparklesIcon aria-hidden="true" />
+                  {autofill.running ? <LoadingWord /> : "Autofill"}
+                </HeaderAction>
+              ),
+              website: (
+                <DeleteAction
+                // A changed selection must be confirmed afresh.
+                key={[...selectedIds].join()}
+                disabled={deletePending}
+                onConfirm={() => void handleBulkDelete()}
+              />
+              ),
+            }}
             getRowId={(company) => company.id}
             selection={{
               selected: selectedIds,
@@ -491,38 +493,24 @@ export function CompaniesWorkspace({
             key={profileCompany.id}
             company={profileCompany}
             onClose={() => setProfileCompany(null)}
-            onEdit={() => {
-              const company = profileCompany;
-              setProfileCompany(null);
-              setEditCompany(company);
-            }}
           />
         ) : null}
 
-        <FindCompanyDialog
-          open={findOpen}
-          onOpenChange={setFindOpen}
-          listId={selectedList?.id ?? ""}
-          onAdded={() => router.refresh()}
-        />
-
-        <ManualAddDialog
+        <AddPanel
           kind="companies"
-          open={manualOpen}
-          onOpenChange={setManualOpen}
+          open={addOpen}
+          onOpenChange={setAddOpen}
           listId={selectedList?.id ?? ""}
           onAdded={() => router.refresh()}
           onImportCsv={() => setCsvOpen(true)}
         />
 
         {editCompany !== null ? (
-          <CompanyDialog
+          <EditPanel
             key={editCompany.id}
-            open
-            onOpenChange={(open) => {
-              if (!open) setEditCompany(null);
-            }}
-            company={editCompany}
+            kind="companies"
+            record={editCompany}
+            onClose={() => setEditCompany(null)}
             onSaved={handleSaved}
           />
         ) : null}
@@ -535,26 +523,6 @@ export function CompaniesWorkspace({
           onImported={() => router.refresh()}
         />
 
-        <ConfirmDialog
-          open={deleteOpen}
-          onOpenChange={(open) => {
-            if (!open) {
-              setDeleteOpen(false);
-              setDeleteError(null);
-            }
-          }}
-          title={`Delete ${selectedCompanies.length} ${
-            selectedCompanies.length === 1 ? "company" : "companies"
-          }?`}
-          description={
-            deleteError ??
-            "This removes the companies and their list memberships and tags."
-          }
-          confirmLabel="Delete"
-          onConfirm={handleBulkDelete}
-          pending={deletePending}
-          destructive
-        />
 
         {membershipOpen ? (
           <ListMembershipDialog
