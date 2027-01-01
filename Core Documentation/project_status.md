@@ -6,7 +6,8 @@
 >
 > **Maintenance:** Update the snapshot date and the affected sections at the end of any work session, and whenever a milestone or checklist item changes. "Done" means verified on the deployed Vercel app (spec §1.6), not locally.
 
-**Snapshot:** 2026-12-31
+**Snapshot:** 2027-01-01
+**Merged to `main` (2027-01-01):** `ui-polish-outreach-inbox-2027-01-01-033442`. Lint, typecheck, 2,387 tests in 212 files and the build pass; not verified on the deployed app. The entries below that say "not deployed" are now on `main`. Next: confirm the Vercel deploy, redeploy the demo, then check the app in a browser.
 **One Add button (2026-12-31):** built, not deployed. Lint, typecheck, tests and the build pass; both panels were screenshotted on a local demo, but no real add was run. Next: deploy, redeploy the demo, then add one contact and one company with some fields typed.
 **Photo editor removed (2026-12-31):** M25's editor is gone; a chosen photo is centre-cropped and saved. Not deployed or checked in a browser.
 **Settings > Connections (2026-12-31):** built, not deployed or checked in a browser. Lint, typecheck, tests and the build pass. Next: deploy, then check the page and the photo controls at the bottom left.

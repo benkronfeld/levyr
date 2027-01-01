@@ -6,6 +6,13 @@
 >
 > **Maintenance:** Append a new dated entry (newest first) for every notable change. Update existing entries only to correct facts. Routine refactors that change no behavior can be omitted.
 
+## 2027-01-01: overhaul and UI polish merged
+
+- **Changed:** `ui-polish-outreach-inbox-2027-01-01-033442` is merged into `main`: the UI overhaul, Claude MCP connection, two-day health checks, outreach and inbox polish, and the review fixes below.
+- **Fixed:** Add company splits typed tags on commas, and editing a company keeps an existing tag that contains a comma whole.
+- **Schema:** the four `202612301*` migrations are applied to the linked project.
+- **Why:** not yet verified on the deployed app or demo.
+
 ## 2027-01-01: default mailbox and two review fixes
 
 - A new signal preselects the active mailbox whose address starts with `ben.e.kronfeld` (was `bek`). The server rejects a follow-up that waits 0 days. The demo CSV import counts its city lookups per distinct city again. Needs a deploy and a demo redeploy.
