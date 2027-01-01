@@ -3,8 +3,8 @@ import { z } from "zod";
 import { apiOwnerGate } from "@/lib/api/owner";
 import { apiError, fieldErrors, json, parseJson } from "@/lib/api/responses";
 import { DataError, statusForDataError } from "@/lib/supabase/pg-errors";
-import { deleteTag, updateTagColor } from "@/lib/supabase/tags";
-import { tagColorUpdateSchema } from "@/lib/tags/schema";
+import { deleteTag, updateTag } from "@/lib/supabase/tags";
+import { tagUpdateSchema } from "@/lib/tags/schema";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,7 +22,7 @@ function logFailure(scope: string, error: unknown): void {
   );
 }
 
-/** PATCH /api/tags/:id — stores the tag's palette color (null = automatic). */
+/** PATCH /api/tags/:id — renames and/or recolors (null color = automatic). */
 export async function PATCH(
   request: Request,
   context: TagRouteContext,
@@ -42,7 +42,7 @@ export async function PATCH(
     });
   }
 
-  const parsed = tagColorUpdateSchema.safeParse(body);
+  const parsed = tagUpdateSchema.safeParse(body);
   if (!parsed.success) {
     return apiError("invalid_request", 400, {
       field_errors: fieldErrors(parsed.error),
@@ -50,7 +50,7 @@ export async function PATCH(
   }
 
   try {
-    const tag = await updateTagColor(id, parsed.data.color);
+    const tag = await updateTag(id, parsed.data);
     if (tag === null) return apiError("tag_not_found", 404);
     return json({ tag });
   } catch (error) {

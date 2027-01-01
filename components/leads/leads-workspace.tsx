@@ -1,6 +1,5 @@
 "use client";
 
-import { LoadingWord } from "@/components/common/loading-word";
 import { useMemo, useState, useTransition } from "react";
 import { CompanyLogosProvider } from "@/components/common/company-avatar";
 import { PopupDataProvider } from "@/components/profile/popup-data";
@@ -9,39 +8,38 @@ import {
   ListChecksIcon,
   PencilIcon,
   PlusIcon,
-  SearchIcon,
-  SparklesIcon,
-  Trash2Icon,
 } from "lucide-react";
 
 import { SidebarSlot } from "@/components/app-shell/sidebar-slot";
-import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { ContactProfileDialog } from "@/components/common/contact-profile-dialog";
 import { CompanyPopup } from "@/components/companies/company-popup";
 import type { CompanyRow } from "@/lib/companies/types";
-import { DataTable } from "@/components/common/data-table";
+import {
+  DataTable,
+  DeleteAction,
+  HeaderAction,
+} from "@/components/common/data-table";
 import { SearchInput } from "@/components/common/search-input";
-import { SelectionToolbar } from "@/components/common/selection-toolbar";
-import { useAutofill } from "@/components/common/use-autofill";
+import { TOP_ROW } from "@/components/common/top-row";
 import {
   leadColumns,
   type LeadFieldSave,
   type LeadInlineField,
 } from "@/components/leads/lead-columns";
-import { AddLeadDialog } from "@/components/leads/add-lead-dialog";
-import { LeadDialog } from "@/components/leads/lead-dialog";
-import { CsvImportDialog } from "@/components/import/csv-import-dialog";
-import { ManualAddDialog } from "@/components/common/manual-add-dialog";
+import { AddPanel } from "@/components/common/add-panel";
+import { EditPanel } from "@/components/common/edit-panel";
 import { ListBreadcrumb } from "@/components/lists/list-breadcrumb";
-import { ListMembershipDialog } from "@/components/lists/list-membership-dialog";
+import { ListMembershipMenu } from "@/components/lists/list-membership-menu";
 import { ListPanel } from "@/components/lists/list-panel";
 import { Button } from "@/components/ui/button";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
 import type { LeadPage, LeadRow } from "@/lib/leads/types";
+import { previewRows, searchLeads } from "@/lib/lists/table-search";
 import { mergeRowOrder } from "@/lib/lists/member-order-schema";
 import { moveIdAfter, moveIdBefore } from "@/lib/lists/reorder";
 import { folderForList } from "@/lib/lists/tree";
 import type { AudienceList, ListTree } from "@/lib/lists/types";
+import { slideOut } from "@/lib/slide-out";
 
 interface LeadsWorkspaceProps {
   tree: ListTree;
@@ -81,38 +79,50 @@ export function LeadsWorkspace({
   q,
 }: LeadsWorkspaceProps) {
   const router = useRouter();
-  const autofill = useAutofill({
-    kind: "leads",
-    onRefresh: () => router.refresh(),
-  });
   const [pending, startTransition] = useTransition();
   const [editLead, setEditLead] = useState<LeadRow | null>(null);
   const [profileLead, setProfileLead] = useState<LeadRow | null>(null);
   const [profileCompany, setProfileCompany] = useState<CompanyRow | null>(null);
   const [addOpen, setAddOpen] = useState(false);
-  const [manualOpen, setManualOpen] = useState(false);
-  const [csvOpen, setCsvOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
   const [membershipOpen, setMembershipOpen] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletePending, setDeletePending] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [order, setOrder] = useState<string[] | null>(null);
   const [reorderPending, setReorderPending] = useState(false);
   const [reorderError, setReorderError] = useState<string | null>(null);
 
+  // The workspace is keyed by list only, so the search box keeps focus while
+  // results load. What belongs to the rows on screen is dropped here instead
+  // when the search or page changes.
+  const view = JSON.stringify([q, data.page]);
+  const [shown, setShown] = useState(view);
+  if (shown !== view) {
+    setShown(view);
+    setSelectedIds(new Set());
+    setOrder(null);
+    setReorderError(null);
+    setDeleteError(null);
+    setMembershipOpen(false);
+  }
+
+  // What is in the search box, which the rows follow before the server does.
+  const [typed, setTyped] = useState(q);
+
   // The row order shown after an optimistic drop. It is cleared on failure and
-  // whenever the workspace remounts for a different list, search, or page.
+  // whenever the list, search, or page changes.
   const orderedLeads = useMemo(() => {
-    const byId = new Map(data.leads.map((lead) => [lead.id, lead]));
+    const rows = previewRows(data.leads, q, typed, searchLeads);
+    const byId = new Map(rows.map((lead) => [lead.id, lead]));
     return mergeRowOrder([...byId.keys()], order)
       .map((id) => byId.get(id))
       .filter((lead): lead is LeadRow => lead !== undefined);
-  }, [data.leads, order]);
+  }, [data.leads, order, q, typed]);
 
-  const selectedLeads = data.leads.filter((lead) => selectedIds.has(lead.id));
+  // Only rows on screen: a bulk action never reaches one the search has hidden.
+  const selectedLeads = orderedLeads.filter((lead) => selectedIds.has(lead.id));
   const singleSelected =
     selectedLeads.length === 1 ? selectedLeads[0] : null;
   // How many selected people are in each list; drives checked / indeterminate.
@@ -125,6 +135,7 @@ export function LeadsWorkspace({
 
   /** Keeps only rows that are on this page, so stale ids never count. */
   function handleSelectionChange(next: Set<string>) {
+    setDeleteError(null);
     const visible = new Set(data.leads.map((lead) => lead.id));
     setSelectedIds(new Set([...next].filter((id) => visible.has(id))));
   }
@@ -143,34 +154,27 @@ export function LeadsWorkspace({
     setSelectedIds(new Set());
   }
 
-  function handleSearchCommit(next: string) {
+  function show(next: { q: string; page: number }) {
     if (selectedList === null) return;
 
     const params = new URLSearchParams({
       list_id: selectedList.id,
-      page: "1",
+      page: String(next.page),
     });
-    if (next.length > 0) params.set("q", next);
+    if (next.q.length > 0) params.set("q", next.q);
 
     startTransition(() => router.replace(`/leads?${params.toString()}`));
+  }
+
+  function handleSearchCommit(next: string) {
+    show({ q: next, page: 1 });
   }
 
   function handlePageChange(next: number) {
-    if (selectedList === null) return;
-
-    const params = new URLSearchParams({
-      list_id: selectedList.id,
-      page: String(next),
-    });
-    if (q.length > 0) params.set("q", q);
-
-    startTransition(() => router.replace(`/leads?${params.toString()}`));
+    show({ q, page: next });
   }
 
-  function handleSaved(saved: LeadRow) {
-    // The dialog may have cleared fields autofill filled; the refreshed row is
-    // authoritative, so drop its transient values.
-    autofill.clearRow(saved.id);
+  function handleSaved() {
     setEditLead(null);
     router.refresh();
   }
@@ -178,6 +182,13 @@ export function LeadsWorkspace({
   async function handleBulkDelete() {
     setDeletePending(true);
     setDeleteError(null);
+    // The rows leave as the delete is asked for, and return if it fails.
+    const ids = selectedLeads.map((lead) => lead.id);
+    const restore = await slideOut(ids);
+    const fail = (message: string) => {
+      restore();
+      setDeleteError(message);
+    };
 
     try {
       const response = await fetch("/api/leads/bulk", {
@@ -188,12 +199,12 @@ export function LeadsWorkspace({
         },
         body: JSON.stringify({
           action: "delete",
-          ids: selectedLeads.map((lead) => lead.id),
+          ids,
         }),
       });
 
       if (!response.ok) {
-        setDeleteError(await friendlyApiErrorResponse(response));
+        fail(await friendlyApiErrorResponse(response));
         return;
       }
 
@@ -210,14 +221,13 @@ export function LeadsWorkspace({
         if (result.failed > 0) {
           parts.push(`${result.failed} could not be deleted. Try again.`);
         }
-        setDeleteError(parts.join(" "));
+        fail(parts.join(" "));
         return;
       }
 
-      setDeleteOpen(false);
       clearSelection();
     } catch {
-      setDeleteError(GENERIC_ERROR);
+      fail(GENERIC_ERROR);
     } finally {
       setDeletePending(false);
     }
@@ -305,11 +315,6 @@ export function LeadsWorkspace({
     }
 
     const saved = readSavedLeadField(await response.json(), field, value);
-    // A manual clear must not resurrect the value autofill put there: the
-    // server now holds null, and the transient overlay would win again.
-    if (saved === null || saved === "") {
-      autofill.clearValue(`${leadId}:${field}`);
-    }
     router.refresh();
     return saved;
   };
@@ -327,7 +332,7 @@ export function LeadsWorkspace({
       </SidebarSlot>
 
       <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 min-h-[3.0625rem] border-b border-border pb-3">
+        <div className={TOP_ROW}>
           <h1 className="flex min-w-0 items-baseline gap-2 text-lg font-medium tracking-tight text-foreground">
             <ListBreadcrumb
               defaultLabel="Contacts"
@@ -340,6 +345,7 @@ export function LeadsWorkspace({
               <SearchInput
                 value={q}
                 onCommit={handleSearchCommit}
+                onDraft={setTyped}
                 pending={pending}
                 label="Search contacts"
                 placeholder="Search contacts"
@@ -347,88 +353,22 @@ export function LeadsWorkspace({
                 inputClassName="placeholder:text-xs"
               />
             </div>
-            <div className="equal-row shrink-0 gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setAddOpen(true)}
-                disabled={selectedList === null}
-                className="h-9 shrink-0"
-              >
-                <SearchIcon aria-hidden="true" />
-                Find contact
-              </Button>
-              <Button
-                type="button"
-                variant="brand"
-                onClick={() => setManualOpen(true)}
-                disabled={selectedList === null}
-                className="h-9 shrink-0"
-              >
-                <PlusIcon aria-hidden="true" />
-                Add contact
-              </Button>
-            </div>
+            <Button
+              type="button"
+              variant="brand"
+              onClick={() => setAddOpen(true)}
+              disabled={selectedList === null}
+              className="h-[34px] shrink-0"
+            >
+              <PlusIcon aria-hidden="true" className="-ml-[2.5px]" />
+              Add contact
+            </Button>
           </div>
         </div>
 
-        <SelectionToolbar
-          open={selectedLeads.length > 0}
-          count={selectedLeads.length}
-        >
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={singleSelected === null}
-              onClick={() => {
-                if (singleSelected !== null) {
-                  setEditLead(singleSelected);
-                }
-              }}
-            >
-              <PencilIcon aria-hidden="true" />
-              Edit
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="text-destructive hover:text-red-300 focus-visible:text-red-300"
-              onClick={() => {
-                setDeleteError(null);
-                setDeleteOpen(true);
-              }}
-            >
-              <Trash2Icon aria-hidden="true" />
-              Delete
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setMembershipOpen(true)}
-            >
-              <ListChecksIcon aria-hidden="true" />
-              Lists
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={autofill.running}
-              onClick={() => {
-                void autofill.run(selectedLeads.map((lead) => lead.id));
-              }}
-            >
-              <SparklesIcon aria-hidden="true" />
-              {autofill.running ? <LoadingWord /> : "Autofill"}
-            </Button>
-        </SelectionToolbar>
-
-        {autofill.error !== null ? (
+        {deleteError !== null ? (
           <p role="alert" className="text-sm text-destructive">
-            {autofill.error}
+            {deleteError}
           </p>
         ) : null}
 
@@ -446,8 +386,6 @@ export function LeadsWorkspace({
               onOpenLead: setProfileLead,
               companies: data.companies,
               onOpenCompany: setProfileCompany,
-              autofillValues: autofill.values,
-              autofillNotices: autofill.notices,
             },
           }}
           data={orderedLeads}
@@ -456,56 +394,80 @@ export function LeadsWorkspace({
           total={data.total}
           onPageChange={handlePageChange}
           emptyMessage={emptyMessage}
+          headerActions={{
+            full_name: (
+              <HeaderAction
+                disabled={singleSelected === null}
+                onClick={() => {
+                  if (singleSelected !== null) {
+                    setEditLead(singleSelected);
+                  }
+                }}
+              >
+                <PencilIcon aria-hidden="true" />
+                Edit
+              </HeaderAction>
+            ),
+            phone: (
+              <ListMembershipMenu
+                open={membershipOpen}
+                onOpenChange={setMembershipOpen}
+                tree={tree}
+                memberIds={selectedLeads.map((row) => row.id)}
+                memberCounts={memberCounts}
+                audience="leads"
+                onDone={handleMembershipDone}
+                trigger={
+                  <HeaderAction>
+                  {/* Half a pixel down, so its 1px lines land on whole pixels. */}
+                  <ListChecksIcon aria-hidden="true" className="translate-y-[0.5px]" />
+                  Lists
+                </HeaderAction>
+                }
+              />
+            ),
+            email: (
+              <DeleteAction
+                // A changed selection must be confirmed afresh.
+                key={[...selectedIds].join()}
+                disabled={deletePending}
+                onConfirm={() => void handleBulkDelete()}
+              />
+            ),
+          }}
           getRowId={(row) => row.id}
           selection={{
             selected: selectedIds,
             onChange: handleSelectionChange,
             getRowLabel: (lead) => lead.full_name,
           }}
-          frozenColumn="full_name"
+          evenColumns
+            frozenColumn="full_name"
           rowReorder={{
             onReorder: handleReorder,
-            disabled: selectedList === null || q.length > 0 || reorderPending,
+            disabled:
+              selectedList === null ||
+              q.length > 0 ||
+              reorderPending,
           }}
         />
 
-        <ManualAddDialog
+        <AddPanel
           kind="leads"
-          open={manualOpen}
-          onOpenChange={setManualOpen}
-          listId={selectedList?.id ?? ""}
-          onAdded={() => router.refresh()}
-          onImportCsv={() => setCsvOpen(true)}
-        />
-
-        <AddLeadDialog
           open={addOpen}
           onOpenChange={setAddOpen}
           listId={selectedList?.id ?? ""}
-          onAdded={() => {
-            setAddOpen(false);
-            router.refresh();
-          }}
-          onNothingFound={() => router.refresh()}
-        />
-
-        <CsvImportDialog
-          open={csvOpen}
-          onOpenChange={setCsvOpen}
-          kind="leads"
-          listId={selectedList?.id ?? null}
+          onAdded={() => router.refresh()}
           onImported={() => router.refresh()}
         />
 
+
         {editLead !== null ? (
-          <LeadDialog
+          <EditPanel
             key={editLead.id}
-            open
-            onOpenChange={(open) => {
-              if (!open) setEditLead(null);
-            }}
-            lead={editLead}
-            tree={tree}
+            kind="leads"
+            record={editLead}
+            onClose={() => setEditLead(null)}
             onSaved={handleSaved}
           />
         ) : null}
@@ -520,12 +482,6 @@ export function LeadsWorkspace({
             kind="person"
             lead={profileLead}
             onNavigate={() => setProfileLead(null)}
-            bio={profileLead.bio}
-            onEdit={() => {
-              const lead = profileLead;
-              setProfileLead(null);
-              setEditLead(lead);
-            }}
           />
         ) : null}
 
@@ -533,41 +489,6 @@ export function LeadsWorkspace({
           <CompanyPopup
             company={profileCompany}
             onClose={() => setProfileCompany(null)}
-          />
-        ) : null}
-
-        <ConfirmDialog
-          open={deleteOpen}
-          onOpenChange={(open) => {
-            if (!open) {
-              setDeleteOpen(false);
-              setDeleteError(null);
-            }
-          }}
-          title={`Delete ${selectedLeads.length} ${
-            selectedLeads.length === 1 ? "contact" : "contacts"
-          }?`}
-          description={
-            deleteError ??
-            "This removes them from every list. This cannot be undone."
-          }
-          confirmLabel="Delete"
-          onConfirm={handleBulkDelete}
-          pending={deletePending}
-          destructive
-        />
-
-        {membershipOpen ? (
-          <ListMembershipDialog
-            open
-            onOpenChange={(open) => {
-              if (!open) setMembershipOpen(false);
-            }}
-            tree={tree}
-            memberIds={selectedLeads.map((lead) => lead.id)}
-            memberCounts={memberCounts}
-            audience="leads"
-            onDone={handleMembershipDone}
           />
         ) : null}
       </div>

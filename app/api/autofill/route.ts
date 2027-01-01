@@ -11,7 +11,7 @@ import {
   autofillCompanies,
   autofillLeads,
 } from "@/lib/autofill/service";
-import { scheduleCompanyEnsure } from "@/lib/bio/schedule";
+import { scheduleCompanyEnsure } from "@/lib/companies/schedule";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -44,7 +44,7 @@ export async function POST(request: Request): Promise<Response> {
   } catch (error) {
     if (error instanceof AutofillUnavailableError) {
       return apiError("autofill_unavailable", 503, {
-        message: "Autofill is unavailable right now.",
+        message: error.message,
       });
     }
 

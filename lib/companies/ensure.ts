@@ -5,8 +5,7 @@ import { remainingMs } from "@/lib/finder/deadline";
 import { after } from "next/server";
 import { z } from "zod";
 
-import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
-import { generateCompanyBio } from "@/lib/bio/service";
+import { generateJson, isAiConfigured } from "@/lib/ai/engine";
 import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
 import { trimResults } from "@/lib/providers/tavily-format";
 import { normalizeCompanyName } from "@/lib/profile/match";
@@ -19,6 +18,7 @@ import { clearStoredLogo, lookupCompanyLogo } from "./logo-lookup";
 import { isCompanyName } from "./name";
 import { pickOfficialSite, websiteMatchesName } from "./official-site";
 import { fetchSitePage } from "./site-page";
+import { normalizeCompanySize } from "./size-bands";
 
 /*
  * Stores what is known about a company people name, as a `companies` row with
@@ -51,7 +51,6 @@ export interface NamedCompany {
     size: string | null;
     industry: string | null;
     linkedin_url: string | null;
-    bio: string | null;
     listed: boolean;
   } | null;
 }
@@ -92,7 +91,7 @@ export async function readNamedCompanies(): Promise<Map<string, NamedCompany>> {
       }
     >(
       "companies",
-      "id,name,website,location,size,industry,linkedin_url,bio," +
+      "id,name,website,location,size,industry,linkedin_url," +
         "company_list_members(list_id)",
     ),
   ]);
@@ -130,8 +129,7 @@ export function isIncomplete({ row }: NamedCompany): boolean {
     !row.location ||
     !row.size ||
     !row.industry ||
-    !row.linkedin_url ||
-    !row.bio?.trim()
+    !row.linkedin_url
   );
 }
 
@@ -200,7 +198,7 @@ async function proposedWebsite(
 export async function searchWebsite(
   company: NamedCompany,
 ): Promise<{ website: string | null; reason: string }> {
-  if (!isTavilyConfigured() || !isDeepseekConfigured()) {
+  if (!isTavilyConfigured() || !isAiConfigured()) {
     return { website: null, reason: SEARCH_UNAVAILABLE };
   }
 
@@ -255,7 +253,7 @@ async function insertRow(
   const { data, error } = await supabaseAdmin()
     .from("companies")
     .insert({ name: name.slice(0, 200), website })
-    .select("id,name,website,location,size,industry,linkedin_url,bio")
+    .select("id,name,website,location,size,industry,linkedin_url")
     .single();
   if (error) throw new Error(`insert company failed: ${error.message}`);
   return {
@@ -351,15 +349,6 @@ export async function ensureCompany(
     if (found.reason !== SEARCH_UNAVAILABLE) {
       await clearStoredLogo(company.name);
     }
-    // Every company has a bio, written from its name when no site is certain.
-    if (!row.bio?.trim()) {
-      try {
-        const result = await generateCompanyBio(row.id);
-        if (result.bio !== null) report.filled.push("bio");
-      } catch (error) {
-        logStep("bio", error);
-      }
-    }
     return report;
   }
 
@@ -372,7 +361,7 @@ export async function ensureCompany(
     force: options.forceLogo,
   });
 
-  // The bio reads the saved website, so that is written first.
+  // The website is saved first, so it is kept if the research fails.
   try {
     if (!row.website && (await fillEmpty(row.id, "website", website))) {
       report.filled.push("website");
@@ -397,22 +386,15 @@ export async function ensureCompany(
       "industry",
       "linkedin_url",
     ] as const) {
-      const value = facts[column];
+      const value =
+        column === "size" ? normalizeCompanySize(facts.size) : facts[column];
       if (!row[column] && value !== null) {
         if (await fillEmpty(row.id, column, value)) report.filled.push(column);
       }
     }
   });
-  const bio = async () => {
-    if (row.bio?.trim()) return;
-    const result = await generateCompanyBio(row.id);
-    if (result.bio !== null) report.filled.push("bio");
-  };
-  // Each step stands alone, so one failure does not cost the bio or the logo.
-  await Promise.all([
-    research.catch((error) => logStep("research", error)),
-    bio().catch((error) => logStep("bio", error)),
-  ]);
+  // A failed research does not cost the logo.
+  await research.catch((error) => logStep("research", error));
 
   const logo = await logoLookup;
   report.logo = logo.src !== null;
@@ -485,7 +467,7 @@ export async function prepareCompany(
 
 /**
  * A company typed on a hand-added contact: saved by name, with only its logo
- * and bio found. No column is researched. Never throws.
+ * found. No column is researched. Never throws.
  */
 export async function prepareTypedCompany(name: string): Promise<void> {
   if (!isCompanyName(name)) return;
@@ -504,7 +486,6 @@ export async function prepareTypedCompany(name: string): Promise<void> {
           retryMiss: true,
         }),
       ),
-      generateCompanyBio(row.id),
     ]);
   });
 }

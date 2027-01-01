@@ -6,7 +6,7 @@ import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
 import {
   BoldIcon,
-  ChevronDownIcon,
+  ChevronUpIcon,
   ImageIcon,
   ItalicIcon,
   LinkIcon,
@@ -21,17 +21,11 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Popover,
+  PopoverAnchor,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
@@ -72,6 +66,14 @@ interface TemplateComposerProps {
   toolbar?: "full" | "minimal";
   /** Accessible name for the editor; defaults to "Email body". */
   bodyLabel?: string;
+  /** Controls at the start of the bottom bar, before Insert attribute. */
+  barStart?: React.ReactNode;
+  /**
+   * Builds the editor in the first render, so swapping one composer for another
+   * never paints an empty one. Only for a composer that is never server
+   * rendered.
+   */
+  clientOnly?: boolean;
 }
 
 /**
@@ -103,11 +105,30 @@ const EDITOR_CONTENT_CLASS = [
   // Lists and quotes as Gmail lays them out.
   "[&_ul]:my-[1em] [&_ul]:list-disc [&_ul]:pl-10 [&_ol]:my-[1em] [&_ol]:list-decimal [&_ol]:pl-10 [&_li]:ml-[15px]",
   "[&_blockquote]:ml-[0.8ex] [&_blockquote]:border-l [&_blockquote]:border-[rgb(204,204,204)] [&_blockquote]:pl-[1ex]",
-  "[&_a]:text-brand [&_a]:underline",
-  "[&_img]:my-2 [&_img]:max-w-full [&_img]:rounded",
+  // Gmail's link blue in its dark theme.
+  "[&_a]:text-[#8ab4f8] [&_a]:underline",
+  // Images sit in the line with no spacing or rounding, as in Gmail.
+  "[&_img]:inline [&_img]:h-auto [&_img]:max-w-full [&_img]:align-baseline",
   "[&_hr]:my-4 [&_hr]:border-border",
-  "[&_code]:rounded [&_code]:bg-secondary [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs",
 ].join(" ");
+
+/** The widest an inserted image starts at, like Gmail's "Best fit". */
+const IMAGE_FIT_WIDTH = 562;
+
+/** The size to write on an inserted image, or nothing when unreadable. */
+async function fittedImageSize(
+  file: File,
+): Promise<{ width?: number; height?: number }> {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const width = Math.min(bitmap.width, IMAGE_FIT_WIDTH);
+    const height = Math.round((bitmap.height * width) / bitmap.width);
+    bitmap.close();
+    return { width, height };
+  } catch {
+    return {};
+  }
+}
 
 function escapeHtml(value: string): string {
   return value
@@ -118,20 +139,16 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
-interface ToolbarButtonProps {
+type ToolbarButtonProps = React.ComponentProps<typeof Button> & {
   label: string;
   active?: boolean;
-  disabled?: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}
+};
 
 function ToolbarButton({
   label,
   active = false,
-  disabled = false,
-  onClick,
-  children,
+  className,
+  ...props
 }: ToolbarButtonProps) {
   return (
     <Button
@@ -140,19 +157,46 @@ function ToolbarButton({
       size="icon-xs"
       aria-label={label}
       aria-pressed={active}
-      disabled={disabled}
       // Keep the editor selection while pressing a toolbar control.
       onMouseDown={(event) => event.preventDefault()}
-      onClick={onClick}
+      {...props}
       className={cn(
-        "text-muted-foreground hover:text-foreground",
+        "self-center text-muted-foreground hover:text-foreground",
         active && "text-foreground",
+        className,
       )}
-    >
-      {children}
-    </Button>
+    />
   );
 }
+
+function Divider() {
+  return (
+    <span className="mx-1 h-4 w-px self-center bg-muted" aria-hidden="true" />
+  );
+}
+
+/**
+ * Holds a pop-up's trigger at the bar's full height, so a pop-up opening
+ * upwards ends exactly on the body's bottom line.
+ */
+function BarSlot({ children }: { children: React.ReactNode }) {
+  return (
+    <PopoverAnchor asChild>
+      <div className="flex items-center">{children}</div>
+    </PopoverAnchor>
+  );
+}
+
+/** Every composer pop-up opens upwards from that line. */
+const POPUP_PROPS = {
+  side: "top",
+  align: "start",
+  sideOffset: 0,
+  avoidCollisions: false,
+} as const;
+
+/** They open from a straight line, so their corners are square. */
+const POPUP_CORNERS = "rounded-none";
 
 /**
  * The email composer: name-free, it only holds the subject row, the formatting
@@ -173,6 +217,8 @@ export function TemplateComposer({
   editorMinHeightClass = "min-h-[320px]",
   toolbar = "full",
   bodyLabel = "Email body",
+  barStart,
+  clientOnly = false,
 }: TemplateComposerProps) {
   const minimalToolbar = toolbar === "minimal";
   // The minimal toolbar is the signature editor.
@@ -180,6 +226,7 @@ export function TemplateComposer({
   const subjectId = useId();
   const subjectErrorId = useId();
   const bodyErrorId = useId();
+  const urlErrorId = useId();
 
   const [urlKind, setUrlKind] = useState<"link" | "image">("link");
   const [urlOpen, setUrlOpen] = useState(false);
@@ -202,10 +249,15 @@ export function TemplateComposer({
   );
 
   const editor = useEditor({
+    // Typing shortcuts Gmail has: lists and links, no markdown.
+    enableInputRules: ["bulletList", "orderedList", "link"],
+    enablePasteRules: ["link"],
     extensions: [
       Line,
       StarterKit.configure({
         paragraph: false,
+        code: false,
+        codeBlock: false,
         heading: { levels: [1, 2, 3] },
         link: {
           openOnClick: false,
@@ -220,7 +272,7 @@ export function TemplateComposer({
     ],
     content: toEditorHtml(body, mode),
     editable: !disabled,
-    immediatelyRender: false,
+    immediatelyRender: clientOnly,
     editorProps: {
       attributes: {
         class: `${editorMinHeightClass} ${EDITOR_CONTENT_CLASS}`,
@@ -271,26 +323,22 @@ export function TemplateComposer({
       return;
     }
 
-    if (urlKind === "link") {
-      if (editor.state.selection.empty) {
-        const label = urlInput.trim() === "" ? normalized : urlInput.trim();
-        editor
-          .chain()
-          .focus()
-          .insertContent(
-            `<a href="${escapeHtml(normalized)}">${escapeHtml(label)}</a>`,
-          )
-          .run();
-      } else {
-        editor
-          .chain()
-          .focus()
-          .extendMarkRange("link")
-          .setLink({ href: normalized })
-          .run();
-      }
+    if (editor.state.selection.empty) {
+      const label = urlInput.trim() === "" ? normalized : urlInput.trim();
+      editor
+        .chain()
+        .focus()
+        .insertContent(
+          `<a href="${escapeHtml(normalized)}">${escapeHtml(label)}</a>`,
+        )
+        .run();
     } else {
-      editor.chain().focus().setImage({ src: normalized }).run();
+      editor
+        .chain()
+        .focus()
+        .extendMarkRange("link")
+        .setLink({ href: normalized })
+        .run();
     }
 
     closeUrlDialog();
@@ -323,7 +371,12 @@ export function TemplateComposer({
       const uploaded = await uploadAttachment(file);
 
       if (uploaded.isImage) {
-        editor.chain().focus().setImage({ src: uploaded.url }).run();
+        const size = await fittedImageSize(file);
+        editor
+          .chain()
+          .focus()
+          .setImage({ src: uploaded.url, alt: uploaded.fileName, ...size })
+          .run();
       } else {
         editor
           .chain()
@@ -383,7 +436,7 @@ export function TemplateComposer({
             aria-describedby={
               subjectError !== undefined ? subjectErrorId : undefined
             }
-            className="h-8 border-0 px-0 text-sm font-medium shadow-none focus-visible:ring-0"
+            className="h-8 border-0 px-0 text-[17px] font-medium shadow-none focus-visible:ring-0 md:text-[17px]"
           />
           {subjectError !== undefined ? (
             <p id={subjectErrorId} className="pt-1 text-xs text-destructive">
@@ -393,138 +446,60 @@ export function TemplateComposer({
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-0.5 border-b border-border bg-muted/60 px-2 py-1">
-        <ToolbarButton
-          label="Bold"
-          active={editor?.isActive("bold") ?? false}
-          disabled={inactive}
-          onClick={() => editor?.chain().focus().toggleBold().run()}
-        >
-          <BoldIcon aria-hidden="true" />
-        </ToolbarButton>
-        <ToolbarButton
-          label="Italic"
-          active={editor?.isActive("italic") ?? false}
-          disabled={inactive}
-          onClick={() => editor?.chain().focus().toggleItalic().run()}
-        >
-          <ItalicIcon aria-hidden="true" />
-        </ToolbarButton>
-        {minimalToolbar ? null : (
-          <>
-            <ToolbarButton
-              label="Underline"
-              active={editor?.isActive("underline") ?? false}
-              disabled={inactive}
-              onClick={() => editor?.chain().focus().toggleUnderline().run()}
-            >
-              <UnderlineIcon aria-hidden="true" />
-            </ToolbarButton>
-            <span className="mx-1 h-4 w-px bg-muted" aria-hidden="true" />
-            <ToolbarButton
-              label="Bulleted list"
-              active={editor?.isActive("bulletList") ?? false}
-              disabled={inactive}
-              onClick={() => editor?.chain().focus().toggleBulletList().run()}
-            >
-              <ListIcon aria-hidden="true" />
-            </ToolbarButton>
-            <ToolbarButton
-              label="Numbered list"
-              active={editor?.isActive("orderedList") ?? false}
-              disabled={inactive}
-              onClick={() => editor?.chain().focus().toggleOrderedList().run()}
-            >
-              <ListOrderedIcon aria-hidden="true" />
-            </ToolbarButton>
-          </>
-        )}
-        <span className="mx-1 h-4 w-px bg-muted" aria-hidden="true" />
-        <ToolbarButton
-          label="Insert link"
-          disabled={inactive}
-          onClick={() => openUrlDialog("link")}
-        >
-          <LinkIcon aria-hidden="true" />
-        </ToolbarButton>
-        <ToolbarButton
-          label={minimalToolbar ? "Insert image" : "Insert image or file"}
-          disabled={inactive}
-          onClick={() => openUrlDialog("image")}
-        >
-          <ImageIcon aria-hidden="true" />
-        </ToolbarButton>
-        {minimalToolbar ? null : (
-          <>
-            <span className="mx-1 h-4 w-px bg-muted" aria-hidden="true" />
-            <ToolbarButton
-              label="Undo"
-              disabled={inactive || !(editor?.can().undo() ?? false)}
-              onClick={() => editor?.chain().focus().undo().run()}
-            >
-              <Undo2Icon aria-hidden="true" />
-            </ToolbarButton>
-            <ToolbarButton
-              label="Redo"
-              disabled={inactive || !(editor?.can().redo() ?? false)}
-              onClick={() => editor?.chain().focus().redo().run()}
-            >
-              <Redo2Icon aria-hidden="true" />
-            </ToolbarButton>
-          </>
-        )}
+      {/* Holds the body's height while the editor is still mounting, so the
+          page does not jump. */}
+      <div className={editorMinHeightClass}>
+        <EditorContent editor={editor} />
       </div>
-
-      <EditorContent editor={editor} />
       {bodyError !== undefined ? (
         <p id={bodyErrorId} className="px-4 pb-2 text-xs text-destructive">
           {bodyError}
         </p>
       ) : null}
 
-      {showAttributes ? (
-        <div className="flex flex-wrap items-center gap-2 border-t border-border px-3 py-2">
+      {/* 48px inside its top line, so every pop-up slot fills it. */}
+      <div className="flex min-h-[49px] flex-wrap items-stretch gap-x-2 rounded-b-lg border-t border-border bg-muted/60 px-2">
+        {barStart !== undefined ? (
+          <div className="flex items-center">{barStart}</div>
+        ) : null}
+        {showAttributes ? (
           <Popover
             open={disabled ? false : attributeOpen}
             onOpenChange={setAttributeOpen}
           >
-          <PopoverTrigger asChild>
-            <Button type="button" variant="outline" size="sm" disabled={disabled}>
-              <PlusIcon aria-hidden="true" />
-              Insert attribute
-              <ChevronDownIcon aria-hidden="true" />
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent
-            align="start"
-            sideOffset={6}
-            className="w-96 max-w-[calc(100vw-2rem)] p-3"
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
-              editor?.commands.focus();
-            }}
-          >
-            <div className="mb-2 flex items-center gap-2 px-2 text-xs text-muted-foreground">
-              <span className="w-28 shrink-0 font-medium tracking-wide uppercase">
-                Attribute
-              </span>
-              <span className="flex-1">Fallback (optional)</span>
-            </div>
-            <div className="space-y-1.5">
+            <BarSlot>
+              <PopoverTrigger asChild>
+                <Button type="button" variant="outline" size="sm" disabled={disabled}>
+                  <PlusIcon aria-hidden="true" />
+                  Insert attribute
+                  <ChevronUpIcon aria-hidden="true" />
+                </Button>
+              </PopoverTrigger>
+            </BarSlot>
+            {/* The rows' + and names sit right above the trigger's, and the
+                right margin equals the one left of the +. */}
+            <PopoverContent
+              {...POPUP_PROPS}
+              className={cn(POPUP_CORNERS, "w-auto space-y-1.5 py-3 pr-[13px] pl-0.5")}
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                editor?.commands.focus();
+              }}
+            >
               {TEMPLATE_ATTRIBUTES.map((attribute) => (
                 <div key={attribute.key} className="flex items-center gap-2">
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="h-8 w-28 shrink-0 justify-start px-2 text-sm font-normal"
+                    className="h-8 w-28 shrink-0 justify-start px-2 text-sm font-normal has-[>svg]:px-2"
                     // Keep the editor selection while picking the attribute.
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => insertAttribute(attribute.key)}
                   >
                     <PlusIcon
                       aria-hidden="true"
-                      className="size-3.5 text-muted-foreground/80"
+                      className="size-4 text-muted-foreground/80"
                     />
                     {attribute.label}
                   </Button>
@@ -547,132 +522,207 @@ export function TemplateComposer({
                     autoComplete="off"
                     spellCheck={false}
                     aria-label={`Fallback for ${attribute.label}`}
-                    className="h-8"
+                    className="h-8 w-40"
                   />
                 </div>
               ))}
-            </div>
-          </PopoverContent>
+            </PopoverContent>
           </Popover>
-        </div>
-      ) : null}
+        ) : null}
 
-      <Dialog
-        open={disabled ? false : urlOpen}
-        onOpenChange={(open) => {
-          if (!open && !uploading) closeUrlDialog();
-        }}
-      >
-        <DialogContent
-          className="sm:max-w-md"
-          aria-describedby={undefined}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            editor?.commands.focus();
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>
-              {urlKind === "image"
-                ? minimalToolbar
-                  ? "Insert image"
-                  : "Insert image or file"
-                : "Insert link"}
-            </DialogTitle>
-          </DialogHeader>
-          {urlKind === "image" ? (
+        <div className="flex flex-wrap items-stretch gap-0.5">
+          <ToolbarButton
+            label="Bold"
+            active={editor?.isActive("bold") ?? false}
+            disabled={inactive}
+            onClick={() => editor?.chain().focus().toggleBold().run()}
+          >
+            <BoldIcon aria-hidden="true" />
+          </ToolbarButton>
+          <ToolbarButton
+            label="Italic"
+            active={editor?.isActive("italic") ?? false}
+            disabled={inactive}
+            onClick={() => editor?.chain().focus().toggleItalic().run()}
+          >
+            <ItalicIcon aria-hidden="true" />
+          </ToolbarButton>
+          {minimalToolbar ? null : (
             <>
-              <div className="space-y-1.5">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full justify-start"
-                  disabled={uploading}
-                  aria-busy={uploading}
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  {uploading ? (
-                    <Loader2Icon
-                      aria-hidden="true"
-                      className="animate-spin"
-                    />
-                  ) : (
-                    <UploadIcon aria-hidden="true" />
-                  )}
-                  {uploading ? "Uploading…" : "Upload from computer"}
-                </Button>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept={minimalToolbar ? IMAGE_ACCEPT : UPLOAD_ACCEPT}
-                  className="hidden"
-                  disabled={uploading}
-                  aria-label="Upload a file"
-                  onChange={handleFileChange}
-                />
-                {uploading && uploadFileName !== null ? (
-                  <p className="truncate text-xs text-muted-foreground">
-                    {uploadFileName}
-                  </p>
-                ) : null}
-                {uploadError !== null ? (
-                  <p role="alert" className="text-xs text-destructive">
-                    {uploadError}
-                  </p>
-                ) : null}
-              </div>
-              <div
-                className="flex items-center gap-3 text-xs text-muted-foreground/80"
-                aria-hidden="true"
+              <ToolbarButton
+                label="Underline"
+                active={editor?.isActive("underline") ?? false}
+                disabled={inactive}
+                onClick={() => editor?.chain().focus().toggleUnderline().run()}
               >
-                <span className="h-px flex-1 bg-muted" />
-                or
-                <span className="h-px flex-1 bg-muted" />
-              </div>
+                <UnderlineIcon aria-hidden="true" />
+              </ToolbarButton>
+              <Divider />
+              <ToolbarButton
+                label="Bulleted list"
+                active={editor?.isActive("bulletList") ?? false}
+                disabled={inactive}
+                onClick={() => editor?.chain().focus().toggleBulletList().run()}
+              >
+                <ListIcon aria-hidden="true" />
+              </ToolbarButton>
+              <ToolbarButton
+                label="Numbered list"
+                active={editor?.isActive("orderedList") ?? false}
+                disabled={inactive}
+                onClick={() => editor?.chain().focus().toggleOrderedList().run()}
+              >
+                <ListOrderedIcon aria-hidden="true" />
+              </ToolbarButton>
             </>
-          ) : null}
-          <div className="space-y-1.5">
-            <Label htmlFor="composer-url">URL</Label>
-            <Input
-              id="composer-url"
-              value={urlInput}
-              onChange={(event) => {
-                setUrlInput(event.target.value);
-                setUrlError(null);
+          )}
+          <Divider />
+
+          <Popover
+            open={!disabled && urlOpen && urlKind === "link"}
+            onOpenChange={(open) => {
+              if (open) openUrlDialog("link");
+              else closeUrlDialog();
+            }}
+          >
+            <BarSlot>
+              <PopoverTrigger asChild>
+                <ToolbarButton label="Insert link" disabled={inactive}>
+                  <LinkIcon aria-hidden="true" />
+                </ToolbarButton>
+              </PopoverTrigger>
+            </BarSlot>
+            <PopoverContent
+              {...POPUP_PROPS}
+              className={cn(POPUP_CORNERS, "w-80 max-w-[calc(100vw-2rem)] p-3")}
+              aria-label="Insert link"
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                editor?.commands.focus();
               }}
-              placeholder="https://example.com"
-              autoComplete="off"
-              disabled={uploading}
-              aria-invalid={urlError !== null}
-              aria-describedby={urlError !== null ? "composer-url-error" : undefined}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  applyUrl();
-                }
-              }}
-            />
-            {urlError !== null ? (
-              <p id="composer-url-error" className="text-xs text-destructive">
-                {urlError}
-              </p>
-            ) : null}
-          </div>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={uploading}
-              onClick={closeUrlDialog}
             >
-              Cancel
-            </Button>
-            <Button type="button" disabled={uploading} onClick={applyUrl}>
-              {urlKind === "image" ? "Insert" : "Insert link"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+              <div className="flex items-center gap-2">
+                <Input
+                  value={urlInput}
+                  onChange={(event) => {
+                    setUrlInput(event.target.value);
+                    setUrlError(null);
+                  }}
+                  placeholder="https://example.com"
+                  autoComplete="off"
+                  aria-label="URL"
+                  aria-invalid={urlError !== null}
+                  aria-describedby={urlError !== null ? urlErrorId : undefined}
+                  className="h-8"
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      applyUrl();
+                    }
+                  }}
+                />
+                <Button type="button" size="sm" onClick={applyUrl}>
+                  Insert
+                </Button>
+              </div>
+              {urlError !== null ? (
+                <p id={urlErrorId} className="pt-1.5 text-xs text-destructive">
+                  {urlError}
+                </p>
+              ) : null}
+            </PopoverContent>
+          </Popover>
+
+          {/* Modal, so nothing can send, save or leave while a file is still
+              uploading into this email. */}
+          <Popover
+            modal
+            open={!disabled && urlOpen && urlKind === "image"}
+            onOpenChange={(open) => {
+              if (open) openUrlDialog("image");
+              else if (!uploading) closeUrlDialog();
+            }}
+          >
+            <BarSlot>
+              <PopoverTrigger asChild>
+                <ToolbarButton
+                  label={minimalToolbar ? "Insert image" : "Insert image or file"}
+                  disabled={inactive}
+                >
+                  <ImageIcon aria-hidden="true" />
+                </ToolbarButton>
+              </PopoverTrigger>
+            </BarSlot>
+            <PopoverContent
+              {...POPUP_PROPS}
+              // One 32px row, exactly as tall as the link pop-up.
+              className={cn(POPUP_CORNERS, "w-auto max-w-72 p-3")}
+              aria-label={
+                minimalToolbar ? "Insert image" : "Insert image or file"
+              }
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                editor?.commands.focus();
+              }}
+            >
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="max-w-full"
+                disabled={uploading}
+                aria-busy={uploading}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {uploading ? (
+                  <Loader2Icon aria-hidden="true" className="animate-spin" />
+                ) : (
+                  <UploadIcon aria-hidden="true" />
+                )}
+                <span className="truncate">
+                  {uploading
+                    ? `Uploading ${uploadFileName ?? ""}…`
+                    : "Upload from computer"}
+                </span>
+              </Button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept={minimalToolbar ? IMAGE_ACCEPT : UPLOAD_ACCEPT}
+                className="hidden"
+                disabled={uploading}
+                aria-label="Upload a file"
+                onChange={handleFileChange}
+              />
+              {uploadError !== null ? (
+                <p role="alert" className="pt-1.5 text-xs text-destructive">
+                  {uploadError}
+                </p>
+              ) : null}
+            </PopoverContent>
+          </Popover>
+
+          {minimalToolbar ? null : (
+            <>
+              <Divider />
+              <ToolbarButton
+                label="Undo"
+                disabled={inactive || !(editor?.can().undo() ?? false)}
+                onClick={() => editor?.chain().focus().undo().run()}
+              >
+                <Undo2Icon aria-hidden="true" />
+              </ToolbarButton>
+              <ToolbarButton
+                label="Redo"
+                disabled={inactive || !(editor?.can().redo() ?? false)}
+                onClick={() => editor?.chain().focus().redo().run()}
+              >
+                <Redo2Icon aria-hidden="true" />
+              </ToolbarButton>
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

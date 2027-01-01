@@ -472,9 +472,9 @@ function chooseMainRole(
 }
 
 /**
- * A LinkedIn location as "City, State". A trailing country is dropped from a
- * "City, Region, Country" line; a region or metro area with no comma is kept
- * as written ("Greater Boston", "San Francisco Bay Area").
+ * A location line without its wrapping quotes, extra whitespace and empty comma
+ * parts. Every part, including the country, is kept: the stored format is
+ * applied later by `formatLocation`.
  */
 export function formatLinkedInLocation(
   value: string | null | undefined,
@@ -486,14 +486,11 @@ export function formatLinkedInLocation(
     .trim();
   if (text === "") return null;
 
-  const parts = text
+  const result = text
     .split(",")
     .map((part) => part.trim())
-    .filter((part) => part !== "");
-  if (parts.length === 0) return null;
-
-  const cityState = parts.length >= 3 ? parts.slice(0, 2) : parts;
-  const result = cityState.join(", ");
+    .filter((part) => part !== "")
+    .join(", ");
   return result === "" || result.length > MAX_TEXT ? null : result;
 }
 

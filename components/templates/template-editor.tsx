@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { ArrowLeftIcon, Trash2Icon } from "lucide-react";
 import type { ZodError } from "zod";
 
-import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { TemplateComposer } from "@/components/templates/template-composer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,6 +20,7 @@ import {
   templateUpdateSchema,
 } from "@/lib/templates/schema";
 import type { TemplateRow } from "@/lib/templates/types";
+import { cn } from "@/lib/utils";
 
 const TEMPLATES_PATH = "/sequences/templates";
 const GENERIC_ERROR = "Something went wrong. Try again.";
@@ -72,7 +72,6 @@ export function TemplateEditor({ mode, template }: TemplateEditorProps) {
   const [pending, setPending] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deletePending, setDeletePending] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const editId = template?.id;
 
@@ -80,7 +79,7 @@ export function TemplateEditor({ mode, template }: TemplateEditorProps) {
     if (editId === undefined) return;
 
     setDeletePending(true);
-    setDeleteError(null);
+    setFormError(null);
 
     try {
       const response = await fetch(`/api/templates/${editId}`, {
@@ -90,15 +89,16 @@ export function TemplateEditor({ mode, template }: TemplateEditorProps) {
 
       // A 404 means the template is already gone; treat it as success.
       if (!response.ok && response.status !== 404) {
-        setDeleteError(await friendlyApiErrorResponse(response));
+        setFormError(await friendlyApiErrorResponse(response));
+        setConfirmDelete(false);
         return;
       }
 
-      setConfirmDelete(false);
       router.push(TEMPLATES_PATH);
       router.refresh();
     } catch {
-      setDeleteError(GENERIC_ERROR);
+      setFormError(GENERIC_ERROR);
+      setConfirmDelete(false);
     } finally {
       setDeletePending(false);
     }
@@ -182,28 +182,55 @@ export function TemplateEditor({ mode, template }: TemplateEditorProps) {
           <Link
             href={TEMPLATES_PATH}
             aria-label="Back to templates"
-            className="-ml-1.5 inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
+            // The arrow's tip lines up with the "T" of "Template name" below.
+            className="-ml-[8.5px] inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
           >
             <ArrowLeftIcon className="size-4" aria-hidden="true" />
           </Link>
           <h1 className="text-lg font-medium tracking-tight text-foreground">
-            {mode === "create" ? "New template" : "Edit template"}
+            {mode === "create" ? "Create template" : "Edit template"}
           </h1>
         </div>
         <div className="equal-row items-center gap-2">
           {mode === "edit" && editId !== undefined ? (
+            // The first click asks, the second deletes. Leaving the button or
+            // pressing Escape calls it off.
             <Button
               type="button"
               variant="outline"
               onClick={() => {
-                setDeleteError(null);
-                setConfirmDelete(true);
+                if (confirmDelete) void handleDelete();
+                else setConfirmDelete(true);
               }}
-              disabled={pending}
-              className="text-destructive hover:text-red-300 focus-visible:text-red-300"
+              onBlur={() => setConfirmDelete(false)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") setConfirmDelete(false);
+              }}
+              disabled={pending || deletePending}
+              className="px-3 text-destructive hover:text-red-300 focus-visible:text-red-300"
             >
-              <Trash2Icon aria-hidden="true" />
-              Delete
+              {/* Both labels hold their place, so the button never resizes. One
+                  rises out as the other rises in. */}
+              <span className="grid justify-items-center *:col-start-1 *:row-start-1">
+                <span
+                  className={cn(
+                    "flex items-center gap-2",
+                    "transition-[opacity,translate,visibility] duration-200 ease-out motion-reduce:transition-none",
+                    confirmDelete && "invisible -translate-y-2 opacity-0",
+                  )}
+                >
+                  <Trash2Icon aria-hidden="true" className="size-4" />
+                  Delete
+                </span>
+                <span
+                  className={cn(
+                    "transition-[opacity,translate,visibility] duration-200 ease-out motion-reduce:transition-none",
+                    !confirmDelete && "invisible translate-y-2 opacity-0",
+                  )}
+                >
+                  Confirm?
+                </span>
+              </span>
             </Button>
           ) : null}
           <Button type="submit" form="template-editor-form" disabled={pending}>
@@ -261,33 +288,13 @@ export function TemplateEditor({ mode, template }: TemplateEditorProps) {
         {formError !== null ? (
           <div
             role="alert"
-            className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+            className="text-sm text-destructive"
           >
             {formError}
           </div>
         ) : null}
       </form>
 
-      <ConfirmDialog
-        open={confirmDelete}
-        onOpenChange={(open) => {
-          if (!open) {
-            setConfirmDelete(false);
-            setDeleteError(null);
-          }
-        }}
-        title={`Delete "${name}"?`}
-        description={
-          deleteError ??
-          "This permanently removes the template. Templates used by a signal step cannot be deleted."
-        }
-        confirmLabel="Delete"
-        onConfirm={() => {
-          void handleDelete();
-        }}
-        pending={deletePending}
-        destructive
-      />
     </div>
   );
 }

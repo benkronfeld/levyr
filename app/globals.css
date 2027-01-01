@@ -110,20 +110,6 @@ body:has([data-splash="loading"]) .intro-rise {
   animation-play-state: paused;
 }
 
-/* The selection bar above the People and Companies tables. */
-@keyframes toolbar-drop {
-  from {
-    grid-template-rows: 0fr;
-    opacity: 0;
-  }
-}
-@keyframes toolbar-lift {
-  to {
-    grid-template-rows: 0fr;
-    opacity: 0;
-  }
-}
-
 /* Dashboard chatbox motion and spacing. */
 @keyframes chat-rise {
   from {
@@ -143,16 +129,23 @@ body:has([data-splash="loading"]) .intro-rise {
 @keyframes chat-placeholder {
   0% {
     opacity: 0;
-    transform: translateY(100%);
+    transform: translateY(70%);
+    /* Glides to rest. */
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   }
-  12%,
-  88% {
+  22% {
     opacity: 1;
     transform: translateY(0);
   }
+  80% {
+    opacity: 1;
+    transform: translateY(0);
+    /* Eases away. */
+    animation-timing-function: cubic-bezier(0.64, 0, 0.78, 0);
+  }
   100% {
     opacity: 0;
-    transform: translateY(-100%);
+    transform: translateY(-70%);
   }
 }
 
@@ -182,7 +175,7 @@ body:has([data-splash="loading"]) .intro-rise {
     animation: none;
   }
   .chat-placeholder {
-    animation: chat-placeholder 3s ease-in-out both;
+    animation: chat-placeholder 3.4s both;
   }
   .chat-shimmer {
     background: linear-gradient(90deg, #777 35%, #fff 50%, #777 65%) 0 0 / 200%
@@ -252,10 +245,58 @@ body:has([data-splash="loading"]) .intro-rise {
   }
 }
 
+/* A new chat: the plus dips and turns, and the label eases away as a fresh one
+   glides up. The label fades as it moves, on the cycling prompts' curves, so it
+   never meets a hard edge. */
+@keyframes new-chat-turn {
+  to {
+    rotate: 180deg;
+  }
+}
+@keyframes new-chat-dip {
+  35% {
+    scale: 0.6;
+  }
+}
+@keyframes new-chat-roll {
+  0% {
+    animation-timing-function: cubic-bezier(0.64, 0, 0.78, 0);
+  }
+  28% {
+    opacity: 0;
+    transform: translateY(-70%);
+  }
+  28.1% {
+    opacity: 0;
+    transform: translateY(70%);
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .new-chat-pop {
+    animation:
+      new-chat-turn 1s cubic-bezier(0.22, 1, 0.36, 1),
+      new-chat-dip 800ms ease-in-out;
+  }
+  .new-chat-roll {
+    animation: new-chat-roll 1.05s;
+    will-change: transform, opacity;
+  }
+}
+
 /* Slim, quiet scrollbars wherever something scrolls. */
 @layer base {
   * {
     scrollbar-width: thin;
     scrollbar-color: var(--border) transparent;
   }
+}
+
+/* The sidebar's trash icon, the moment a delete is armed. */
+@keyframes trash-shake {
+  0%, 100% { transform: rotate(0); }
+  20% { transform: rotate(-16deg); }
+  40% { transform: rotate(13deg); }
+  60% { transform: rotate(-9deg); }
+  80% { transform: rotate(5deg); }
 }

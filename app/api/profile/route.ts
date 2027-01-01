@@ -6,7 +6,7 @@ import { saveProfile } from "@/lib/supabase/account";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** PATCH /api/profile — any of the name, photo and social links. */
+/** PATCH /api/profile — the name and social links. */
 export async function PATCH(request: Request): Promise<Response> {
   const gate = await apiOwnerGate();
   if (gate !== null) return gate;

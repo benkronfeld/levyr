@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { apiOwnerGate } from "@/lib/api/owner";
 import { apiError, fieldErrors, json, parseJson } from "@/lib/api/responses";
-import { AiProviderError } from "@/lib/ai/deepseek";
+import { AiProviderError } from "@/lib/ai/engine";
 import {
   ImportEmptyError,
   ImportUrlError,
@@ -99,7 +99,7 @@ async function findContact(
     });
   }
 
-  const { full_name, domain, linkedin_url, list_ids } = parsed.data;
+  const { full_name, domain, linkedin_url, list_ids, ...typed } = parsed.data;
 
   try {
     const lead = await withFindLimit(cancelled, () =>
@@ -112,6 +112,7 @@ async function findContact(
           : { kind: "linkedin", url: linkedin_url! },
       profileUrl: domain !== null ? (linkedin_url ?? undefined) : undefined,
       list_ids,
+      typed,
       }),
     );
     return json({ lead }, 201);
@@ -143,7 +144,9 @@ async function findContact(
     }
 
     if (error instanceof AiProviderError) {
-      return apiError("import_unavailable", 502);
+      return apiError("import_unavailable", 502, {
+        message: "AI connection failed.",
+      });
     }
 
     if (error instanceof DataError) {

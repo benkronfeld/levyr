@@ -19,7 +19,7 @@ export function DemoSequencesPage() {
   const view = params.get("view");
   const stats = buildDemoDashboard(state, {
     view: view === "month" || view === "year" ? view : "week",
-    mailboxId: params.get("mailbox"),
+    mailboxId: null,
     now,
   });
 

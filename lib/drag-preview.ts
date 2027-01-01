@@ -1,7 +1,8 @@
 /**
  * Client-only floating preview for pointer-based row dragging. Clones the
- * rendered row into a fixed, fully opaque element that follows the pointer, so
- * the drag reads as the row itself being carried over the page. Uses the DOM
+ * rendered row into a fixed, opaque element that follows the pointer, so the
+ * drag reads as the row itself being carried over the page. The copy keeps the
+ * row's normal look; only borders it already has turn white. Uses the DOM
  * directly; import only from client components.
  */
 
@@ -34,6 +35,23 @@ function cellWidths(row: Element): number[] {
   );
 }
 
+/** The colour a see-through element is drawn on, so the copy looks the same. */
+function backdropColor(element: Element): string {
+  for (let node: Element | null = element; node; node = node.parentElement) {
+    const color = getComputedStyle(node).backgroundColor;
+    // Skips see-through and faint tints, such as a hover wash.
+    if (color !== "transparent" && !/(^rgba\(.*,\s*0(\.\d+)?|\/\s*[\d.]+%?)\)$/.test(color)) {
+      return color;
+    }
+  }
+  return "var(--background)";
+}
+
+/** Whitens the lines an element already draws; adds none. */
+function whitenBorders(element: HTMLElement): void {
+  element.style.borderColor = "#fff";
+}
+
 /**
  * Builds the floating copy. `source` is the row element that was pressed
  * (a `<tr>` or a `<div>`); `clientX/clientY` are the pointerdown coordinates so
@@ -56,10 +74,8 @@ export function createDragPreview(
     "top:0",
     "z-index:9999",
     "pointer-events:none",
-    "background:#fff",
-    "border-radius:6px",
-    "box-shadow:0 12px 28px rgba(0,0,0,0.18), 0 2px 6px rgba(0,0,0,0.10)",
-    "overflow:hidden",
+    `background:${backdropColor(source)}`,
+    `border-radius:${getComputedStyle(source).borderRadius}`,
     "will-change:transform",
     `transform:translate(${rect.left}px, ${rect.top}px)`,
   ].join(";");
@@ -77,13 +93,18 @@ export function createDragPreview(
     cloneCells.forEach((cell, index) => {
       const width = widthByCell[index];
       if (width !== undefined) cell.style.width = `${width}px`;
+      whitenBorders(cell);
     });
+    whitenBorders(row);
+    // The copy is alone in its table; it has the line the original had.
+    row.style.borderBottomWidth = getComputedStyle(source).borderBottomWidth;
 
     const table = document.createElement("table");
     if (tableEl !== null) table.className = tableEl.className;
     table.style.width = `${tableWidth}px`;
     table.style.tableLayout = "fixed";
-    table.style.borderCollapse = "separate";
+    // Collapsed, as on the page: that is what draws the row's own line.
+    table.style.borderCollapse = "collapse";
 
     const body = document.createElement("tbody");
     body.appendChild(row);
@@ -95,6 +116,7 @@ export function createDragPreview(
     const clone = source.cloneNode(true) as HTMLElement;
     stripIds(clone);
     clone.style.width = "100%";
+    whitenBorders(clone);
     wrapper.style.width = `${rect.width}px`;
     wrapper.appendChild(clone);
   }

@@ -20,8 +20,17 @@ export interface StepCustomContent {
   body_override: string | null;
 }
 
+/** The template and the edits on it, remembered while the step is custom. */
+export interface StepTemplateContent extends StepCustomContent {
+  template_id: string;
+}
+
+export interface StepMemoryEntry extends StepCustomContent {
+  template?: StepTemplateContent;
+}
+
 /** One entry per step position; `null` means "never remembered". */
-export type StepModeMemory = readonly (StepCustomContent | null)[];
+export type StepModeMemory = readonly (StepMemoryEntry | null)[];
 
 export interface StepModeSwitch {
   memory: StepModeMemory;
@@ -38,7 +47,7 @@ export function stepModeOf(
 function padMemory(
   memory: StepModeMemory,
   length: number,
-): (StepCustomContent | null)[] {
+): (StepMemoryEntry | null)[] {
   const next = memory.slice();
   while (next.length < length) next.push(null);
   return next;
@@ -46,7 +55,7 @@ function padMemory(
 
 /**
  * Remembers a step's current custom subject/body at its position. Called when
- * a Custom step switches to Template; template-mode edits never write here.
+ * a Custom step switches to Template; template-mode edits are kept apart.
  */
 export function rememberCustomContent(
   memory: StepModeMemory,
@@ -57,6 +66,7 @@ export function rememberCustomContent(
 
   const next = padMemory(memory, position + 1);
   next[position] = {
+    ...next[position],
     subject_override: step.subject_override,
     body_override: step.body_override,
   };
@@ -92,22 +102,37 @@ export function switchStepMode(
   if (stepModeOf(step) === nextMode) return null;
 
   if (nextMode === "template") {
-    const templateId = step.template_id ?? fallbackTemplateId;
+    const previous = memory[position]?.template;
+    const templateId =
+      step.template_id ?? previous?.template_id ?? fallbackTemplateId;
     if (templateId === null) return null;
 
     return {
       memory: rememberCustomContent(memory, position, step),
       patch: {
         template_id: templateId,
-        subject_override: null,
-        body_override: null,
+        subject_override: previous?.subject_override ?? null,
+        body_override: previous?.body_override ?? null,
       },
     };
   }
 
   const remembered = restoreCustomContent(memory, position);
+  const next = padMemory(memory, position + 1);
+  if (step.template_id !== null) {
+    next[position] = {
+      subject_override: remembered.subject_override,
+      body_override: remembered.body_override,
+      template: {
+        template_id: step.template_id,
+        subject_override: step.subject_override,
+        body_override: step.body_override,
+      },
+    };
+  }
+
   return {
-    memory,
+    memory: next,
     patch: {
       template_id: null,
       subject_override: remembered.subject_override,

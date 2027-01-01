@@ -25,20 +25,20 @@ const ALLOWED: Record<string, string[]> = {
   "/sequences": READ,
   "/sequences/new": READ,
   "/sequences/inbox": READ,
-  "/sequences/queue": READ,
   "/sequences/templates": READ,
   "/sequences/templates/new": READ,
   "/sequences/templates/[id]": READ,
   "/sequences/[id]": READ,
   "/sequences/[id]/edit": READ,
-  "/sequences/[id]/performance": READ,
   "/sequences/[id]/engagement": READ,
   "/api/demo/credit": ["GET"],
+  "/api/demo/health": ["GET"],
   "/api/demo/chat": ["POST"],
   "/api/demo/find": ["POST"],
   "/api/demo/company": ["POST"],
-  "/api/demo/bio": ["POST"],
+  "/api/demo/email": ["POST"],
   "/api/demo/summary": ["POST"],
+  "/api/demo/location": ["POST"],
 };
 
 /** Route patterns of every `page` and `route` file under `app/`. */

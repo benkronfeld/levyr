@@ -1,6 +1,9 @@
 import "server-only";
 
-import { latestReplyPerThread } from "@/lib/inbox/threads";
+import {
+  latestReplyPerThread,
+  orderByLatestActivity,
+} from "@/lib/inbox/threads";
 import type { InboxReplyRow } from "@/lib/inbox/types";
 import { isReplyUnread, isThreadHidden } from "@/lib/inbox/unread";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -78,8 +81,40 @@ async function listInboxReads(): Promise<{
   return { reads, hidden };
 }
 
+/** The newest reply the owner sent from the Inbox, per Gmail thread id. */
+async function listLatestSentReplies(): Promise<Map<string, string>> {
+  const latest = new Map<string, string>();
+
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await supabaseAdmin()
+      .from("manual_replies")
+      .select("thread_id,sent_at")
+      .eq("status", "sent")
+      .order("id", { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+
+    if (error) throw repositoryError("listLatestSentReplies", error.message);
+
+    const page = (data ?? []) as unknown[];
+    for (const raw of page) {
+      const row = asRecord(raw);
+      const threadId = row === null ? null : asString(row.thread_id);
+      const sentAt = row === null ? null : asString(row.sent_at);
+      if (threadId === null || sentAt === null) continue;
+      const previous = latest.get(threadId);
+      if (previous === undefined || Date.parse(sentAt) > Date.parse(previous)) {
+        latest.set(threadId, sentAt);
+      }
+    }
+
+    if (page.length < PAGE_SIZE) break;
+  }
+
+  return latest;
+}
+
 /**
- * Inbound replies, newest first, with the sequence and lead context the Inbox
+ * Inbound replies, ordered by each thread's newest message, with the sequence and lead context the Inbox
  * list renders. One row is returned per Gmail thread: every reply in the same
  * conversation (including one from a CC'd third party such as an assistant)
  * collapses onto its latest reply, so the Inbox shows one entry per thread.
@@ -161,9 +196,10 @@ export async function listInboxReplies(
     if (page.length < PAGE_SIZE) break;
   }
 
-  return latestReplyPerThread(replies).filter(
+  const shown = latestReplyPerThread(replies).filter(
     (reply) => !isThreadHidden(reply.occurredAt, hidden.get(reply.threadId)),
   );
+  return orderByLatestActivity(shown, await listLatestSentReplies());
 }
 
 /**

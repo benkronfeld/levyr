@@ -70,6 +70,10 @@ export function localTakeSearch(
   return "ok";
 }
 
+export function localSearchesUsed(visitor: string): number {
+  return searches.get(visitor) ?? 0;
+}
+
 export function localCredit() {
   return {
     limit_usd: LOCAL_CREDIT_USD,

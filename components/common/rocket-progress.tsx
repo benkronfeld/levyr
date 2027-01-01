@@ -18,7 +18,7 @@ const EASE_MS = 9_000;
 const GLIDE_MS = 450;
 
 /**
- * The loading bar for Find contact and Find company. The step shown is the one
+ * The loading bar for Add contact and Add company. The step shown is the one
  * the server says it is on; within a step the bar creeps toward the next and
  * never reaches it early. The rocket rides the leading edge.
  */

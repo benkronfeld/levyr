@@ -7,6 +7,7 @@ import { CloseIcon, MenuIcon } from "./icons";
 import { HealthBanner } from "./health-banner";
 import { InboxUnreadProvider } from "./inbox-unread";
 import { LeftNav } from "./left-nav";
+import { PageLoader } from "./page-loader";
 import { Logo } from "./logo";
 import { SubNav } from "./sub-nav";
 
@@ -103,10 +104,12 @@ export function AppShell({ children, demo = false, account }: AppShellProps) {
           <SubNav demo={demo} />
           <main
             id="main-content"
-            className="min-w-0 flex-1 px-4 py-6 md:px-8 md:py-10"
+            // A closed side column leaves its button here; keep clear of it.
+            className="relative min-w-0 flex-1 px-4 py-6 md:px-8 md:py-10 md:[--gutter:2rem] md:[--top-lift:2.5rem] md:transition-[padding] md:duration-200 md:ease-out md:peer-data-[collapsed=true]:pl-14 md:peer-data-[collapsed=true]:[--gutter:3.5rem] md:has-[>[role=alert]]:[--top-lift:0px] motion-reduce:transition-none"
           >
             {demo ? null : <HealthBanner />}
             {children}
+            <PageLoader />
           </main>
         </div>
       </div>
@@ -133,7 +136,8 @@ export function AppShell({ children, demo = false, account }: AppShellProps) {
               type="button"
               onClick={closeDrawer}
               aria-label="Close navigation"
-              className={`${MOBILE_ICON_BUTTON} absolute right-2 top-3 z-10`}
+              // No ring around an X: keyboard focus brightens it instead.
+              className={`${MOBILE_ICON_BUTTON} absolute right-2 top-3 z-10 focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:text-foreground`}
             >
               <CloseIcon />
             </button>

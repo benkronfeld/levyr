@@ -1,5 +1,5 @@
 /**
- * Real companies with fictional people and templates, as kept by Seymour, a
+ * Real companies with fictional people and templates, as kept by Alex, a
  * college sophomore studying computer science at Lehigh and looking
  * for startup internships. Every email
  * address is example.com; company facts are general and nothing claims a role
@@ -13,7 +13,6 @@ import type { Tag } from "@/lib/tags/types";
 
 import type { DemoLead, DemoTemplate, NetworkData } from "../types";
 import { DEMO_LOGOS } from "./logos";
-import { sampleBio } from "./sample-bio";
 
 /** A fixed v4 UUID: `kind` names the table, `n` the row. */
 function fixedId(kind: number, n: number): string {
@@ -87,31 +86,31 @@ const NYC = "New York, NY";
 
 /** Newest first, which is the order the tables show. */
 const LEADS: LeadSeed[] = [
-  ["Maya Okafor", "Ramp", "University Recruiter", NYC, [1], { priority: "high", bio: "Maya Okafor recruits students for engineering internships and likes hearing about projects that have real users." }],
-  ["Adam Whitfield", "Vercel", "Software Engineer", "Boston, MA", [4], { priority: "high", bio: "Adam Whitfield is a software engineer and Lehigh alum who often talks with students about finding a first startup internship." }],
-  ["Priya Raman", "Modal", "Software Engineer", NYC, [1, 4], { priority: "medium", bio: "Priya Raman is a software engineer in New York who interned at two startups as a student." }],
-  ["Daniel Reyes", "Warp", "Engineering Manager", NYC, [1], { priority: "medium", bio: "Daniel Reyes manages an engineering team and reviews student resumes." }],
-  ["Hannah Lindqvist", "Notion", "University Recruiter", "San Francisco, CA", [2], { priority: "high", bio: "Hannah Lindqvist works in university recruiting and reads applications from sophomores and juniors." }],
-  ["Marcus Bell", "Gopuff", "Product Manager", "Philadelphia, PA", [1], { priority: "low", bio: "Marcus Bell is a product manager in Philadelphia, about an hour from Lehigh." }],
-  ["Sofia Marchetti", "Linear", "Product Designer", "Brooklyn, NY", [3], { bio: "Sofia Marchetti is a product designer who started out as a student intern." }],
-  ["Kenji Watanabe", "Supabase", "Engineering Manager", "Seattle, WA", [4], { bio: "Kenji Watanabe manages a remote engineering team and mentors its interns." }],
-  ["Leila Haddad", "Ramp", "Engineering Manager", NYC, [2], { priority: "medium", bio: "Leila Haddad manages an engineering team in New York and enjoys working with student interns." }],
-  ["Owen Gallagher", "Replit", "Software Engineer", "Austin, TX", [4], { bio: "Owen Gallagher is a software engineer who works remotely from Austin." }],
-  ["Amara Diallo", "Ramp", "Product Manager", NYC, [1], { priority: "high", bio: "Amara Diallo is a product manager and Lehigh alum who has offered to refer students with strong projects." }],
-  ["Theo Novak", "Hex", "Design Engineer", "Chicago, IL", [3], { priority: "medium", bio: "Theo Novak is a design engineer who both designs screens and builds them." }],
-  ["Grace Tran", "Notion", "Software Engineer", "San Francisco, CA", [2], { bio: "Grace Tran is a software engineer and recent Lehigh graduate who ran the same internship search." }],
-  ["Rafael Costa", "Warp", "Software Engineer", NYC, [1], { noEmail: true, bio: "Rafael Costa is a software engineer who knows Maya Okafor from college." }],
-  ["Nadia Petrova", "Modal", "Product Designer", NYC, [3], { priority: "medium", bio: "Nadia Petrova is a product designer in New York who gives students portfolio feedback." }],
-  ["Jonah Feld", "Vercel", "Software Engineer", "Boston, MA", [2, 4], { priority: "high", bio: "Jonah Feld is a software engineer in Boston who likes mentoring underclassmen looking for a first internship." }],
-  ["Imani Brooks", "Gopuff", "Operations Manager", "Philadelphia, PA", [4], { bio: "Imani Brooks manages an operations team in Philadelphia." }],
-  ["Luca Ferri", "Linear", "Brand Designer", null, [3], { noLinkedIn: true, bio: "Luca Ferri is a brand designer who works on websites and visual identity." }],
-  ["Zoe Armstrong", "Replit", "Growth Marketer", NYC, [4], { priority: "low", bio: "Zoe Armstrong works on growth and has run experiments with student interns." }],
-  ["Arjun Mehta", "Hex", "Product Manager", "Jersey City, NJ", [4], { bio: "Arjun Mehta is a product manager who moved into product after studying computer science." }],
-  ["Clara Jensen", "Notion", "Product Manager", "Denver, CO", [2], { bio: "Clara Jensen is a product manager who advises students on choosing a first internship." }],
-  ["Sam Whitaker", null, "Freelance Illustrator", "Portland, OR", [3], { noEmail: true, bio: "Sam Whitaker is a freelance illustrator who has worked with several startups." }],
-  ["Elena Vargas", "Supabase", "Developer Advocate", "Los Angeles, CA", [4], { bio: "Elena Vargas is a developer advocate who speaks with student developer groups." }],
-  ["Noah Kim", "Gopuff", "Software Engineering Intern", null, [4], { noLinkedIn: true, bio: "Noah Kim is a Lehigh senior from Seymour's dorm who is interning in software engineering." }],
-  ["Ruth Abernathy", null, "Career Coach", "Bethlehem, PA", [2], { bio: "Ruth Abernathy is a career coach in Bethlehem who helps college students land their first engineering internships." }],
+  ["Maya Okafor", "Ramp", "University Recruiter", NYC, [1], { priority: "high", bio: "Maya Okafor is a university recruiter at Ramp who hires students for engineering internships and likes hearing about projects that already have real users." }],
+  ["Adam Whitfield", "Vercel", "Software Engineer", "Boston, MA", [4], { priority: "high", bio: "Adam Whitfield is a software engineer at Vercel and a Lehigh alum who often talks with students about finding their first internship at an early startup." }],
+  ["Priya Raman", "Modal", "Software Engineer", NYC, [1, 4], { priority: "medium", bio: "Priya Raman is a software engineer at Modal in New York who interned at two startups as a student and now works on infrastructure used by developers." }],
+  ["Daniel Reyes", "Warp", "Engineering Manager", NYC, [1], { priority: "medium", bio: "Daniel Reyes is an engineering manager at Warp in New York who leads a small product team, reviews student resumes, and interviews internship candidates." }],
+  ["Hannah Lindqvist", "Notion", "University Recruiter", "San Francisco, CA", [2], { priority: "high", bio: "Hannah Lindqvist works in university recruiting at Notion in San Francisco and reads internship applications from sophomores and juniors every season." }],
+  ["Marcus Bell", "Gopuff", "Product Manager", "Philadelphia, PA", [1], { priority: "low", bio: "Marcus Bell is a product manager at Gopuff in Philadelphia, about an hour from Lehigh, who works on the ordering experience used by delivery customers." }],
+  ["Sofia Marchetti", "Linear", "Product Designer", "Brooklyn, NY", [3], { bio: "Sofia Marchetti is a product designer at Linear in Brooklyn who started out as a student intern and now designs planning tools used by product teams." }],
+  ["Kenji Watanabe", "Supabase", "Engineering Manager", "Seattle, WA", [4], { bio: "Kenji Watanabe is an engineering manager at Supabase who leads a remote engineering team from Seattle and mentors the interns who join it each summer." }],
+  ["Leila Haddad", "Ramp", "Engineering Manager", NYC, [2], { priority: "medium", bio: "Leila Haddad is an engineering manager at Ramp who leads a team in New York, runs technical interviews, and enjoys working closely with student interns." }],
+  ["Owen Gallagher", "Replit", "Software Engineer", "Austin, TX", [4], { bio: "Owen Gallagher is a software engineer at Replit who works remotely from Austin on the online editor that students and developers use to ship software." }],
+  ["Amara Diallo", "Ramp", "Product Manager", NYC, [1], { priority: "high", bio: "Amara Diallo is a product manager at Ramp in New York and a Lehigh alum who has offered to refer students who can show strong projects of their own." }],
+  ["Theo Novak", "Hex", "Design Engineer", "Chicago, IL", [3], { priority: "medium", bio: "Theo Novak is a design engineer at Hex in Chicago who both designs screens and builds them, working on the workspace that data teams use for analysis." }],
+  ["Grace Tran", "Notion", "Software Engineer", "San Francisco, CA", [2], { bio: "Grace Tran is a software engineer at Notion in San Francisco and a recent Lehigh graduate who ran the same kind of internship search not long ago." }],
+  ["Rafael Costa", "Warp", "Software Engineer", NYC, [1], { noEmail: true, bio: "Rafael Costa is a software engineer at Warp in New York who works on the terminal developers use every day and knows Maya Okafor from their college." }],
+  ["Nadia Petrova", "Modal", "Product Designer", NYC, [3], { priority: "medium", bio: "Nadia Petrova is a product designer at Modal in New York who works on tools for developers and gives students detailed feedback on their portfolios." }],
+  ["Jonah Feld", "Vercel", "Software Engineer", "Boston, MA", [2, 4], { priority: "high", bio: "Jonah Feld is a software engineer at Vercel in Boston who likes mentoring underclassmen who are looking for their first software engineering internship." }],
+  ["Imani Brooks", "Gopuff", "Operations Manager", "Philadelphia, PA", [4], { bio: "Imani Brooks is an operations manager at Gopuff in Philadelphia who leads an operations team responsible for keeping local deliveries running on time." }],
+  ["Luca Ferri", "Linear", "Brand Designer", null, [3], { noLinkedIn: true, bio: "Luca Ferri is a brand designer at Linear who works on websites and visual identity, shaping how the product planning tool presents itself to new teams." }],
+  ["Zoe Armstrong", "Replit", "Growth Marketer", NYC, [4], { priority: "low", bio: "Zoe Armstrong is a growth marketer at Replit in New York who works on bringing in new users and has run several experiments with student interns." }],
+  ["Arjun Mehta", "Hex", "Product Manager", "Jersey City, NJ", [4], { bio: "Arjun Mehta is a product manager at Hex, based in Jersey City, who moved into product work after studying computer science and writing software first." }],
+  ["Clara Jensen", "Notion", "Product Manager", "Denver, CO", [2], { bio: "Clara Jensen is a product manager at Notion, based in Denver, who works on the shared workspace and advises students on choosing a first internship." }],
+  ["Sam Whitaker", null, "Freelance Illustrator", "Portland, OR", [3], { noEmail: true, bio: "Sam Whitaker is a freelance illustrator in Portland who has worked with several startups on product artwork, marketing pages, and their brand characters." }],
+  ["Elena Vargas", "Supabase", "Developer Advocate", "Los Angeles, CA", [4], { bio: "Elena Vargas is a developer advocate at Supabase in Los Angeles who writes guides, speaks with student developer groups, and supports campus hackathons." }],
+  ["Noah Kim", "Gopuff", "Software Engineering Intern", null, [4], { noLinkedIn: true, bio: "Noah Kim is a Lehigh senior from Alex's dorm who is interning as a software engineer at Gopuff and can describe how the hiring process went this year." }],
+  ["Ruth Abernathy", null, "Career Coach", "Bethlehem, PA", [2], { bio: "Ruth Abernathy is a career coach in Bethlehem who helps college students prepare resumes, practice interviews, and land their first engineering internships." }],
 ];
 
 function slug(value: string): string {
@@ -129,16 +128,16 @@ type CompanySeed = [
 ];
 
 const COMPANIES: CompanySeed[] = [
-  ["Ramp", "ramp.com", NYC, "1001-5000", [5, 6], [1, 5], "Ramp makes corporate cards and spend management software, and is based in New York."],
-  ["Gopuff", "gopuff.com", "Philadelphia, PA", "1001-5000", [6], [2, 6], "Gopuff is an instant delivery company based in Philadelphia."],
-  ["Notion", "notion.com", "San Francisco, CA", "501-1000", [5], [3], "Notion makes a workspace app for notes, documents, and projects."],
-  ["Vercel", "vercel.com", "San Francisco, CA", "501-1000", [5], [3, 4], "Vercel builds a platform for deploying web apps and maintains Next.js."],
-  ["Linear", "linear.app", "San Francisco, CA", "51-200", [5, 7], [3, 4], "Linear makes issue tracking and planning software for product teams."],
-  ["Supabase", "supabase.com", "Remote", "51-200", [7], [3, 4], "Supabase is an open-source backend platform built on Postgres, with a remote team."],
-  ["Warp", "warp.dev", NYC, "51-200", [6, 7], [3], "Warp builds a modern terminal for developers."],
-  ["Modal", "modal.com", NYC, "51-200", [5, 6], [3, 5], "Modal provides cloud infrastructure for running compute-heavy and AI workloads."],
-  ["Replit", "replit.com", "Foster City, CA", "51-200", [7], [2, 3], "Replit is an online platform for writing and deploying software."],
-  ["Hex", "hex.tech", "San Francisco, CA", "51-200", [7], [3], "Hex makes a collaborative workspace for data analysis."],
+  ["Ramp", "ramp.com", NYC, "1001-5000", [5, 6], [1, 5], "Ramp makes corporate cards and spend management software from New York, helping finance teams control company spending and close their books with less work."],
+  ["Gopuff", "gopuff.com", "Philadelphia, PA", "1001-5000", [6], [2, 6], "Gopuff is an instant delivery company based in Philadelphia that brings snacks, drinks, and household essentials to customers from its own local warehouses."],
+  ["Notion", "notion.com", "San Francisco, CA", "501-1000", [5], [3], "Notion makes a workspace app for notes, documents, and projects, which teams and students use to keep their writing, plans, and shared knowledge in one place."],
+  ["Vercel", "vercel.com", "San Francisco, CA", "501-1000", [5], [3, 4], "Vercel builds a platform for deploying web apps and maintains Next.js, giving developers previews, hosting, and performance tools for the sites they ship."],
+  ["Linear", "linear.app", "San Francisco, CA", "51-200", [5, 7], [3, 4], "Linear makes issue tracking and planning software for product teams, who use it to organize bugs, plan cycles, and follow the progress of larger projects."],
+  ["Supabase", "supabase.com", "Remote", "51-200", [7], [3, 4], "Supabase is an open-source backend platform built on Postgres that gives developers a database, sign-in, and file storage, and is run by a remote team."],
+  ["Warp", "warp.dev", NYC, "51-200", [6, 7], [3], "Warp builds a modern terminal for developers from New York, adding editing, command search, and shared workflows to the command line they use every day."],
+  ["Modal", "modal.com", NYC, "51-200", [5, 6], [3, 5], "Modal provides cloud infrastructure for running compute-heavy and AI workloads, letting developers in New York and elsewhere run code on servers on demand."],
+  ["Replit", "replit.com", "Foster City, CA", "51-200", [7], [2, 3], "Replit is an online platform for writing and deploying software, where students and developers build projects in the browser and share them with others."],
+  ["Hex", "hex.tech", "San Francisco, CA", "51-200", [7], [3], "Hex makes a collaborative workspace for data analysis, where teams write SQL and Python together, build charts, and share their findings as interactive apps."],
 ];
 
 /** In the order of `COMPANIES`. */
@@ -185,7 +184,7 @@ export function networkFixtures(now: Date): NetworkData {
           ? null
           : `(555) 555-01${String(index).padStart(2, "0")}`,
       priority: extra.priority ?? null,
-      bio: extra.bio ?? sampleBio(full_name, "person"),
+      bio: extra.bio ?? null,
       // The first two were added today, for the Dashboard.
       created_at: daysAgo(Math.max(0, index - 1)),
       list_ids: lists.map(NETWORK_IDS.list).sort(),

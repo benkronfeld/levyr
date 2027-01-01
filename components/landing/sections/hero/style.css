@@ -52,7 +52,7 @@
 
   .hero-inner {
     position: relative;
-    top: 18px;
+    top: 2px;
     z-index: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -81,16 +81,6 @@
     text-wrap: balance;
   }
 
-  .hero-lede {
-    max-width: 40em;
-    margin: 32px 0 0;
-    /* Scales with the headline so each line is about as wide as its first line. */
-    font-size: clamp(1rem, 1.57vw, 1.34rem);
-    line-height: 1.62;
-    color: var(--lp-text-soft);
-    text-wrap: balance;
-  }
-
   .hero-actions {
     display: grid;
     grid-auto-flow: column;
@@ -99,7 +89,7 @@
     max-width: 100%;
     margin-inline: auto;
     justify-content: center;
-    gap: 14px;
+    gap: 28px;
     margin-top: 46px;
   }
 
@@ -154,18 +144,7 @@
     }
   }
 
-  /* Narrow screens wrap the sentence on their own. */
-  @media (max-width: 760px) {
-    .hero-lede-break {
-      display: none;
-    }
-  }
-
   @media (max-width: 540px) {
-    .hero-lede {
-      margin-top: 24px;
-    }
-
     .hero-actions {
       margin-top: 36px;
     }

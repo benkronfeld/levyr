@@ -100,12 +100,11 @@ export default async function LeadsPage({ searchParams }: LeadsPageProps) {
   const requestedId = firstParam(params.list_id) ?? null;
   const selected = resolveSelectedList(tree, requestedId);
   const query = parseQuery(params, selected?.id ?? null);
-
   // No leads lists exist: show the panel and the "create a list first" state.
   if (selected === null) {
     return (
       <LeadsWorkspace
-        key={`none:${query.q}:${query.page}`}
+        key="none"
         tree={tree}
         selectedList={null}
         data={emptyPage(query)}
@@ -127,29 +126,29 @@ export default async function LeadsPage({ searchParams }: LeadsPageProps) {
   const companies = await listCompaniesByName(
     data.leads.flatMap((lead) => lead.company ?? []),
   );
-  const logos = await readStoredLogos(
-    data.leads.flatMap((lead) => {
-      if (!lead.company) return [];
-      const saved = findCompanyByName(companies, lead.company);
-      return [{ name: lead.company, website: saved?.website ?? null }];
-    }),
-  );
+  const [logos, popups] = await Promise.all([
+    readStoredLogos(
+      data.leads.flatMap((lead) => {
+        if (!lead.company) return [];
+        const saved = findCompanyByName(companies, lead.company);
+        return [{ name: lead.company, website: saved?.website ?? null }];
+      }),
+    ),
+    readPopupData(data.leads, companiesOfLeads(data.leads, companies)),
+  ]);
 
   return (
     <>
       <CanonicalListUrl listId={selected.id} />
       <LeadsWorkspace
-        key={`${selected.id}:${query.q}:${data.page}`}
+        key={selected.id}
         tree={tree}
         selectedList={selected}
         data={{
           ...data,
           companies,
           logos,
-          popups: await readPopupData(
-            data.leads,
-            companiesOfLeads(data.leads, companies),
-          ),
+          popups,
         }}
         q={query.q}
       />

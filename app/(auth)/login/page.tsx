@@ -39,10 +39,10 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         <Image
           src="/levyr-wordmark.png"
           alt="Levyr"
-          width={1104}
-          height={397}
+          width={1094}
+          height={352}
           priority
-          className="h-10 w-auto"
+          className="h-11 w-auto"
         />
       </Link>
       <LoginForm next={nextPath} initialError={initialError} />

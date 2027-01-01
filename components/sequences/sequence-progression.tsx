@@ -45,7 +45,7 @@ export function SequenceProgressionBar({
       {...progressProps}
       aria-label={label}
       title={label}
-      className="flex w-28 items-center gap-0.5"
+      className="flex w-42 items-center gap-0.5"
     >
       {progression.steps.map((step, index) => {
         const percent = percents[index] ?? 0;

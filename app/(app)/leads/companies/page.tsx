@@ -76,21 +76,31 @@ export default async function CompaniesPage({
   const q = parsed.success ? (parsed.data.q ?? "") : (rawQ ?? "");
 
   const [data, allTags] = await Promise.all([
-    listCompanies({ listId: selectedList.id, q, page, pageSize: DEFAULT_PAGE_SIZE }),
+    listCompanies({
+      listId: selectedList.id,
+      q,
+      page,
+      pageSize: DEFAULT_PAGE_SIZE,
+    }),
     listTags(),
+  ]);
+
+  const [logos, popups] = await Promise.all([
+    readStoredLogos(data.companies),
+    readPopupData([], data.companies),
   ]);
 
   return (
     <>
       <CanonicalListUrl listId={selectedList.id} />
       <CompaniesWorkspace
-        key={`${selectedList.id}:${q}:${data.page}:${data.page_size}`}
+        key={selectedList.id}
         tree={tree}
         selectedList={selectedList}
         data={{
           ...data,
-          logos: await readStoredLogos(data.companies),
-          popups: await readPopupData([], data.companies),
+          logos,
+          popups,
         }}
         allTags={allTags}
         q={q}

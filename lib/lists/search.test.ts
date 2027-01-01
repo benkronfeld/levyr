@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  COMPANY_SEARCH_COLUMNS,
-  LEAD_SEARCH_COLUMNS,
   MAX_SEARCH_TERM_LENGTH,
   buildOrIlikeFilter,
   sanitizeSearchTerm,
@@ -82,14 +80,4 @@ describe("buildOrIlikeFilter", () => {
     );
   });
 
-  it("exposes the fixed searchable column lists", () => {
-    expect(LEAD_SEARCH_COLUMNS).toEqual([
-      "full_name",
-      "email",
-      "company",
-      "job_title",
-      "location",
-    ]);
-    expect(COMPANY_SEARCH_COLUMNS).toEqual(["name", "website", "location"]);
-  });
 });

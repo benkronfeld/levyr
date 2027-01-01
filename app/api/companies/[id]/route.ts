@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { apiOwnerGate } from "@/lib/api/owner";
 import { apiError, fieldErrors, json, parseJson } from "@/lib/api/responses";
-import { scheduleCompanyEnsure } from "@/lib/bio/schedule";
+import { scheduleCompanyEnsure } from "@/lib/companies/schedule";
 import { companyUpdateSchema } from "@/lib/companies/schema";
 import { deleteCompany, updateCompany } from "@/lib/supabase/companies";
 import { DataError, statusForDataError } from "@/lib/supabase/pg-errors";

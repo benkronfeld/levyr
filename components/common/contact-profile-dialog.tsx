@@ -1,43 +1,38 @@
 "use client";
 
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { CheckIcon, PencilIcon, XIcon } from "lucide-react";
+import { Dialog as DialogPrimitive } from "radix-ui";
+
+import { SidePanel } from "@/components/common/add-panel";
 
 import { CompanyAvatar } from "@/components/common/company-avatar";
 import { ContactAvatar } from "@/components/common/contact-avatar";
 import { CompanyProfileBody } from "@/components/profile/company-profile";
 import { PersonProfileBody } from "@/components/profile/person-profile";
-import { usePersonData } from "@/components/profile/popup-data";
+import { usePersonData, usePopupData } from "@/components/profile/popup-data";
 import {
-  ExternalLink,
-  Note,
-  PriorityBadge,
-  Section,
-  StatusBadge,
-} from "@/components/profile/shared";
+  EditableValue,
+  ProfileEditContext,
+  useEditing,
+  useProfileEdit,
+  type ProfileLists,
+} from "@/components/profile/profile-editor";
+import { ExternalLink } from "@/components/profile/shared";
 import { useProfile } from "@/components/profile/use-profile";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { capBio } from "@/lib/bio/text";
+import { DialogTitle } from "@/components/ui/dialog";
 import type { CompanyRow } from "@/lib/companies/types";
 import type { LeadRow } from "@/lib/leads/types";
-import type { PersonProfile } from "@/lib/profile/types";
-import { tagBadgeClass } from "@/lib/tags/color";
-import { cn } from "@/lib/utils";
+import { companyPopupKey } from "@/lib/profile/popup";
+import type { CompanyProfile, PersonProfile } from "@/lib/profile/types";
 
 type ContactProfileDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The record's bio; generated server-side when the record is added. */
-  bio: string | null;
-  /** Opens the record's edit form; omit to hide the Edit button. */
-  onEdit?: () => void;
+  /** An edit made here, for an owner that holds its own copy of the record. */
+  onRecordSaved?: (record: LeadRow | CompanyRow) => void;
 } & (
   | {
       kind: "person";
@@ -52,12 +47,97 @@ type ContactProfileDialogProps = {
     }
 );
 
+const HEADER_BUTTON =
+  "cursor-pointer rounded-xs text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:text-foreground disabled:opacity-50";
+
+/** The panel's slide out, after which its owner may drop it. */
+const SLIDE_OUT_MS = 200;
+
 /**
- * The People/Companies profile popup: details and bio on the left; on the
- * right, a person's email history or a company's contacts.
+ * Starts a header line's ink on the column's left edge. A font leaves space
+ * before each letter, more at larger sizes, so the name would sit further right
+ * than the lines under it.
  */
-export function ContactProfileDialog(props: ContactProfileDialogProps) {
-  const { open, onOpenChange, bio, onEdit } = props;
+function alignInk(element: HTMLElement | null) {
+  if (element === null) return;
+  const text = (
+    element.querySelector("input")?.value ?? element.textContent
+  )?.trim();
+  const context = document.createElement("canvas").getContext("2d");
+  if (!text || !context) return;
+  const style = getComputedStyle(element);
+  context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  const { actualBoundingBoxLeft } = context.measureText(text.charAt(0));
+  element.style.marginLeft = `${actualBoundingBoxLeft}px`;
+}
+
+/**
+ * One line under the name, editable where it stands. While edited, its slot is
+ * as tall as the trimmed text, so nothing around it moves.
+ */
+function HeaderLine({
+  field,
+  label,
+  empty,
+  children,
+}: {
+  field: string;
+  label: string;
+  /** Shown while there is no value. */
+  empty: string;
+  children: ReactNode;
+}) {
+  if (useEditing() === null) {
+    return (
+      <p
+        ref={(element) => alignInk(element)}
+        className="-my-2 max-w-full truncate py-2 text-sm leading-5 text-muted-foreground [text-box:trim-both_cap_alphabetic]">
+        {children || empty}
+      </p>
+    );
+  }
+  return (
+    <div
+      ref={(element) => alignInk(element)}
+      className="relative h-[1cap] w-full text-sm text-muted-foreground"
+    >
+      <div className="absolute inset-x-0 top-[calc(0.5cap-10px)] leading-5">
+        <EditableValue
+          field={field}
+          label={label}
+          className="h-5 whitespace-nowrap"
+        />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The People/Companies profile, in the same side panel as Add and Edit: the
+ * name and two more lines up top (a person's job title and location, a
+ * company's website and location), details, then a person's email history or a
+ * company's contacts.
+ */
+export function ContactProfileDialog(input: ContactProfileDialogProps) {
+  const router = useRouter();
+  // What was saved here, shown before the page behind catches up.
+  const [saved, setSaved] = useState<{
+    record: LeadRow | CompanyRow;
+    lists: ProfileLists;
+  } | null>(null);
+  const props =
+    saved === null
+      ? input
+      : input.kind === "person"
+        ? { ...input, lead: saved.record as LeadRow }
+        : { ...input, company: saved.record as CompanyRow };
+  const { open, onOpenChange } = props;
+  // Closed here first, so the panel slides out before its owner drops it.
+  const [shown, setShown] = useState(true);
+  function close() {
+    setShown(false);
+    setTimeout(() => onOpenChange(false), SLIDE_OUT_MS);
+  }
   const id = props.kind === "person" ? props.lead.id : props.company.id;
   const name =
     props.kind === "person" ? props.lead.full_name : props.company.name;
@@ -69,149 +149,180 @@ export function ContactProfileDialog(props: ContactProfileDialogProps) {
       ? `/api/leads/${id}/profile`
       : null,
   );
-  const person = preloaded ?? request.data;
+  const loaded = preloaded ?? request.data;
+  const person =
+    loaded !== null && saved !== null
+      ? {
+          ...loaded,
+          list_ids: saved.lists.ids,
+          list_names: saved.lists.names,
+        }
+      : loaded;
+  const popups = usePopupData();
+  const companyData =
+    props.kind === "company"
+      ? (popups?.companies[companyPopupKey(props.company)] ?? null)
+      : null;
+  const companyRequest = useProfile<CompanyProfile>(
+    props.kind === "company" && companyData === null && id !== ""
+      ? `/api/companies/${id}/profile`
+      : null,
+  );
+  const current =
+    props.kind === "person" ? person : (companyData ?? companyRequest.data);
+  const lists =
+    saved?.lists ??
+    (current === null
+      ? null
+      : { ids: current.list_ids, names: current.list_names });
+  // A company only people name has no record to edit.
+  const editable = id !== "" && lists !== null;
+
+  const edit = useProfileEdit({
+    kind: props.kind,
+    record: props.kind === "person" ? props.lead : props.company,
+    lists,
+    onSaved(record, next) {
+      setSaved({ record, lists: next });
+      input.onRecordSaved?.(record);
+      router.refresh();
+    },
+  });
+  const editing = edit.draft !== null;
   const listId = person?.first_list_id ?? null;
 
-  const bioSection = (
-    <Section title="Bio">
-      {bio !== null && bio !== "" ? (
-        // Older cached bios may predate the generation cap.
-        <p className="text-sm leading-normal break-words text-foreground/90">
-          {capBio(bio)}
-        </p>
-      ) : (
-        <Note>No bio yet.</Note>
-      )}
-    </Section>
-  );
+  const avatarSize = "size-[4.6875rem] shrink-0 text-[1.40625rem]";
 
-  const subtitle =
-    props.kind === "person"
-      ? [props.lead.job_title, props.lead.company].filter(Boolean).join(" at ")
-      : "";
+  const title =
+    props.kind === "person" && listId !== null ? (
+      <Link
+        href={`/leads?list_id=${listId}`}
+        className="underline-offset-4 hover:underline focus-visible:underline"
+        onClick={(event) => {
+          // A new-tab click leaves this page as it is.
+          if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+          props.onNavigate();
+        }}
+      >
+        {name}
+      </Link>
+    ) : (
+      name
+    );
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        aria-describedby={undefined}
-        className="flex h-[min(92vh,46rem)] flex-col gap-3 p-5 sm:max-w-5xl"
-      >
-        <DialogHeader className="gap-0 text-left">
-          {/* Each avatar is exactly as tall as the lines beside it: the text
-              block's line heights and gaps are fixed, so change them together. */}
+    <SidePanel
+      open={open && shown}
+      onOpenChange={(next) => {
+        if (!next) close();
+      }}
+    >
+      <ProfileEditContext value={edit}>
+      {/* Its line is on the same pixel row as the one under the table's column
+            titles (y 129). The extra pixel of bottom padding keeps the icon
+            27px from the top. */}
+      <div className="relative flex h-[8.125rem] shrink-0 items-center gap-4 border-b border-border px-6 pb-px">
+        {props.kind === "person" ? (
+          <ContactAvatar
+            name={name}
+            seed={id}
+            kind="person"
+            className={avatarSize}
+          />
+        ) : (
+          <CompanyAvatar company={props.company} className={avatarSize} />
+        )}
+        {/* At normal line spacing, centred beside the taller icon. An empty value
+              keeps its line, so the block never changes height. */}
+        <div className="flex h-[3.75rem] min-w-0 flex-1 flex-col items-start justify-between">
+          {/* The padding keeps descenders from being clipped. */}
+          <DialogTitle
+            ref={(element) => alignInk(element)}
+            className="relative top-[0.5px] -my-2 max-w-full truncate py-2 pr-16 text-2xl leading-[1.875rem] font-medium tracking-tight text-foreground [text-box:trim-both_cap_alphabetic]">
+            {title}
+          </DialogTitle>
           {props.kind === "person" ? (
-            <div className="flex items-start gap-4 pr-8">
-              <ContactAvatar
-                name={name}
-                seed={id}
-                kind="person"
-                className={cn(
-                  "text-2xl",
-                  // 1.875 + 0.375 + 1.25 + 0.375 + 1.375rem, or without the
-                  // subtitle and its gap.
-                  subtitle !== "" ? "size-[5.25rem]" : "size-[3.625rem]",
-                )}
-              />
-              <div className="min-w-0 space-y-1.5">
-                <DialogTitle className="text-2xl leading-[1.875rem] font-medium tracking-tight break-words text-foreground">
-                  {listId !== null ? (
-                    <Link
-                      href={`/leads?list_id=${listId}`}
-                      className="underline-offset-4 hover:underline focus-visible:underline"
-                      onClick={(event) => {
-                        // A new-tab click leaves this page as it is.
-                        if (event.metaKey || event.ctrlKey || event.shiftKey) {
-                          return;
-                        }
-                        props.onNavigate();
-                      }}
-                    >
-                      {name}
-                    </Link>
-                  ) : (
-                    name
-                  )}
-                </DialogTitle>
-                {subtitle !== "" ? (
-                  <p className="truncate text-sm leading-5 text-muted-foreground">
-                    {subtitle}
-                  </p>
-                ) : null}
-                <div className="flex h-[1.375rem] items-center gap-1.5">
-                  {props.lead.priority !== null ? (
-                    <PriorityBadge priority={props.lead.priority} />
-                  ) : null}
-                  <StatusBadge status={props.lead.sending_status} />
-                </div>
-              </div>
-            </div>
+            <>
+              <HeaderLine
+                field="job_title"
+                label="Job title"
+                empty="No job title"
+              >
+                {props.lead.job_title}
+              </HeaderLine>
+              <HeaderLine
+                field="location"
+                label="Location"
+                empty="No location"
+              >
+                {props.lead.location}
+              </HeaderLine>
+            </>
           ) : (
-            <div className="flex items-start gap-4 pr-8">
-              <CompanyAvatar
-                company={props.company}
-                // 1.875 + 0.25 + 1.25rem: the name and website lines.
-                className="size-[3.375rem] text-xl"
-              />
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <DialogTitle className="text-2xl leading-[1.875rem] font-medium tracking-tight break-words text-foreground">
-                    {name}
-                  </DialogTitle>
-                  {props.company.tags.map((tag) => (
-                    <Badge
-                      key={tag.id}
-                      variant="outline"
-                      className={cn(
-                        "font-normal",
-                        tagBadgeClass(tag.id, tag.color),
-                      )}
-                    >
-                      {tag.name}
-                    </Badge>
-                  ))}
-                </div>
-                <p className="truncate text-sm leading-5 text-muted-foreground">
-                  {props.company.website ? (
-                    <ExternalLink url={props.company.website} />
-                  ) : (
-                    "No website"
-                  )}
-                </p>
-              </div>
-            </div>
+            <>
+              <HeaderLine field="website" label="Website" empty="No website">
+                {props.company.website ? (
+                  <ExternalLink url={props.company.website} />
+                ) : null}
+              </HeaderLine>
+              <HeaderLine
+                field="location"
+                label="Location"
+                empty="No location"
+              >
+                {props.company.location}
+              </HeaderLine>
+            </>
           )}
-        </DialogHeader>
+        </div>
+        <div className="absolute top-[1.6875rem] right-6 flex items-center gap-3">
+          {editable ? (
+            editing ? (
+              <button
+                key="save"
+                type="button"
+                onClick={() => void edit.save()}
+                disabled={edit.saving}
+                aria-label="Save"
+                title="Save"
+                className={HEADER_BUTTON}
+              >
+                <CheckIcon aria-hidden="true" className="size-4" />
+              </button>
+            ) : (
+              <button
+                key="edit"
+                type="button"
+                onClick={edit.start}
+                aria-label="Edit"
+                title="Edit"
+                className={HEADER_BUTTON}
+              >
+                <PencilIcon aria-hidden="true" className="size-4" />
+              </button>
+            )
+          ) : null}
+          <DialogPrimitive.Close className={HEADER_BUTTON}>
+            <XIcon aria-hidden="true" className="size-4" />
+            <span className="sr-only">Close</span>
+          </DialogPrimitive.Close>
+        </div>
+      </div>
 
         {props.kind === "person" ? (
           <PersonProfileBody
             lead={props.lead}
-            bio={bioSection}
             data={person}
             request={request}
           />
         ) : (
           <CompanyProfileBody
             company={props.company}
-            bio={bioSection}
+            listNames={lists?.names ?? null}
             onOpenContact={props.onOpenContact}
           />
         )}
-
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-          >
-            Close
-          </Button>
-          {onEdit !== undefined ? (
-            <Button type="button" variant="brand" onClick={onEdit}>
-              Edit
-            </Button>
-          ) : null}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      </ProfileEditContext>
+    </SidePanel>
   );
 }

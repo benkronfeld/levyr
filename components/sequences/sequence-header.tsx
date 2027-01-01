@@ -102,24 +102,13 @@ export function SequenceHeader({ sequence }: SequenceHeaderProps) {
         <Link
           href="/sequences"
           aria-label="Back to signals"
-          className="-ml-1.5 inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="-ml-2 inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ArrowLeftIcon aria-hidden="true" className="size-4" />
         </Link>
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-lg font-medium tracking-tight text-foreground">
-            {sequence.name}
-          </h1>
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-            <SequenceStatusBadge
-              status={sequence.status}
-              pausedAt={sequence.paused_at}
-            />
-            <span className="whitespace-nowrap">
-              Created {formatTemplateDate(sequence.created_at)}
-            </span>
-          </div>
-        </div>
+        <h1 className="min-w-0 flex-1 truncate text-lg font-medium tracking-tight text-foreground">
+          {sequence.name}
+        </h1>
 
         <div className="equal-row items-center gap-2">
           {sequence.status === "active" ? (
@@ -166,10 +155,21 @@ export function SequenceHeader({ sequence }: SequenceHeaderProps) {
         </div>
       </div>
 
+      {/* Under the arrow and title, on the page's left edge. */}
+      <div className="-mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+        <SequenceStatusBadge
+          status={sequence.status}
+          pausedAt={sequence.paused_at}
+        />
+        <span className="whitespace-nowrap">
+          Created {formatTemplateDate(sequence.created_at)}
+        </span>
+      </div>
+
       {actionError !== null ? (
         <p
           role="alert"
-          className="rounded-md border border-red-500/30 bg-red-500/15 px-3 py-2 text-sm text-red-300"
+          className="text-sm text-destructive"
         >
           {actionError}
         </p>

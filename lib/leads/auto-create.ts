@@ -12,7 +12,7 @@ import { z } from "zod";
 import { normalizeDomain, normalizeFullName } from "@/lib/finder/domain";
 import { parseLinkedInUrl } from "@/lib/import/linkedin";
 
-import { listIdsSchema } from "./schema";
+import { leadUpdateSchema, listIdsSchema } from "./schema";
 
 const singleLine = (value: string) => !/[\r\n]/.test(value);
 
@@ -73,8 +73,9 @@ const optionalIdentifier = z
   .nullish();
 
 /**
- * The POST /api/leads body: a name, a company domain or a LinkedIn profile URL
- * (or both), and at least one list.
+ * The POST /api/leads body: a name, a company website or a LinkedIn profile URL
+ * (or both), and at least one list. Any other column may be typed too; a typed
+ * value is kept and only the blank ones are researched.
  */
 export const leadAutoCreateSchema = z
   .object({
@@ -82,6 +83,14 @@ export const leadAutoCreateSchema = z
     domain: optionalIdentifier,
     linkedin_url: optionalIdentifier,
     list_ids: listIdsSchema,
+    ...leadUpdateSchema.pick({
+      email: true,
+      phone: true,
+      company: true,
+      job_title: true,
+      location: true,
+      priority: true,
+    }).shape,
   })
   .transform((input, context) => {
     const reject = (path: string, message: string) =>
@@ -91,7 +100,7 @@ export const leadAutoCreateSchema = z
     if (input.domain) {
       const read = classifyIdentifier(input.domain);
       if (read.kind === "domain") domain = read.domain;
-      else reject("domain", "Enter a company domain like acme.com.");
+      else reject("domain", "Enter a website like acme.com.");
     }
     if (input.linkedin_url) {
       const read = classifyIdentifier(input.linkedin_url);
@@ -100,7 +109,7 @@ export const leadAutoCreateSchema = z
     }
     if (!input.domain && !input.linkedin_url) {
       // Its own path: the message belongs to both boxes.
-      reject("identifiers", "Enter a company domain or a LinkedIn URL.");
+      reject("identifiers", "Enter a website or a LinkedIn URL.");
     }
     return { ...input, domain, linkedin_url };
   });

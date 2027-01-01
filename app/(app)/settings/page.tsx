@@ -1,20 +1,20 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 
+import { ConnectionsSection } from "@/components/settings/connections-section";
 import { MailboxesWorkspace } from "@/components/settings/mailboxes-workspace";
-import { ProfileDetails } from "@/components/settings/profile-details";
-import { ProfileDocuments } from "@/components/settings/profile-documents";
 import { Button } from "@/components/ui/button";
 import { signOut } from "@/lib/auth/actions";
 import { requireOwner } from "@/lib/auth/current-user";
 import { personInitials } from "@/lib/contacts/avatar";
 import { isDemo } from "@/lib/demo/mode";
-import { getAccount } from "@/lib/supabase/account";
+import { getProfile } from "@/lib/supabase/account";
 import { listMailboxes } from "@/lib/supabase/mailboxes";
+import { getSettings } from "@/lib/supabase/settings";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: "Profile" };
+export const metadata: Metadata = { title: "Connections" };
 
 type SettingsPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -53,11 +53,12 @@ function AccountPhoto({ name, url }: { name: string; url: string | null }) {
  * timestamp is passed down so server and client agree on token ages.
  */
 async function loadSettingsPageData() {
-  const [mailboxes, account] = await Promise.all([
+  const [mailboxes, profile, { timezone }] = await Promise.all([
     listMailboxes(),
-    getAccount(),
+    getProfile(),
+    getSettings(),
   ]);
-  return { mailboxes, account, referenceNow: Date.now() };
+  return { mailboxes, profile, timezone, referenceNow: Date.now() };
 }
 
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
@@ -70,44 +71,30 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
   const connected = firstParam(params.connected) ?? null;
   const errorCode = firstParam(params.error) ?? null;
 
-  const { mailboxes, account, referenceNow } = await loadSettingsPageData();
+  const { mailboxes, profile, timezone, referenceNow } =
+    await loadSettingsPageData();
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 md:-mt-4">
-      <div className="flex flex-col gap-4 pb-2">
-        <div className="flex min-h-[3.0625rem] items-center gap-3 border-b border-border pb-3">
-          <h1 className="text-lg font-medium tracking-tight text-foreground">
-            Profile
-          </h1>
-          <form action={signOut} className="ml-auto">
-            <Button
-              type="submit"
-              variant="outline"
-              className="pl-1.5"
-              aria-label={`Sign out (signed in as ${owner.email})`}
-              title={`Signed in as ${owner.email}`}
-            >
-              <AccountPhoto
-                name={account.profile.full_name || owner.email}
-                url={account.profile.photo ?? owner.avatarUrl ?? null}
-              />
-              Sign out
-            </Button>
-          </form>
-        </div>
-
-        {account.ready ? null : (
-          <p role="status" className="text-sm text-amber-300">
-            Profile storage is not set up yet. Apply the profile migration.
-          </p>
-        )}
-
-        <ProfileDetails
-          profile={account.profile}
-          fallbackPhoto={owner.avatarUrl ?? null}
-          email={owner.email}
-          disabled={!account.ready}
-        />
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-8">
+      <div className="flex min-h-[3.0625rem] items-center gap-3 border-b border-border pb-3">
+        <h1 className="text-lg font-medium tracking-tight text-foreground">
+          Connections
+        </h1>
+        <form action={signOut} className="ml-auto">
+          <Button
+            type="submit"
+            variant="outline"
+            className="px-2.5"
+            aria-label={`Sign out (signed in as ${owner.email})`}
+            title={`Signed in as ${owner.email}`}
+          >
+            <AccountPhoto
+              name={profile.full_name || owner.email}
+              url={profile.photo ?? owner.avatarUrl ?? null}
+            />
+            Sign out
+          </Button>
+        </form>
       </div>
       <MailboxesWorkspace
         mailboxes={mailboxes}
@@ -115,10 +102,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         errorCode={errorCode}
         referenceNow={referenceNow}
       />
-      <ProfileDocuments
-        documents={account.documents}
-        filesDisabled={!account.ready}
-      />
+      <ConnectionsSection timeZone={timezone} />
     </div>
   );
 }

@@ -44,7 +44,6 @@ vi.mock("@/lib/providers/tavily", () => ({
 }));
 vi.mock("@/lib/supabase/leads", () => ({
   createLead: vi.fn(),
-  saveLeadBio: vi.fn(),
 }));
 
 import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
@@ -60,13 +59,8 @@ import { currentUsageFeature } from "@/lib/usage/context";
 
 import { addLeadFromIdentifier } from "./add-service";
 
-import { writePersonBio } from "@/lib/bio/service";
 import { prepareCompany } from "@/lib/companies/ensure";
 
-vi.mock("@/lib/bio/service", () => ({
-  writePersonBio: vi.fn(async () => ({ bio: null, sources: [] })),
-  employerDomain: () => null,
-}));
 vi.mock("@/lib/companies/ensure", () => ({ prepareCompany: vi.fn() }));
 
 const LIST_ID = "22222222-2222-4222-8222-222222222222";
@@ -175,11 +169,6 @@ describe("addLeadFromIdentifier", () => {
       priority: expect.toBeOneOf([null, "low", "medium", "high"]),
       list_ids: [LIST_ID],
     });
-    expect(writePersonBio).toHaveBeenCalledExactlyOnceWith({
-      fullName: "Jane Doe",
-      company: "Acme",
-      domain: "acme.com",
-    });
   });
 
   it("builds the company before the contact is saved", async () => {
@@ -247,6 +236,75 @@ describe("addLeadFromIdentifier", () => {
         location: "Boston, MA",
       }),
     );
+  });
+
+  describe("stores a generated location in the one format", () => {
+    const add = () =>
+      addLeadFromIdentifier({
+        full_name: "Jane Doe",
+        identifier: { kind: "domain", domain: "acme.com" },
+        list_ids: [LIST_ID],
+      });
+    const teamPage = (content: string): TavilyResult => ({
+      title: "Jane Doe",
+      url: "https://acme.com/team",
+      content,
+      score: 0.8,
+    });
+    const saved = (location: string) =>
+      expect(createLead).toHaveBeenCalledWith(
+        expect.objectContaining({ location }),
+      );
+
+    it("from the profile page", async () => {
+      vi.mocked(importLeadFromLinkedIn).mockResolvedValue(
+        importResult({ location: "Toronto, Ontario, Canada" }),
+      );
+
+      await addLeadFromIdentifier({
+        full_name: "Jane Doe",
+        identifier: { kind: "linkedin", url: LINKEDIN_URL },
+        list_ids: [LIST_ID],
+      });
+
+      saved("Toronto, Canada");
+    });
+
+    it("from the finder's answer", async () => {
+      vi.mocked(isTavilyConfigured).mockReturnValue(false);
+      vi.mocked(lookupEmailCached).mockResolvedValue({
+        email: "jane@acme.com",
+        status: "valid",
+        domain: "acme.com",
+        position: null,
+        company: null,
+        location: "Boston, Massachusetts, United States",
+      });
+
+      await add();
+
+      saved("Boston, MA");
+    });
+
+    it("from a web search, grounded on the source's own words", async () => {
+      vi.mocked(searchTavily).mockResolvedValue({
+        results: [
+          teamPage(
+            "Jane Doe is a Software Engineer at Acme in New York, New York, United States.",
+          ),
+        ],
+      });
+      vi.mocked(generateJson).mockResolvedValue(
+        extraction({
+          location: "New York, New York, United States",
+          linkedin_url: null,
+        }) as never,
+      );
+
+      await add();
+
+      saved("New York, NY");
+    });
   });
 
   it("drops values the search results do not support", async () => {
@@ -516,4 +574,60 @@ describe("addLeadFromIdentifier usage attribution", () => {
       expect(currentUsageFeature()).toBe("unattributed");
     },
   );
+});
+
+describe("addLeadFromIdentifier with typed values", () => {
+  it("saves a fully typed contact without waiting for research", async () => {
+    vi.mocked(searchTavily).mockReturnValue(new Promise(() => {}));
+
+    await addLeadFromIdentifier({
+      full_name: "Jane Doe",
+      identifier: {
+        kind: "linkedin",
+        url: "https://www.linkedin.com/in/jane-doe",
+      },
+      list_ids: [LIST_ID],
+      typed: {
+        email: "typed@acme.com",
+        company: "Acme",
+        job_title: "Founder",
+        location: "Austin, TX",
+      },
+    });
+
+    expect(createLead).toHaveBeenCalled();
+    expect(lookupEmailCached).not.toHaveBeenCalled();
+  });
+
+  it("keeps what was typed over what research finds", async () => {
+    vi.mocked(searchTavily).mockResolvedValue({ results: [PROFILE_RESULT] });
+    vi.mocked(generateJson).mockResolvedValue(extraction() as never);
+    vi.mocked(importLeadFromLinkedIn).mockResolvedValue(importResult());
+
+    await addLeadFromIdentifier({
+      full_name: "Jane Doe",
+      identifier: { kind: "domain", domain: "acme.com" },
+      list_ids: [LIST_ID],
+      typed: {
+        email: "typed@acme.com",
+        job_title: "Founder",
+        location: "Austin, TX",
+        phone: "(555) 123-4567",
+        priority: "high",
+      },
+    });
+
+    // A typed address is never looked up.
+    expect(lookupEmailCached).not.toHaveBeenCalled();
+    expect(createLead).toHaveBeenCalledWith(
+      expect.objectContaining({
+        email: "typed@acme.com",
+        company: "Acme",
+        job_title: "Founder",
+        location: "Austin, TX",
+        phone: "(555) 123-4567",
+        priority: "high",
+      }),
+    );
+  });
 });

@@ -81,6 +81,11 @@ const repository: ChatActionStore = {
 /** What one question changed, shown to the owner whatever the model says. */
 export interface ActionLog {
   actions: string[];
+  /**
+   * Given where changes wait for the owner's approval: filled with what each
+   * one will do, and the model is told that nothing has happened yet.
+   */
+  plan?: string[];
 }
 
 const MAX_IDS = 50;
@@ -144,9 +149,14 @@ export function chatActions(
     return lists.find((list) => list.name.toLowerCase() === needle) ?? null;
   }
 
-  const did = (summary: string) => {
+  const did = (summary: string, plan: string) => {
     log.actions.push(summary);
-    return { done: summary };
+    if (log.plan === undefined) return { done: summary };
+    log.plan.push(plan);
+    return {
+      prepared: plan,
+      note: "Not done yet. It waits for the owner to press Approve.",
+    };
   };
 
   return {
@@ -161,7 +171,10 @@ export function chatActions(
             return { done: `The list "${input.name}" already exists.` };
           }
           await store.createList({ name: input.name, type });
-          return did(`Created the ${input.type} list "${input.name}"`);
+          return did(
+            `Created the ${input.type} list "${input.name}"`,
+            `Create the ${input.type} list "${input.name}"`,
+          );
         }),
     }),
 
@@ -197,10 +210,12 @@ export function chatActions(
                 await store.removeListMember(source.id, id);
               }
             });
-            const verb = source === null ? "Added" : "Moved";
+            const [verb, will] =
+              source === null ? ["Added", "Add"] : ["Moved", "Move"];
             if (done > 0) {
+              const what = `${count(done, "contact")} to "${target.name}"`;
               results.push(
-                did(`${verb} ${count(done, "contact")} to "${target.name}"${failures(failed)}`),
+                did(`${verb} ${what}${failures(failed)}`, `${will} ${what}`),
               );
             } else results.push({ error: "No contact could be added." });
           }
@@ -213,8 +228,9 @@ export function chatActions(
               store.updateLead(id, leadUpdateSchema.parse(update)),
             );
             if (done > 0) {
+              const what = `${Object.keys(update).join(" and ")} on ${count(done, "contact")}`;
               results.push(
-                did(`Set ${Object.keys(update).join(" and ")} on ${count(done, "contact")}${failures(failed)}`),
+                did(`Set ${what}${failures(failed)}`, `Set ${what}`),
               );
             } else results.push({ error: "No contact could be updated." });
           }
@@ -235,7 +251,8 @@ export function chatActions(
             store.addCompanyTag(id, tag.id),
           );
           if (done === 0) return { error: "No company could be tagged." };
-          return did(`Tagged ${count(done, "company", "companies")} "${tag.name}"${failures(failed)}`);
+          const what = `${count(done, "company", "companies")} "${tag.name}"`;
+          return did(`Tagged ${what}${failures(failed)}`, `Tag ${what}`);
         }),
     }),
 
@@ -256,7 +273,11 @@ export function chatActions(
               body: textToHtml(stripEmDashes(input.body)),
             }),
           );
-          return did(`Saved the template "${stripEmDashes(input.name)}"`);
+          const saved = stripEmDashes(input.name);
+          return did(
+            `Saved the template "${saved}"`,
+            `Save the template "${saved}"`,
+          );
         }),
     }),
 
@@ -273,7 +294,10 @@ export function chatActions(
             return { error: "No single running signal has that name." };
           }
           await store.pauseSequence(matches[0].id);
-          return did(`Paused the signal "${matches[0].name}"`);
+          return did(
+            `Paused the signal "${matches[0].name}"`,
+            `Pause the signal "${matches[0].name}"`,
+          );
         }),
     }),
 

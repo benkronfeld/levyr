@@ -13,7 +13,6 @@ interface SequenceTab {
 
 const TABS: SequenceTab[] = [
   { label: "Overview", segment: "" },
-  { label: "Performance", segment: "performance" },
   { label: "Engagement", segment: "engagement" },
 ];
 
@@ -32,7 +31,7 @@ export function SequenceTabs({ sequenceId }: { sequenceId: string }) {
 
   return (
     <nav aria-label="Signal sections" className="-mt-1 border-b border-border">
-      <ul className="flex flex-wrap gap-1">
+      <ul className="flex flex-wrap gap-6">
         {TABS.map((tab) => {
           const href = tab.segment === "" ? base : `${base}/${tab.segment}`;
           const active = pathname === normalize(href);
@@ -41,9 +40,10 @@ export function SequenceTabs({ sequenceId }: { sequenceId: string }) {
             <li key={tab.label}>
               <Link
                 href={href}
+                prefetch={true}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "-mb-px inline-block whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
+                  "-mb-px inline-block whitespace-nowrap border-b-2 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
                   active
                     ? "border-brand font-medium text-foreground"
                     : "border-transparent text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground",

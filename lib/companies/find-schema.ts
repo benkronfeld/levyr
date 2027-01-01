@@ -6,6 +6,7 @@
 import { z } from "zod";
 
 import { normalizeDomain } from "@/lib/finder/domain";
+import { companyManualSchema, companyUpdateSchema } from "@/lib/companies/schema";
 import { parseLinkedInUrl } from "@/lib/import/linkedin";
 
 export type CompanyIdentifier =
@@ -14,7 +15,7 @@ export type CompanyIdentifier =
   | { kind: "domain"; domain: string; linkedin?: string };
 
 export const LINKEDIN_COMPANY_MESSAGE = "Paste a LinkedIn company URL.";
-export const COMPANY_DOMAIN_MESSAGE = "Enter a company domain like acme.com.";
+export const COMPANY_DOMAIN_MESSAGE = "Enter a website like acme.com.";
 export const COMPANY_NOTHING_FOUND =
   "The company was added, but no details were found. Check the spelling of the name and the domain.";
 
@@ -43,8 +44,9 @@ const optionalIdentifier = z
   .nullish();
 
 /**
- * The POST /api/companies/find body: a name, and a company domain or a LinkedIn
- * company page (or both).
+ * The POST /api/companies/find body: a name, and a website or a LinkedIn company
+ * page (or both). Any other column may be typed too; a typed value is kept and
+ * only the blank ones are researched. Priority and tags are never researched.
  */
 export const companyFindSchema = z
   .object({
@@ -57,6 +59,13 @@ export const companyFindSchema = z
     domain: optionalIdentifier,
     linkedin_url: optionalIdentifier,
     list_id: z.uuid("Choose a valid list."),
+    ...companyUpdateSchema.pick({
+      location: true,
+      industry: true,
+      size: true,
+      priority: true,
+    }).shape,
+    tags: companyManualSchema.shape.tags,
   })
   .transform((input, context) => {
     const reject = (path: string, message: string) =>
@@ -75,7 +84,7 @@ export const companyFindSchema = z
     }
     if (!input.domain && !input.linkedin_url) {
       // Its own path: the message belongs to both boxes.
-      reject("identifiers", "Enter a company domain or a LinkedIn URL.");
+      reject("identifiers", "Enter a website or a LinkedIn URL.");
     }
     return { ...input, domain, linkedin_url };
   });

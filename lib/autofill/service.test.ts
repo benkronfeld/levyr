@@ -513,7 +513,62 @@ describe("autofillLeads", () => {
     expect(result.values).toMatchObject({
       email: "jane@newco.com",
       job_title: "Head of Design",
-      location: "Austin, Texas",
+      location: "Austin, TX",
+    });
+  });
+
+  it("keeps the web's location when the finder states only United States", async () => {
+    vi.mocked(lookupEmailCached).mockResolvedValue({
+      email: "jane@acme.com",
+      status: "valid",
+      domain: "acme.com",
+      location: "United States",
+    });
+
+    const [result] = await autofillLeads([LEAD_ID]);
+
+    expect(result.values).toMatchObject({ location: "Boston, MA" });
+  });
+
+  it("stores the LinkedIn location in the one format", async () => {
+    vi.mocked(getLead).mockResolvedValue(
+      lead({
+        job_title: "CTO",
+        company: "Acme",
+        email: "jane@acme.com",
+        linkedin_url: "https://www.linkedin.com/in/jane-doe",
+      }),
+    );
+    vi.mocked(findLinkedInProfileLocation).mockResolvedValue(
+      "New York, New York, United States",
+    );
+
+    const [result] = await autofillLeads([LEAD_ID]);
+
+    expect(updateLead).toHaveBeenCalledWith(LEAD_ID, {
+      location: "New York, NY",
+    });
+    expect(result.values).toEqual({ location: "New York, NY" });
+  });
+
+  it("treats a location the format drops as not found", async () => {
+    vi.mocked(getLead).mockResolvedValue(
+      lead({
+        job_title: "CTO",
+        company: "Acme",
+        email: "jane@acme.com",
+        linkedin_url: "https://www.linkedin.com/in/jane-doe",
+      }),
+    );
+    vi.mocked(findLinkedInProfileLocation).mockResolvedValue("United States");
+
+    const [result] = await autofillLeads([LEAD_ID]);
+
+    expect(updateLead).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      id: LEAD_ID,
+      values: {},
+      not_found: ["location"],
     });
   });
 
@@ -660,6 +715,30 @@ describe("autofillLeads", () => {
 });
 
 describe("autofillCompanies", () => {
+  it("stores a formatted location and grounds the website on the raw one", async () => {
+    vi.mocked(searchTavily).mockResolvedValue({
+      results: [
+        {
+          title: "Acme Robotics",
+          url: "https://www.acme.com/",
+          content: "Acme Robotics is based in Toronto, Ontario, Canada.",
+          score: 0.9,
+        },
+      ],
+    });
+    vi.mocked(generateJson).mockResolvedValue({
+      ...COMPANY_EXTRACTION,
+      location: "Toronto, Ontario, Canada",
+    });
+
+    const [result] = await autofillCompanies([COMPANY_ID]);
+
+    expect(result.values).toMatchObject({
+      website: "https://www.acme.com/",
+      location: "Toronto, Canada",
+    });
+  });
+
   it("makes no provider calls when every field is already filled", async () => {
     vi.mocked(getCompany).mockResolvedValue(
       company({

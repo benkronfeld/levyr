@@ -16,7 +16,7 @@ type LayoutProps = {
 };
 
 /**
- * Shared frame for the four sequence tabs: identity and actions, then the
+ * Shared frame for the sequence tabs: identity and actions, then the
  * section navigation. The draft editor (`/sequences/[id]/edit`) sits outside
  * this group and keeps its own full-page layout.
  */

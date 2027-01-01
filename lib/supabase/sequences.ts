@@ -42,7 +42,8 @@ const STEP_COLUMNS =
   "id,sequence_id,position,template_id,subject_override,body_override," +
   "days_after_previous";
 
-const LEAD_COLUMNS = "id,full_name,email,company,job_title";
+const LEAD_COLUMNS =
+  "id,full_name,email,company,job_title,phone,location,linkedin_url";
 
 /** Supabase caps every response at Max Rows (1,000 by default) with no error. */
 const PAGE_SIZE = 1_000;
@@ -1004,6 +1005,9 @@ export async function loadAudienceForLists(
     email: string | null;
     company: string | null;
     job_title: string | null;
+    phone: string | null;
+    location: string | null;
+    linkedin_url: string | null;
   }>(leadIds, "loadAudienceForLists", (batch, from, to) =>
     supabaseAdmin()
       .from("leads")
@@ -1036,6 +1040,9 @@ export async function loadAudienceByLeadIds(
     email: string | null;
     company: string | null;
     job_title: string | null;
+    phone: string | null;
+    location: string | null;
+    linkedin_url: string | null;
   }>(ids, "loadAudienceByLeadIds", (batch, from, to) =>
     supabaseAdmin()
       .from("leads")

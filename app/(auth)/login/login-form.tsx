@@ -52,7 +52,7 @@ export function LoginForm({ next, initialError }: LoginFormProps) {
       </div>
 
       {state.error ? (
-        <p role="alert" className="text-sm text-red-300">
+        <p role="alert" className="text-sm text-destructive">
           {state.error}
         </p>
       ) : null}

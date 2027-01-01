@@ -25,8 +25,8 @@ export interface ContactAvatarProps {
 }
 
 /**
- * A small badge shown next to a person or company name: a round one with a
- * person's initials, or a rounded square with a company's logo or initials.
+ * A small rounded square shown next to a person or company name, with a
+ * person's initials, or a company's logo or initials.
  * Presentational only: the adjacent name is already read by screen readers, so
  * the badge is hidden from the accessibility tree.
  */
@@ -45,12 +45,11 @@ export function ContactAvatar({
   return (
     <span
       aria-hidden="true"
+      data-avatar=""
       className={cn(
-        "relative inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full text-[10px] font-semibold leading-none",
+        "relative inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-[25%] text-[10px] font-semibold leading-none",
         tone.bg,
         tone.text,
-        // Companies are rounded squares; a logo fills one edge to edge.
-        kind === "company" && "rounded-[22%]",
         className,
       )}
     >

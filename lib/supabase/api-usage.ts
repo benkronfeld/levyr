@@ -47,6 +47,7 @@ export async function insertApiUsage(
     credits: record.credits,
     search_depth: record.searchDepth,
     cost_usd: record.costUsd,
+    ...(record.tool === undefined ? {} : { tool: record.tool }),
   });
   const { error } = await (options.signal
     ? query.abortSignal(options.signal)

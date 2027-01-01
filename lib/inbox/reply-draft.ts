@@ -3,21 +3,20 @@
  *
  * One token identifies one send attempt for the life of the draft. Editing the
  * body must NOT rotate it: a lost response followed by an edit and a retry is
- * still the same attempt and must remain idempotent. Only a confirmed send or
- * an explicit "Start over" rotates the token.
+ * still the same attempt and must remain idempotent. Only a confirmed send
+ * rotates the token.
  */
 
 export interface ReplyDraft {
   body: string;
   token: string;
-  /** Bumped when the editor must remount (confirmed send or Start over). */
+  /** Bumped when the editor must remount (a confirmed send). */
   resetKey: number;
 }
 
 export type ReplyDraftAction =
   | { type: "edit"; body: string }
-  | { type: "sent"; token: string }
-  | { type: "startOver"; token: string };
+  | { type: "sent"; token: string };
 
 export function createReplyDraft(token: string): ReplyDraft {
   return { body: "", token, resetKey: 0 };

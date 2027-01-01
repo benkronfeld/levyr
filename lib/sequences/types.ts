@@ -132,6 +132,10 @@ export interface AudienceLead {
   email: string | null;
   company: string | null;
   job_title: string | null;
+  /** Shown in the wizard's table; nothing about sending depends on them. */
+  phone?: string | null;
+  location?: string | null;
+  linkedin_url?: string | null;
   /** Every selected list the lead belongs to, deduped. */
   list_ids: string[];
 }

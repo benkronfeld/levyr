@@ -7,6 +7,8 @@
 
 import { z } from "zod";
 
+import { normalizeCompanySize } from "@/lib/companies/size-bands";
+import { cityOnly } from "@/lib/location/city";
 import { autofillBodySchema } from "@/lib/autofill/schema";
 import { missingCompanyFields, missingLeadFields } from "@/lib/autofill/prompts";
 import {
@@ -54,11 +56,7 @@ import {
   listReorderSchema,
   listUpdateSchema,
 } from "@/lib/lists/schema";
-import {
-  COMPANY_SEARCH_COLUMNS,
-  LEAD_SEARCH_COLUMNS,
-  sanitizeSearchTerm,
-} from "@/lib/lists/search";
+import { searchCompanies, searchLeads } from "@/lib/lists/table-search";
 import { compareByPosition, groupListTree } from "@/lib/lists/tree";
 import type { AudienceList, ListTree, ListType } from "@/lib/lists/types";
 import { pageRange, totalPages } from "@/lib/pagination";
@@ -70,8 +68,8 @@ import {
 import { companyContacts } from "@/lib/profile/contacts";
 import { mergeHistory } from "@/lib/profile/history";
 import type { CompanyProfile, PersonProfile } from "@/lib/profile/types";
-import { tagColorUpdateSchema, tagCreateSchema, tagLinkSchema } from "@/lib/tags/schema";
-import { compareTags, type Tag } from "@/lib/tags/types";
+import { tagCreateSchema, tagLinkSchema, tagUpdateSchema } from "@/lib/tags/schema";
+import { compareTags, tagNameTaken, type Tag } from "@/lib/tags/types";
 import { computeOpenRates } from "@/lib/templates/open-rate";
 import { renderTemplate } from "@/lib/templates/render";
 import { SAMPLE_LEAD } from "@/lib/templates/sample";
@@ -97,7 +95,6 @@ import type { TemplateRow } from "@/lib/templates/types";
 
 import { blankCompany, type DemoCompany } from "../company";
 import { NO_LOGO } from "../fixtures/network";
-import { sampleBio } from "../fixtures/sample-bio";
 import { demoError, demoJson, type DemoRequest, type DemoRoute } from "../router";
 import { getDemoState, updateDemoState } from "../store";
 import type { DemoLead, DemoState, DemoTemplate } from "../types";
@@ -133,18 +130,6 @@ export function leadView(state: DemoState, lead: DemoLead): LeadRow {
   return { ...lead, sending_status: sendingStatus(state, lead.id) };
 }
 
-function matches<T>(
-  row: T,
-  columns: readonly (keyof T)[],
-  q: string | null | undefined,
-): boolean {
-  const term = sanitizeSearchTerm(q ?? "")?.toLowerCase();
-  if (term === undefined) return true;
-  return columns.some((column) =>
-    String(row[column] ?? "").toLowerCase().includes(term),
-  );
-}
-
 export interface PageQuery {
   listId: string;
   q?: string | null;
@@ -166,16 +151,15 @@ function slicePage<T>(rows: T[], { page, pageSize }: PageQuery) {
 }
 
 export function leadPageView(state: DemoState, query: PageQuery): LeadPage {
-  const { rows, meta } = slicePage(
-    state.leads.filter(
-      (lead) =>
-        lead.list_ids.includes(query.listId) &&
-        matches(lead, LEAD_SEARCH_COLUMNS, query.q),
-    ),
-    query,
+  const found = searchLeads(
+    state.leads
+      .filter((lead) => lead.list_ids.includes(query.listId))
+      .map((lead) => leadView(state, lead)),
+    query.q ?? "",
   );
+  const { rows, meta } = slicePage(found, query);
   return {
-    leads: rows.map((lead) => leadView(state, lead)),
+    leads: rows,
     companies: state.companies,
     logos: state.logos,
     ...meta,
@@ -186,14 +170,13 @@ export function companyPageView(
   state: DemoState,
   query: PageQuery,
 ): CompanyPage {
-  const { rows, meta } = slicePage(
-    state.companies.filter(
-      (company) =>
-        company.list_ids.includes(query.listId) &&
-        matches(company, COMPANY_SEARCH_COLUMNS, query.q),
+  const found = searchCompanies(
+    state.companies.filter((company) =>
+      company.list_ids.includes(query.listId),
     ),
-    query,
+    query.q ?? "",
   );
+  const { rows, meta } = slicePage(found, query);
   return { companies: rows, logos: state.logos, ...meta };
 }
 
@@ -504,7 +487,6 @@ function fillCompany(
   draft: DemoState,
   held: CompanyRow,
   looked: DemoCompany,
-  bio: string | null,
 ): void {
   const row = draft.companies.find((company) => company.id === held.id);
   if (row === undefined) return;
@@ -513,7 +495,6 @@ function fillCompany(
   row.industry ??= looked.industry;
   row.size ??= looked.size;
   row.linkedin_url ??= looked.linkedin_url;
-  row.bio ??= bio;
   if (looked.logo.src) draft.logos[logoKey(row.name)] = looked.logo;
 }
 
@@ -521,13 +502,12 @@ function ensureCompany(
   draft: DemoState,
   name: string | null | undefined,
   looked?: DemoCompany | null,
-  bio: string | null = null,
 ): void {
   const wanted = name?.trim();
   if (!wanted || normalizeCompanyName(wanted) === "") return;
   const held = findCompanyByName(draft.companies, wanted);
   if (held !== null) {
-    if (looked) fillCompany(draft, held, looked, bio);
+    if (looked) fillCompany(draft, held, looked);
     return;
   }
 
@@ -543,7 +523,7 @@ function ensureCompany(
           industry: looked.industry,
           size: looked.size,
           linkedin_url: looked.linkedin_url,
-          bio,
+          bio: null,
         }
       : {
           website: `https://${slug(wanted) || "company"}.example.com/`,
@@ -551,7 +531,7 @@ function ensureCompany(
           industry: SAMPLE_INDUSTRY,
           size: SAMPLE_SIZE,
           linkedin_url: sampleCompanyLinkedIn(wanted),
-          bio: sampleBio(wanted, "company"),
+          bio: null,
         }),
     logo_url: NO_LOGO,
     created_at: new Date().toISOString(),
@@ -638,77 +618,78 @@ function domainOf(website: string | null | undefined): string | null {
   }
 }
 
-/** A researched bio, and a stated address; blanks when refused or failed. */
-async function lookUpBio(
+/** A stated work address; null when refused or failed. */
+async function lookUpEmail(
   { serverFetch, signal }: DemoRequest,
-  input: {
-    kind: "person" | "company";
-    name: string;
-    company?: string | null;
-    domain: string | null;
-    findEmail?: boolean;
-  },
-): Promise<{
-  bio: string | null;
-  email: string | null;
-  /** The server's refusal, when it gave one. */
-  refused?: Response;
-}> {
+  name: string,
+  domain: string | null,
+): Promise<string | null> {
+  if (domain === null) return null;
   try {
-    const response = await serverFetch("/api/demo/bio", {
+    const response = await serverFetch("/api/demo/email", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        kind: input.kind,
-        name: input.name,
-        company: input.company ?? null,
-        domain: input.domain,
-        find_email: input.findEmail ?? false,
-      }),
+      body: JSON.stringify({ name, domain }),
       signal,
     });
     if (response.ok) {
-      const body = (await response.json()) as Record<string, unknown>;
-      return {
-        bio: typeof body.bio === "string" ? body.bio : null,
-        email: typeof body.email === "string" ? body.email : null,
-      };
+      const body = (await response.json()) as { email?: unknown };
+      return typeof body.email === "string" ? body.email : null;
     }
-    return { bio: null, email: null, refused: response };
   } catch {
-    // Saved without them.
+    // Saved without it.
   }
-  return { bio: null, email: null };
+  return null;
 }
 
 /**
- * The company a new contact names, built with its bio, and the domain its
- * people share. A company already here is left as it is.
+ * The company a new contact names, and the domain its people share. A company
+ * already here is left as it is.
  */
 async function buildCompany(
   request: DemoRequest,
   input: Parameters<typeof lookUpCompany>[1],
-): Promise<{
-  looked: DemoCompany | null;
-  bio: string | null;
-  domain: string | null;
-}> {
+): Promise<{ looked: DemoCompany | null; domain: string | null }> {
   const looked = await lookUpCompany(request, input);
   const name = looked?.name ?? input.name?.trim() ?? "";
   const saved =
     name === "" ? null : findCompanyByName(getDemoState().companies, name);
   const domain = domainOf(looked?.website ?? saved?.website);
-  const bio =
-    looked?.name && isCompanyName(looked.name)
-      ? (
-          await lookUpBio(request, {
-            kind: "company",
-            name: looked.name,
-            domain,
-          })
-        ).bio
-      : null;
-  return { looked, bio, domain };
+  return { looked, domain };
+}
+
+/** Each is a paid request, so one import asks about this many at most. */
+const MAX_IMPORT_CITIES = 25;
+
+/**
+ * A typed city on its own is completed on the server, as the app does. Kept as
+ * typed when the server refuses or fails.
+ */
+async function completeCity(
+  { serverFetch, signal }: DemoRequest,
+  location: string | null | undefined,
+  context: string | null | undefined,
+): Promise<string | null> {
+  const typed = location ?? null;
+  if (typed === null || cityOnly(typed) === null) return typed;
+  try {
+    const response = await serverFetch("/api/demo/location", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        location: typed,
+        context: context?.slice(0, 200) ?? null,
+      }),
+      signal,
+    });
+    if (response.ok) {
+      const body = (await response.json()) as { location?: unknown };
+      if (typeof body.location === "string") return body.location;
+    }
+  } catch {
+    // Saved as typed.
+  }
+  return typed;
 }
 
 function takeUnlisted(draft: DemoState, name: string): CompanyRow | null {
@@ -722,12 +703,68 @@ function takeUnlisted(draft: DemoState, name: string): CompanyRow | null {
   return found;
 }
 
+async function fillTypedContact(
+  request: DemoRequest,
+  lead: DemoLead,
+  domain: string | null | undefined,
+): Promise<void> {
+  const company = await buildCompany(request, {
+    name: lead.company,
+    website: domain ?? null,
+    ownWebsite: false,
+    job_title: lead.job_title,
+    location: lead.location,
+  });
+  updateDemoState((draft) => {
+    const row = draft.leads.find((other) => other.id === lead.id);
+    // Deleted while it was being written: nothing to fill.
+    if (row === undefined) return demoJson({});
+    ensureCompany(draft, row.company, company.looked);
+    return demoJson({});
+  });
+}
+
 async function addLead(request: DemoRequest): Promise<Response> {
   const input = leadAutoCreateSchema.safeParse(request.body);
   if (!input.success) return invalid(input.error);
-  const { full_name, domain, linkedin_url, list_ids } = input.data;
+  const { full_name, domain, linkedin_url, list_ids, ...typed } = input.data;
   if (!allListsOfType(getDemoState(), list_ids, "leads")) {
     return demoError("invalid_list", 400);
+  }
+  if (typed.email && emailTaken(getDemoState(), typed.email)) {
+    return DUPLICATE_EMAIL();
+  }
+
+  // Everything typed: save and answer now, as the app does. The company
+  // follows.
+  if (
+    linkedin_url &&
+    typed.email &&
+    typed.company &&
+    typed.job_title &&
+    typed.location
+  ) {
+    const location = await completeCity(request, typed.location, typed.company);
+    const lead: DemoLead = {
+      id: newId(),
+      full_name,
+      email: typed.email,
+      linkedin_url,
+      company: typed.company,
+      job_title: typed.job_title,
+      location,
+      phone: typed.phone ?? null,
+      priority: typed.priority ?? null,
+      bio: null,
+      created_at: new Date().toISOString(),
+      list_ids: [...list_ids].sort(),
+    };
+    const saved = updateDemoState((draft) => {
+      draft.leads.unshift(lead);
+      return demoJson({ lead: leadView(draft, lead) }, 201);
+    });
+    void fillTypedContact({ ...request, signal: undefined }, lead, domain);
+    return saved;
   }
 
   request.report?.(CONTACT_STAGES.search);
@@ -737,22 +774,39 @@ async function addLead(request: DemoRequest): Promise<Response> {
     ...(domain && linkedin_url ? { profile_url: linkedin_url } : {}),
   });
   if (!response.ok) return response;
-  const found = (await response.json()) as FoundLead;
+  const researched = (await response.json()) as FoundLead;
+  // What was typed is kept; only the blanks take what was found.
+  const found: FoundLead = {
+    ...researched,
+    email: typed.email || researched.email,
+    company: typed.company || researched.company,
+    job_title: typed.job_title || researched.job_title,
+    location: typed.location
+      ? await completeCity(
+          request,
+          typed.location,
+          typed.company || researched.company,
+        )
+      : researched.location,
+    // A found mail domain belongs to the found employer, not a typed one.
+    company_domain:
+      typed.company &&
+      normalizeCompanyName(typed.company) !==
+        normalizeCompanyName(researched.company ?? "")
+        ? null
+        : researched.company_domain,
+  };
 
   const identified = domain;
-  const lookUpPerson = (domain: string | null) =>
-    lookUpBio(request, {
-      kind: "person",
-      name: full_name,
-      company: found.company,
-      domain,
-      findEmail: !found.email,
-    });
+  const askEmail = (domain: string | null) =>
+    found.email
+      ? Promise.resolve(null)
+      : lookUpEmail(request, full_name, domain);
   // For a profile, the employer's LinkedIn page says where its mail goes.
   const stated = found.company_domain ?? null;
   const known = identified ?? stated;
   // With the domain known, the email need not wait for the company.
-  const early = known === null ? null : lookUpPerson(known);
+  const early = known === null ? null : askEmail(known);
   const held =
     found.company === null
       ? null
@@ -767,19 +821,17 @@ async function addLead(request: DemoRequest): Promise<Response> {
     location: found.location,
   });
   request.report?.(CONTACT_STAGES.finish);
-  let person = await (early ?? lookUpPerson(company.domain));
+  let stated_email = await (early ?? askEmail(company.domain));
   if (
     early !== null &&
-    !found.email &&
-    !person.email &&
+    !stated_email &&
     company.domain !== null &&
     company.domain !== known
   ) {
-    const other = await lookUpPerson(company.domain);
-    person = { ...person, email: other.email };
+    stated_email = await askEmail(company.domain);
   }
 
-  const address = found.email ?? person.email;
+  const address = found.email ?? stated_email;
   const lead: DemoLead = {
     id: newId(),
     full_name,
@@ -790,9 +842,9 @@ async function addLead(request: DemoRequest): Promise<Response> {
     company: found.company,
     job_title: found.job_title,
     location: found.location,
-    phone: null,
-    priority: null,
-    bio: person.bio,
+    phone: typed.phone ?? null,
+    priority: typed.priority ?? null,
+    bio: null,
     created_at: new Date().toISOString(),
     list_ids: [...list_ids].sort(),
   };
@@ -802,7 +854,7 @@ async function addLead(request: DemoRequest): Promise<Response> {
 
   return updateDemoState((draft) => {
     draft.leads.unshift(lead);
-    ensureCompany(draft, lead.company, company.looked, company.bio);
+    ensureCompany(draft, lead.company, company.looked);
     return demoJson({ lead: leadView(draft, lead) }, 201);
   });
 }
@@ -829,6 +881,13 @@ function patchLead(request: DemoRequest): Response | Promise<Response> {
         input.company && input.company !== current.company
           ? await lookUpCompany(request, { ...current, name: input.company })
           : null;
+      if (input.location !== undefined) {
+        input.location = await completeCity(
+          request,
+          input.location,
+          input.company ?? current.company,
+        );
+      }
 
       return updateDemoState((draft) => {
         // It can be deleted while its new company is looked up.
@@ -857,7 +916,7 @@ function removeLead(request: DemoRequest): Response {
     if (outcome === "blocked") {
       return demoError("lead_in_enrollments", 409, {
         message:
-          "This lead has already been emailed in a signal that is still running and cannot be deleted.",
+          "Already emailed in a running signal, so it can't be deleted.",
       });
     }
     return noContent();
@@ -902,48 +961,6 @@ function bulkSetLists(
     }
     setMemberLists(rows, input.ids, input.add_list_ids, input.remove_list_ids);
     return demoJson({ ok: true });
-  });
-}
-
-function bio(
-  kind: "person" | "company",
-  request: DemoRequest,
-): Response | Promise<Response> {
-  const notFound = kind === "person" ? "lead_not_found" : "company_not_found";
-  return withId(request, notFound, async (id) => {
-    const state = getDemoState();
-    const lead = state.leads.find((row) => row.id === id);
-    const company = state.companies.find((row) => row.id === id);
-    const record = kind === "person" ? lead : company;
-    if (record === undefined) return demoError(notFound, 404);
-
-    let text = record.bio?.trim() || null;
-    if (text === null) {
-      const employer = kind === "person" ? lead?.company : null;
-      const saved = employer
-        ? findCompanyByName(state.companies, employer)
-        : company;
-      const written = await lookUpBio(request, {
-        kind,
-        name: kind === "person" ? lead!.full_name : company!.name,
-        company: employer,
-        domain: domainOf(saved?.website),
-      });
-      // A used-up limit is said, not shown as "nothing found".
-      if (written.refused !== undefined) return written.refused;
-      text = written.bio;
-    }
-    if (text === null) {
-      return demoJson({ bio: null, sources: [], reason: "empty_results" });
-    }
-    return updateDemoState((draft) => {
-      const row =
-        kind === "person"
-          ? draft.leads.find((entry) => entry.id === id)
-          : draft.companies.find((entry) => entry.id === id);
-      if (row !== undefined) row.bio = text;
-      return demoJson({ bio: text, sources: [], reason: null });
-    });
   });
 }
 
@@ -1011,11 +1028,12 @@ function profileBase(
   state: DemoState,
   listIds: readonly string[],
 ): Omit<CompanyProfile, "contacts"> {
+  const lists = state.lists
+    .filter((list) => listIds.includes(list.id))
+    .sort((a, b) => a.name.localeCompare(b.name));
   return {
-    list_names: state.lists
-      .filter((list) => listIds.includes(list.id))
-      .map((list) => list.name)
-      .sort((a, b) => a.localeCompare(b)),
+    list_ids: lists.map((list) => list.id),
+    list_names: lists.map((list) => list.name),
     bio_sources: [],
     bio_generated_at: null,
     time_zone: state.settings.timezone,
@@ -1151,7 +1169,7 @@ function getCompanies(request: DemoRequest): Response {
   );
 }
 
-/** Add contact: saves what was typed; only the bios and logo are found. */
+/** Add contact: saves what was typed; only the logo is found. */
 function addContact(request: DemoRequest): Response | Promise<Response> {
   return withBody(leadManualSchema, request, async (input) => {
     const state = getDemoState();
@@ -1170,37 +1188,23 @@ function addContact(request: DemoRequest): Response | Promise<Response> {
             logoOnly: true,
           })
         : null;
-    const domain = domainOf(held?.website);
-    const companyBio =
-      named && !held?.bio
-        ? (
-            await lookUpBio(request, {
-              kind: "company",
-              name: input.company,
-              domain,
-            })
-          ).bio
-        : null;
-    const person = await lookUpBio(request, {
-      kind: "person",
-      name: input.full_name,
-      company: input.company,
-      domain,
-    });
+    const location = await completeCity(request, input.location, input.company);
 
     return updateDemoState((draft) => {
       const lead: DemoLead = {
         ...input,
+        location,
         list_ids: [...input.list_ids].sort(),
         id: newId(),
-        bio: person.bio,
+        bio: null,
         created_at: new Date().toISOString(),
       };
       draft.leads.unshift(lead);
-      const saved = findCompanyByName(draft.companies, input.company);
-      if (saved !== null) saved.bio ??= companyBio;
-      else if (looked !== null) {
-        ensureCompany(draft, input.company, looked, companyBio);
+      if (
+        looked !== null &&
+        findCompanyByName(draft.companies, input.company) === null
+      ) {
+        ensureCompany(draft, input.company, looked);
       }
       return demoJson({ lead: leadView(draft, lead) }, 201);
     });
@@ -1215,7 +1219,25 @@ function tracked(handle: (request: DemoRequest) => Promise<Response>) {
       : handle(request);
 }
 
-/** Find company: the server researches it, and the tab keeps the result. */
+async function fillTypedCompany(
+  request: DemoRequest,
+  { id, name, website }: { id: string; name: string; website: string },
+): Promise<void> {
+  const looked = await lookUpCompany(request, {
+    name,
+    website,
+    ownWebsite: true,
+    logoOnly: true,
+  });
+  updateDemoState((draft) => {
+    const row = draft.companies.find((company) => company.id === id);
+    if (row === undefined) return demoJson({});
+    if (looked?.logo.src) draft.logos[logoKey(name)] = looked.logo;
+    return demoJson({});
+  });
+}
+
+/** Add company: the server researches the blanks, and the tab keeps the result. */
 async function findCompany(request: DemoRequest): Promise<Response> {
   const input = companyFindSchema.safeParse(request.body);
   if (!input.success) return invalid(input.error);
@@ -1228,6 +1250,51 @@ async function findCompany(request: DemoRequest): Promise<Response> {
   const inList = state.companies.filter((row) => row.list_ids.includes(list_id));
   if (findCompanyByName(inList, name) !== null) {
     return demoError("duplicate_company", 409);
+  }
+
+  const complete = Boolean(
+    input.data.domain &&
+      input.data.linkedin_url &&
+      input.data.location &&
+      input.data.industry &&
+      input.data.size,
+  );
+  if (complete) {
+    const typed = input.data;
+    const location = await completeCity(request, typed.location!, name);
+    let id = "";
+    const saved = updateDemoState((draft) => {
+      const tagged = (typed.tags ?? "")
+        .split(",")
+        .map((tag) => tag.trim())
+        .filter((tag) => tag !== "")
+        .map((tag) => createOrGetTag(draft, tag).tag);
+      const unlisted = takeUnlisted(draft, name);
+      id = unlisted?.id ?? newId();
+      const company: CompanyRow = {
+        id,
+        name,
+        website: `https://${typed.domain}`,
+        location,
+        industry: typed.industry!,
+        size: typed.size!,
+        linkedin_url: typed.linkedin_url!,
+        priority: typed.priority ?? unlisted?.priority ?? null,
+        bio: unlisted?.bio ?? null,
+        logo_url: NO_LOGO,
+        created_at: new Date().toISOString(),
+        tags: tagged.length > 0 ? [...new Set(tagged)] : (unlisted?.tags ?? []),
+        list_ids: [list_id],
+      };
+      draft.companies.unshift(company);
+      return demoJson({ company, found: true }, 201);
+    });
+    void fillTypedCompany({ ...request, signal: undefined }, {
+      id,
+      name,
+      website: typed.domain!,
+    });
+    return saved;
   }
 
   request.report?.(COMPANY_STAGES.search);
@@ -1250,35 +1317,43 @@ async function findCompany(request: DemoRequest): Promise<Response> {
   if (!response.ok) return response;
   const looked = (await response.json()) as DemoCompany;
   request.report?.(COMPANY_STAGES.finish);
-  const written = await lookUpBio(request, {
-    kind: "company",
-    name,
-    domain: domainOf(looked.website),
-  });
+  const typed = input.data;
+  const location = typed.location
+    ? await completeCity(request, typed.location, name)
+    : null;
 
   // Cancelled or out of time: nothing is added.
   if (request.signal?.aborted) return demoError("find_timed_out", 408);
 
   return updateDemoState((draft) => {
+    const tagged = (typed.tags ?? "")
+      .split(",")
+      .map((tag) => tag.trim())
+      .filter((tag) => tag !== "")
+      .map((tag) => createOrGetTag(draft, tag).tag);
     if (looked.logo.src) draft.logos[logoKey(name)] = looked.logo;
     const unlisted = takeUnlisted(draft, name);
     const company: CompanyRow = {
       id: unlisted?.id ?? newId(),
       name,
       website: looked.website ?? unlisted?.website ?? null,
-      location: looked.location ?? unlisted?.location ?? null,
-      industry: looked.industry ?? unlisted?.industry ?? null,
-      size: looked.size ?? unlisted?.size ?? null,
-      linkedin_url: looked.linkedin_url ?? unlisted?.linkedin_url ?? null,
-      priority: unlisted?.priority ?? null,
-      bio: written.bio ?? unlisted?.bio ?? null,
+      location: location ?? looked.location ?? unlisted?.location ?? null,
+      industry: typed.industry || looked.industry || unlisted?.industry || null,
+      size: typed.size || looked.size || unlisted?.size || null,
+      linkedin_url:
+        typed.linkedin_url ??
+        looked.linkedin_url ??
+        unlisted?.linkedin_url ??
+        null,
+      priority: typed.priority ?? unlisted?.priority ?? null,
+      bio: unlisted?.bio ?? null,
       logo_url: NO_LOGO,
       created_at: new Date().toISOString(),
-      tags: unlisted?.tags ?? [],
+      tags: tagged.length > 0 ? [...new Set(tagged)] : (unlisted?.tags ?? []),
       list_ids: [list_id],
     };
     draft.companies.unshift(company);
-    const found = Boolean(looked.location || looked.industry || looked.size);
+    const found = Boolean(company.location || company.industry || company.size);
     return demoJson({ company, found }, 201);
   });
 }
@@ -1295,11 +1370,7 @@ function addTypedCompany(request: DemoRequest): Response | Promise<Response> {
       website: input.website,
       logoOnly: true,
     });
-    const written = await lookUpBio(request, {
-      kind: "company",
-      name: input.name,
-      domain: domainOf(input.website),
-    });
+    const location = await completeCity(request, input.location, input.name);
     return updateDemoState((draft) => {
       if (found?.logo.src) draft.logos[logoKey(input.name)] = found.logo;
       const unlisted = takeUnlisted(draft, input.name);
@@ -1311,12 +1382,12 @@ function addTypedCompany(request: DemoRequest): Response | Promise<Response> {
         id: unlisted?.id ?? newId(),
         name: input.name,
         website: input.website,
-        location: input.location,
+        location,
         industry: input.industry ?? null,
         size: input.size ?? null,
         linkedin_url: input.linkedin_url ?? null,
         priority: input.priority ?? unlisted?.priority ?? null,
-        bio: unlisted?.bio ?? written.bio,
+        bio: unlisted?.bio ?? null,
         logo_url: NO_LOGO,
         created_at: new Date().toISOString(),
         tags: [...new Set(names)].map((name) => createOrGetTag(draft, name).tag),
@@ -1328,10 +1399,18 @@ function addTypedCompany(request: DemoRequest): Response | Promise<Response> {
   });
 }
 
-function patchCompany(request: DemoRequest): Response {
+function patchCompany(request: DemoRequest): Response | Promise<Response> {
   return withId(request, "company_not_found", (id) =>
-    withBody(companyUpdateSchema, request, (input) =>
-      updateDemoState((draft) => {
+    withBody(companyUpdateSchema, request, async (input) => {
+      if (input.location !== undefined) {
+        const held = getDemoState().companies.find((row) => row.id === id);
+        input.location = await completeCity(
+          request,
+          input.location,
+          input.name ?? held?.name,
+        );
+      }
+      return updateDemoState((draft) => {
         const company = draft.companies.find((row) => row.id === id);
         if (company === undefined) return demoError("company_not_found", 404);
         Object.assign(
@@ -1341,8 +1420,8 @@ function patchCompany(request: DemoRequest): Response {
           ),
         );
         return demoJson({ company });
-      }),
-    ),
+      });
+    }),
   );
 }
 
@@ -1398,15 +1477,22 @@ function addTag(request: DemoRequest): Response {
 
 function patchTag(request: DemoRequest): Response {
   return withId(request, "tag_not_found", (id) =>
-    withBody(tagColorUpdateSchema, request, ({ color }) =>
+    withBody(tagUpdateSchema, request, (changes) =>
       updateDemoState((draft) => {
         const tag = draft.tags.find((row) => row.id === id);
         if (tag === undefined) return demoError("tag_not_found", 404);
-        tag.color = color;
+        if (
+          changes.name !== undefined &&
+          tagNameTaken(draft.tags, id, changes.name)
+        ) {
+          return demoError("duplicate_tag", 409);
+        }
+        Object.assign(tag, changes);
         for (const company of draft.companies) {
           for (const applied of company.tags) {
-            if (applied.id === id) applied.color = color;
+            if (applied.id === id) Object.assign(applied, changes);
           }
+          company.tags.sort(compareTags);
         }
         return demoJson({ tag });
       }),
@@ -1588,6 +1674,30 @@ async function importCsv(request: DemoRequest): Promise<Response> {
     });
   }
 
+  // Lone cities are completed first, one request per distinct city.
+  const cities = new Map<string, string>();
+  const locationColumn = columns.location;
+  const contextColumn = kind === "leads" ? columns.company : columns.name;
+  const contextOf = (row: string[]): string | null =>
+    contextColumn === null || contextColumn === undefined
+      ? null
+      : (row[contextColumn] ?? "").trim() || null;
+  if (locationColumn !== null && locationColumn !== undefined) {
+    for (const row of parsed.rows) {
+      const typed = (row[locationColumn] ?? "").trim();
+      if (cityOnly(typed) === null) continue;
+      const key = typed.toLowerCase();
+      if (cities.has(key)) continue;
+      if (cities.size >= MAX_IMPORT_CITIES) break;
+      cities.set(
+        key,
+        (await completeCity(request, typed, contextOf(row))) ?? typed,
+      );
+    }
+  }
+  const located = (value: string | null): string | null =>
+    value === null ? null : (cities.get(value.toLowerCase()) ?? value);
+
   return updateDemoState((draft) => {
     let imported = 0;
     let skipped = 0;
@@ -1614,7 +1724,7 @@ async function importCsv(request: DemoRequest): Promise<Response> {
           linkedin_url: cell("linkedin_url"),
           company: cell("company"),
           job_title: cell("job_title"),
-          location: cell("location"),
+          location: located(cell("location")),
           phone: cell("phone"),
           list_ids: [listId],
         });
@@ -1631,7 +1741,7 @@ async function importCsv(request: DemoRequest): Promise<Response> {
         draft.leads.unshift({
           ...lead.data,
           id: newId(),
-          bio: sampleBio(lead.data.full_name, "person"),
+          bio: null,
           created_at,
         });
         ensureCompany(draft, lead.data.company);
@@ -1639,9 +1749,9 @@ async function importCsv(request: DemoRequest): Promise<Response> {
         const company = companyCreateSchema.safeParse({
           name: cell("name") ?? "",
           website: cell("website"),
-          location: cell("location"),
+          location: located(cell("location")),
           industry: cell("industry"),
-          size: cell("size"),
+          size: normalizeCompanySize(cell("size")),
           linkedin_url: cell("linkedin_url"),
           list_id: listId,
         });
@@ -1659,7 +1769,7 @@ async function importCsv(request: DemoRequest): Promise<Response> {
           size: company.data.size,
           linkedin_url: company.data.linkedin_url,
           priority: null,
-          bio: sampleBio(company.data.name, "company"),
+          bio: null,
           logo_url: NO_LOGO,
           created_at,
           tags: [],
@@ -2008,7 +2118,6 @@ export const networkRoutes: DemoRoute[] = [
   route("POST", "leads/manual", addContact),
   route("POST", "leads/bulk", bulkLeads),
   route("GET", `leads/${ID}/profile`, personProfile),
-  route("POST", `leads/${ID}/bio`, (request) => bio("person", request)),
   route("GET", `leads/${ID}`, getOneLead),
   route("PATCH", `leads/${ID}`, patchLead),
   route("DELETE", `leads/${ID}`, removeLead),
@@ -2021,7 +2130,6 @@ export const networkRoutes: DemoRoute[] = [
   route("POST", "companies/logo", () => demoJson({ logo: { src: null, background: null } })),
   route("GET", "companies/profile", unsavedCompanyProfile),
   route("GET", `companies/${ID}/profile`, companyProfile),
-  route("POST", `companies/${ID}/bio`, (request) => bio("company", request)),
   route("POST", `companies/${ID}/tags`, (request) => companyTag(request, false)),
   route("DELETE", `companies/${ID}/tags`, (request) => companyTag(request, true)),
   route("PATCH", `companies/${ID}`, patchCompany),

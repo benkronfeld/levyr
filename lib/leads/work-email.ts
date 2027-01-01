@@ -1,6 +1,6 @@
 import "server-only";
 
-import { websiteDomain } from "@/lib/bio/service";
+import { websiteDomain } from "@/lib/companies/domains";
 import { searchWebsite, type Person } from "@/lib/companies/ensure";
 import { workDomains } from "@/lib/companies/email-website";
 import { findCompanyByName } from "@/lib/companies/for-lead";

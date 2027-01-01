@@ -7,6 +7,7 @@ import {
   isLocalDemoStore,
   localCredit,
   localReserve,
+  localSearchesUsed,
   localSettle,
   localTakeSearch,
   localUsage,
@@ -146,6 +147,23 @@ export async function takeSearch(
       p_global_cap: globalCap,
     }),
   );
+}
+
+const searchesSchema = z.object({ used: z.coerce.number() }).nullable();
+
+/** The visitor's searches counted this UTC month, as `demo_take_search` does. */
+export async function readSearchesUsed(inviteId: string): Promise<number> {
+  if (isLocalDemoStore()) return localSearchesUsed(inviteId);
+  const month = `${new Date().toISOString().slice(0, 7)}-01`;
+  const row = await ask("read searches", searchesSchema, (db) =>
+    db
+      .from("search_usage")
+      .select("used")
+      .eq("invite_id", inviteId)
+      .eq("month", month)
+      .maybeSingle(),
+  );
+  return row?.used ?? 0;
 }
 
 const creditSchema = z

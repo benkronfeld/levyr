@@ -1,5 +1,7 @@
 import "server-only";
 
+import { DEMO_URL, toDemoUrl } from "@/lib/landing/demo-url";
+
 const cache = new Map<string, string>();
 
 /**
@@ -69,6 +71,10 @@ export const env = {
     ),
   deepseekApiKey: () => requireEnv("DEEPSEEK_API_KEY"),
   deepseekModel: () => requireEnv("DEEPSEEK_MODEL"),
+  mcpIssuerUrl: () => optionalEnv("MCP_ISSUER_URL"),
+  mcpSigningKey: () => optionalEnv("MCP_TOKEN_SIGNING_KEY"),
+  // Where the two-day checks probe the demo (M21).
+  demoUrl: () => toDemoUrl(optionalEnv("DEMO_URL") ?? undefined) ?? DEMO_URL,
   pixelBaseUrl,
   isProduction: () => process.env.NODE_ENV === "production",
 } as const;

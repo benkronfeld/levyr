@@ -42,22 +42,24 @@ export function DemoDashboardPage() {
     <DashboardFrame
       footnote={
         <p className="mx-auto max-w-3xl text-center text-xs text-muted-foreground">
-          Nothing is emailed. Chats go to the AI provider. Want your own version of{" "}
-          Levyr?{" "}
+          This is a shared demo, so chats are sent to DeepSeek. To get your own
+          version of Levyr,{" "}
           <a
             href={CONTACT_HREF}
             className="underline-offset-2 hover:text-foreground hover:underline focus-visible:underline active:underline"
           >
-            Click here
+            click here
           </a>
           .
         </p>
       }
     >
-      <h1 className="intro-rise flex min-h-[2.3125rem] items-center text-2xl font-medium tracking-tight">
-        {`${greetingFor(zonedParts(now, timeZone).hour)}, Seymour`}
-      </h1>
-      <Chatbox history examples={EXAMPLES} />
+      <Chatbox
+        greeting={`${greetingFor(zonedParts(now, timeZone).hour)}, Alex`}
+        history
+        sample
+        examples={EXAMPLES}
+      />
     </DashboardFrame>
   );
 }

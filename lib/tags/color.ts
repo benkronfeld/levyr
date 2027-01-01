@@ -29,6 +29,12 @@ export function tagColor(
   return folderColor(tagId, storedColor);
 }
 
+/** The palette name after `current`, going round (the row's color circle). */
+export function nextTagColor(current: string): TagColorName {
+  const index = TAG_COLORS.findIndex((entry) => entry.name === current);
+  return TAG_COLORS[(index + 1) % TAG_COLORS.length].name;
+}
+
 /** Outlined badge: colored border and text, no fill. */
 const TAG_BADGE_CLASS: Record<FolderColorName, string> = {
   red: "border border-red-400/60 text-red-300",

@@ -1,36 +1,97 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { MoreHorizontalIcon } from "lucide-react";
-import type { ColumnDef } from "@tanstack/react-table";
+import type { ColumnDef, RowData } from "@tanstack/react-table";
+import { PencilIcon, Trash2Icon } from "lucide-react";
 
-import { SequencePerformanceSummary } from "@/components/sequences/sequence-performance";
+import {
+  SequencePerformanceSummary,
+  type PerformanceWidths,
+} from "@/components/sequences/sequence-performance";
 import { SequenceProgressionBar } from "@/components/sequences/sequence-progression";
 import { SequenceListStatusBadge } from "@/components/sequences/sequence-status-badge";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import type { SequenceListRow } from "@/lib/sequences/types";
 import { formatTemplateDate } from "@/lib/templates/format";
+import { cn } from "@/lib/utils";
 
-export interface SequenceColumnActions {
-  /** Pause when running; resume when paused. Only active rows have this. */
-  onTogglePause: (sequence: SequenceListRow) => void;
-  /** Opens the delete confirmation in the workspace. Any status. */
-  onDelete: (sequence: SequenceListRow) => void;
-  /** The row whose pause/resume request is in flight. */
-  busyId: string | null;
+declare module "@tanstack/react-table" {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- must match the library's declaration
+  interface TableMeta<TData extends RowData> {
+    performanceWidths?: PerformanceWidths;
+    sequenceActions?: {
+      deletePending: boolean;
+      onDelete: (row: SequenceListRow) => void;
+    };
+  }
 }
 
-export function sequenceColumns({
-  onTogglePause,
+/** A row's edit and delete icons. Delete takes a second click to confirm. */
+function RowActions({
+  row,
+  deletePending,
   onDelete,
-  busyId,
-}: SequenceColumnActions): ColumnDef<SequenceListRow, unknown>[] {
+}: {
+  row: SequenceListRow;
+  deletePending: boolean;
+  onDelete: (row: SequenceListRow) => void;
+}) {
+  const [armed, setArmed] = useState(false);
+  const button = "size-[18px] text-muted-foreground hover:text-foreground";
+
+  return (
+    // The icons sit at the two ends of the "Actions" title above them. Each
+    // margin takes back the button's 3px around its icon and the blank inside
+    // the drawing (half a pixel for the pencil, one for the bin).
+    <div className="mr-[-4px] ml-[-3.5px] flex items-center justify-between">
+      {/* Only a draft can be edited; the space keeps the bin in its place. */}
+      {row.status === "draft" ? (
+        <Button asChild variant="ghost" size="icon-xs" className={button}>
+          <Link
+            href={`/sequences/${row.id}/edit`}
+            aria-label={`Edit signal ${row.name}`}
+            title="Edit"
+          >
+            <PencilIcon aria-hidden="true" />
+          </Link>
+        </Button>
+      ) : (
+        <span aria-hidden="true" className="size-[18px]" />
+      )}
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        aria-label={`${armed ? "Confirm delete" : "Delete"} signal ${row.name}`}
+        title={armed ? "Click again to delete" : "Delete"}
+        disabled={deletePending}
+        onClick={() => {
+          if (armed) onDelete(row);
+          setArmed(!armed);
+        }}
+        onBlur={() => setArmed(false)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") setArmed(false);
+        }}
+        className={cn(
+          button,
+          armed && "text-destructive hover:text-destructive",
+        )}
+      >
+        <Trash2Icon
+          aria-hidden="true"
+          className={cn(
+            armed &&
+              "animate-[trash-shake_0.4s_ease-in-out] motion-reduce:animate-none",
+          )}
+        />
+      </Button>
+    </div>
+  );
+}
+
+export function sequenceColumns(): ColumnDef<SequenceListRow, unknown>[] {
   return [
     {
       id: "name",
@@ -40,6 +101,7 @@ export function sequenceColumns({
       cell: ({ row }) => (
         <Link
           href={`/sequences/${row.original.id}`}
+          prefetch={true}
           className="block font-medium text-foreground hover:underline"
         >
           {row.original.name}
@@ -78,58 +140,21 @@ export function sequenceColumns({
       id: "performance",
       header: "Performance",
       enableSorting: false,
-      cell: ({ row }) => (
-        <SequencePerformanceSummary metrics={row.original.metrics} />
+      cell: ({ row, table }) => (
+        <SequencePerformanceSummary
+          metrics={row.original.metrics}
+          widths={table.options.meta?.performanceWidths}
+        />
       ),
     },
     {
       id: "actions",
       header: "Actions",
       enableSorting: false,
-      cell: ({ row }) => {
-        const sequence = row.original;
-        const paused =
-          sequence.status === "active" && sequence.paused_at !== null;
-        const busy = busyId === sequence.id;
-
-        return (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Actions for ${sequence.name}`}
-                disabled={busy}
-              >
-                <MoreHorizontalIcon aria-hidden="true" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem asChild>
-                <Link href={`/sequences/${sequence.id}`}>Open</Link>
-              </DropdownMenuItem>
-              {sequence.status === "draft" ? (
-                <DropdownMenuItem asChild>
-                  <Link href={`/sequences/${sequence.id}/edit`}>Edit</Link>
-                </DropdownMenuItem>
-              ) : null}
-              {sequence.status === "active" ? (
-                <DropdownMenuItem
-                  disabled={busy}
-                  onSelect={() => onTogglePause(sequence)}
-                >
-                  {paused ? "Resume" : "Pause"}
-                </DropdownMenuItem>
-              ) : null}
-              <DropdownMenuItem
-                variant="destructive"
-                onSelect={() => onDelete(sequence)}
-              >
-                Delete
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+      cell: ({ row, table }) => {
+        const actions = table.options.meta?.sequenceActions;
+        return actions === undefined ? null : (
+          <RowActions row={row.original} {...actions} />
         );
       },
     },

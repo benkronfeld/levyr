@@ -206,7 +206,7 @@ describe("leads", () => {
 });
 
 describe("companies, lists, and templates", () => {
-  it("adds a sample company, bio, and tag", async () => {
+  it("adds a sample company and tag", async () => {
     const added = await call("POST", "/api/companies/manual", {
       name: "New Co",
       website: "newco.com",
@@ -214,12 +214,6 @@ describe("companies, lists, and templates", () => {
     });
     expect(added.status).toBe(201);
     const { id } = added.body.company;
-
-    serverFetch.mockResolvedValueOnce(
-      Response.json({ bio: "New Co makes things.", email: null }),
-    );
-    const bio = await call("POST", `/api/companies/${id}/bio`, {});
-    expect(bio.body.bio).toBe("New Co makes things.");
 
     const tag = await call("POST", "/api/tags", { name: "fintech" });
     expect(tag.status).toBe(200);
@@ -377,7 +371,8 @@ describe("demo sample companies", () => {
 });
 
 describe("demo chat changes", () => {
-  it("repeats in the tab what the chat changed", async () => {
+  /** Asks a question whose answer prepares changes, and reads the saved chat. */
+  async function propose() {
     const lead = state().leads[0]!;
     const company = state().companies[0]!;
     serverFetch.mockResolvedValueOnce(
@@ -400,8 +395,29 @@ describe("demo chat changes", () => {
       messages: [{ role: "user", content: "Do it" }],
     });
     const answered = response.body;
-    expect(answered.actions).toEqual(["Created a list"]);
+    expect(answered.actions).toEqual([]);
     expect(answered).not.toHaveProperty("ops");
+    expect(answered.proposal.status).toBe("pending");
+    const decide = (approve: boolean) =>
+      call(
+        "POST",
+        `/api/chats/${answered.chat.id}/proposals/${answered.proposal.id}`,
+        { approve },
+      );
+    return { lead, company, decide };
+  }
+
+  it("changes nothing until approved, then changes once", async () => {
+    const templates = state().templates.length;
+    const { lead, decide } = await propose();
+    expect(state().lists.find((row) => row.name === "Warm")).toBeUndefined();
+    expect(state().templates).toHaveLength(templates);
+    expect(state().leads[0]!.priority).toBe(lead.priority);
+
+    const approved = await decide(true);
+    expect(approved.body.actions).toEqual(["Created a list"]);
+    expect(approved.body.proposal.status).toBe("done");
+    expect((await decide(true)).status).toBe(404);
 
     const list = state().lists.find((row) => row.name === "Warm")!;
     expect(state().leads[0]).toMatchObject({ priority: "high" });
@@ -410,5 +426,15 @@ describe("demo chat changes", () => {
       "Chat tag",
     );
     expect(state().templates[1]!.name).toBe("Follow-up");
+    expect(state().templates).toHaveLength(templates + 1);
+  });
+
+  it("changes nothing when cancelled", async () => {
+    const templates = state().templates.length;
+    const { decide } = await propose();
+    expect((await decide(false)).body.proposal.status).toBe("cancelled");
+    expect((await decide(true)).status).toBe(404);
+    expect(state().templates).toHaveLength(templates);
+    expect(state().lists.find((row) => row.name === "Warm")).toBeUndefined();
   });
 });

@@ -73,6 +73,17 @@ function LegendItem({ fill, label }: { fill: string; label: string }) {
   );
 }
 
+/** The chart's key. The stats panel sets it on the line of its figures. */
+export function TrendLegend({ className }: { className?: string }) {
+  return (
+    <ul className={cn("flex gap-4 text-xs text-muted-foreground", className)}>
+      <LegendItem fill={SENT_FILL} label="Sent" />
+      <LegendItem fill={OPENED_FILL} label="Opened" />
+      <LegendItem fill={REPLIED_FILL} label="Replied" />
+    </ul>
+  );
+}
+
 const TOOLTIP =
   "pointer-events-none absolute bottom-full z-10 mb-1 hidden rounded-md border border-border bg-popover px-2 py-1 text-xs whitespace-nowrap text-popover-foreground";
 
@@ -135,16 +146,10 @@ export function TrendChart({ view, trend }: TrendChartProps) {
       aria-label="Sent, opened and replied over time"
       className="pt-2 pb-1"
     >
-      <ul className="flex justify-end gap-4 text-xs text-muted-foreground">
-        <LegendItem fill={SENT_FILL} label="Sent" />
-        <LegendItem fill={OPENED_FILL} label="Opened" />
-        <LegendItem fill={REPLIED_FILL} label="Replied" />
-      </ul>
-
-      <div className="mt-4 flex gap-2">
+      <div className="flex gap-2">
         <div
           aria-hidden="true"
-          className="relative h-40 shrink-0 text-xs text-muted-foreground tabular-nums"
+          className="relative h-48 shrink-0 text-xs text-muted-foreground tabular-nums"
           // As wide as the largest tick, so the digits start at the left edge.
           style={{ width: `${String(top).length}ch` }}
         >
@@ -163,7 +168,7 @@ export function TrendChart({ view, trend }: TrendChartProps) {
           ))}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="relative h-40">
+          <div className="relative h-48">
             {ticks.map((tick) => (
               <div
                 key={tick}

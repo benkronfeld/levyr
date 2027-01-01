@@ -28,8 +28,14 @@ beforeEach(() => {
 describe("listCompanies", () => {
   it("orders the companies themselves by their position in the list", async () => {
     const { queries } = fake((query) =>
-      argsOf(query, "or").length > 0
-        ? { data: [{ position: 0, companies: { id: "co-1" } }], count: 3 }
+      query.table === "company_list_members" &&
+      argsOf(query, "eq")[0]?.[0] === "list_id"
+        ? {
+            data: [
+              { position: 0, companies: { id: "co-1", name: "Acme" } },
+              { position: 1, companies: { id: "co-2", name: "Beta" } },
+            ],
+          }
         : { data: [] },
     );
 
@@ -47,10 +53,9 @@ describe("listCompanies", () => {
       ["companies(created_at)", { ascending: false }],
       ["companies(id)", { ascending: false }],
     ]);
-    expect(argsOf(query, "or")[0][1]).toEqual({
-      referencedTable: "companies",
-    });
-    expect(page.total).toBe(3);
+    // Matched here, not by the database: the whole list is read.
+    expect(argsOf(query, "or")).toEqual([]);
+    expect(page.total).toBe(1);
     expect(page.companies.map((company) => company.id)).toEqual(["co-1"]);
   });
 });

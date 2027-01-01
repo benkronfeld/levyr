@@ -27,11 +27,17 @@ beforeEach(() => {
 
 describe("listLeads", () => {
   it("orders the leads themselves by their position in the list", async () => {
-    const { queries } = fake((query) =>
-      argsOf(query, "range").length > 0 && argsOf(query, "or").length > 0
-        ? { data: [{ position: 0, leads: { id: "lead-1" } }], count: 7 }
-        : { data: [] },
-    );
+    const { queries } = fake((query) => {
+      if (query.table === "leads") return { data: [{ id: "lead-1" }] };
+      return argsOf(query, "eq")[0]?.[0] === "list_id"
+        ? {
+            data: [
+              { position: 0, leads: { id: "lead-1", full_name: "Jane" } },
+              { position: 1, leads: { id: "lead-2", full_name: "Omar" } },
+            ],
+          }
+        : { data: [] };
+    });
 
     const page = await listLeads({
       listId: "list-1",
@@ -48,8 +54,9 @@ describe("listLeads", () => {
       ["leads(created_at)", { ascending: false }],
       ["leads(id)", { ascending: false }],
     ]);
-    expect(argsOf(query, "or")[0][1]).toEqual({ referencedTable: "leads" });
-    expect(page.total).toBe(7);
+    // Matched here, not by the database: the whole list is read.
+    expect(argsOf(query, "or")).toEqual([]);
+    expect(page.total).toBe(1);
     expect(page.leads.map((lead) => lead.id)).toEqual(["lead-1"]);
   });
 });

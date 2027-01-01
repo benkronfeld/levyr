@@ -1,4 +1,4 @@
-/** Shapes of the read-only Queue page (spec §1.5, Queue). Client-safe. */
+/** Shapes of the unsent-message queue (spec §1.5, Queue). Client-safe. */
 
 /** The unsent message statuses the Queue lists; `cancelled` rows never send. */
 export type QueueStatus = "scheduled" | "sending" | "failed";
@@ -18,6 +18,7 @@ export type QueueState =
 export interface QueueRow {
   /** The `messages` row id. */
   id: string;
+  enrollmentId: string;
   leadName: string | null;
   email: string | null;
   sequenceId: string;

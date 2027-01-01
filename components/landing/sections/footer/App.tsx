@@ -17,8 +17,8 @@ export default function Footer() {
             <Image
               src="/levyr-wordmark.png"
               alt="Levyr"
-              width={1104}
-              height={397}
+              width={1094}
+              height={352}
               className="footer-logo"
             />
           </a>
@@ -31,7 +31,7 @@ export default function Footer() {
           </nav>
         </div>
         <div className="footer-bottom">
-          <p className="footer-copy">&copy; 2026 Levyr. A private, single-user outreach tool.</p>
+          <p className="footer-copy">&copy; 2026 Levyr</p>
           <p className="footer-meta">
             Want your own version?{" "}
             <a className="footer-contact" href={CONTACT_HREF}>

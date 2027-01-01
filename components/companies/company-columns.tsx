@@ -7,6 +7,7 @@ import { EditableCell } from "@/components/common/editable-cell";
 import { PriorityCell } from "@/components/leads/priority-cell";
 import { TagsCell } from "@/components/tags/tags-cell";
 import { companyUpdateSchema } from "@/lib/companies/schema";
+import { normalizeCompanySize } from "@/lib/companies/size-bands";
 import type { CompanyRow, Tag } from "@/lib/companies/types";
 import { sanitizeInput } from "@/lib/leads/format-input";
 
@@ -31,10 +32,6 @@ export interface CompanyColumnActions {
   allTags: Tag[];
   /** Single-click on the name opens the row's profile card. */
   onOpenCompany?: (company: CompanyRow) => void;
-  /** Autofill values keyed `${rowId}:${field}`, shown over the server row. */
-  autofillValues?: ReadonlyMap<string, string>;
-  /** Autofill notices keyed `${rowId}:${field}` (for example "Not found"). */
-  autofillNotices?: ReadonlyMap<string, string>;
 }
 
 declare module "@tanstack/react-table" {
@@ -88,14 +85,18 @@ export const companyColumns: ColumnDef<CompanyRow, unknown>[] = [
           onSave={(value) => actions.onSaveField(row.original.id, "name", value)}
           validate={(value) => validateField("name", value)}
           maxLength={200}
-          displayClassName="font-medium text-foreground"
+          card
+          displayClassName="truncate font-medium"
           onActivate={
             actions.onOpenCompany === undefined
               ? undefined
               : () => actions.onOpenCompany?.(row.original)
           }
           leading={
-            <CompanyAvatar company={row.original} />
+            <CompanyAvatar
+              company={row.original}
+              className="rounded-md [&_img]:rounded-md"
+            />
           }
         />
       );
@@ -106,21 +107,11 @@ export const companyColumns: ColumnDef<CompanyRow, unknown>[] = [
     accessorFn: (company) => company.website,
     header: "Website",
     enableSorting: false,
-    cell: ({ row, table }) => {
-      const actions = actionsOf(table);
-      const transient = actions.autofillValues?.get(
-        `${row.original.id}:website`,
-      );
-      const notice =
-        actions.autofillNotices?.get(`${row.original.id}:website`) ?? null;
-      const website = row.original.website ?? transient ?? null;
+    cell: ({ row }) => {
+      const website = row.original.website ?? null;
 
       if (website === null || website === "") {
-        return notice === null ? (
-          <EmptyCell />
-        ) : (
-          <span className="text-muted-foreground">{notice}</span>
-        );
+        return <EmptyCell />;
       }
 
       return (
@@ -142,15 +133,10 @@ export const companyColumns: ColumnDef<CompanyRow, unknown>[] = [
     enableSorting: false,
     cell: ({ row, table }) => {
       const actions = actionsOf(table);
-      const transient = actions.autofillValues?.get(
-        `${row.original.id}:location`,
-      );
-      const notice =
-        actions.autofillNotices?.get(`${row.original.id}:location`) ?? null;
 
       return (
         <EditableCell
-          value={row.original.location ?? transient ?? ""}
+          value={row.original.location ?? ""}
           fieldLabel="location"
           rowLabel={row.original.name}
           onSave={(value) =>
@@ -159,7 +145,6 @@ export const companyColumns: ColumnDef<CompanyRow, unknown>[] = [
           validate={(value) => validateField("location", value)}
           maxLength={200}
           placeholder="City, state"
-          notice={notice}
         />
       );
     },
@@ -171,15 +156,10 @@ export const companyColumns: ColumnDef<CompanyRow, unknown>[] = [
     enableSorting: false,
     cell: ({ row, table }) => {
       const actions = actionsOf(table);
-      const transient = actions.autofillValues?.get(
-        `${row.original.id}:industry`,
-      );
-      const notice =
-        actions.autofillNotices?.get(`${row.original.id}:industry`) ?? null;
 
       return (
         <EditableCell
-          value={row.original.industry ?? transient ?? ""}
+          value={row.original.industry ?? ""}
           fieldLabel="industry"
           rowLabel={row.original.name}
           onSave={(value) =>
@@ -188,7 +168,6 @@ export const companyColumns: ColumnDef<CompanyRow, unknown>[] = [
           validate={(value) => validateField("industry", value)}
           maxLength={100}
           placeholder="e.g. Fintech"
-          notice={notice}
         />
       );
     },
@@ -200,15 +179,10 @@ export const companyColumns: ColumnDef<CompanyRow, unknown>[] = [
     enableSorting: false,
     cell: ({ row, table }) => {
       const actions = actionsOf(table);
-      const transient = actions.autofillValues?.get(
-        `${row.original.id}:size`,
-      );
-      const notice =
-        actions.autofillNotices?.get(`${row.original.id}:size`) ?? null;
 
       return (
         <EditableCell
-          value={row.original.size ?? transient ?? ""}
+          value={row.original.size ?? ""}
           fieldLabel="size"
           rowLabel={row.original.name}
           onSave={(value) =>
@@ -216,8 +190,8 @@ export const companyColumns: ColumnDef<CompanyRow, unknown>[] = [
           }
           validate={(value) => validateField("size", value)}
           maxLength={100}
-          placeholder="e.g. 10-50"
-          notice={notice}
+          placeholder="e.g. 11-50"
+          preview={(value) => normalizeCompanySize(value) ?? value}
         />
       );
     },
@@ -229,13 +203,7 @@ export const companyColumns: ColumnDef<CompanyRow, unknown>[] = [
     enableSorting: false,
     cell: ({ row, table }) => {
       const actions = actionsOf(table);
-      const transient = actions.autofillValues?.get(
-        `${row.original.id}:linkedin_url`,
-      );
-      const notice =
-        actions.autofillNotices?.get(`${row.original.id}:linkedin_url`) ??
-        null;
-      const url = row.original.linkedin_url ?? transient ?? null;
+      const url = row.original.linkedin_url ?? null;
 
       // Empty: double-click to paste a company page URL. Filled: the anchor
       // opens the page on click.
@@ -252,7 +220,6 @@ export const companyColumns: ColumnDef<CompanyRow, unknown>[] = [
             format={(value) => sanitizeInput("linkedin_url", value)}
             maxLength={500}
             placeholder="linkedin.com/company/name"
-            notice={notice}
           />
         );
       }

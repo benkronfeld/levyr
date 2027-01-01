@@ -6,10 +6,11 @@
  *
  * Gmail's rules, applied to the anchor (the last human inbound message):
  *   - Reply goes to its sender (`Reply-To`, else `From`).
- *   - Reply all adds its other To and Cc addresses in Cc.
+ *   - Reply all adds its other To addresses in To and its Cc addresses in Cc.
  *   - Our own mailbox addresses are excluded and duplicates removed.
  * The participants (anyone who can be replied to on their own) come from every
- * human message in the thread.
+ * human message in the thread, and Reply all copies any of them the anchor
+ * left out (Ben, 2027-01-01).
  */
 
 import {
@@ -181,17 +182,29 @@ export function buildReplyOptions(input: {
       ...parseAddressList(message.cc),
     );
   }
-  // A Reply-To replaces its From address: that person is one participant.
+  // A person's Reply-To replaces their From address: they are one participant.
+  // Never an address the anchor answers or copies, or one they also wrote from
+  // plainly. Automatic replies and no-reply addresses replace nothing.
   const replaced = new Set<string>();
+  const kept = new Set<string>(
+    [
+      ...sender,
+      ...parseAddressList(anchor?.to),
+      ...parseAddressList(anchor?.cc),
+    ].map((entry) => entry.email),
+  );
   for (const message of input.messages) {
-    const replyTo = parseAddressList(message.replyTo);
-    if (message.isOwn || replyTo.length === 0) continue;
+    if (message.isOwn) continue;
+    if (isNonHumanReplySender(message) || isAutoReplyMessage(message)) continue;
+    const replyTo = unique(parseAddressList(message.replyTo), own);
     for (const entry of parseAddressList(message.from)) {
-      if (!replyTo.some((other) => other.email === entry.email)) {
+      if (replyTo.length === 0) kept.add(entry.email);
+      else if (!replyTo.some((other) => other.email === entry.email)) {
         replaced.add(entry.email);
       }
     }
   }
+  for (const email of kept) replaced.delete(email);
   const participants = unique(
     [...sender, ...everyone],
     new Set([...own, ...replaced]),
@@ -201,17 +214,20 @@ export function buildReplyOptions(input: {
   const named = (entry: ReplyRecipient): ReplyRecipient =>
     participants.find((other) => other.email === entry.email) ?? entry;
   const to = sender.map(named);
+  // Reply all, as Gmail splits it: the anchor's To joins the sender in To and
+  // its Cc stays in Cc. Anyone else on the thread is copied too.
+  const toAll = unique(
+    [...sender, ...parseAddressList(anchor?.to)],
+    new Set([...own, ...replaced]),
+  ).map(named);
   const cc = unique(
-    [
-      ...parseAddressList(anchor?.to),
-      ...parseAddressList(anchor?.cc),
-    ],
-    new Set([...own, ...replaced, ...sender.map((entry) => entry.email)]),
+    [...parseAddressList(anchor?.cc), ...participants],
+    new Set([...own, ...replaced, ...toAll.map((entry) => entry.email)]),
   ).map(named);
 
   return {
     reply: { to, cc: [] },
-    replyAll: { to, cc },
+    replyAll: { to: toAll, cc },
     participants,
   };
 }

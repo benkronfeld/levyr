@@ -78,7 +78,7 @@ export function LeftNav({
         >
           <span className="relative shrink-0">
             <Icon className="h-5 w-5" />
-            <InboxUnreadBadge count={unread} className="absolute -right-2.5 -top-2" />
+            <InboxUnreadBadge count={unread} className="absolute -right-[8.5px] -top-[6.5px]" />
           </span>
           <span
             className={`${LABEL} ${
@@ -113,7 +113,7 @@ export function LeftNav({
         </Link>
       </div>
 
-      <nav aria-label="Main" className="mt-2 min-h-0 flex-1 overflow-y-auto py-1">
+      <nav aria-label="Main" className="mt-3 min-h-0 flex-1 overflow-y-auto py-1">
         <ul className="space-y-1">{MAIN_NAV_SECTIONS.map(renderSection)}</ul>
       </nav>
 

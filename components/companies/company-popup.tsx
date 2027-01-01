@@ -14,14 +14,13 @@ import type { LeadRow } from "@/lib/leads/types";
 export function CompanyPopup({
   company,
   onClose,
-  onEdit,
 }: {
   company: CompanyRow;
   onClose: () => void;
-  /** Omit to hide the Edit button. */
-  onEdit?: () => void;
 }) {
   const data = usePopupData();
+  // `company` is a snapshot, so an edit is held here across a contact's popup.
+  const [edited, setEdited] = useState<CompanyRow | null>(null);
   const [contactId, setContactId] = useState<string | null>(null);
   const [fetched, setFetched] = useState<LeadRow | null>(null);
   // From the current page data, so an edited or deleted contact is never stale.
@@ -57,7 +56,6 @@ export function CompanyPopup({
         kind="person"
         lead={contact}
         onNavigate={onClose}
-        bio={contact.bio}
       />
     );
   }
@@ -69,10 +67,9 @@ export function CompanyPopup({
         if (!open) onClose();
       }}
       kind="company"
-      company={company}
+      company={edited?.id === company.id ? edited : company}
       onOpenContact={openContact}
-      bio={company.bio}
-      onEdit={onEdit}
+      onRecordSaved={(record) => setEdited(record as CompanyRow)}
     />
   );
 }

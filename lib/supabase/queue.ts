@@ -21,7 +21,7 @@ const PAGE_SIZE = 1_000;
  */
 const QUEUE_COLUMNS =
   "id,status,scheduled_at,next_attempt_at,claimed_at,error,to_email," +
-  "mailbox_id,sequence_steps(position)," +
+  "mailbox_id,enrollment_id,sequence_steps(position)," +
   "enrollments(status,sequence_id,leads(full_name,email)," +
   "sequences(name,status,paused_at,mailbox_id,timezone,window_days," +
   "window_start,window_end))";
@@ -51,6 +51,7 @@ interface RawQueueRow {
   error: string | null;
   to_email: string | null;
   mailbox_id: string | null;
+  enrollment_id: string;
   sequence_steps: { position: number };
   enrollments: {
     status: string;
@@ -174,6 +175,7 @@ export async function listQueue(): Promise<QueueData> {
 
     return {
       id: message.id,
+      enrollmentId: message.enrollment_id,
       leadName: lead?.full_name ?? null,
       email: leadEmail ?? message.to_email,
       sequenceId: enrollment.sequence_id,

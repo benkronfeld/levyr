@@ -23,13 +23,12 @@ const nextConfig: NextConfig = {
   distDir: process.env.DEMO_DIST_DIR || ".next",
   ...(isDemo() ? { headers: demoHeaders } : { redirects: demoRedirect }),
   experimental: {
-    // Client router cache: dynamic route navigations (the People/Companies
-    // lists pages) are reused for 30s, so switching tabs is instant instead of
-    // re-fetching every visit. Mutations call router.refresh(), so edits still
-    // appear immediately.
+    // Client router cache. Pages fetched ahead (lib/use-prefetch-pages.ts) are
+    // `static` here: kept two minutes, so moving within a section is instant.
+    // Mutations call router.refresh(), so edits still appear immediately.
     staleTimes: {
       dynamic: 30,
-      static: 30,
+      static: 120,
     },
   },
   turbopack: {

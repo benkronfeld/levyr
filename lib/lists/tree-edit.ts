@@ -62,6 +62,59 @@ function orderedLists(
   return next as AudienceList[];
 }
 
+/**
+ * Drops deleted folders and lists. A deleted folder's lists become unfiled, as
+ * they do in the database.
+ */
+export function withoutItems(
+  tree: ListTree,
+  removed: ReadonlySet<string>,
+): ListTree {
+  if (removed.size === 0) return tree;
+  const kept = (lists: AudienceList[]) =>
+    lists.filter((list) => !removed.has(list.id));
+  const freed = tree.folders
+    .filter((group) => removed.has(group.folder.id))
+    .flatMap((group) => group.lists)
+    .map((list) => ({ ...list, folder_id: null }));
+  return {
+    ...tree,
+    folders: tree.folders
+      .filter((group) => !removed.has(group.folder.id))
+      .map((group) => ({ ...group, lists: kept(group.lists) })),
+    unfiled: kept([...tree.unfiled, ...freed]),
+  };
+}
+
+/**
+ * Hides the folder or list that is still being saved. The tree can hold it
+ * before the save answers with its id (the demo store updates at once), which
+ * would show it twice beside its placeholder row. `known` holds the ids that
+ * existed when the save began.
+ */
+export function withoutUnsaved(
+  tree: ListTree,
+  kind: "folder" | "list",
+  known: ReadonlySet<string>,
+): ListTree {
+  if (kind === "folder") {
+    return {
+      ...tree,
+      folders: tree.folders.filter((group) => known.has(group.folder.id)),
+    };
+  }
+  const kept = (lists: AudienceList[]) =>
+    lists.filter((list) => known.has(list.id));
+  return {
+    ...tree,
+    folders: tree.folders.map((group) => ({
+      ...group,
+      lists: kept(group.lists),
+    })),
+    unfiled: kept(tree.unfiled),
+  };
+}
+
 /** Replaces the folder order; returns the input unchanged if ids do not match. */
 export function withFolderOrder(
   tree: ListTree,

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { AiProviderError, generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
+import { AiProviderError, generateJson, isAiConfigured } from "@/lib/ai/engine";
 import { isDisplayableStatus } from "@/lib/finder/types";
 import {
   LEAD_EXTRACTION_INSTRUCTIONS,
@@ -75,7 +75,7 @@ function logDegraded(kind: string, error: unknown): void {
  * the import works without DeepSeek and still works if a key is rejected.
  */
 async function extractWithAi<T>(run: () => Promise<T>): Promise<T | null> {
-  if (!isDeepseekConfigured()) return null;
+  if (!isAiConfigured()) return null;
   try {
     return await run();
   } catch (error) {

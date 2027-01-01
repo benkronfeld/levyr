@@ -54,13 +54,13 @@ function InfoBanner({
 }) {
   const palette =
     tone === "success"
-      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-      : "border-red-500/40 bg-red-500/15 text-red-300";
+      ? "rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-emerald-300"
+      : "text-destructive";
 
   return (
     <div
       role={tone === "error" ? "alert" : "status"}
-      className={`rounded-lg border px-4 py-3 text-sm ${palette}`}
+      className={`text-sm ${palette}`}
     >
       {children}
     </div>

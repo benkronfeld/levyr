@@ -37,6 +37,7 @@ function toRecord(entry: UsageEntry, feature: UsageFeature): UsageRecord {
     model: model !== null && MODEL_PATTERN.test(model) ? model : null,
     ...counts,
     searchDepth: entry.searchDepth ?? null,
+    ...(entry.tool === undefined ? {} : { tool: entry.tool }),
     costUsd: usageCostUsd({ ...entry, ...counts }, new Date()),
   };
 }

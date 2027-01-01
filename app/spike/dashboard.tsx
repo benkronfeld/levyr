@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { SendRocket } from "@/components/common/send-rocket";
 import type { MailboxPublic, SpikeSend, SpikeSendStatus } from "@/lib/gmail/types";
 
 const PRIMARY_BUTTON =
@@ -11,7 +12,7 @@ const SECONDARY_BUTTON =
   "inline-flex items-center justify-center rounded border border-border bg-card px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50";
 
 const INPUT_CLASS =
-  "w-full rounded border border-border bg-card px-3 py-2 text-sm text-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-60";
+  "w-full rounded border border-border bg-card px-3 py-2 text-sm text-foreground focus:border-ring focus:outline-none disabled:opacity-60";
 
 const DEFAULT_BODY = `Hi,
 
@@ -359,6 +360,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
   const [subject, setSubject] = useState("Levyr M0 test email");
   const [body, setBody] = useState(DEFAULT_BODY);
   const [sending, setSending] = useState(false);
+  const [flight, setFlight] = useState(0);
   const [sendResult, setSendResult] = useState<SendResult | null>(null);
   const [resendAcknowledged, setResendAcknowledged] = useState(false);
 
@@ -503,6 +505,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
     }
 
     setSending(true);
+    setFlight((current) => current + 1);
     setSendResult(null);
     setResendAcknowledged(false);
 
@@ -699,7 +702,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
                   </div>
 
                   {checkErrors[mailbox.id] ? (
-                    <p role="alert" className="mt-2 text-xs text-red-300">
+                    <p role="alert" className="mt-2 text-xs text-destructive">
                       {checkErrors[mailbox.id]}
                     </p>
                   ) : null}
@@ -711,7 +714,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
                   ) : null}
 
                   {tokenErrors[mailbox.id] ? (
-                    <p role="alert" className="mt-2 text-xs text-red-300">
+                    <p role="alert" className="mt-2 text-xs text-destructive">
                       {tokenErrors[mailbox.id]}
                     </p>
                   ) : null}
@@ -721,7 +724,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
                       className={
                         tokenRow.refreshOk
                           ? "mt-2 rounded border border-emerald-500/30 bg-emerald-500/15 px-2 py-1 text-xs text-emerald-300"
-                          : "mt-2 rounded border border-red-500/30 bg-red-500/15 px-2 py-1 text-xs text-red-300"
+                          : "mt-2 text-xs text-destructive"
                       }
                     >
                       {tokenRow.refreshOk ? "Refresh OK" : "Refresh failed"}
@@ -914,8 +917,9 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
               disabled={
                 sending || (sendResult?.kind === "ambiguous" && !resendAcknowledged)
               }
-              className={PRIMARY_BUTTON}
+              className={`${PRIMARY_BUTTON} gap-1.5`}
             >
+              <SendRocket flight={flight} />
               {sending ? "Sending…" : "Send test email"}
             </button>
           </form>
@@ -929,7 +933,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
                 <IdList outcome={sendResult.outcome} />
               </div>
             ) : sendResult.kind === "sent-not-persisted" ? (
-              <div className="rounded border-2 border-red-500/60 bg-red-500/15 p-3 text-sm text-red-300">
+              <div className="text-sm text-destructive">
                 <p className="font-semibold">
                   The email WAS sent, but the spike record was not saved.
                 </p>
@@ -956,7 +960,7 @@ export function Dashboard({ mailboxes, sends, referenceNow }: DashboardProps) {
             ) : (
               <p
                 role="alert"
-                className="rounded border border-red-500/40 bg-red-500/15 p-3 text-sm text-red-300"
+                className="text-sm text-destructive"
               >
                 {sendResult.message}
               </p>

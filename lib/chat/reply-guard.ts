@@ -10,7 +10,8 @@ const BLOCKED = {
     "Replies were read in this message, so no changes are allowed in it. Tell the owner what you would change and ask them to confirm in a new message.",
 };
 
-function foundNone(result: unknown): boolean {
+/** True for a reply search with no rows. The MCP reply lock shares this rule. */
+export function foundNone(result: unknown): boolean {
   return (
     typeof result === "object" &&
     result !== null &&

@@ -9,7 +9,6 @@ import {
   searchChatCompanies,
   searchChatContacts,
 } from "@/lib/supabase/chat";
-import { personBioQuery } from "@/lib/bio/prompts";
 import { searchTavily } from "@/lib/providers/tavily";
 import { redactPersonalDetails } from "./safety";
 import { loadDashboard } from "@/lib/supabase/dashboard";
@@ -164,7 +163,9 @@ export function chatTools(source: ChatDataSource = repository) {
             return { error: "That person is not saved in Levyr." };
           }
           const { results } = await searchTavily({
-            query: personBioQuery(contact.full_name, contact.company),
+            query: [`"${contact.full_name}"`, contact.company?.trim()]
+              .filter(Boolean)
+              .join(" "),
             maxResults: 5,
           });
           return {

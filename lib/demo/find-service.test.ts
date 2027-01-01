@@ -83,4 +83,26 @@ describe("findDemoLead", () => {
       linkedin_url: RESULT.url,
     });
   });
+
+  it.each(["acme.com", RESULT.url])(
+    "returns the location in the one format for %s",
+    async (identifier) => {
+      const location = "Boston, Massachusetts, United States";
+      vi.mocked(searchTavily).mockResolvedValue({
+        results: [
+          { ...RESULT, content: `${RESULT.content}. Location: ${location}` },
+        ],
+      });
+      vi.mocked(generateJson).mockResolvedValue({
+        company: "Acme",
+        job_title: "Engineer",
+        location,
+        linkedin_url: null,
+      });
+
+      await expect(find(identifier)).resolves.toMatchObject({
+        location: "Boston, MA",
+      });
+    },
+  );
 });

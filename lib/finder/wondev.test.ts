@@ -63,7 +63,7 @@ describe("parseWondevPerson", () => {
       fullName: "Jane Doe",
       position: "Head of Design",
       company: "Acme",
-      location: "Boston, Massachusetts",
+      location: "Boston, Massachusetts, United States",
       linkedinUrl: expect.stringContaining("linkedin.com/in/janedoe"),
     });
   });
@@ -180,7 +180,7 @@ describe("parseCompanyData", () => {
       domain: "acme.com",
       industry: "Financial Services",
       size: "5,001-10,000",
-      location: "Boston, Massachusetts",
+      location: "Boston, Massachusetts, United States",
       linkedin_url: expect.stringContaining("linkedin.com/company/acme"),
     });
   });

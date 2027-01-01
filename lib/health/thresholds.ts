@@ -20,3 +20,12 @@ export const RUN_RETENTION_DAYS = 30;
  * before it alerts, so a race between two jobs never emails anyone.
  */
 export const ALERT_CONFIRM_MS = 3 * 60_000;
+
+/** Two-day checks (M21): a scheduled run is skipped until this long after the last one. */
+export const TWO_DAY_MIN_GAP_MS = 47 * 60 * 60_000;
+/** No completed run for this long is a stale heartbeat. */
+export const TWO_DAY_STALE_MS = 50 * 60 * 60_000;
+export const TWO_DAY_CHECK_TIMEOUT_MS = 10_000;
+export const TWO_DAY_RETENTION_DAYS = 90;
+/** Spend warns at this share of its budget. */
+export const SPEND_WARN_SHARE = 0.8;

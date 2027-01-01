@@ -22,18 +22,18 @@ export function settingsFixtures(now: Date): SettingsData {
 
   return {
     profile: {
-      full_name: "Seymour Leaver",
+      full_name: "Alex User",
       photo: null,
-      linkedin_url: "https://www.linkedin.com/in/seymour-leaver-example",
+      linkedin_url: "https://www.linkedin.com/in/alex-user-example",
       instagram_url: null,
-      github_url: "https://github.com/seymour-leaver-example",
+      github_url: "https://github.com/alex-user-example",
       website_url: "https://example.com/",
     },
     documents: [
       {
         ...document,
         id: "6f1c2a4e-8b3d-4c5a-9e7f-1a2b3c4d5f01",
-        file_name: "Seymour Leaver Resume.pdf",
+        file_name: "Alex User Resume.pdf",
         created_at: ago(12),
       },
       {
@@ -47,15 +47,15 @@ export function settingsFixtures(now: Date): SettingsData {
       {
         ...mailbox,
         id: "6f1c2a4e-8b3d-4c5a-9e7f-1a2b3c4d5e01",
-        address: "seymour.lehigh@example.com",
+        address: "alex.lehigh@example.com",
         daily_cap: 50,
-        signature: "<p>Seymour<br>Computer Science sophomore, Lehigh University</p>",
+        signature: "<p>Alex<br>Computer Science sophomore, Lehigh University</p>",
         created_at: ago(90),
       },
       {
         ...mailbox,
         id: "6f1c2a4e-8b3d-4c5a-9e7f-1a2b3c4d5e02",
-        address: "seymour@example.com",
+        address: "alex@example.com",
         daily_cap: 25,
         signature: null,
         created_at: ago(30),

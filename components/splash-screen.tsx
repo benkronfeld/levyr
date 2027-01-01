@@ -3,44 +3,18 @@
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 
-import { OPENED_COOKIE, SPLASH_COOKIE } from "@/lib/auth/splash";
+import { isPageReady } from "@/lib/splash/page-ready";
+import { FADE_MS, POLL_MS, shouldLeave } from "@/lib/splash/timing";
 
-/** Two rounds of the mark's rest-then-spin, as timed in `globals.css`. */
-const MIN_MS = 3600;
-/** However slow the page is, the loading screen is gone by ten seconds. */
-const MAX_MS = 10_000 - 400; // the fade is part of the ten
-const FADE_MS = 400;
-const POLL_MS = 150;
-
-/** True once fonts, images and the page's own loading states are done. */
-function isPageReady(): boolean {
-  const main = document.getElementById("main-content");
-  return (
-    main !== null &&
-    document.readyState === "complete" &&
-    document.fonts.status === "loaded" &&
-    // Every skeleton in the app is marked this way.
-    main.querySelector('[role="status"][aria-label="Loading"]') === null &&
-    // A lazy image off screen never loads, so it is not waited for.
-    Array.from(main.querySelectorAll("img")).every(
-      (image) => image.complete || image.loading === "lazy",
-    )
-  );
-}
-
-/** Covers the app while its first page loads. */
-export function SplashScreen({ show }: { show: boolean }) {
+/** Covers the app on every full page load, until the first page is ready. */
+export function SplashScreen() {
   // Held from the first render: a later refresh must not end or restart it.
-  const [phase, setPhase] = useState<"loading" | "leaving" | "done">(
-    show ? "loading" : "done",
-  );
+  const [phase, setPhase] = useState<"loading" | "leaving" | "done">("loading");
 
   const cover = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (phase !== "loading") return;
-    document.cookie = `${SPLASH_COOKIE}=; Max-Age=0; Path=/`;
-    document.cookie = `${OPENED_COOKIE}=1; Path=/; SameSite=Lax`;
     // Counted from when the cover appeared, which can be well before this
     // code ran: its `splash-expire` animation has been timing it since.
     const shownFor = Number(
@@ -49,7 +23,7 @@ export function SplashScreen({ show }: { show: boolean }) {
     const started = performance.now() - shownFor;
     const timer = setInterval(() => {
       const waited = performance.now() - started;
-      if (waited >= MAX_MS || (waited >= MIN_MS && isPageReady())) {
+      if (shouldLeave(waited, isPageReady())) {
         setPhase("leaving");
       }
     }, POLL_MS);
@@ -75,10 +49,10 @@ export function SplashScreen({ show }: { show: boolean }) {
       <Image
         src="/levyr-mark.png"
         alt=""
-        width={437}
-        height={544}
+        width={542}
+        height={542}
         priority
-        className="splash-mark h-8 w-auto"
+        className="splash-mark size-7"
       />
     </div>
   );

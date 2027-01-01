@@ -17,7 +17,7 @@ import { hasTemplateBodyContent } from "@/lib/templates/body";
 export const SEQUENCE_NAME_MAX = 200;
 /** A rendered subject can reach 250 chars (`engine/render`); overrides follow. */
 export const OVERRIDE_SUBJECT_MAX = 250;
-export const SEQUENCE_STEP_DAYS_MAX = 365;
+export const SEQUENCE_STEP_DAYS_MAX = 30;
 /** One intro email plus at most three follow-ups. */
 export const SEQUENCE_MAX_STEPS = 4;
 export const FOLLOW_UP_LIMIT_MESSAGE =
@@ -80,6 +80,14 @@ const WINDOW_ORDER_ISSUE: { message: string; path: string[] } = {
   path: ["window_end"],
 };
 
+/** What a new signal starts with: every day, all day, New York time. */
+export const DEFAULT_SEND_WINDOW = {
+  days: [1, 2, 3, 4, 5, 6, 7],
+  start: "00:00",
+  end: "23:59",
+  timezone: "America/New_York",
+};
+
 /**
  * A full settings object as the wizard's Settings stage sends it. Every
  * field with a database default is defaulted here too, so stage 1 can create a
@@ -89,10 +97,10 @@ export const sequenceSettingsSchema = z
   .object({
     ...settingsFields,
     mailbox_id: settingsFields.mailbox_id.default(null),
-    window_days: windowDaysSchema.default([1, 2, 3, 4, 5]),
-    window_start: timeOfDaySchema.default("09:00"),
-    window_end: timeOfDaySchema.default("17:00"),
-    timezone: timezoneSchema.default("America/New_York"),
+    window_days: windowDaysSchema.default([...DEFAULT_SEND_WINDOW.days]),
+    window_start: timeOfDaySchema.default(DEFAULT_SEND_WINDOW.start),
+    window_end: timeOfDaySchema.default(DEFAULT_SEND_WINDOW.end),
+    timezone: timezoneSchema.default(DEFAULT_SEND_WINDOW.timezone),
   })
   .refine(windowOrderIsValid, WINDOW_ORDER_ISSUE);
 
@@ -160,7 +168,11 @@ export const sequenceStepInputSchema = z
     // thread; the opener must always supply one.
     const subjectIsValid = step.position === 0 ? subject !== "" : true;
     return subjectIsValid && body !== "" && hasTemplateBodyContent(body);
-  }, "Choose a template or write a custom body; the opener also needs a custom subject.");
+  }, "Choose a template or write a custom body; the opener also needs a custom subject.")
+  .refine((step) => step.position === 0 || step.days_after_previous >= 1, {
+    message: "A follow-up must wait at least 1 day.",
+    path: ["days_after_previous"],
+  });
 
 /**
  * Replace-all steps payload. Positions are exactly 0..n-1 in array order and

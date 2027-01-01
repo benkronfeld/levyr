@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 
 const INPUT_CLASS =
-  "w-full rounded border border-border bg-card px-3 py-2 text-sm text-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-60";
+  "w-full rounded border border-border bg-card px-3 py-2 text-sm text-foreground focus:border-ring focus:outline-none disabled:opacity-60";
 
 const PRIMARY_BUTTON =
   "inline-flex items-center justify-center rounded bg-brand px-4 py-2 text-sm font-medium text-black transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50";
@@ -94,7 +94,7 @@ export function UnlockForm() {
         </div>
 
         {error ? (
-          <p role="alert" className="text-sm text-red-300">
+          <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
         ) : null}

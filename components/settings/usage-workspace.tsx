@@ -30,6 +30,11 @@ function providerDetails(usage: ProviderUsage): string {
     case "hunter":
       // A request asked again while won.dev is still searching counts too.
       return `${count(usage.calls, "request")}, ${formatCount(usage.okCalls)} with results`;
+    case "claude_mcp":
+    case "chatgpt_mcp":
+      return count(usage.calls, "tool call");
+    case "chatgpt_plan":
+      return count(usage.calls, "call");
   }
 }
 

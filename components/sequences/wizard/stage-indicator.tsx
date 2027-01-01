@@ -46,6 +46,8 @@ export function StageIndicator({ stage, onSelect }: StageIndicatorProps) {
                 aria-current={isCurrent ? "step" : undefined}
                 className={cn(
                   "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
+                  // The first circle starts where the page's content does.
+                  index === 0 && "pl-0",
                   isFuture
                     ? "cursor-not-allowed text-muted-foreground/80"
                     : "text-muted-foreground hover:text-foreground",

@@ -11,6 +11,7 @@ export const SETTINGS_CAP_MIN = 0;
 export const SETTINGS_CAP_MAX = 1000;
 export const SETTINGS_GAP_MIN_SECONDS = 15;
 export const SETTINGS_GAP_MAX_SECONDS = 3600;
+export const WONDEV_BUDGET_MAX_USD = 100_000;
 
 /** True when `Intl.DateTimeFormat` accepts the zone name. */
 export function isValidTimezone(value: string): boolean {
@@ -88,6 +89,22 @@ const gapSecondsSchema = z
     `Gap must be at most ${SETTINGS_GAP_MAX_SECONDS} seconds.`,
   );
 
+/** The won.dev monthly budget in USD; null clears it. */
+const wondevBudgetSchema = z
+  .number("Enter a number.")
+  .positive("Budget must be more than $0.")
+  .min(0.01, "Budget must be at least $0.01.")
+  .max(
+    WONDEV_BUDGET_MAX_USD,
+    `Budget must be at most $${WONDEV_BUDGET_MAX_USD.toLocaleString("en-US")}.`,
+  )
+  // Not multipleOf: cents are not exact in floating point.
+  .refine(
+    (value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6,
+    "Use at most 2 decimals.",
+  )
+  .nullable();
+
 /**
  * A defaults patch: every field optional, at least one required, and the max
  * gap may not be below the min gap when both are supplied.
@@ -101,6 +118,7 @@ export const settingsUpdateSchema = z
     default_window_days: windowDaysSchema.optional(),
     default_window_start: timeOfDaySchema.optional(),
     default_window_end: timeOfDaySchema.optional(),
+    wondev_monthly_budget_usd: wondevBudgetSchema.optional(),
   })
   .refine(
     (value) =>
@@ -110,7 +128,8 @@ export const settingsUpdateSchema = z
       value.max_gap_seconds !== undefined ||
       value.default_window_days !== undefined ||
       value.default_window_start !== undefined ||
-      value.default_window_end !== undefined,
+      value.default_window_end !== undefined ||
+      value.wondev_monthly_budget_usd !== undefined,
     { message: "Provide at least one setting." },
   )
   .refine(

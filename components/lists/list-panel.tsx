@@ -1,40 +1,22 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { changedListFields } from "@/lib/lists/list-changes";
+import { slideOut } from "@/lib/slide-out";
 import { rememberList } from "@/lib/lists/last-list";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  ChevronDownIcon,
-  ChevronRightIcon,
-  CircleDashedIcon,
   FolderIcon,
   FolderPlusIcon,
   ListIcon,
   MoreHorizontalIcon,
-  PaletteIcon,
-  PencilIcon,
   PlusIcon,
   Trash2Icon,
 } from "lucide-react";
 
-import { ConfirmDialog } from "@/components/common/confirm-dialog";
-import { FolderDialog } from "@/components/lists/folder-dialog";
-import { ListDialog } from "@/components/lists/list-dialog";
+import { InlineRename } from "@/components/lists/inline-rename";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
 import {
   createDragPreview,
@@ -43,10 +25,11 @@ import {
   type DragPreview,
 } from "@/lib/drag-preview";
 import {
+  AUTOMATIC_COLOR_COUNT,
   FOLDER_COLORS,
   folderColor,
-  isFolderColorName,
 } from "@/lib/lists/folder-color";
+import { folderUpdateSchema, listUpdateSchema } from "@/lib/lists/schema";
 import type { FolderColor, FolderColorName } from "@/lib/lists/folder-color";
 import { idAfter, moveIdBefore } from "@/lib/lists/reorder";
 import {
@@ -55,6 +38,8 @@ import {
   withFolderOrder,
   withListMove,
   withListOrder,
+  withoutItems,
+  withoutUnsaved,
 } from "@/lib/lists/tree-edit";
 import type {
   AudienceList,
@@ -62,6 +47,7 @@ import type {
   ListTree,
   ListType,
 } from "@/lib/lists/types";
+import { usePrefetchPages } from "@/lib/use-prefetch-pages";
 import { useIsomorphicLayoutEffect } from "@/lib/use-isomorphic-layout-effect";
 import { cn } from "@/lib/utils";
 
@@ -71,14 +57,6 @@ interface ListPanelProps {
   tree: ListTree;
   selectedListId: string | null;
 }
-
-type FolderDialogState =
-  | { mode: "create" }
-  | { mode: "rename"; folder: Folder };
-
-type ListDialogState =
-  | { mode: "create"; folderId: string | null }
-  | { mode: "rename"; list: AudienceList };
 
 type DeleteTarget =
   | { kind: "folder"; folder: Folder }
@@ -110,6 +88,36 @@ function messageFrom(error: unknown): string {
   return error instanceof Error && error.message.length > 0
     ? error.message
     : "Something went wrong. Try again.";
+}
+
+/** A folder or list being added, shown in the sidebar before it is saved. */
+interface NewRow {
+  key: number;
+  kind: "folder" | "list";
+  color: FolderColorName;
+  /** Null while the name is being typed. */
+  name: string | null;
+  /** Set once saved; the row stays until the tree holds it. */
+  id: string | null;
+  /** The rows of this kind that existed when saving began. */
+  known?: ReadonlySet<string>;
+}
+
+const NEW_NAME = { folder: "New folder", list: "New list" } as const;
+
+/**
+ * The rename in progress. Double-clicking a list also opens it, and opening it
+ * rebuilds this panel, so the box has to outlive the component.
+ */
+let openRename: { id: string; draft: string | null } | null = null;
+
+function setOpenRename(id: string | null) {
+  openRename = id === null ? null : { id, draft: null };
+}
+
+/** Keeps what has been typed, in case the panel is rebuilt mid-rename. */
+function keepDraft(draft: string) {
+  if (openRename !== null) openRename.draft = draft;
 }
 
 const LINK_FOCUS =
@@ -180,17 +188,37 @@ export function ListPanel({
     const query = params.toString();
     return query === "" ? basePath : `${basePath}?${query}`;
   }
-  const [folderDialog, setFolderDialog] = useState<FolderDialogState | null>(
-    null,
+  // Every list, so switching between them shows the next one at once.
+  usePrefetchPages(
+    [...tree.folders.flatMap((group) => group.lists), ...tree.unfiled].map(
+      (list) => listHref(list.id),
+    ),
   );
-  const [listDialog, setListDialog] = useState<ListDialogState | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
-  const [dialogPending, setDialogPending] = useState(false);
-  const [dialogError, setDialogError] = useState<string | null>(null);
+  const [newRow, setNewRow] = useState<NewRow | null>(null);
+  const newRowKey = useRef(0);
+  /** The row being renamed in place, and the name shown while it saves. */
+  const [renamingId, setRenamingIdState] = useState<string | null>(
+    () => openRename?.id ?? null,
+  );
+  function setRenamingId(id: string | null) {
+    setOpenRename(id);
+    setRenamingIdState(id);
+  }
+  const [savedName, setSavedName] = useState<{
+    base: ListTree;
+    id: string;
+    name: string;
+  } | null>(null);
+  // The row whose color and delete buttons are out, and whether its delete
+  // has had its first click.
+  const [actionsId, setActionsId] = useState<string | null>(null);
+  const [armed, setArmed] = useState(false);
   const [deletePending, setDeletePending] = useState(false);
-  const [colorPendingFolderId, setColorPendingFolderId] = useState<
-    string | null
-  >(null);
+  // Colors clicked through here, shown at once and saved in click order.
+  const [pickedColors, setPickedColors] = useState<
+    ReadonlyMap<string, FolderColorName>
+  >(() => new Map());
+  const colorSave = useRef<Promise<unknown>>(Promise.resolve());
   const [error, setError] = useState<string | null>(null);
 
   // Optimistic order for a drop, tied to the props tree it was built from: a
@@ -200,10 +228,21 @@ export function ListPanel({
     base: ListTree;
     tree: ListTree;
   } | null>(null);
-  const treeView =
+  // Deleted rows leave at once, without waiting for the refreshed tree.
+  const [removedIds, setRemovedIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const keptTree = withoutItems(
     orderOverride !== null && orderOverride.base === tree
       ? orderOverride.tree
-      : tree;
+      : tree,
+    removedIds,
+  );
+  // Until the save answers, only the placeholder row shows what is being added.
+  const treeView =
+    newRow?.known !== undefined && newRow.id === null
+      ? withoutUnsaved(keptTree, newRow.kind, newRow.known)
+      : keptTree;
 
   const dragSessionRef = useRef<DragSession | null>(null);
   const currentOrderRef = useRef<string[]>([]);
@@ -274,14 +313,33 @@ export function ListPanel({
     }
   }, [orderOverride]);
 
-  // The tree is already scoped by type; filter defensively so the picker can
-  // never offer a folder that belongs to the other audience type.
-  const folderOptions = tree.folders
-    .map((group) => group.folder)
-    .filter((folder) => folder.type === type);
   const hasAnyList =
     tree.unfiled.length > 0 ||
     tree.folders.some((group) => group.lists.length > 0);
+
+  // A click or Escape anywhere else puts the buttons away.
+  useEffect(() => {
+    if (actionsId === null) return;
+    const close = (event: Event) => {
+      if (event instanceof KeyboardEvent && event.key !== "Escape") return;
+      const target = event.target;
+      if (
+        event.type === "pointerdown" &&
+        target instanceof Element &&
+        target.closest(`[data-row-actions="${actionsId}"]`) !== null
+      ) {
+        return;
+      }
+      setActionsId(null);
+      setArmed(false);
+    };
+    window.addEventListener("pointerdown", close);
+    window.addEventListener("keydown", close);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("keydown", close);
+    };
+  }, [actionsId]);
 
   const folderIds = treeView.folders.map((group) => group.folder.id);
   const unfiledIds = treeView.unfiled.map((list) => list.id);
@@ -343,6 +401,7 @@ export function ListPanel({
     if (
       event.button !== 0 ||
       event.pointerType === "touch" ||
+      event.target instanceof HTMLInputElement ||
       dragSessionRef.current !== null
     ) {
       return;
@@ -679,181 +738,276 @@ export function ListPanel({
     }
   }
 
-  function openNewFolder() {
-    setDialogError(null);
-    setFolderDialog({ mode: "create" });
+  /** The name a row shows: the one just typed, until the tree catches up. */
+  function shownName(id: string, name: string): string {
+    return savedName?.base === tree && savedName.id === id
+      ? savedName.name
+      : name;
   }
 
-  function openRenameFolder(folder: Folder) {
-    setDialogError(null);
-    setFolderDialog({ mode: "rename", folder });
-  }
-
-  /**
-   * Persists a folder color from the actions submenu. "auto" sends null, which
-   * clears the stored color and falls back to the deterministic id hash. The
-   * tree re-reads the stored value after `router.refresh()`.
-   */
-  async function updateFolderColor(folder: Folder, value: string) {
-    if ((folder.color ?? "auto") === value) return;
-    if (colorPendingFolderId === folder.id) return;
-
-    let color: FolderColorName | null;
-    if (value === "auto") {
-      color = null;
-    } else if (isFolderColorName(value)) {
-      color = value;
-    } else {
+  /** Saves a name typed into a row. A blank or unchanged one changes nothing. */
+  async function rename(
+    kind: "folder" | "list",
+    id: string,
+    current: string,
+    typed: string,
+  ) {
+    setRenamingId(null);
+    if (typed.trim() === current) return;
+    const parsed = (
+      kind === "folder" ? folderUpdateSchema : listUpdateSchema
+    ).safeParse({ name: typed });
+    const name = parsed.success ? parsed.data.name : undefined;
+    if (name === undefined) {
+      if (typed.trim() !== "") setError("That name is not allowed.");
       return;
     }
 
-    setColorPendingFolderId(folder.id);
     setError(null);
+    setSavedName({ base: tree, id, name });
     try {
-      const result = await apiRequest<{ folder: Folder }>(
-        `/api/folders/${folder.id}`,
+      await apiRequest(
+        kind === "folder" ? `/api/folders/${id}` : `/api/lists/${id}`,
         "PATCH",
-        { color },
+        { name },
       );
-      if (!result?.folder) {
-        throw new Error("The folder color could not be saved. Try again.");
-      }
       router.refresh();
     } catch (mutationError) {
+      setSavedName(null);
       setError(messageFrom(mutationError));
-    } finally {
-      setColorPendingFolderId(null);
     }
   }
 
-  function openNewList() {
-    setDialogError(null);
-    setListDialog({ mode: "create", folderId: null });
+  /** The palette name after `current`, going round. */
+  function nextColor(current: string): FolderColorName {
+    const index = FOLDER_COLORS.findIndex((entry) => entry.name === current);
+    return FOLDER_COLORS[(index + 1) % FOLDER_COLORS.length].name;
   }
 
-  function openRenameList(list: AudienceList) {
-    setDialogError(null);
-    setListDialog({ mode: "rename", list });
+  function startNewRow(kind: NewRow["kind"]) {
+    setError(null);
+    setRenamingId(null);
+    newRowKey.current += 1;
+    setNewRow({
+      key: newRowKey.current,
+      kind,
+      color:
+        FOLDER_COLORS[treeView.folders.length % AUTOMATIC_COLOR_COUNT].name,
+      name: null,
+      id: null,
+    });
   }
 
   /**
-   * Creates a folder from inside the list dialog. The picker selects the
-   * returned folder itself; refreshing the tree makes it appear in the sidebar
-   * without closing the open dialog.
+   * Saves the new row and puts it last: among the folders, or in Unfiled.
+   * Clicking away saves it too, under the default name if none was typed.
    */
-  async function createFolderFromList(name: string): Promise<Folder> {
-    const result = await apiRequest<{ folder: Folder }>("/api/folders", "POST", {
-      name,
-      type,
-    });
-    const created = result?.folder;
-    if (!created) {
-      throw new Error("The folder could not be created. Try again.");
-    }
-    router.refresh();
-    return created;
-  }
+  async function saveNewRow(row: NewRow, typed: string) {
+    const name = typed.trim() || NEW_NAME[row.kind];
+    const update = (next: NewRow | null) =>
+      setNewRow((current) => (current?.key === row.key ? next : current));
+    const known = new Set(
+      row.kind === "folder"
+        ? folderIds
+        : [
+            ...treeView.folders.flatMap((group) =>
+              group.lists.map((list) => list.id),
+            ),
+            ...unfiledIds,
+          ],
+    );
+    update({ ...row, name, known });
 
-  async function submitFolder(values: { name: string }) {
-    if (!folderDialog) return;
-    setDialogPending(true);
-    setDialogError(null);
+    let id: string;
     try {
-      const result =
-        folderDialog.mode === "create"
-          ? await apiRequest<{ folder: Folder }>("/api/folders", "POST", {
-              name: values.name,
-              type,
-            })
-          : await apiRequest<{ folder: Folder }>(
-              `/api/folders/${folderDialog.folder.id}`,
-              "PATCH",
-              { name: values.name },
-            );
-
-      if (!result?.folder) {
-        throw new Error("The folder could not be saved. Try again.");
-      }
-      setFolderDialog(null);
-      router.refresh();
+      const result = await apiRequest<{ folder?: Folder; list?: AudienceList }>(
+        row.kind === "folder" ? "/api/folders" : "/api/lists",
+        "POST",
+        { name, type },
+      );
+      const created = result?.folder ?? result?.list;
+      if (!created) throw new Error("It could not be created. Try again.");
+      id = created.id;
     } catch (mutationError) {
-      setDialogError(messageFrom(mutationError));
-    } finally {
-      setDialogPending(false);
+      update(null);
+      setError(messageFrom(mutationError));
+      return;
     }
-  }
 
-  async function submitList(values: {
-    name: string;
-    folder_id: string | null;
-  }) {
-    if (!listDialog) return;
-    setDialogPending(true);
-    setDialogError(null);
     try {
-      if (listDialog.mode === "create") {
-        const result = await apiRequest<{ list: AudienceList }>(
-          "/api/lists",
-          "POST",
-          { name: values.name, type, folder_id: values.folder_id },
-        );
-        const created = result?.list;
-        if (!created) {
-          throw new Error("The list could not be created. Try again.");
-        }
-        setListDialog(null);
-        router.push(listHref(created.id));
-        router.refresh();
+      if (row.kind === "folder") {
+        await apiRequest(`/api/folders/${id}`, "PATCH", { color: row.color });
+        await apiRequest("/api/folders/reorder", "POST", {
+          type,
+          ids: [...folderIds, id],
+        });
       } else {
-        const changes = changedListFields(listDialog.list, values);
-        if (changes === null) {
-          setListDialog(null);
-          return;
-        }
-        const result = await apiRequest<{ list: AudienceList }>(
-          `/api/lists/${listDialog.list.id}`,
-          "PATCH",
-          changes,
-        );
-        if (!result?.list) {
-          throw new Error("The list could not be saved. Try again.");
-        }
-        setListDialog(null);
-        router.refresh();
+        await apiRequest("/api/lists/reorder", "POST", {
+          type,
+          folder_id: null,
+          ids: [...unfiledIds, id],
+        });
       }
     } catch (mutationError) {
-      setDialogError(messageFrom(mutationError));
-    } finally {
-      setDialogPending(false);
+      // It exists; only its color or place was not saved.
+      setError(messageFrom(mutationError));
     }
+    update({ ...row, name, id });
+    router.refresh();
   }
 
-  async function confirmDelete() {
-    if (!deleteTarget) return;
+  /** Moves a folder on to the next color in the palette and saves it. */
+  function cycleColor(folder: Folder, current: string) {
+    const color = nextColor(current);
+
+    setError(null);
+    setPickedColors((picked) => new Map(picked).set(folder.id, color));
+    const save = colorSave.current.then(() =>
+      apiRequest(`/api/folders/${folder.id}`, "PATCH", { color }),
+    );
+    colorSave.current = save
+      .then(() => {
+        router.refresh();
+      })
+      .catch((mutationError: unknown) => {
+        setPickedColors((picked) => {
+          const next = new Map(picked);
+          next.delete(folder.id);
+          return next;
+        });
+        setError(messageFrom(mutationError));
+      });
+  }
+
+  /** Deletes at once: the second click on the button is the confirmation. */
+  async function remove(target: DeleteTarget) {
+    if (deletePending) return;
     setDeletePending(true);
     setError(null);
+    const id = target.kind === "folder" ? target.folder.id : target.list.id;
+    const restore = await slideOut([id]);
+    setRemovedIds((removed) => new Set(removed).add(id));
     try {
-      if (deleteTarget.kind === "folder") {
-        await apiRequest<null>(
-          `/api/folders/${deleteTarget.folder.id}`,
-          "DELETE",
-        );
+      if (target.kind === "folder") {
+        await apiRequest<null>(`/api/folders/${target.folder.id}`, "DELETE");
       } else {
-        await apiRequest<null>(`/api/lists/${deleteTarget.list.id}`, "DELETE");
+        await apiRequest<null>(`/api/lists/${target.list.id}`, "DELETE");
       }
 
       const removedSelectedList =
-        deleteTarget.kind === "list" &&
-        deleteTarget.list.id === selectedListId;
-      setDeleteTarget(null);
+        target.kind === "list" && target.list.id === selectedListId;
+      setActionsId(null);
       if (removedSelectedList) router.replace(listHref(null));
       router.refresh();
     } catch (mutationError) {
+      restore();
+      setRemovedIds((removed) => {
+        const next = new Set(removed);
+        next.delete(id);
+        return next;
+      });
       setError(messageFrom(mutationError));
-      setDeleteTarget(null);
     } finally {
+      setArmed(false);
       setDeletePending(false);
     }
+  }
+
+  /**
+   * The three dots at the end of a row. Clicking them slides the row's buttons
+   * out to their left: color (folders only), then delete.
+   */
+  function renderActions(
+    target: DeleteTarget,
+    colorName?: string,
+  ) {
+    const item = target.kind === "folder" ? target.folder : target.list;
+    const label = `${target.kind} ${item.name}`;
+    const open = actionsId === item.id;
+    const button = "shrink-0 text-muted-foreground hover:text-foreground";
+
+    return (
+      <div
+        data-row-actions={item.id}
+        className="flex shrink-0 items-center"
+        // Pressing a button must not start dragging the row.
+        onPointerDown={(event) => event.stopPropagation()}
+      >
+        <div
+          inert={!open || undefined}
+          className={cn(
+            "flex justify-start overflow-hidden transition-[width] duration-200 ease-out motion-reduce:transition-none",
+            !open ? "w-0" : target.kind === "folder" ? "w-12" : "w-6",
+          )}
+        >
+          {target.kind === "folder" ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={`Change color of ${label}`}
+              title="Color"
+              onClick={() => cycleColor(target.folder, colorName ?? "")}
+              className={button}
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "size-3 rounded-full bg-current",
+                  folderColor(
+                    target.folder.id,
+                    colorName as FolderColorName | undefined,
+                  ).icon,
+                )}
+              />
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={
+              armed && open ? `Confirm delete ${label}` : `Delete ${label}`
+            }
+            title={armed && open ? "Click again to delete" : "Delete"}
+            disabled={deletePending}
+            onClick={() => {
+              if (armed) void remove(target);
+              else setArmed(true);
+            }}
+            className={cn(
+              button,
+              armed &&
+                open &&
+                "text-destructive hover:text-destructive",
+            )}
+          >
+            <Trash2Icon
+              aria-hidden="true"
+              className={cn(
+                armed &&
+                  open &&
+                  "animate-[trash-shake_0.4s_ease-in-out] motion-reduce:animate-none",
+              )}
+            />
+          </Button>
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label={`Actions for ${label}`}
+          aria-expanded={open}
+          onClick={() => {
+            setArmed(false);
+            setActionsId(open ? null : item.id);
+          }}
+          className={button}
+        >
+          <MoreHorizontalIcon aria-hidden="true" />
+        </Button>
+      </div>
+    );
   }
 
   function renderListRow(
@@ -865,82 +1019,101 @@ export function ListPanel({
     const selected = list.id === selectedListId;
 
     return (
-      <li key={list.id}>
+      <li key={list.id} data-slide-id={list.id}>
         <div
           data-drag-kind="list"
           data-drag-id={list.id}
           data-drag-container={container}
-          className={cn(
-            "flex items-center gap-0.5 rounded-md",
-            dragging?.id === list.id && "ring-1 ring-border ring-inset",
-          )}
+          className="flex items-center gap-0.5 rounded-md"
           onPointerDown={(event) =>
             handlePointerDown(event, "list", container, list.id, siblingIds)
           }
           onDragStart={(event) => event.preventDefault()}
         >
-          <Link
-            href={listHref(list.id)}
-            draggable={false}
-            aria-current={selected ? "page" : undefined}
-            className={cn(
-              "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm",
-              LINK_FOCUS,
-              selected
-                ? "font-medium text-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <ListIcon
-              aria-hidden="true"
-              className={cn("size-4 shrink-0", color?.nestedIcon)}
-            />
-            <span className="truncate">{list.name}</span>
-            <span className="ml-auto shrink-0 pl-1 text-xs tabular-nums text-muted-foreground">
-              {list.member_count ?? 0}
-            </span>
-          </Link>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                aria-label={`Actions for list ${list.name}`}
-                className="shrink-0 text-muted-foreground hover:text-foreground"
-              >
-                <MoreHorizontalIcon aria-hidden="true" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => openRenameList(list)}>
-                <PencilIcon aria-hidden="true" />
-                Rename
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                variant="destructive"
-                onSelect={() => setDeleteTarget({ kind: "list", list })}
-              >
-                <Trash2Icon aria-hidden="true" />
-                Delete
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          {renamingId === list.id ? (
+            <div className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-sm">
+              <ListIcon
+                aria-hidden="true"
+                className={cn("size-4 shrink-0", color?.nestedIcon)}
+              />
+              <InlineRename
+                label={`Rename list ${list.name}`}
+                name={list.name}
+                draft={openRename?.draft}
+                onDraft={keepDraft}
+                onSave={(typed) =>
+                  void rename("list", list.id, list.name, typed)
+                }
+                onCancel={() => setRenamingId(null)}
+              />
+            </div>
+          ) : (
+            <Link
+              href={listHref(list.id)}
+              prefetch={true}
+              draggable={false}
+              aria-current={selected ? "page" : undefined}
+              onDoubleClick={() => setRenamingId(list.id)}
+              onKeyDown={(event) => {
+                if (event.key === "F2") setRenamingId(list.id);
+              }}
+              className={cn(
+                "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm select-none",
+                LINK_FOCUS,
+                selected
+                  ? "font-medium text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <ListIcon
+                aria-hidden="true"
+                className={cn("size-4 shrink-0", color?.nestedIcon)}
+              />
+              <span className="truncate">
+                {shownName(list.id, list.name)}
+              </span>
+              <span className="ml-auto shrink-0 pl-1 text-xs tabular-nums text-muted-foreground">
+                {list.member_count ?? 0}
+              </span>
+            </Link>
+          )}
+          {renderActions({ kind: "list", list })}
         </div>
       </li>
     );
   }
 
-  const folderDialogName =
-    folderDialog && folderDialog.mode === "rename"
-      ? folderDialog.folder.name
-      : "";
+  // Dropped for good once the saved row arrives with the tree; only hiding it
+  // would bring it back when that folder or list is deleted.
+  const arrived =
+    newRow !== null &&
+    newRow.id !== null &&
+    (folderIds.includes(newRow.id) || unfiledIds.includes(newRow.id));
+  if (arrived) setNewRow(null);
+  const adding = arrived ? null : newRow;
+
+  /** The new row's name: a box while it is typed, then the name as text. */
+  function newRowName(row: NewRow) {
+    return row.name === null ? (
+      <InlineRename
+        key={row.key}
+        label={`Name of the new ${row.kind}`}
+        name={NEW_NAME[row.kind]}
+        onDraft={() => {}}
+        onSave={(typed) => void saveNewRow(row, typed)}
+        onCancel={() => setNewRow(null)}
+      />
+    ) : (
+      <span className="truncate">{row.name}</span>
+    );
+  }
 
   return (
     <nav
       ref={navRef}
       aria-label="Lists"
-      className="space-y-3 md:border-t md:border-border md:pt-4"
+      data-slide-clip
+      className="space-y-3"
     >
       <div className="flex items-center justify-between gap-1 pl-2 md:-mx-2">
         <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -953,7 +1126,7 @@ export function ListPanel({
             size="icon-xs"
             aria-label="New folder"
             title="New folder"
-            onClick={openNewFolder}
+            onClick={() => startNewRow("folder")}
             className="text-brand hover:text-brand-hover"
           >
             <FolderPlusIcon aria-hidden="true" className="size-4" />
@@ -964,7 +1137,7 @@ export function ListPanel({
             size="icon-xs"
             aria-label="New list"
             title="New list"
-            onClick={openNewList}
+            onClick={() => startNewRow("list")}
             className="text-brand hover:text-brand-hover"
           >
             <PlusIcon aria-hidden="true" className="size-4" />
@@ -978,7 +1151,7 @@ export function ListPanel({
         </p>
       ) : null}
 
-      {!hasAnyList ? (
+      {!hasAnyList && adding === null ? (
         <div className="py-4 text-center">
           <p className="text-sm font-medium text-foreground">No lists yet</p>
         </div>
@@ -987,12 +1160,16 @@ export function ListPanel({
       <div className="space-y-1 md:-mx-2">
         {treeView.folders.map((group) => {
           const collapsed = openFolderId !== group.folder.id;
-          const color = folderColor(group.folder.id, group.folder.color);
+          const color = folderColor(
+            group.folder.id,
+            pickedColors.get(group.folder.id) ?? group.folder.color,
+          );
           const siblingIds = group.lists.map((entry) => entry.id);
           return (
             <div
               key={group.folder.id}
               data-drag-group={group.folder.id}
+              data-slide-id={group.folder.id}
               data-drop-list-container={group.folder.id}
               className="space-y-1"
             >
@@ -1001,11 +1178,7 @@ export function ListPanel({
                   data-drag-kind="folder"
                   data-drag-id={group.folder.id}
                   data-drop-list-append=""
-                  className={cn(
-                    "flex items-center gap-0.5 rounded-md",
-                    dragging?.id === group.folder.id &&
-                      "ring-1 ring-border ring-inset",
-                  )}
+                  className="flex items-center gap-0.5 rounded-md"
                   onPointerDown={(event) =>
                     handlePointerDown(
                       event,
@@ -1017,108 +1190,65 @@ export function ListPanel({
                   }
                   onDragStart={(event) => event.preventDefault()}
                 >
-                  <button
-                  type="button"
-                  onClick={() => toggleFolder(group.folder.id)}
-                  aria-expanded={!collapsed}
-                  className={cn(
-                    // Compact left inset: the section column is narrow, so the
-                    // tree sits closer to the edge and names keep more room.
-                    "flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-1.5 text-left text-sm font-medium text-muted-foreground hover:text-foreground",
-                    LINK_FOCUS,
-                  )}
-                >
-                  {collapsed ? (
-                    <ChevronRightIcon
-                      aria-hidden="true"
-                      className="size-4 shrink-0 text-muted-foreground/80"
-                    />
+                  {renamingId === group.folder.id ? (
+                    <div className="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1.5 text-sm font-medium">
+                      <FolderIcon
+                        aria-hidden="true"
+                        className={cn(
+                          "size-4 shrink-0",
+                          color.icon,
+                          collapsed && "fill-current",
+                        )}
+                      />
+                      <InlineRename
+                        label={`Rename folder ${group.folder.name}`}
+                        name={group.folder.name}
+                        draft={openRename?.draft}
+                        onDraft={keepDraft}
+                        onSave={(typed) =>
+                          void rename(
+                            "folder",
+                            group.folder.id,
+                            group.folder.name,
+                            typed,
+                          )
+                        }
+                        onCancel={() => setRenamingId(null)}
+                      />
+                    </div>
                   ) : (
-                    <ChevronDownIcon
-                      aria-hidden="true"
-                      className="size-4 shrink-0 text-muted-foreground/80"
-                    />
-                  )}
-                  <FolderIcon
-                    aria-hidden="true"
-                    className={cn(
-                      "size-4 shrink-0",
-                      color.icon,
-                      collapsed && "fill-current",
-                    )}
-                  />
-                  <span className="truncate">{group.folder.name}</span>
-                </button>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
+                    <button
                       type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label={`Actions for folder ${group.folder.name}`}
-                      className="shrink-0 text-muted-foreground hover:text-foreground"
+                      onClick={() => toggleFolder(group.folder.id)}
+                      onDoubleClick={() => setRenamingId(group.folder.id)}
+                      onKeyDown={(event) => {
+                        if (event.key === "F2") setRenamingId(group.folder.id);
+                      }}
+                      aria-expanded={!collapsed}
+                      className={cn(
+                        // The same inset as the title, so the icon starts
+                        // under the L of "Lists".
+                        "flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-sm font-medium text-muted-foreground select-none hover:text-foreground",
+                        LINK_FOCUS,
+                      )}
                     >
-                      <MoreHorizontalIcon aria-hidden="true" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem
-                      onSelect={() => openRenameFolder(group.folder)}
-                    >
-                      <PencilIcon aria-hidden="true" />
-                      Rename
-                    </DropdownMenuItem>
-                    <DropdownMenuSub>
-                      <DropdownMenuSubTrigger>
-                        <PaletteIcon aria-hidden="true" />
-                        Color
-                      </DropdownMenuSubTrigger>
-                      <DropdownMenuSubContent>
-                        <DropdownMenuRadioGroup
-                          value={group.folder.color ?? "auto"}
-                          onValueChange={(value) =>
-                            void updateFolderColor(group.folder, value)
-                          }
-                        >
-                          <DropdownMenuRadioItem
-                            value="auto"
-                            disabled={colorPendingFolderId === group.folder.id}
-                          >
-                            <CircleDashedIcon
-                              aria-hidden="true"
-                              className="text-muted-foreground/80"
-                            />
-                            <span>Automatic</span>
-                          </DropdownMenuRadioItem>
-                          {FOLDER_COLORS.map((entry) => (
-                            <DropdownMenuRadioItem
-                              key={entry.name}
-                              value={entry.name}
-                              disabled={
-                                colorPendingFolderId === group.folder.id
-                              }
-                            >
-                              <span
-                                aria-hidden="true"
-                                className={cn("size-2 rounded-full", entry.dot)}
-                              />
-                              <span className="capitalize">{entry.name}</span>
-                            </DropdownMenuRadioItem>
-                          ))}
-                        </DropdownMenuRadioGroup>
-                      </DropdownMenuSubContent>
-                    </DropdownMenuSub>
-                    <DropdownMenuItem
-                      variant="destructive"
-                      onSelect={() =>
-                        setDeleteTarget({ kind: "folder", folder: group.folder })
-                      }
-                    >
-                      <Trash2Icon aria-hidden="true" />
-                      Delete
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                      <FolderIcon
+                        aria-hidden="true"
+                        className={cn(
+                          "size-4 shrink-0",
+                          color.icon,
+                          collapsed && "fill-current",
+                        )}
+                      />
+                      <span className="truncate">
+                        {shownName(group.folder.id, group.folder.name)}
+                      </span>
+                    </button>
+                  )}
+                  {renderActions(
+                    { kind: "folder", folder: group.folder },
+                    color.name,
+                  )}
                 </div>
               </div>
 
@@ -1146,7 +1276,45 @@ export function ListPanel({
           );
         })}
 
-        {treeView.unfiled.length > 0 ? (
+        {adding?.kind === "folder" ? (
+          <div className="flex items-center gap-0.5">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1.5 text-sm font-medium text-muted-foreground">
+              <FolderIcon
+                aria-hidden="true"
+                className={cn(
+                  "size-4 shrink-0 fill-current",
+                  folderColor(adding.id ?? "", adding.color).icon,
+                )}
+              />
+              {newRowName(adding)}
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Change color of the new folder"
+              title="Color"
+              disabled={adding.name !== null}
+              // The name box keeps focus, so this does not save the row.
+              onPointerDown={(event) => event.preventDefault()}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() =>
+                setNewRow({ ...adding, color: nextColor(adding.color) })
+              }
+              className="shrink-0"
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "size-3 rounded-full bg-current",
+                  folderColor(adding.id ?? "", adding.color).icon,
+                )}
+              />
+            </Button>
+          </div>
+        ) : null}
+
+        {treeView.unfiled.length > 0 || adding?.kind === "list" ? (
           <div
             data-drop-list-container={UNFILED_KEY}
             className="space-y-1 pt-1"
@@ -1161,6 +1329,12 @@ export function ListPanel({
               {treeView.unfiled.map((list) =>
                 renderListRow(list, UNFILED_KEY, unfiledIds),
               )}
+              {adding?.kind === "list" ? (
+                <li className="flex items-center gap-2 px-2 py-1.5 text-sm text-muted-foreground">
+                  <ListIcon aria-hidden="true" className="size-4 shrink-0" />
+                  {newRowName(adding)}
+                </li>
+              ) : null}
             </ul>
           </div>
         ) : dragging?.kind === "list" ? (
@@ -1172,74 +1346,6 @@ export function ListPanel({
           </div>
         ) : null}
       </div>
-
-      <FolderDialog
-        open={folderDialog !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setFolderDialog(null);
-            setDialogError(null);
-          }
-        }}
-        mode={folderDialog?.mode ?? "create"}
-        type={type}
-        initialName={folderDialogName}
-        pending={dialogPending}
-        error={dialogError}
-        onSubmit={submitFolder}
-      />
-
-      <ListDialog
-        open={listDialog !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setListDialog(null);
-            setDialogError(null);
-          }
-        }}
-        mode={listDialog?.mode ?? "create"}
-        type={type}
-        folders={folderOptions}
-        initialName={
-          listDialog && listDialog.mode === "rename"
-            ? listDialog.list.name
-            : ""
-        }
-        initialFolderId={
-          listDialog && listDialog.mode === "rename"
-            ? listDialog.list.folder_id
-            : null
-        }
-        pending={dialogPending}
-        error={dialogError}
-        onCreateFolder={createFolderFromList}
-        onSubmit={submitList}
-      />
-
-      <ConfirmDialog
-        open={deleteTarget !== null}
-        onOpenChange={(open) => {
-          if (!open) setDeleteTarget(null);
-        }}
-        title={
-          deleteTarget
-            ? deleteTarget.kind === "folder"
-              ? `Delete folder "${deleteTarget.folder.name}"?`
-              : `Delete list "${deleteTarget.list.name}"?`
-            : "Delete"
-        }
-        description={
-          deleteTarget
-            ? deleteTarget.kind === "folder"
-              ? "Lists in this folder become unfiled. Leads/companies are kept."
-              : "Leads/companies are kept. Records that belong only to this list will no longer be reachable until they are added to another list."
-            : ""
-        }
-        confirmLabel="Delete"
-        onConfirm={confirmDelete}
-        pending={deletePending}
-        destructive
-      />
     </nav>
   );
 }

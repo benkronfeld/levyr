@@ -11,22 +11,23 @@ const LABELS: Record<QueueState, string> = {
   failed: "Failed",
 };
 
+// Outlined, never filled (Ben, 2026-12-31).
 const STATE_CLASS: Record<QueueState, string> = {
   // Amber means not started yet.
-  upcoming: "bg-amber-200 text-black",
+  upcoming: "border-amber-400/60 text-amber-300",
   // The white brand accent means underway.
-  due: "bg-brand text-black",
-  sending: "bg-brand text-black",
+  due: "border-foreground/60 text-foreground",
+  sending: "border-foreground/60 text-foreground",
   // Waiting, like paused: the brand family in a quieter tone.
-  held: "bg-brand-soft text-black",
+  held: "border-brand-soft/60 text-brand-soft",
   // Neutral gray for unavailable and failed states.
-  blocked: "bg-muted text-foreground",
-  failed: "bg-muted text-foreground",
+  blocked: "border-border text-muted-foreground",
+  failed: "border-border text-muted-foreground",
 };
 
 export function QueueStatusBadge({ state }: { state: QueueState }) {
   return (
-    <Badge variant="outline" className={cn("font-normal", STATE_CLASS[state])}>
+    <Badge variant="outline" className={cn("border py-0 text-xs/[18px]", STATE_CLASS[state])}>
       {LABELS[state]}
     </Badge>
   );

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { displayCompanySize } from "@/lib/companies/size-bands";
 import {
   deriveSendingStatus,
   pickLatestEnrollment,
@@ -320,7 +321,7 @@ export async function searchChatCompanies(
       name: row.name,
       website: row.website,
       location: row.location,
-      size: row.size,
+      size: displayCompanySize(row.size),
       bio: row.bio,
       created_at: row.created_at,
       lists: (membershipsByCompany.get(row.id) ?? []).flatMap(

@@ -27,7 +27,8 @@ export function SequenceSteps({
   }
 
   return (
-    <ol className="mt-3 space-y-3 border-l border-border pl-4">
+    // Inset by the dot's overhang, so the dot starts on the page's left edge.
+    <ol className="mt-3 ml-1 space-y-3 border-l border-border pl-4">
       {steps.map((step) => (
         <li key={step.id} className="relative">
           <span
@@ -43,7 +44,7 @@ export function SequenceSteps({
                 {step.template_name}
               </span>
             ) : null}
-            <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+            <span className="w-full text-xs text-muted-foreground">
               {waitLabel(step)}
             </span>
           </div>

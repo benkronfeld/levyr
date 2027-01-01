@@ -150,7 +150,9 @@ export function InboxUnreadBadge({
   return (
     <span
       className={cn(
-        "inline-flex size-[18px] shrink-0 items-center justify-center rounded-full bg-[#6d4aff] text-[9px] font-semibold leading-none text-white",
+        "inline-flex size-[15px] shrink-0 items-center justify-center rounded-full bg-[#6d4aff] font-semibold leading-none tabular-nums text-white",
+        // "99+" needs smaller type to stay inside the circle.
+        count > 99 ? "text-[6px]" : "text-[8.5px]",
         className,
       )}
     >

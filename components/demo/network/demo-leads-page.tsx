@@ -60,7 +60,7 @@ export function DemoLeadsPage() {
   if (selected === null) {
     return (
       <LeadsWorkspace
-        key={`none:${query.q}:${query.page}`}
+        key="none"
         tree={tree}
         selectedList={null}
         data={{
@@ -74,7 +74,6 @@ export function DemoLeadsPage() {
       />
     );
   }
-
   const data = leadPageView(state, {
     listId: selected.id,
     q: query.q,
@@ -86,7 +85,7 @@ export function DemoLeadsPage() {
     <>
       <CanonicalListUrl listId={selected.id} />
       <LeadsWorkspace
-        key={`${selected.id}:${query.q}:${data.page}`}
+        key={selected.id}
         tree={tree}
         selectedList={selected}
         data={{

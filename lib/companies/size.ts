@@ -1,6 +1,6 @@
 import "server-only";
 
-import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
+import { generateJson, isAiConfigured } from "@/lib/ai/engine";
 import {
   buildCompanyAutofillPrompt,
   cleanAutoText,
@@ -23,6 +23,7 @@ import {
   readLinkedInSize,
   readPageSize,
 } from "./linkedin-size";
+import { normalizeCompanySize } from "./size-bands";
 
 function websiteHost(website: string | null): string | null {
   if (website === null) return null;
@@ -121,7 +122,7 @@ export async function findCompanySize(input: {
         ? readLinkedInSize(linkedin, input.name, host)
         : readPageSize(pageResults(linkedin, page), page);
     if (stated !== null) return stated;
-    if (known !== null || host === null || !isDeepseekConfigured()) {
+    if (known !== null || host === null || !isAiConfigured()) {
       return known;
     }
 
@@ -170,8 +171,10 @@ export async function fillCompanySize(id: string): Promise<void> {
   // Without a website there is nothing to tell namesakes apart.
   if (row === null || row.size || !row.website) return;
 
-  const size = await withUsageFeature("add_company", () =>
-    findCompanySize({ ...row, page: row.linkedin_url }),
+  const size = normalizeCompanySize(
+    await withUsageFeature("add_company", () =>
+      findCompanySize({ ...row, page: row.linkedin_url }),
+    ),
   );
   if (size === null) return;
   const { error } = await supabaseAdmin()

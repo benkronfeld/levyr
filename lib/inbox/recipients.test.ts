@@ -65,10 +65,35 @@ describe("buildReplyOptions", () => {
       }),
     ]);
     expect(emails(result?.reply.to)).toEqual(["anna@acme.com"]);
-    expect(emails(result?.replyAll.cc)).toEqual(["jordan@acme.com"]);
+    expect(emails(result?.replyAll.to)).toEqual([
+      "anna@acme.com",
+      "jordan@acme.com",
+    ]);
+    expect(result?.replyAll.cc).toEqual([]);
     expect(emails(result?.participants)).toEqual([
       "anna@acme.com",
       "jordan@acme.com",
+    ]);
+  });
+
+  it("keeps members the latest message left out, once each", () => {
+    const result = options([
+      message({ to: `${ME}, sam@acme.com`, cc: "lee@acme.com" }),
+      message({
+        id: "m2",
+        from: ME,
+        to: "jordan@acme.com",
+        cc: "kim@acme.com",
+        isOwn: true,
+      }),
+      message({ id: "m3", cc: "Pat@acme.com, pat@acme.com" }),
+    ]);
+    expect(emails(result?.replyAll.to)).toEqual(["jordan@acme.com"]);
+    expect(emails(result?.replyAll.cc)).toEqual([
+      "pat@acme.com",
+      "sam@acme.com",
+      "lee@acme.com",
+      "kim@acme.com",
     ]);
   });
 
@@ -84,5 +109,20 @@ describe("buildReplyOptions", () => {
     const result = options([message({ replyTo: "desk@acme.com" })]);
     expect(emails(result?.reply.to)).toEqual(["desk@acme.com"]);
     expect(emails(result?.participants)).toEqual(["desk@acme.com"]);
+  });
+});
+
+describe("buildReplyOptions with Reply-To", () => {
+  it("keeps the sender when an earlier message redirected replies", () => {
+    const result = options([
+      message({ replyTo: "desk@acme.com" }),
+      message({ id: "m2" }),
+    ]);
+    expect(emails(result?.replyAll.to)).toContain("jordan@acme.com");
+  });
+
+  it("keeps the sender when their Reply-To is a no-reply address", () => {
+    const result = options([message({ replyTo: "noreply@acme.com" })]);
+    expect(emails(result?.replyAll.to)).toEqual(["jordan@acme.com"]);
   });
 });

@@ -10,7 +10,7 @@ export interface LeadImportResult {
   linkedin_url: string;
   company: string | null;
   job_title: string | null;
-  /** City and state from the profile, or a grounded web fallback. */
+  /** As the profile or a grounded web result states it; formatted before saving. */
   location: string | null;
   email: string | null;
   email_status: "valid" | "accept_all" | null;

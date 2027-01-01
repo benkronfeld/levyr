@@ -175,9 +175,9 @@ function EditableName({ kind, value, onSave }: EditableNameProps) {
           }}
           className={cn(
             "h-8 min-w-0 rounded-sm border border-border bg-card px-1 text-lg font-medium tracking-tight text-foreground outline-none",
-            "focus:border-brand focus:ring-2 focus:ring-brand/20",
+            "focus:border-brand",
             "disabled:opacity-60",
-            error !== null && "border-destructive",
+            error !== null && "border-destructive focus:border-destructive",
           )}
         />
       ) : (
@@ -185,7 +185,7 @@ function EditableName({ kind, value, onSave }: EditableNameProps) {
           type="button"
           onClick={startEditing}
           aria-label={`Rename ${unit} ${displayValue}`}
-          className="min-w-0 max-w-full truncate rounded-sm text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+          className="min-w-0 max-w-full truncate rounded-sm text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
         >
           {displayValue}
         </button>

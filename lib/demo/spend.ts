@@ -13,7 +13,14 @@ export function summarizeSpend(
   const rows = new Map<DemoProviderSpend["provider"], DemoProviderSpend>();
   for (const record of records) {
     const { provider } = record;
-    if (provider === "generect" || provider === "hunter") continue;
+    // Retired finders, and the providers the demo never calls (MCP, plan).
+    if (
+      provider !== "deepseek" &&
+      provider !== "tavily" &&
+      provider !== "wondev"
+    ) {
+      continue;
+    }
     const row = rows.get(provider) ?? {
       provider,
       calls: 0,

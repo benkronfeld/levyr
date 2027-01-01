@@ -6,6 +6,7 @@ import {
   sequenceLaunchSchema,
   sequencePreviewSchema,
   sequenceSettingsSchema,
+  sequenceStepInputSchema,
   sequenceStepsSchema,
   sequenceUpdateSchema,
 } from "./schema";
@@ -38,9 +39,9 @@ describe("sequenceSettingsSchema", () => {
 
     expect(parsed).toMatchObject({
       mailbox_id: null,
-      window_days: [1, 2, 3, 4, 5],
-      window_start: "09:00",
-      window_end: "17:00",
+      window_days: [1, 2, 3, 4, 5, 6, 7],
+      window_start: "00:00",
+      window_end: "23:59",
       timezone: "America/New_York",
     });
   });
@@ -366,5 +367,20 @@ describe("audience, preview, and launch schemas", () => {
         lead_ids: Array.from({ length: 10_001 }, () => LEAD_ID),
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("follow-up wait", () => {
+  it("rejects a follow-up that waits 0 days", () => {
+    const step = {
+      position: 1,
+      template_id: "11111111-1111-4111-8111-111111111111",
+      days_after_previous: 0,
+    };
+    expect(sequenceStepInputSchema.safeParse(step).success).toBe(false);
+    expect(
+      sequenceStepInputSchema.safeParse({ ...step, days_after_previous: 1 })
+        .success,
+    ).toBe(true);
   });
 });

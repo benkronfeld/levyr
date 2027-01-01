@@ -23,13 +23,13 @@ describe("profile schemas", () => {
   });
 
   it("leaves unsent fields out", () => {
-    expect(profileUpdateSchema.parse({ photo: null })).toEqual({ photo: null });
+    expect(profileUpdateSchema.parse({ full_name: "Alex" })).toEqual({
+      full_name: "Alex",
+    });
   });
 
-  it("refuses a photo that is not a JPEG data URL", () => {
-    for (const photo of ["https://example.com/a.jpg", "data:image/svg+xml,x"]) {
-      expect(profileUpdateSchema.safeParse({ photo }).success).toBe(false);
-    }
+  it("leaves the photo to its own routes", () => {
+    expect(profileUpdateSchema.parse({ photo: null })).toEqual({});
   });
 
   it("takes only PDF and Word files", () => {

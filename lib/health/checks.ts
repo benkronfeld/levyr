@@ -5,6 +5,7 @@ import {
   resolveAppErrorsByKey,
 } from "@/lib/supabase/app-errors";
 import { getLatestRun } from "@/lib/supabase/cron-runs";
+import { getLastRunAt } from "@/lib/supabase/health-checks";
 import {
   countSendFailuresSince,
   loadHealthData,
@@ -17,6 +18,7 @@ import { MAILBOX_PAUSED_PREFIX, mailboxPausedKey } from "./failures";
 import { findInvariants } from "./invariants";
 import { recordAppError, type AppErrorInput } from "./record";
 import { jobStatus } from "./status";
+import { isStale } from "./two-day/schedule";
 import { SEND_FAILURE_COUNT, SEND_FAILURE_WINDOW_MS } from "./thresholds";
 import type { AppError, JobName } from "./types";
 
@@ -26,6 +28,7 @@ const ALERT_TIMEOUT_MS = 20_000;
 const TOUCH_MS = 60 * 60_000;
 
 const SEND_KEY = "send:repeated_failures";
+const STALE_KEY = "healthcheck:stale";
 
 type Open = ReadonlyMap<string, AppError>;
 
@@ -73,6 +76,24 @@ async function checkOtherJob(job: JobName, open: Open, now: Date) {
     );
   } else if (state === "ok") {
     await clear(open, [key]);
+  }
+}
+
+/** The two-day checks have their own job, so these two watch it. */
+async function checkTwoDayHeartbeat(open: Open, now: Date) {
+  if (isStale(await getLastRunAt(), now)) {
+    await raise(
+      open,
+      {
+        scope: "healthcheck",
+        code: "stale",
+        message: "The two-day checks have stopped running.",
+        dedupeKey: STALE_KEY,
+      },
+      now,
+    );
+  } else {
+    await clear(open, [STALE_KEY]);
   }
 }
 
@@ -213,6 +234,7 @@ export async function runHealthChecks(job: JobName): Promise<void> {
       check("job", () => checkOtherJob(job, open, now)),
       check("mailboxes", () => checkMailboxes(open, now)),
       check("send failures", () => checkSendFailures(open, now)),
+      check("two-day heartbeat", () => checkTwoDayHeartbeat(open, now)),
       ...(job === "tick"
         ? [check("invariants", () => checkInvariants(open, now))]
         : []),

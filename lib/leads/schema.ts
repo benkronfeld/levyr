@@ -130,6 +130,7 @@ export const leadUpdateSchema = z.object({
   phone: phoneSchema,
   priority: prioritySchema.optional(),
   list_ids: listIdsSchema.optional(),
+  bio: nullableText(400),
 });
 
 export const leadListQuerySchema = z

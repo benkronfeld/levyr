@@ -18,11 +18,22 @@ export const MONTHLY_BUDGET_USD = 49;
 type ShownProvider = Exclude<UsageProvider, "generect">;
 
 export const PROVIDER_LABELS: Record<ShownProvider, string> = {
+  wondev: "won.dev",
   deepseek: "DeepSeek",
   tavily: "Tavily",
-  wondev: "won.dev",
   hunter: "Hunter",
+  claude_mcp: "Claude (MCP)",
+  chatgpt_mcp: "ChatGPT (MCP)",
+  chatgpt_plan: "ChatGPT plan",
 };
+
+/** Shown only in a month that has rows for them. */
+const ONLY_WITH_ROWS: ReadonlySet<ShownProvider> = new Set([
+  "hunter",
+  "claude_mcp",
+  "chatgpt_mcp",
+  "chatgpt_plan",
+]);
 
 export interface UsageTotals {
   calls: number;
@@ -131,10 +142,9 @@ export function buildUsageReport(input: {
   const total = sumRows(monthRows);
 
   const providers = (Object.keys(PROVIDER_LABELS) as ShownProvider[])
-    // A dormant provider only shows when it has rows.
     .filter(
       (provider) =>
-        provider !== "hunter" ||
+        !ONLY_WITH_ROWS.has(provider) ||
         monthRows.some((row) => row.provider === provider),
     )
     .map((provider) => ({

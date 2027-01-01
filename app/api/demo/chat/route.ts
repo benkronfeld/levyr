@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { AiProviderError, type AiErrorKind } from "@/lib/ai/deepseek";
+import { AiProviderError, type AiErrorKind } from "@/lib/ai/engine";
 import { apiError, fieldErrors, json } from "@/lib/api/responses";
 import { chatRequestSchema } from "@/lib/chat/schema";
 import { answerDemoChat, DemoChatError } from "@/lib/demo/chat-service";

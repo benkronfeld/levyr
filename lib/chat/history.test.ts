@@ -14,7 +14,7 @@ describe("chatTitle", () => {
   });
 
   it("shortens a long question", () => {
-    const title = chatTitle("a".repeat(200));
+    const title = chatTitle("a".repeat(500));
     expect(title).toHaveLength(CHAT_TITLE_MAX_CHARS);
     expect(title.endsWith("…")).toBe(true);
   });

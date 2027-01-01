@@ -10,7 +10,7 @@ export function PhoneGate({ children }: { children: ReactNode }) {
   return (
     <>
       <main className="phone-notice min-h-svh flex-col items-center justify-center gap-4 bg-background px-8 text-center text-foreground">
-        <Logo expanded priority size={40} />
+        <Logo expanded priority size={44} />
         <h1 className="mt-4 text-2xl font-medium tracking-tight text-balance">
           Levyr isn&rsquo;t on phones yet
         </h1>

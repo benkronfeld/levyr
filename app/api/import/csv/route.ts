@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { apiOwnerGate } from "@/lib/api/owner";
 import { apiError, fieldErrors, json } from "@/lib/api/responses";
-import { scheduleCompanyEnsure } from "@/lib/bio/schedule";
+import { scheduleCompanyEnsure } from "@/lib/companies/schedule";
 import {
   CsvParseError,
   MAX_IMPORT_BYTES,
@@ -15,7 +15,7 @@ import { DataError } from "@/lib/supabase/pg-errors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 const ACCEPTED_TYPES = new Set([
   "text/csv",

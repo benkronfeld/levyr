@@ -29,6 +29,8 @@ export interface CompanyContact {
 }
 
 interface ProfileBase {
+  /** In the same order as `list_names`. */
+  list_ids: string[];
   list_names: string[];
   /** http(s) pages the cached bio is grounded in. */
   bio_sources: string[];

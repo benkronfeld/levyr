@@ -19,9 +19,9 @@ export interface NavChild {
   activePattern?: RegExp;
 }
 
-/** Matches `/sequences/<uuid>` and its edit, performance, and engagement tabs. */
+/** Matches `/sequences/<uuid>` and its edit and engagement pages. */
 export const SEQUENCE_DETAIL_PATTERN =
-  /^\/sequences\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\/(?:edit|performance|engagement))?$/i;
+  /^\/sequences\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\/(?:edit|engagement))?$/i;
 
 export interface NavSection {
   key: NavSectionKey;
@@ -68,12 +68,11 @@ export const NAV_SECTIONS: NavSection[] = [
         href: "/sequences",
         index: true,
         // The wizard ("/sequences/new") and detail pages belong to this tab,
-        // while /sequences/{inbox,engagement,templates} keep their own.
+        // while /sequences/{inbox,templates} keep their own.
         activePrefixes: ["/sequences/new"],
         activePattern: SEQUENCE_DETAIL_PATTERN,
       },
       { label: "Inbox", href: "/sequences/inbox", index: false },
-      { label: "Queue", href: "/sequences/queue", index: false },
       { label: "Templates", href: "/sequences/templates", index: false },
     ],
   },
@@ -84,8 +83,7 @@ export const NAV_SECTIONS: NavSection[] = [
     icon: "gear",
     pinned: true,
     children: [
-      { label: "Profile", href: "/settings", index: true },
-      { label: "Defaults", href: "/settings/defaults", index: false },
+      { label: "Connections", href: "/settings", index: true },
       { label: "Usage", href: "/settings/usage", index: false },
       { label: "Health", href: "/settings/health", index: false },
     ],

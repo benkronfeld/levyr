@@ -25,6 +25,8 @@ export interface InboxReplyRow {
   senderEmail: string;
   /** True until the owner opens the conversation (see `inbox_reads`). */
   unread: boolean;
+  /** When the owner last replied in this thread from the Inbox, if ever. */
+  lastSentAt?: string;
 }
 
 /** A sequence offered by the Inbox/Engagement filter. */

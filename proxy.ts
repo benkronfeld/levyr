@@ -7,7 +7,6 @@ import {
 
 import { isOwnerEmail } from "@/lib/auth/owner";
 import { isSessionExpired } from "@/lib/auth/session";
-import { SPLASH_COOKIE } from "@/lib/auth/splash";
 import { isDemo } from "@/lib/demo/mode";
 import { env } from "@/lib/env";
 import { supabaseCookieOptions } from "@/lib/supabase/cookie-options";
@@ -24,7 +23,16 @@ const PUBLIC_PAGES = new Set(["/login", "/login/"]);
 
 // Endpoints that authenticate with their own mechanism (CRON_SECRET, OAuth
 // state, or signed tracking tokens) and must not touch SSR auth cookies.
-const PUBLIC_API_EXACT = new Set(["/api/mailboxes/callback"]);
+const PUBLIC_API_EXACT = new Set([
+  "/api/mailboxes/callback",
+  // MCP (M18): a bearer token or the OAuth protocol itself, never the session.
+  // The consent decision (/api/oauth/consent) is deliberately not listed.
+  "/api/mcp",
+  "/api/oauth/register",
+  "/api/oauth/authorize",
+  "/api/oauth/token",
+  "/api/oauth/revoke",
+]);
 const PUBLIC_API_PREFIXES = ["/api/cron", "/api/t/o"];
 
 function isPathOrChild(pathname: string, base: string): boolean {
@@ -63,22 +71,28 @@ function configuredOwnerEmail(): string | null {
 // Public demo (M13): deny by default. Only what is listed here is reachable.
 const DEMO_APP_PAGES = [
   /^\/(?:dashboard|leads|leads\/companies)$/,
-  // Also covers /sequences/new, inbox, queue and templates.
-  /^\/sequences(?:\/[^/]+(?:\/(?:edit|performance|engagement))?)?$/,
+  // Also covers /sequences/new, inbox and templates.
+  /^\/sequences(?:\/[^/]+(?:\/(?:edit|engagement))?)?$/,
   /^\/sequences\/templates\/[^/]+$/,
 ];
 const DEMO_API = new Map([
   ["/api/demo/credit", "GET"],
+  // Booleans only, probed by production's two-day checks (M21).
+  ["/api/demo/health", "GET"],
   ["/api/demo/chat", "POST"],
   ["/api/demo/find", "POST"],
   ["/api/demo/company", "POST"],
-  ["/api/demo/bio", "POST"],
+  ["/api/demo/email", "POST"],
   ["/api/demo/summary", "POST"],
+  ["/api/demo/location", "POST"],
 ]);
 
 /** Paths the first matcher entry skips; see `config` below. */
 const STATIC_PATH =
   /\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|txt|xml|woff|woff2|ttf|otf)$/i;
+
+/** `app/manifest.ts` (M22). Browsers fetch it without cookies. */
+const MANIFEST_PATH = "/manifest.webmanifest";
 
 function demoRedirect(request: NextRequest, path: string): NextResponse {
   const redirect = NextResponse.redirect(new URL(path, request.url), 307);
@@ -109,12 +123,13 @@ function demoProxy(request: NextRequest): NextResponse {
   // Non-GET page requests are Server Actions, which write to production.
   if (isRead) {
     if (["/", "/login", "/demo"].includes(pathname)) {
-      // Coming into the demo is its sign-in: the loading screen covers it.
-      const entry = demoRedirect(request, "/dashboard");
-      entry.cookies.set(SPLASH_COOKIE, "1", { maxAge: 60, sameSite: "lax" });
-      return entry;
+      // The demo has no sign-in: its front doors open the dashboard.
+      return demoRedirect(request, "/dashboard");
     }
-    if (DEMO_APP_PAGES.some((page) => page.test(pathname))) {
+    if (
+      pathname === MANIFEST_PATH ||
+      DEMO_APP_PAGES.some((page) => page.test(pathname))
+    ) {
       return NextResponse.next();
     }
   }
@@ -154,7 +169,12 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   // Only the demo needs the extra matcher entries; production passes these on.
   if (STATIC_PATH.test(pathname)) return NextResponse.next();
 
-  if (isPublicApiPath(pathname) || isOptOutPath(pathname)) {
+  if (
+    isPublicApiPath(pathname) ||
+    isOptOutPath(pathname) ||
+    pathname === MANIFEST_PATH ||
+    pathname.startsWith("/.well-known/")
+  ) {
     return NextResponse.next();
   }
 

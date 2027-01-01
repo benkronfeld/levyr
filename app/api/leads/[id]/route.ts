@@ -15,7 +15,7 @@ export const maxDuration = 300;
 const ID_SCHEMA = z.uuid();
 const DUPLICATE_EMAIL_MESSAGE = "A lead with this email already exists.";
 const LEAD_IN_ENROLLMENTS_MESSAGE =
-  "This lead has already been emailed in a signal that is still running and cannot be deleted.";
+  "Already emailed in a running signal, so it can't be deleted.";
 
 interface LeadRouteContext {
   params: Promise<{ id: string }>;

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
+import { generateJson, isAiConfigured } from "@/lib/ai/engine";
 import {
   buildCompanyAutofillPrompt,
   cleanAutoText,
@@ -11,6 +11,7 @@ import {
 } from "@/lib/autofill/prompts";
 import { companyAutofillExtractionSchema } from "@/lib/autofill/schema";
 import { findCompanyData } from "@/lib/finder/wondev-company";
+import { completeLocation } from "@/lib/location/complete";
 import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
 import {
   resultsCorpus,
@@ -49,7 +50,7 @@ async function readWeb(input: {
   query?: string;
 }) {
   const nothing = { results: [], extraction: null };
-  if (!isTavilyConfigured() || !isDeepseekConfigured()) return nothing;
+  if (!isTavilyConfigured() || !isAiConfigured()) return nothing;
   try {
     const response = await searchTavily({
       query: input.query ?? companyAutofillQuery({ ...input, location: null }),
@@ -141,6 +142,11 @@ export async function findCompanyFacts(input: {
   if (!input.skipSize && page === null && facts.linkedin_url !== null) {
     facts.size = (await linkedInPageSize(facts.linkedin_url)) ?? facts.size;
   }
+  // Formatted last, so grounding and the fuller reading saw the raw words.
+  facts.location = await completeLocation(facts.location, {
+    context: input.name,
+    unresolved: "blank",
+  });
   return facts;
 }
 

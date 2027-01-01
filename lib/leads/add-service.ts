@@ -1,6 +1,6 @@
 import "server-only";
 
-import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
+import { generateJson, isAiConfigured } from "@/lib/ai/engine";
 import { fetchCompanyName } from "@/lib/companies/site-name-service";
 import { withRequestDeadline } from "@/lib/finder/deadline";
 import {
@@ -34,13 +34,13 @@ import {
   LEAD_AUTOFILL_INSTRUCTIONS,
 } from "@/lib/autofill/prompts";
 import { leadAutofillExtractionSchema } from "@/lib/autofill/schema";
+import { completeLocation } from "@/lib/location/complete";
 import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
 import {
   resultsCorpus,
   trimResults,
   type TavilyResult,
 } from "@/lib/providers/tavily-format";
-import { employerDomain } from "@/lib/bio/service";
 import {
   domainCompanyName,
   isSameEmployer,
@@ -49,6 +49,7 @@ import { websiteMatchesName } from "@/lib/companies/official-site";
 import {
   claimSave,
   findTimeLeft,
+  keepAlive,
   stopIfCancelled,
   withinFindLimit,
 } from "@/lib/progress/limit";
@@ -57,11 +58,10 @@ import { CONTACT_STAGES } from "@/lib/progress/stages";
 import { prepareCompany } from "@/lib/companies/ensure";
 import { createLead } from "@/lib/supabase/leads";
 import { withUsageFeature } from "@/lib/usage/context";
-import type { LeadRow } from "@/lib/leads/types";
+import type { LeadPriority, LeadRow } from "@/lib/leads/types";
 import { leadCreateSchema } from "@/lib/leads/schema";
 import type { ResolvedIdentifier } from "./auto-create";
 import { findEmployerEmail } from "./employer-email";
-import { draftBio, withBio } from "./person-bio";
 import { fillRole } from "./role";
 import { workEmail } from "./work-email";
 
@@ -193,7 +193,7 @@ async function fieldsFromLinkedInSearch(
     const snippet = extractLeadFromSnippet(page);
 
     let ai: ReturnType<typeof groundLeadExtraction> | null = null;
-    if (isDeepseekConfigured()) {
+    if (isAiConfigured()) {
       try {
         const extracted = await generateJson({
           schema: leadExtractionSchema,
@@ -223,7 +223,7 @@ async function fieldsFromLinkedInSearch(
   }
 
   // No profile page in search: the rest of the web often says who this is.
-  if (page === null && isDeepseekConfigured()) {
+  if (page === null && isAiConfigured()) {
     const about = await search(`"${fallbackName}" ${path.slug}`, 8);
     if (about.length > 0) {
       try {
@@ -287,7 +287,7 @@ async function fieldsFromLinkedInSearch(
   // the same grounding rules; the pasted URL is still the identity.
   if (company !== null && (jobTitle === null || location === null)) {
     const general = await search(`"${fullName}" ${company}`);
-    if (general.length > 0 && isDeepseekConfigured()) {
+    if (general.length > 0 && isAiConfigured()) {
       try {
         const extraction = await generateJson({
           schema: leadAutofillExtractionSchema,
@@ -381,7 +381,7 @@ async function locationFromSearch(input: {
   company: string | null;
   domain: string;
 }): Promise<string | null> {
-  if (!isTavilyConfigured() || !isDeepseekConfigured()) return null;
+  if (!isTavilyConfigured() || !isAiConfigured()) return null;
 
   const context = input.company?.trim() || input.domain.trim() || "linkedin";
   const results = await search(`"${input.fullName}" ${context} location`);
@@ -411,7 +411,7 @@ async function locationFromSearch(input: {
 /**
  * A company domain is the identity here. The person's employer, title, location,
  * and LinkedIn profile come from one grounded Tavily search plus a DeepSeek
- * extraction — the same pipeline the bio and table-autofill features use — with
+ * extraction — the same pipeline the table-autofill feature uses — with
  * the domain's own site supplying the company name. When the search does not
  * surface the person's LinkedIn profile, one LinkedIn-focused search finds it;
  * its exact page then refines the same fields. A location-focused search is the
@@ -456,7 +456,7 @@ export async function fieldsFromDomain(
   let linkedinUrl = given;
   let resolvedName = fullName;
 
-  if (results.length > 0 && isDeepseekConfigured()) {
+  if (results.length > 0 && isAiConfigured()) {
     try {
       const extraction = await generateJson({
         schema: leadAutofillExtractionSchema,
@@ -578,8 +578,18 @@ export async function fieldsFromDomain(
   };
 }
 
+/** What was typed besides the name and identifier; never researched over. */
+export interface TypedContact {
+  email?: string | null;
+  phone?: string | null;
+  company?: string | null;
+  job_title?: string | null;
+  location?: string | null;
+  priority?: LeadPriority | null;
+}
+
 /**
- * Adds one lead from a name and a classified identifier. All remaining person
+ * Adds one lead from a name and a classified identifier. All blank person
  * fields are enriched before the single create write, so a provider failure can
  * never leave a half-created lead behind. Throws the import and database errors
  * the route already maps to HTTP codes.
@@ -590,7 +600,7 @@ export async function addLeadFromIdentifier(input: {
   /** A LinkedIn profile given with a domain. */
   profileUrl?: string;
   list_ids: string[];
-  /** The user's own note. Stored only; never sent to a provider. */
+  typed?: TypedContact;
 }): Promise<LeadRow> {
   const feature =
     input.identifier.kind === "linkedin" ? "linkedin_import" : "add_lead";
@@ -599,17 +609,74 @@ export async function addLeadFromIdentifier(input: {
   );
 }
 
+/** Researches the person, unless every column research fills was typed. */
+async function readFields(
+  input: Parameters<typeof addLeadFromIdentifier>[0],
+  typed: TypedContact,
+): Promise<LeadFields> {
+  const { full_name, identifier } = input;
+  const profile =
+    identifier.kind === "linkedin" ? identifier.url : (input.profileUrl ?? null);
+  const blank: LeadFields = {
+    full_name,
+    email: null,
+    linkedin_url: profile,
+    company: null,
+    job_title: null,
+    location: null,
+  };
+  const { email, company, job_title, location } = typed;
+  if (profile && email && company && job_title && location) return blank;
+
+  // A typed address needs no paid lookup.
+  const options = email ? { email: false } : {};
+  if (identifier.kind === "domain") {
+    return fieldsFromDomain(full_name, identifier.domain, {
+      ...options,
+      profileUrl: input.profileUrl,
+    });
+  }
+  try {
+    return await fieldsFromLinkedIn(identifier.url, full_name, options);
+  } catch (error) {
+    // Nothing public, but something was typed: that is still worth saving.
+    if (
+      error instanceof ImportEmptyError &&
+      Object.values(typed).some(Boolean)
+    ) {
+      return blank;
+    }
+    throw error;
+  }
+}
+
 async function enrichAndCreateLead(
   input: Parameters<typeof addLeadFromIdentifier>[0],
 ): Promise<LeadRow> {
   reportProgress(CONTACT_STAGES.search);
-  const read =
-    input.identifier.kind === "linkedin"
-      ? await fieldsFromLinkedIn(input.identifier.url, input.full_name)
-      : await fieldsFromDomain(input.full_name, input.identifier.domain, {
-          profileUrl: input.profileUrl,
-        });
-  const fields = await fillRole(read.full_name, read.company, read);
+  const typed = input.typed ?? {};
+  const read = await readFields(input, typed);
+  const known = {
+    ...read,
+    company: typed.company || read.company,
+    job_title: typed.job_title || read.job_title,
+    location: typed.location || read.location,
+  };
+  const found = await fillRole(known.full_name, known.company, known);
+  // Formatted only here, on enriched values: grounding has already matched the
+  // source's own words, and typed or CSV values never pass through this.
+  const fields = {
+    ...found,
+    email: typed.email || found.email,
+    phone: typed.phone ?? null,
+    priority: typed.priority ?? null,
+    location:
+      typed.location ||
+      (await completeLocation(found.location, {
+        context: found.company,
+        unresolved: "blank",
+      })),
+  };
 
   // The enriched values run through the same create schema a manual write used,
   // so an odd vendor address or an over-length value becomes null instead of a
@@ -632,12 +699,16 @@ async function enrichAndCreateLead(
   const domain =
     input.identifier.kind === "domain" ? input.identifier.domain : null;
   stopIfCancelled();
-  const bio = draftBio({
-    fullName: parsed.data.full_name,
-    company,
-    domain: domain ?? employerDomain(email),
-  });
-  if (company) {
+  // Everything was typed: save and answer now, and build the company card
+  // behind the answer.
+  const complete = Boolean(
+    (input.identifier.kind === "linkedin" || input.profileUrl) &&
+      typed.email &&
+      typed.company &&
+      typed.job_title &&
+      typed.location,
+  );
+  if (company && !complete) {
     const person = { email, job_title, location, domain };
     reportProgress(CONTACT_STAGES.company);
     // Leaves a few seconds to save; the company card can fill in afterwards.
@@ -671,5 +742,14 @@ async function enrichAndCreateLead(
   reportProgress(CONTACT_STAGES.finish);
   claimSave();
   const lead = await createLead(parsed.data);
-  return withinFindLimit(withBio(lead, bio), lead);
+  if (complete && company) {
+    keepAlive(
+      prepareCompany(
+        company,
+        { email, job_title, location, domain },
+        180_000,
+      ),
+    );
+  }
+  return lead;
 }

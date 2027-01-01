@@ -107,11 +107,17 @@ describe("splitHeadline", () => {
 });
 
 describe("formatLinkedInLocation", () => {
-  it("drops the country from City, Region, Country", () => {
-    expect(
-      formatLinkedInLocation("New York, New York, United States"),
-    ).toBe("New York, New York");
+  it("keeps every part, including the country", () => {
+    expect(formatLinkedInLocation("Toronto, Ontario, Canada")).toBe(
+      "Toronto, Ontario, Canada",
+    );
     expect(formatLinkedInLocation("Boston, Massachusetts, United States")).toBe(
+      "Boston, Massachusetts, United States",
+    );
+  });
+
+  it("removes quotes, extra whitespace and empty parts", () => {
+    expect(formatLinkedInLocation(' "Boston ,  , Massachusetts," ')).toBe(
       "Boston, Massachusetts",
     );
   });
@@ -203,7 +209,7 @@ describe("extractLeadFromSnippet", () => {
       full_name: "Daniel Cohen",
       company: "Octagon",
       job_title: "Executive Vice President, Global Media Rights Consulting",
-      location: "New York, New York",
+      location: "New York, New York, United States",
     });
   });
 

@@ -135,6 +135,23 @@ describe("settingsUpdateSchema", () => {
   });
 });
 
+describe("settingsUpdateSchema won.dev budget", () => {
+  const accepts = (value: unknown) =>
+    settingsUpdateSchema.safeParse({ wondev_monthly_budget_usd: value }).success;
+
+  it("accepts a budget on its own, and null to clear it", () => {
+    for (const value of [0.01, 19.99, 50, 100_000, null]) {
+      expect(accepts(value)).toBe(true);
+    }
+  });
+
+  it("rejects amounts that are not a usable budget", () => {
+    for (const value of [0, -5, 1.005, 100_000.01, NaN, Infinity, "50"]) {
+      expect(accepts(value)).toBe(false);
+    }
+  });
+});
+
 describe("mailboxCapSchema", () => {
   it("accepts the inclusive 0-1000 range", () => {
     expect(mailboxCapSchema.safeParse({ daily_cap: 0 }).success).toBe(true);

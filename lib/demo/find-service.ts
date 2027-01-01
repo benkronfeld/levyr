@@ -1,6 +1,6 @@
 import "server-only";
 
-import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
+import { generateJson, isAiConfigured } from "@/lib/ai/engine";
 import {
   buildLeadAutofillPrompt,
   cleanAutoText,
@@ -33,6 +33,7 @@ import {
 import { findWebLocation } from "@/lib/leads/location-service";
 import { fillRole } from "@/lib/leads/role";
 import { isDisplayableStatus, type EmailFinderResult } from "@/lib/finder/types";
+import { completeLocation } from "@/lib/location/complete";
 import { isTavilyConfigured, searchTavily } from "@/lib/providers/tavily";
 import { trimResults, type TavilyResult } from "@/lib/providers/tavily-format";
 
@@ -52,7 +53,7 @@ const DEFAULT_GLOBAL_CREDITS = 750;
 /**
  * Held from the visitor's credit while a request runs, then replaced by what it
  * cost. Above what one can cost: a Find contact is a person lookup, about eight
- * searches and the model reads; a bio or company build is less.
+ * searches and the model reads; an email lookup or company build is less.
  */
 export const FIND_HOLD_USD = 0.15;
 export const BUILD_HOLD_USD = 0.08;
@@ -99,16 +100,21 @@ export function creditLimit(raw: string | undefined, fallback: number): number {
   return Number.isInteger(value) && value > 0 ? value : 0;
 }
 
+/** One visitor's monthly search limit. */
+export function visitorSearchCap(): number {
+  return creditLimit(
+    process.env.DEMO_TAVILY_VISITOR_CREDITS,
+    DEFAULT_VISITOR_CREDITS,
+  );
+}
+
 /** Counts web searches against the visitor's and the shared monthly limit. */
 export function visitorSearchMeter(inviteId: string): SearchMeter {
   return {
     take: () =>
       takeSearch(
         inviteId,
-        creditLimit(
-          process.env.DEMO_TAVILY_VISITOR_CREDITS,
-          DEFAULT_VISITOR_CREDITS,
-        ),
+        visitorSearchCap(),
         creditLimit(
           process.env.DEMO_TAVILY_GLOBAL_CREDITS,
           DEFAULT_GLOBAL_CREDITS,
@@ -125,7 +131,7 @@ export async function metered<T>(
   holdUsd: number,
   find: () => Promise<T>,
 ): Promise<T> {
-  if (!isTavilyConfigured() || !isDeepseekConfigured()) {
+  if (!isTavilyConfigured() || !isAiConfigured()) {
     throw new DemoFindError("demo_search_unavailable");
   }
 
@@ -391,6 +397,10 @@ export async function findDemoLead(input: {
       const located = await locate(input.fullName, filled);
       return {
         ...located,
+        location: await completeLocation(located.location, {
+          context: located.company,
+          unresolved: "blank",
+        }),
         company_domain:
           person?.domain ??
           (located.company
@@ -434,7 +444,14 @@ export async function findDemoLead(input: {
       const result = atDomain(withPerson(completed, person));
       const filled = await fillRole(input.fullName, result.company, result);
       // The profile the visitor gave is kept over any other.
-      return { ...filled, linkedin_url: profileUrl ?? filled.linkedin_url };
+      return {
+        ...filled,
+        location: await completeLocation(filled.location, {
+          context: filled.company,
+          unresolved: "blank",
+        }),
+        linkedin_url: profileUrl ?? filled.linkedin_url,
+      };
     });
   }
   throw new DemoFindError("demo_nothing_found");

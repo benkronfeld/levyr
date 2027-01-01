@@ -6,7 +6,6 @@ import { requireOwner } from "@/lib/auth/current-user";
 import { isDemo } from "@/lib/demo/mode";
 import { getListTree } from "@/lib/supabase/lists";
 import { listMailboxes } from "@/lib/supabase/mailboxes";
-import { getSettings } from "@/lib/supabase/settings";
 import { listTemplates } from "@/lib/supabase/templates";
 
 export const dynamic = "force-dynamic";
@@ -17,11 +16,10 @@ export default async function NewSequencePage() {
   if (isDemo()) return <DemoNewSequencePage />;
   await requireOwner();
 
-  const [listTree, templates, mailboxes, settings] = await Promise.all([
+  const [listTree, templates, mailboxes] = await Promise.all([
     getListTree("leads"),
     listTemplates({ withRates: false }),
     listMailboxes(),
-    getSettings(),
   ]);
 
   return (
@@ -31,10 +29,13 @@ export default async function NewSequencePage() {
         listTree={listTree}
         templates={templates}
         mailboxes={mailboxes}
-        defaultTimezone={settings.timezone}
-        defaultWindowDays={settings.default_window_days}
-        defaultWindowStart={settings.default_window_start}
-        defaultWindowEnd={settings.default_window_end}
+        defaultMailboxId={
+          mailboxes.find(
+            (mailbox) =>
+              mailbox.status === "active" &&
+              mailbox.address.toLowerCase().startsWith("ben.e.kronfeld"),
+          )?.id ?? null
+        }
       />
     </div>
   );

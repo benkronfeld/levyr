@@ -268,6 +268,6 @@ export interface CsvImportSummary {
   skipped: number;
   failed: number;
   errors: CsvImportError[];
-  /** Records created, so the browser can generate their bios. */
+  /** Records created. */
   created_ids?: string[];
 }

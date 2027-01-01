@@ -4,15 +4,19 @@ import type {
   CompanyCreateInput,
   CompanyUpdateInput,
 } from "@/lib/companies/schema";
+import { completeLocation } from "@/lib/location/complete";
 import type { CompanyPage, CompanyRow } from "@/lib/companies/types";
+import {
+  displayCompanySize,
+  normalizeCompanySize,
+} from "@/lib/companies/size-bands";
 import { fetchCompanyLogoUrl } from "@/lib/companies/logo-service";
 import type { LeadPriority } from "@/lib/leads/types";
 import type { FolderColorName } from "@/lib/lists/folder-color";
 import {
-  buildOrIlikeFilter,
-  COMPANY_SEARCH_COLUMNS,
   sanitizeSearchTerm,
 } from "@/lib/lists/search";
+import { searchCompanies } from "@/lib/lists/table-search";
 import { pageRange, totalPages } from "@/lib/pagination";
 import { normalizeCompanyName } from "@/lib/profile/match";
 import { selectInBatches } from "@/lib/supabase/batch";
@@ -79,7 +83,7 @@ function hydrateCompany(record: CompanyRecord, listIds: readonly string[]): Comp
     website: record.website,
     location: record.location,
     industry: record.industry,
-    size: record.size,
+    size: displayCompanySize(record.size),
     linkedin_url: record.linkedin_url,
     priority: record.priority,
     bio: record.bio,
@@ -142,31 +146,52 @@ export async function listCompanies(
 ): Promise<CompanyPage> {
   const { from, to } = pageRange(input.page, input.pageSize);
 
+  const term = input.q ? sanitizeSearchTerm(input.q) : null;
+
   // Read from the membership side: `position` lives there, and ordering an
   // embedded table would only sort the embed, not the companies.
-  let query = supabaseAdmin()
-    .from("company_list_members")
-    .select(`position,companies!inner(${COMPANY_FIELDS})`, { count: "exact" })
-    .eq("list_id", input.listId);
+  const members = (columns: string) =>
+    supabaseAdmin()
+      .from("company_list_members")
+      .select(`position,companies!inner(${columns})`, { count: "exact" })
+      .eq("list_id", input.listId)
+      .order("position", { ascending: true, nullsFirst: false })
+      .order("companies(created_at)", { ascending: false })
+      .order("companies(id)", { ascending: false });
 
-  const term = input.q ? sanitizeSearchTerm(input.q) : null;
-  if (term !== null) {
-    query = query.or(buildOrIlikeFilter(COMPANY_SEARCH_COLUMNS, term), {
-      referencedTable: "companies",
-    });
+  let records: CompanyRecord[];
+  let total: number;
+
+  if (term === null) {
+    const { data, error, count } = await members(COMPANY_FIELDS).range(from, to);
+    if (error) throw new Error(`listCompanies failed: ${error.message}`);
+
+    records = (
+      (data ?? []) as unknown as { companies: CompanyRecord }[]
+    ).map((member) => member.companies);
+    total = count ?? 0;
+  } else {
+    // What a term means depends on every row, so the whole list is matched.
+    const all: CompanyRecord[] = [];
+    for (let start = 0; ; start += READ_PAGE_SIZE) {
+      const { data, error } = await members(COMPANY_FIELDS).range(
+        start,
+        start + READ_PAGE_SIZE - 1,
+      );
+      if (error) throw new Error(`listCompanies failed: ${error.message}`);
+
+      const rows = (data ?? []) as unknown as { companies: CompanyRecord }[];
+      all.push(...rows.map((member) => member.companies));
+      if (rows.length < READ_PAGE_SIZE) break;
+    }
+
+    const found = searchCompanies(
+      all.map((record) => ({ ...record, ...hydrateCompany(record, []) })),
+      term,
+    );
+    records = found.slice(from, to + 1);
+    total = found.length;
   }
-
-  const { data, error, count } = await query
-    .order("position", { ascending: true, nullsFirst: false })
-    .order("companies(created_at)", { ascending: false })
-    .order("companies(id)", { ascending: false })
-    .range(from, to);
-
-  if (error) throw new Error(`listCompanies failed: ${error.message}`);
-
-  const records = (
-    (data ?? []) as unknown as { companies: CompanyRecord }[]
-  ).map((member) => member.companies);
   const listIdsByCompany = await getListIdsForCompanies(
     records.map((record) => record.id),
   );
@@ -174,7 +199,6 @@ export async function listCompanies(
   const companies = records.map((record) =>
     hydrateCompany(record, listIdsByCompany.get(record.id) ?? []),
   );
-  const total = count ?? 0;
 
   return {
     companies,
@@ -239,7 +263,7 @@ async function adoptUnlisted(
       website: input.website || current.website,
       location: input.location || (moved ? null : current.location),
       industry: input.industry || (moved ? null : current.industry),
-      size: input.size || (moved ? null : current.size),
+      size: normalizeCompanySize(input.size) ?? (moved ? null : current.size),
       linkedin_url:
         input.linkedin_url || (moved ? null : current.linkedin_url),
       priority: input.priority ?? current.priority,
@@ -306,30 +330,6 @@ export async function getCompany(id: string): Promise<CompanyRow | null> {
   );
 }
 
-/**
- * Caches a generated bio on the company. Returns false when the company no
- * longer exists, so the route can answer 404 instead of reporting a save.
- */
-export async function saveCompanyBio(
-  id: string,
-  bio: string,
-  sources: readonly string[],
-): Promise<boolean> {
-  const { data, error } = await supabaseAdmin()
-    .from("companies")
-    .update({
-      bio,
-      bio_sources: [...sources],
-      bio_generated_at: new Date().toISOString(),
-    })
-    .eq("id", id)
-    .select("id")
-    .maybeSingle();
-
-  if (error) throw new Error(`saveCompanyBio failed: ${error.message}`);
-  return data !== null;
-}
-
 export interface CreateCompanyOptions {
   /**
    * Resolve the website icon on create. Bulk import turns this off: one bounded
@@ -337,6 +337,8 @@ export interface CreateCompanyOptions {
    * to the site's conventional `/favicon.ico` when `logo_url` is null.
    */
   resolveLogo?: boolean;
+  /** The CSV import completes cities itself, within its own time limit. */
+  locationResolved?: boolean;
 }
 
 /**
@@ -351,6 +353,16 @@ export async function createCompany(
   const list = await getList(input.list_id);
   if (list === null) throw new DataError("list_not_found");
   if (list.type !== "companies") throw new DataError("invalid_list");
+
+  if (options.locationResolved !== true) {
+    input = {
+      ...input,
+      location: await completeLocation(input.location, {
+        context: input.name,
+        unresolved: "keep",
+      }),
+    };
+  }
 
   const admin = supabaseAdmin();
   // Best effort: a missing or unreachable website leaves the avatar on initials.
@@ -368,7 +380,7 @@ export async function createCompany(
       website: input.website,
       location: input.location,
       industry: input.industry,
-      size: input.size,
+      size: normalizeCompanySize(input.size),
       linkedin_url: input.linkedin_url,
       priority: input.priority ?? null,
       logo_url: logoUrl,
@@ -423,12 +435,21 @@ export async function updateCompany(
     linkedin_url?: string | null;
     logo_url?: string | null;
     priority?: LeadPriority | null;
+    bio?: string | null;
   } = {};
 
+  if (input.bio !== undefined) updates.bio = input.bio;
   if (input.name !== undefined) updates.name = input.name;
-  if (input.location !== undefined) updates.location = input.location;
+  if (input.location !== undefined) {
+    updates.location = await completeLocation(input.location, {
+      context: input.name ?? input.website,
+      unresolved: "keep",
+    });
+  }
   if (input.industry !== undefined) updates.industry = input.industry;
-  if (input.size !== undefined) updates.size = input.size;
+  if (input.size !== undefined) {
+    updates.size = normalizeCompanySize(input.size);
+  }
   if (input.priority !== undefined) updates.priority = input.priority;
   if (input.linkedin_url !== undefined) {
     updates.linkedin_url = input.linkedin_url;

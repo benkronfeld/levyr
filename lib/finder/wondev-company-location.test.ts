@@ -11,13 +11,15 @@ const locationOf = (location: string) =>
   )?.location;
 
 describe("a finder record's location", () => {
-  it("is the city and state, without street or postcode", () => {
+  it("has no street or postcode", () => {
     expect(locationOf("620 8th Avenue, 10018, New York, NY, US")).toBe(
-      "New York, NY",
+      "New York, NY, US",
     );
     expect(locationOf("1 Main St, Suite 4, Boston, Massachusetts 02110")).toBe(
       "Boston, Massachusetts",
     );
-    expect(locationOf("Austin, Texas, United States")).toBe("Austin, Texas");
+    expect(locationOf("Austin, Texas, United States")).toBe(
+      "Austin, Texas, United States",
+    );
   });
 });

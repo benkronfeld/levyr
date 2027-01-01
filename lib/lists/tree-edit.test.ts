@@ -6,6 +6,7 @@ import {
   withFolderOrder,
   withListMove,
   withListOrder,
+  withoutUnsaved,
 } from "./tree-edit";
 import type { AudienceList, Folder, ListTree } from "./types";
 
@@ -38,6 +39,23 @@ describe("containerListIds", () => {
     expect(containerListIds(tree, alpha.id)).toEqual(["l-a", "l-b"]);
     expect(containerListIds(tree, UNFILED_CONTAINER)).toEqual(["l-u"]);
     expect(containerListIds(tree, "missing")).toEqual([]);
+  });
+});
+
+describe("withoutUnsaved", () => {
+  it("hides a folder the tree holds before its save answers", () => {
+    const next = withoutUnsaved(tree, "folder", new Set([alpha.id]));
+    expect(next.folders.map((group) => group.folder.id)).toEqual([alpha.id]);
+    expect(next.unfiled).toEqual([listUnfiled]);
+  });
+
+  it("hides a list the tree holds before its save answers", () => {
+    const next = withoutUnsaved(tree, "list", new Set(["l-a", "l-b", "l-c"]));
+    expect(next.unfiled).toEqual([]);
+    expect(next.folders.map((group) => group.lists)).toEqual([
+      [listA, listB],
+      [listC],
+    ]);
   });
 });
 

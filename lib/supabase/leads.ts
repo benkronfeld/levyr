@@ -1,5 +1,6 @@
 import "server-only";
 
+import { completeLocation } from "@/lib/location/complete";
 import type { LeadCreateInput, LeadUpdateInput } from "@/lib/leads/schema";
 import {
   deriveSendingStatus,
@@ -9,10 +10,9 @@ import {
 } from "@/lib/leads/status";
 import type { LeadPage, LeadPriority, LeadRow } from "@/lib/leads/types";
 import {
-  buildOrIlikeFilter,
-  LEAD_SEARCH_COLUMNS,
   sanitizeSearchTerm,
 } from "@/lib/lists/search";
+import { searchLeads } from "@/lib/lists/table-search";
 import { pageRange, totalPages } from "@/lib/pagination";
 import {
   DataError,
@@ -53,6 +53,25 @@ interface EnrollmentDbRow {
   created_at: string;
 }
 
+
+/** PostgREST caps a response at 1,000 rows. */
+const SEARCH_READ_SIZE = 1_000;
+/** Only what a search reads, so a whole list stays quick to fetch. */
+const SEARCH_COLUMNS =
+  "id,full_name,email,phone,company,job_title,location,priority,created_at," +
+  "enrollments(id,status,created_at)";
+
+type SearchRow = Pick<
+  LeadBaseRow,
+  | "id"
+  | "full_name"
+  | "email"
+  | "phone"
+  | "company"
+  | "job_title"
+  | "location"
+  | "priority"
+> & { enrollments: EnrollmentRow[] | null };
 
 export interface ListLeadsParams {
   listId: string;
@@ -159,8 +178,9 @@ async function hydrateLeads(
  * One page of leads in a list in the effective order:
  * `position asc nulls last, created_at desc, id desc`. A list that has never
  * been manually reordered has all positions null, so it stays newest first.
- * Search is a sanitized ILIKE across the fixed lead columns; the deterministic
- * tiebreak keeps pages from overlapping.
+ * A search reads the whole list and matches it here (`lib/lists/table-search.ts`),
+ * since what a term means depends on every row. The deterministic tiebreak
+ * keeps pages from overlapping.
  */
 export async function listLeads({
   listId,
@@ -173,29 +193,55 @@ export async function listLeads({
 
   // Read from the membership side: `position` lives there, and ordering an
   // embedded table would only sort the embed, not the leads.
-  const base = supabaseAdmin()
-    .from("lead_list_members")
-    .select(`position,leads!inner(${LEAD_COLUMNS})`, { count: "exact" })
-    .eq("list_id", listId);
+  const members = (columns: string) =>
+    supabaseAdmin()
+      .from("lead_list_members")
+      .select(`position,leads!inner(${columns})`, { count: "exact" })
+      .eq("list_id", listId)
+      .order("position", { ascending: true, nullsFirst: false })
+      .order("leads(created_at)", { ascending: false })
+      .order("leads(id)", { ascending: false });
 
-  const filtered =
-    term === null
-      ? base
-      : base.or(buildOrIlikeFilter(LEAD_SEARCH_COLUMNS, term), {
-          referencedTable: "leads",
-        });
+  let leads: LeadRow[];
+  let total: number;
 
-  const { data, error, count } = await filtered
-    .order("position", { ascending: true, nullsFirst: false })
-    .order("leads(created_at)", { ascending: false })
-    .order("leads(id)", { ascending: false })
-    .range(from, to);
+  if (term === null) {
+    const { data, error, count } = await members(LEAD_COLUMNS).range(from, to);
+    if (error) throw repositoryError("listLeads", error.message);
 
-  if (error) throw repositoryError("listLeads", error.message);
+    const rows = (data ?? []) as unknown as { leads: LeadBaseRow }[];
+    leads = await hydrateLeads(rows.map((member) => member.leads));
+    total = count ?? 0;
+  } else {
+    const all: SearchRow[] = [];
+    for (let start = 0; ; start += SEARCH_READ_SIZE) {
+      const { data, error } = await members(SEARCH_COLUMNS).range(
+        start,
+        start + SEARCH_READ_SIZE - 1,
+      );
+      if (error) throw repositoryError("listLeads", error.message);
 
-  const members = (data ?? []) as unknown as { leads: LeadBaseRow }[];
-  const leads = await hydrateLeads(members.map((member) => member.leads));
-  const total = count ?? 0;
+      const rows = (data ?? []) as unknown as { leads: SearchRow }[];
+      all.push(...rows.map((member) => member.leads));
+      if (rows.length < SEARCH_READ_SIZE) break;
+    }
+
+    const found = searchLeads(
+      all.map((row) => ({
+        ...row,
+        sending_status: deriveSendingStatus(
+          pickLatestEnrollment(row.enrollments ?? []),
+        ),
+      })),
+      term,
+    );
+    const ids = found.slice(from, to + 1).map((row) => row.id);
+    const byId = new Map(
+      (await listLeadsByIds(ids)).map((lead) => [lead.id, lead]),
+    );
+    leads = ids.flatMap((id) => byId.get(id) ?? []);
+    total = found.length;
+  }
 
   return {
     leads,
@@ -237,30 +283,6 @@ export async function getLead(id: string): Promise<LeadRow | null> {
 
   const [lead] = await hydrateLeads([data as unknown as LeadBaseRow]);
   return lead ?? null;
-}
-
-/**
- * Caches a generated bio on the lead. Returns false when the lead no longer
- * exists, so the route can answer 404 instead of reporting a save.
- */
-export async function saveLeadBio(
-  id: string,
-  bio: string,
-  sources: readonly string[],
-): Promise<boolean> {
-  const { data, error } = await supabaseAdmin()
-    .from("leads")
-    .update({
-      bio,
-      bio_sources: [...sources],
-      bio_generated_at: new Date().toISOString(),
-    })
-    .eq("id", id)
-    .select("id")
-    .maybeSingle();
-
-  if (error) throw repositoryError("saveLeadBio", error.message);
-  return data !== null;
 }
 
 /**
@@ -387,10 +409,22 @@ async function adoptOrphanLead(
 export async function createLead(
   input: LeadCreateInput,
   /** The CSV import validates its one list up front and skips the per-row read. */
-  options: { skipListCheck?: boolean } = {},
+  options: { skipListCheck?: boolean; locationResolved?: boolean } = {},
 ): Promise<LeadRow> {
   if (options.skipListCheck !== true) {
     await assertLeadLists(input.list_ids);
+  }
+
+  // A lone city is completed, whoever wrote it. Adoption below gets it too.
+  // The CSV import completes cities itself, within its own time limit.
+  if (options.locationResolved !== true) {
+    input = {
+      ...input,
+      location: await completeLocation(input.location, {
+        context: input.company,
+        unresolved: "keep",
+      }),
+    };
   }
 
   const { data, error } = await supabaseAdmin()
@@ -485,9 +519,15 @@ export async function updateLead(
   if (input.linkedin_url !== undefined) patch.linkedin_url = input.linkedin_url;
   if (input.company !== undefined) patch.company = input.company;
   if (input.job_title !== undefined) patch.job_title = input.job_title;
-  if (input.location !== undefined) patch.location = input.location;
+  if (input.location !== undefined) {
+    patch.location = await completeLocation(input.location, {
+      context: input.company,
+      unresolved: "keep",
+    });
+  }
   if (input.phone !== undefined) patch.phone = input.phone;
   if (input.priority !== undefined) patch.priority = input.priority;
+  if (input.bio !== undefined) patch.bio = input.bio;
 
   if (Object.keys(patch).length > 0) {
     const { data, error } = await supabaseAdmin()

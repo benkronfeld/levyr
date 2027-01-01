@@ -9,7 +9,12 @@ export type UsageProvider =
   | "wondev"
   /** Past rows only; nothing calls it now. */
   | "generect"
-  | "hunter";
+  | "hunter"
+  /** A tool call from Ben's own plan over MCP; costs Levyr nothing. */
+  | "claude_mcp"
+  | "chatgpt_mcp"
+  /** Reserved for the in-app engine on a ChatGPT plan. */
+  | "chatgpt_plan";
 
 export type UsageFeature =
   | "add_lead"
@@ -21,6 +26,8 @@ export type UsageFeature =
   | "autofill"
   | "chatbox"
   | "profile_summary"
+  | "location"
+  | "mcp"
   | "unattributed";
 
 /** `not_found` is a successful request that returned no answer. */
@@ -32,6 +39,8 @@ export type SearchDepth = "basic" | "advanced";
 export interface UsageEntry {
   provider: UsageProvider;
   outcome: UsageOutcome;
+  /** The tool name, for MCP calls only. */
+  tool?: string;
   /** The model id, for DeepSeek only. */
   model?: string | null;
   /** All input tokens, including the cached ones. */
@@ -59,6 +68,7 @@ export interface UsageRecord {
   credits: number;
   searchDepth: SearchDepth | null;
   costUsd: number;
+  tool?: string;
 }
 
 export type UsageBucket = "day" | "week" | "month";

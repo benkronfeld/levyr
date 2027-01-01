@@ -11,10 +11,11 @@ vi.mock("@/lib/supabase/companies", () => ({
 vi.mock("@/lib/supabase/lists", () => ({ getList: vi.fn() }));
 vi.mock("@/lib/supabase/tags", () => ({ createOrGetTag: vi.fn() }));
 
+import { createOrGetTag } from "@/lib/supabase/tags";
 import { createLead } from "@/lib/supabase/leads";
 import { getList } from "@/lib/supabase/lists";
 
-import { importCsvRows } from "./csv-service";
+import { applyCompanyTags, importCsvRows } from "./csv-service";
 
 const LIST_ID = "00000000-0000-4000-8000-000000000001";
 
@@ -80,7 +81,7 @@ describe("importCsvRows", () => {
     expect(summary).toMatchObject({ imported: 1, failed: 0 });
     expect(createLead).toHaveBeenCalledWith(
       expect.objectContaining({ linkedin_url: null }),
-      { skipListCheck: true },
+      { skipListCheck: true, locationResolved: true },
     );
   });
 
@@ -102,6 +103,21 @@ describe("importCsvRows", () => {
     expect(createLead).toHaveBeenCalledTimes(2);
     expect(createLead).toHaveBeenCalledWith(expect.anything(), {
       skipListCheck: true,
+      locationResolved: true,
     });
+  });
+});
+
+describe("applyCompanyTags", () => {
+  it("splits the Add company form's tags on commas", async () => {
+    vi.mocked(createOrGetTag).mockClear();
+    vi.mocked(createOrGetTag).mockResolvedValue({
+      tag: { id: "t" },
+    } as Awaited<ReturnType<typeof createOrGetTag>>);
+    await applyCompanyTags("company", "SaaS, Fintech", ",");
+    expect(vi.mocked(createOrGetTag).mock.calls).toEqual([
+      ["SaaS"],
+      ["Fintech"],
+    ]);
   });
 });

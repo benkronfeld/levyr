@@ -37,11 +37,6 @@ export const profileUpdateSchema = z
       .trim()
       .max(120, "Name must be 120 characters or fewer.")
       .transform((value) => value || null),
-    photo: z
-      .string()
-      .max(MAX_PHOTO_CHARS, "That photo is too large.")
-      .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/, "Choose a photo.")
-      .nullable(),
     linkedin_url: optionalHttpUrlSchema,
     instagram_url: optionalHttpUrlSchema,
     github_url: optionalHttpUrlSchema,
