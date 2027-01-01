@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 
-import { ConnectionsSection } from "@/components/settings/connections-section";
 import { MailboxesWorkspace } from "@/components/settings/mailboxes-workspace";
 import { Button } from "@/components/ui/button";
 import { signOut } from "@/lib/auth/actions";
@@ -10,7 +9,6 @@ import { personInitials } from "@/lib/contacts/avatar";
 import { isDemo } from "@/lib/demo/mode";
 import { getProfile } from "@/lib/supabase/account";
 import { listMailboxes } from "@/lib/supabase/mailboxes";
-import { getSettings } from "@/lib/supabase/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -53,12 +51,11 @@ function AccountPhoto({ name, url }: { name: string; url: string | null }) {
  * timestamp is passed down so server and client agree on token ages.
  */
 async function loadSettingsPageData() {
-  const [mailboxes, profile, { timezone }] = await Promise.all([
+  const [mailboxes, profile] = await Promise.all([
     listMailboxes(),
     getProfile(),
-    getSettings(),
   ]);
-  return { mailboxes, profile, timezone, referenceNow: Date.now() };
+  return { mailboxes, profile, referenceNow: Date.now() };
 }
 
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
@@ -71,7 +68,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
   const connected = firstParam(params.connected) ?? null;
   const errorCode = firstParam(params.error) ?? null;
 
-  const { mailboxes, profile, timezone, referenceNow } =
+  const { mailboxes, profile, referenceNow } =
     await loadSettingsPageData();
 
   return (
@@ -102,7 +99,6 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         errorCode={errorCode}
         referenceNow={referenceNow}
       />
-      <ConnectionsSection timeZone={timezone} />
     </div>
   );
 }

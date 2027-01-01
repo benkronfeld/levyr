@@ -1,0 +1,63 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/supabase/companies", () => ({
+  addCompanyTag: vi.fn(),
+  getCompany: vi.fn(),
+}));
+vi.mock("@/lib/supabase/leads", () => ({
+  getLead: vi.fn(),
+  updateLead: vi.fn(),
+}));
+vi.mock("@/lib/supabase/lists", () => ({
+  addListMember: vi.fn(),
+  createList: vi.fn(),
+  listLists: vi.fn(),
+  removeListMember: vi.fn(),
+}));
+vi.mock("@/lib/supabase/sequences", () => ({
+  listSequencesWithMetrics: vi.fn(),
+  pauseSequence: vi.fn(),
+}));
+vi.mock("@/lib/supabase/tags", () => ({ createOrGetTag: vi.fn() }));
+vi.mock("@/lib/supabase/templates", () => ({ createTemplate: vi.fn() }));
+
+import { getLead } from "@/lib/supabase/leads";
+import { addListMember, createList, listLists } from "@/lib/supabase/lists";
+
+import type { ChatOp } from "./ops";
+import { applyChatOps, recordingStore } from "./proposals";
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(listLists).mockResolvedValue([]);
+  vi.mocked(getLead).mockResolvedValue({} as never);
+  vi.mocked(createList).mockResolvedValue({ id: "real" } as never);
+});
+
+describe("chat proposals", () => {
+  it("records changes without writing, then applies them on approval", async () => {
+    const ops: ChatOp[] = [];
+    const store = recordingStore(ops);
+    await store.createList({ name: "Mentors", type: "leads" });
+    const [list] = await store.listLists("leads");
+    await store.addListMember(list!.id, "lead");
+
+    expect(createList).not.toHaveBeenCalled();
+    expect(addListMember).not.toHaveBeenCalled();
+
+    expect(await applyChatOps(ops)).toBe(0);
+    // The placeholder id is swapped for the created list's.
+    expect(addListMember).toHaveBeenCalledWith("real", "lead");
+  });
+
+  it("counts a change that fails and carries on", async () => {
+    vi.mocked(createList).mockRejectedValue(new Error("no"));
+    const failed = await applyChatOps([
+      { op: "create_list", id: "a", name: "x", type: "leads" },
+      { op: "add_member", list_id: "b", lead_id: "lead" },
+    ]);
+    expect(failed).toBe(1);
+    expect(addListMember).toHaveBeenCalledWith("b", "lead");
+  });
+});

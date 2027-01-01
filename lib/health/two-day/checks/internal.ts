@@ -220,8 +220,6 @@ const FEATURE_ENV = [
   "PIXEL_BASE_URL",
   "WONDEV_API_KEY",
   "TAVILY_API_KEY",
-  "MCP_ISSUER_URL",
-  "MCP_TOKEN_SIGNING_KEY",
 ];
 
 const unset = (name: string) => (process.env[name] ?? "").trim() === "";

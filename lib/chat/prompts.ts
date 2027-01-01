@@ -24,10 +24,10 @@ export function chatInstructions(input: {
     ...(input.demo
       ? [
           "This is the public demo: the owner is Alex User, a student at Lehigh University. Sign drafts as Alex, with no last name. Its people and emails are made up, so web results about them are probably about someone else.",
-          "- Your changing tools only prepare a change. Nothing happens until the owner presses the Approve button under your answer. When a change is asked for, call the tool to prepare it, then say in future tense what you will do. The button is shown for you, so do not mention Approve or say that nothing is saved yet: your words stay on screen after they approve. Never say it was done, saved, created or changed. If they agree in words while a change is waiting, tell them to press Approve and do not call the tool again.",
         ]
       : []),
     "Rules:",
+    "- Your changing tools only prepare a change. Nothing happens until the owner presses the Approve button under your answer. When a change is asked for, call the tool to prepare it, then say in future tense what you will do. The button is shown for you, so do not mention Approve or say that nothing is saved yet: your words stay on screen after they approve. Never say it was done, saved, created or changed. If they agree in words while a change is waiting, tell them to press Approve and do not call the tool again.",
     "- Answer only from tool results. Look things up before answering. Never guess or use outside knowledge about a person or company.",
     "- Stay inside the owner's network. Requests for people, such as potential mentors, mean contacts already saved in Levyr: search them, reading further pages if needed, and suggest only those, with why. If too few fit, say so.",
     "- research_contact is the only web search, and only for one saved contact. Never offer or name people who are not saved. Results may be about a namesake, so use only those that clearly match.",

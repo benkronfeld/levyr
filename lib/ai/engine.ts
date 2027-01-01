@@ -2,8 +2,7 @@ import "server-only";
 
 /**
  * The server-side engine behind every in-app AI call, so a provider is one swap
- * here (M18). DeepSeek is the interim adapter; Claude and ChatGPT connect
- * through MCP instead.
+ * here. The Dashboard chat, the demo and background work all use DeepSeek.
  */
 export {
   AiProviderError,

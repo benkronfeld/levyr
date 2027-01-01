@@ -45,7 +45,7 @@ Create both yourself, store them in your password manager, and add them as envir
 3. After the first deploy, set the URL-dependent variables: `PIXEL_BASE_URL` (the production URL, starting on `vercel.app`) and `GOOGLE_REDIRECT_URI` (production callback). Add that callback to the Google OAuth client (section D, step 4), then redeploy. - DONE
 4. Add the caveman logo to the app's `public` folder when you have it. - DONE
 
-**Later (M18, MCP connectors):** also set `MCP_ISSUER_URL` (the production origin) and `MCP_TOKEN_SIGNING_KEY` (`openssl rand -base64 32`). See `docs/reference/mcp.md`.
+**M18 (MCP connectors) was removed on 2027-01-01:** `MCP_ISSUER_URL` and `MCP_TOKEN_SIGNING_KEY` are not needed.
 
 ## F. Scheduler jobs (after the first deploy)
 1. In the Supabase SQL editor, create the two cron jobs from spec section 2.7 (tick every minute, poll every 5 minutes). - DONE. `gatherer-poll` records replies/bounces automatically; `gatherer-tick` reaches `/api/cron/tick`, which now exists (M4) and returns 200/401. Verify after deploy that both point at the production URL and that `cron.job_run_details` shows 200s.

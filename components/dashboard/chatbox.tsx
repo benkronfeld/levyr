@@ -16,15 +16,10 @@ import { SendRocket } from "@/components/common/send-rocket";
 import { SidebarSlot } from "@/components/app-shell/sidebar-slot";
 import { ChatList } from "@/components/dashboard/chat-list";
 import { rememberIntro } from "@/components/dashboard/intro";
-import { useConnections } from "@/components/common/use-connections";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { friendlyApiErrorPayload } from "@/lib/api/error-copy";
-import {
-  AI_CONNECTION_FAILED,
-  autoReply,
-  isAiDown,
-} from "@/lib/chat/auto-reply";
+import { AI_CONNECTION_FAILED, isAiDown } from "@/lib/chat/errors";
 import type { ChatSummary, StoredTurn } from "@/lib/chat/history";
 import {
   CHAT_MAX_ANSWER_CHARS,
@@ -34,15 +29,6 @@ import {
   type ChatResponse,
   type ChatTurn,
 } from "@/lib/chat/schema";
-import {
-  choiceState,
-  CLIENT_NAMES,
-  handOffNote,
-  handOffUrl,
-  readClaudeModel,
-  type ModelChoice,
-} from "@/lib/chat/models";
-import type { McpProvider } from "@/lib/mcp/types";
 import { nextSuggestions } from "@/lib/chat/suggestions";
 import { cn } from "@/lib/utils";
 
@@ -82,21 +68,16 @@ const PLACEHOLDERS = [
 /**
  * Questions about Levyr's data. With `history`, each answered exchange is saved
  * and listed in the sidebar (the demo saves them in the visitor's tab).
- * A connected Claude opens with the request; otherwise the chat replies by
- * itself. Claude is connected in Settings, not here. With `sample` (the demo)
- * the answers come in the chat.
  */
 export function Chatbox({
   greeting,
   history = false,
   examples = EXAMPLES,
-  sample = false,
 }: {
   /** The page's heading, above the box until a conversation starts. */
   greeting: string;
   history?: boolean;
   examples?: readonly string[];
-  sample?: boolean;
 }) {
   const [chats, setChats] = useState<ChatSummary[] | null>(null);
   const [chatId, setChatId] = useState<string | null>(null);
@@ -112,13 +93,6 @@ export function Chatbox({
   const [draft, setDraft] = useState("");
   // Presses of the send button, each one a launch of its rocket.
   const [flight, setFlight] = useState(0);
-  const model: ModelChoice = sample ? "demo" : "claude";
-  const { data } = useConnections(!sample);
-  const modelState = choiceState(model, data, sample);
-  const [handedOff, setHandedOff] = useState<{
-    note: string;
-    url: string;
-  } | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const [deciding, setDeciding] = useState(false);
   // The proposal whose button press did not go through.
@@ -127,11 +101,6 @@ export function Chatbox({
     question: string;
     message: string;
   } | null>(null);
-  // A message the chosen model could not take. It is not one of the turns, so
-  // it is never sent or saved.
-  const [refused, setRefused] = useState<string | null>(null);
-  // Follows the connection, so it goes away once the model connects.
-  const refusal = refused === null ? null : autoReply(model, modelState);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const busyRef = useRef(false);
   const logRef = useRef<HTMLDivElement>(null);
@@ -151,7 +120,7 @@ export function Chatbox({
     if (log && followRef.current) log.scrollTop = log.scrollHeight;
   }, []);
 
-  useEffect(scrollToEnd, [turns, asking, failure, refused, scrollToEnd]);
+  useEffect(scrollToEnd, [turns, asking, failure, scrollToEnd]);
 
   useEffect(rememberIntro, []);
 
@@ -186,8 +155,6 @@ export function Chatbox({
     setChatId(id);
     setTurns(next);
     setFailure(null);
-    setRefused(null);
-    setHandedOff(null);
     setRevealIndex(null);
     setHistoryError(null);
     setConversation((value) => value + 1);
@@ -271,7 +238,6 @@ export function Chatbox({
     followRef.current = true;
     setAsking(question);
     setFailure(null);
-    setRefused(null);
 
     const userTurn: ChatTurn = { role: "user", content: question };
     // Whole earlier exchanges plus the new question, within the request cap.
@@ -367,63 +333,10 @@ export function Chatbox({
     }
   }
 
-  /**
-   * Opens the chosen client with the request. Runs straight from the click or
-   * key press, with nothing awaited first, so the new tab is not blocked.
-   */
-  function handOff(
-    provider: McpProvider,
-    request: string,
-    fromDraft: boolean,
-  ) {
-    const { url, prefilled } = handOffUrl(provider, request, readClaudeModel());
-    // Copy first: the new tab takes the focus that writing needs.
-    let copying: Promise<void>;
-    try {
-      copying = navigator.clipboard.writeText(request);
-    } catch (error) {
-      copying = Promise.reject(error);
-    }
-    window.open(url, "_blank", "noopener,noreferrer");
-
-    const finish = (copied: boolean) => {
-      setHandedOff({
-        note: handOffNote(provider, { prefilled, copied }),
-        url,
-      });
-      // The box empties only when the request is somewhere else too.
-      if (fromDraft && (prefilled || copied)) {
-        setDraft((current) => (current.trim() === request ? "" : current));
-      } else if (!fromDraft && !prefilled && !copied) {
-        setDraft((current) => current || request);
-      }
-    };
-    void copying.then(
-      () => finish(true),
-      () => finish(false),
-    );
-  }
-
-  /** Sends a request to the chosen model. */
   function send(request: string, fromDraft: boolean) {
     if (busyRef.current) return;
-    if (model === "demo") {
-      if (fromDraft) setDraft("");
-      void ask(request);
-      return;
-    }
-    if (modelState === "connected") {
-      setRefused(null);
-      handOff(model, request, fromDraft);
-      return;
-    }
-    // Kept in the box to send again, never over a draft.
-    if (!fromDraft) setDraft((current) => current || request);
-    // While checking there is nothing to say yet.
-    if (modelState === "checking") return;
-    followRef.current = true;
-    setFailure(null);
-    setRefused(request);
+    if (fromDraft) setDraft("");
+    void ask(request);
   }
 
   function submit() {
@@ -445,8 +358,7 @@ export function Chatbox({
     submit();
   }
 
-  const pendingQuestion =
-    asking ?? failure?.question ?? (refusal === null ? null : refused);
+  const pendingQuestion = asking ?? failure?.question ?? null;
   const hasLog = turns.length > 0 || pendingQuestion !== null;
   const chatName = chats?.find((chat) => chat.id === chatId)?.title;
 
@@ -543,9 +455,6 @@ export function Chatbox({
             <Message role="user" content={pendingQuestion} />
           ) : null}
           {asking !== null ? <Thinking /> : null}
-          {refusal !== null && pendingQuestion === refused ? (
-            <Message role="assistant" content={refusal} />
-          ) : null}
         </div>
       </div>
 
@@ -591,10 +500,7 @@ export function Chatbox({
             <Textarea
               ref={textareaRef}
               value={draft}
-              onChange={(event) => {
-                setDraft(event.target.value);
-                setHandedOff(null);
-              }}
+              onChange={(event) => setDraft(event.target.value)}
               onKeyDown={handleKeyDown}
               maxLength={CHAT_MAX_QUESTION_CHARS}
               aria-label="Your question"
@@ -611,40 +517,16 @@ export function Chatbox({
             <Button
               type="submit"
               size="icon"
-              aria-label={
-                modelState === "connected" && model !== "demo"
-                  ? `Open in ${CLIENT_NAMES[model]}`
-                  : "Ask"
-              }
+              aria-label="Ask"
               className={cn(
                 "ml-auto rounded-full transition-transform hover:scale-105 active:scale-95",
               )}
-              disabled={
-                asking !== null ||
-                loadingChat ||
-                modelState === "checking" ||
-                draft.trim() === ""
-              }
+              disabled={asking !== null || loadingChat || draft.trim() === ""}
             >
               <SendRocket flight={flight} />
             </Button>
           </div>
         </form>
-        <div aria-live="polite" className="px-3 text-sm text-muted-foreground">
-          {modelState === "connected" && handedOff !== null ? (
-            <p className="mt-2">
-              {handedOff.note}{" "}
-              <a
-                href={handedOff.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-foreground underline underline-offset-2"
-              >
-                Open again
-              </a>
-            </p>
-          ) : null}
-        </div>
       </div>
 
       {hasLog ? null : (

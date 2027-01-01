@@ -241,16 +241,14 @@ describe("internalChecks", () => {
       "PIXEL_BASE_URL",
       "WONDEV_API_KEY",
       "TAVILY_API_KEY",
-      "MCP_ISSUER_URL",
-      "MCP_TOKEN_SIGNING_KEY",
     ];
     for (const name of names) vi.stubEnv(name, "secret-value");
     expect((await run("env_vars")).status).toBe("pass");
 
-    vi.stubEnv("MCP_ISSUER_URL", "");
+    vi.stubEnv("TAVILY_API_KEY", "");
     expect(await run("env_vars")).toEqual({
       status: "warn",
-      detail: "Missing: MCP_ISSUER_URL.",
+      detail: "Missing: TAVILY_API_KEY.",
     });
 
     vi.stubEnv("CRON_SECRET", " ");

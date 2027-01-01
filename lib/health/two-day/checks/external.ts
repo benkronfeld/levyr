@@ -9,12 +9,11 @@ import { isExpiredHistoryError } from "@/lib/gmail/history";
 import type { MailboxPublic } from "@/lib/gmail/types";
 import { forceMailboxRefresh, getMailboxAccess } from "@/lib/spike/access";
 import { listMailboxes } from "@/lib/supabase/mailboxes";
-import { listGrants } from "@/lib/supabase/mcp";
 
 import type { Check, CheckContext, CheckOutcome, CheckStatus } from "../types";
 
 /**
- * Mailbox, history-cursor, MCP and public-endpoint checks. Nothing here sends
+ * Mailbox, history-cursor and public-endpoint checks. Nothing here sends
  * email or moves a cursor. A dead refresh token pauses its mailbox, as it would
  * on any other refresh.
  */
@@ -229,64 +228,6 @@ async function checkPixel({ appOrigin }: CheckContext): Promise<CheckOutcome> {
   return outcome([finding], "The pixel returned a GIF.");
 }
 
-const METADATA = [
-  "/.well-known/oauth-authorization-server",
-  "/.well-known/oauth-protected-resource",
-  "/.well-known/oauth-protected-resource/api/mcp",
-] as const;
-
-async function metadataFinding(origin: string, path: string): Promise<Finding> {
-  const response = await request(`${origin}${path}`);
-  if (response?.status === 503) return warn(`${path} not configured`);
-  if (response?.status !== 200) return fail(answered(path, response));
-  try {
-    const body: unknown = await response.json();
-    if (body !== null && typeof body === "object") return PASS;
-  } catch {
-    // Reported below.
-  }
-  return fail(`${path} is not JSON`);
-}
-
-async function checkMcp({ appOrigin }: CheckContext): Promise<CheckOutcome> {
-  const refusal = async (): Promise<Finding> => {
-    const response = await request(`${appOrigin}/api/mcp`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-      },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
-    });
-    if (response?.status === 401) return PASS;
-    if (response?.status === 503) return warn("/api/mcp not configured");
-    return fail(answered("/api/mcp", response));
-  };
-
-  const findings = await Promise.all([
-    ...METADATA.map((path) => metadataFinding(appOrigin, path)),
-    refusal(),
-  ]);
-  return outcome(findings, "Metadata served and the endpoint refused.");
-}
-
-async function checkGrants({ now }: CheckContext): Promise<CheckOutcome> {
-  const open = (await listGrants()).filter((grant) => grant.revokedAt === null);
-  const isExpired = (grant: (typeof open)[number]) =>
-    Date.parse(grant.refreshExpiresAt) < now.getTime();
-  // An old grant left behind by a reconnect is not a problem while its
-  // replacement works.
-  const live = new Set(
-    open.filter((grant) => !isExpired(grant)).map((grant) => grant.provider),
-  );
-  const expired = open.filter(
-    (grant) => isExpired(grant) && !live.has(grant.provider),
-  ).length;
-  return expired === 0
-    ? { status: "pass", detail: "No expired grants." }
-    : { status: "warn", detail: `${expired} expired grant(s) not revoked.` };
-}
-
 async function checkPages({ appOrigin }: CheckContext): Promise<CheckOutcome> {
   const ok = ["/", "/login", "/favicon.ico"].map(async (path) => {
     const response = await request(`${appOrigin}${path}`);
@@ -314,7 +255,5 @@ export const externalChecks: Check[] = [
   check("history_cursor", "Reply polling backlog", checkHistory),
   check("endpoint_auth", "Protected endpoints", checkAuth),
   check("tracking_pixel", "Open tracking pixel", checkPixel),
-  check("mcp_endpoint", "MCP endpoint", checkMcp),
-  check("mcp_grants", "MCP grants", checkGrants),
   check("public_pages", "Public pages", checkPages),
 ];

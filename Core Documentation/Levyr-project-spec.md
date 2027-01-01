@@ -888,7 +888,8 @@ All `/api/*` routes require a valid Supabase session unless marked otherwise. Al
 - `POST /api/cron/poll` same auth; reply/bounce polling
 - `POST /api/cron/healthcheck` (M21) same auth; runs the two-day checks, guarded to 47 hours since the last completed run
 - `POST /api/mcp` and `GET /api/mcp` (M18) MCP over HTTP; its own OAuth bearer check, never the Supabase session. With it: `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, and `/api/oauth/{register,authorize,token,revoke}`. The authorize step requires Ben's owner session. All must be allowed in `proxy.ts`.
-- As built (M18): the consent page is `/oauth/consent` and posts to the owner-gated `/api/oauth/consent`; the model hand-off is built in the browser, so `POST /api/chat` takes no `model`; `DELETE /api/connections/:provider`. Details: [`docs/reference/mcp.md`](docs/reference/mcp.md).
+- Removed 2027-01-01: M18's MCP connectors. The Dashboard chat runs on DeepSeek inside Levyr, and this replaces every connector statement in this spec.
+- As it was built (M18, removed): the consent page is `/oauth/consent` and posts to the owner-gated `/api/oauth/consent`; the model hand-off is built in the browser, so `POST /api/chat` takes no `model`; `DELETE /api/connections/:provider`. Details: [`docs/reference/mcp.md`](docs/reference/mcp.md).
 - `GET /api/t/o/:token.png` open pixel (public by design, token-keyed, returns GIF always, never leaks data)
 - `GET /u/:token` optional opt-out page; adds to suppression
 

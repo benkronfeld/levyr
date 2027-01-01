@@ -104,20 +104,12 @@ describe("buildUsageReport", () => {
     expect(withHunter.providers.map((p) => p.provider)).toContain("hunter");
   });
 
-  it("shows MCP calls at no cost, only with rows", () => {
-    const withMcp = buildUsageReport({
+  it("gives a retired provider's stored rows no line", () => {
+    const report = buildUsageReport({
       today: "2026-12-25",
       monthRows: [row({ provider: "claude_mcp", feature: "mcp", calls: 4 })],
     });
-    expect(withMcp.providers.at(-1)).toMatchObject({
-      label: "Claude (MCP)",
-      calls: 4,
-      costUsd: 0,
-    });
-    expect(withMcp.providers.map((p) => p.provider)).not.toContain(
-      "chatgpt_mcp",
-    );
-    expect(withMcp.hasUsage).toBe(true);
+    expect(report.providers.map((p) => p.provider)).not.toContain("claude_mcp");
   });
 
   it("reports no usage when there are no rows", () => {

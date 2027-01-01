@@ -10,14 +10,12 @@ vi.mock("@/lib/spike/access", () => ({
   getMailboxAccess: vi.fn(),
 }));
 vi.mock("@/lib/supabase/mailboxes", () => ({ listMailboxes: vi.fn() }));
-vi.mock("@/lib/supabase/mcp", () => ({ listGrants: vi.fn() }));
 
 import { TokenCipherError } from "@/lib/crypto/token-cipher";
 import { getProfile, listHistory } from "@/lib/gmail/client";
 import { GmailApiError } from "@/lib/gmail/errors";
 import { forceMailboxRefresh, getMailboxAccess } from "@/lib/spike/access";
 import { listMailboxes } from "@/lib/supabase/mailboxes";
-import { listGrants } from "@/lib/supabase/mcp";
 
 import type { CheckContext, CheckOutcome } from "../types";
 import { externalChecks } from "./external";
@@ -80,7 +78,6 @@ beforeEach(() => {
   vi.mocked(getMailboxAccess).mockResolvedValue({ accessToken: "a" } as never);
   vi.mocked(getProfile).mockResolvedValue({} as never);
   vi.mocked(listHistory).mockResolvedValue(page(0));
-  vi.mocked(listGrants).mockResolvedValue([]);
   mailboxes({ id: "m1" });
 });
 
@@ -101,8 +98,7 @@ it("has unique, well-formed keys, all for the app", () => {
 
 it("never shows a caught error's message", async () => {
   vi.mocked(listMailboxes).mockRejectedValue(new Error(SECRET));
-  vi.mocked(listGrants).mockRejectedValue(new Error(SECRET));
-  for (const key of ["mailboxes", "history_cursor", "mcp_grants"]) {
+  for (const key of ["mailboxes", "history_cursor"]) {
     expect(await run(key)).toEqual({ status: "fail", detail: "The check could not run." });
   }
 });
@@ -224,50 +220,6 @@ describe("tracking pixel", () => {
   it("fails on anything else", async () => {
     server(() => new Response("<html>"));
     expect((await run("tracking_pixel")).status).toBe("fail");
-  });
-});
-
-describe("MCP endpoint", () => {
-  it("passes when metadata is served and the call is refused", async () => {
-    server();
-    expect((await run("mcp_endpoint")).status).toBe("pass");
-  });
-
-  it("warns when not configured", async () => {
-    server(() => Response.json({}, { status: 503 }));
-    expect((await run("mcp_endpoint")).status).toBe("warn");
-  });
-
-  it("fails when the endpoint answers without a token", async () => {
-    server((path) => (path === "/api/mcp" ? Response.json({}) : undefined));
-    expect((await run("mcp_endpoint")).detail).toBe("/api/mcp returned 200");
-  });
-
-  it("fails metadata that is not JSON", async () => {
-    server((path) =>
-      path === "/.well-known/oauth-authorization-server" ? new Response("<html>") : undefined,
-    );
-    expect((await run("mcp_endpoint")).status).toBe("fail");
-  });
-});
-
-describe("MCP grants", () => {
-  it("counts only unrevoked grants past their refresh expiry", async () => {
-    vi.mocked(listGrants).mockResolvedValue([
-      { provider: "claude", revokedAt: null, refreshExpiresAt: "2026-12-01T00:00:00Z" },
-      // An old grant behind a working one is not a problem.
-      { provider: "chatgpt", revokedAt: null, refreshExpiresAt: "2026-12-01T00:00:00Z" },
-      { provider: "chatgpt", revokedAt: null, refreshExpiresAt: "2027-02-01T00:00:00Z" },
-      { revokedAt: "2026-12-02T00:00:00Z", refreshExpiresAt: "2026-12-01T00:00:00Z" },
-    ] as never);
-    expect(await run("mcp_grants")).toEqual({
-      status: "warn",
-      detail: "1 expired grant(s) not revoked.",
-    });
-  });
-
-  it("passes with none expired", async () => {
-    expect((await run("mcp_grants")).status).toBe("pass");
   });
 });
 
