@@ -10,7 +10,8 @@
 
 - **Changed:** the Dashboard chat answers in the page with DeepSeek and no longer opens Claude. Changes still wait for Approve.
 - **Removed:** the MCP server, OAuth, connectors, Settings connection section, agent activity list and their health checks. The `mcp_*` tables stay, unused. `MCP_ISSUER_URL` and `MCP_TOKEN_SIGNING_KEY` are no longer read.
-- **Why:** Ben wants chats to stay inside Levyr. Not deployed; the demo needs a redeploy.
+- **Fixed:** approving a move whose add fails now leaves the contact in its old list, in the app and the demo.
+- **Why:** Ben wants chats to stay inside Levyr. `in-app-deepseek-chat-2027-01-01-042446` is merged into `main`; not verified on the deployed app, and the demo needs a redeploy.
 
 ## 2027-01-01: overhaul and UI polish merged
 
