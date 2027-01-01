@@ -74,9 +74,12 @@ export function recordingStore(ops: ChatOp[]): ChatActionStore {
 export async function applyChatOps(ops: readonly ChatOp[]): Promise<number> {
   const listIds = new Map<string, string>();
   const real = (id: string) => listIds.get(id) ?? id;
+  /** A move whose add failed keeps the contact where it was. */
+  const notAdded = new Set<string>();
   let failed = 0;
 
   for (const op of ops) {
+    if (op.op === "remove_member" && notAdded.has(op.lead_id)) continue;
     try {
       if (op.op === "create_list") {
         const list = await createList({ name: op.name, type: op.type });
@@ -101,6 +104,7 @@ export async function applyChatOps(ops: readonly ChatOp[]): Promise<number> {
         `chat change ${op.op} failed:`,
         error instanceof Error ? error.name : "unknown error",
       );
+      if (op.op === "add_member") notAdded.add(op.lead_id);
       failed += 1;
     }
   }

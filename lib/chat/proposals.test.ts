@@ -23,7 +23,12 @@ vi.mock("@/lib/supabase/tags", () => ({ createOrGetTag: vi.fn() }));
 vi.mock("@/lib/supabase/templates", () => ({ createTemplate: vi.fn() }));
 
 import { getLead } from "@/lib/supabase/leads";
-import { addListMember, createList, listLists } from "@/lib/supabase/lists";
+import {
+  addListMember,
+  createList,
+  listLists,
+  removeListMember,
+} from "@/lib/supabase/lists";
 
 import type { ChatOp } from "./ops";
 import { applyChatOps, recordingStore } from "./proposals";
@@ -49,6 +54,16 @@ describe("chat proposals", () => {
     expect(await applyChatOps(ops)).toBe(0);
     // The placeholder id is swapped for the created list's.
     expect(addListMember).toHaveBeenCalledWith("real", "lead");
+  });
+
+  it("keeps a contact in its list when moving them fails", async () => {
+    vi.mocked(addListMember).mockRejectedValue(new Error("list_not_found"));
+    const failed = await applyChatOps([
+      { op: "add_member", list_id: "gone", lead_id: "lead" },
+      { op: "remove_member", list_id: "old", lead_id: "lead" },
+    ]);
+    expect(failed).toBe(1);
+    expect(removeListMember).not.toHaveBeenCalled();
   });
 
   it("counts a change that fails and carries on", async () => {
