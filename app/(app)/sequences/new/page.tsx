@@ -33,7 +33,7 @@ export default async function NewSequencePage() {
           mailboxes.find(
             (mailbox) =>
               mailbox.status === "active" &&
-              mailbox.address.toLowerCase().startsWith("bek"),
+              mailbox.address.toLowerCase().startsWith("ben.e.kronfeld"),
           )?.id ?? null
         }
       />

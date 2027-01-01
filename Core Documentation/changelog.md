@@ -6,6 +6,10 @@
 >
 > **Maintenance:** Append a new dated entry (newest first) for every notable change. Update existing entries only to correct facts. Routine refactors that change no behavior can be omitted.
 
+## 2027-01-01: default mailbox and two review fixes
+
+- A new signal preselects the active mailbox whose address starts with `ben.e.kronfeld` (was `bek`). The server rejects a follow-up that waits 0 days. The demo CSV import counts its city lookups per distinct city again. Needs a deploy and a demo redeploy.
+
 ## 2027-01-01: branch review fixes
 
 - Sending: the upload pop-up blocks the page until the file is in, so an email cannot leave without it. Reply all no longer drops the sender because of a `Reply-To`. Launch waits for preview edits to save.

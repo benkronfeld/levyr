@@ -1674,7 +1674,7 @@ async function importCsv(request: DemoRequest): Promise<Response> {
     });
   }
 
-  // Lone cities are completed first, one request per city and company.
+  // Lone cities are completed first, one request per distinct city.
   const cities = new Map<string, string>();
   const locationColumn = columns.location;
   const contextColumn = kind === "leads" ? columns.company : columns.name;
@@ -1682,23 +1682,21 @@ async function importCsv(request: DemoRequest): Promise<Response> {
     contextColumn === null || contextColumn === undefined
       ? null
       : (row[contextColumn] ?? "").trim() || null;
-  const cityKey = (city: string, context: string | null): string =>
-    JSON.stringify([city, context]);
   if (locationColumn !== null && locationColumn !== undefined) {
     for (const row of parsed.rows) {
       const typed = (row[locationColumn] ?? "").trim();
       if (cityOnly(typed) === null) continue;
-      const context = contextOf(row);
-      const key = cityKey(typed, context);
+      const key = typed.toLowerCase();
       if (cities.has(key)) continue;
       if (cities.size >= MAX_IMPORT_CITIES) break;
-      cities.set(key, (await completeCity(request, typed, context)) ?? typed);
+      cities.set(
+        key,
+        (await completeCity(request, typed, contextOf(row))) ?? typed,
+      );
     }
   }
-  const located = (value: string | null, row: string[]): string | null =>
-    value === null
-      ? null
-      : (cities.get(cityKey(value, contextOf(row))) ?? value);
+  const located = (value: string | null): string | null =>
+    value === null ? null : (cities.get(value.toLowerCase()) ?? value);
 
   return updateDemoState((draft) => {
     let imported = 0;
@@ -1726,7 +1724,7 @@ async function importCsv(request: DemoRequest): Promise<Response> {
           linkedin_url: cell("linkedin_url"),
           company: cell("company"),
           job_title: cell("job_title"),
-          location: located(cell("location"), row),
+          location: located(cell("location")),
           phone: cell("phone"),
           list_ids: [listId],
         });
@@ -1751,7 +1749,7 @@ async function importCsv(request: DemoRequest): Promise<Response> {
         const company = companyCreateSchema.safeParse({
           name: cell("name") ?? "",
           website: cell("website"),
-          location: located(cell("location"), row),
+          location: located(cell("location")),
           industry: cell("industry"),
           size: normalizeCompanySize(cell("size")),
           linkedin_url: cell("linkedin_url"),

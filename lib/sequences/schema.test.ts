@@ -6,6 +6,7 @@ import {
   sequenceLaunchSchema,
   sequencePreviewSchema,
   sequenceSettingsSchema,
+  sequenceStepInputSchema,
   sequenceStepsSchema,
   sequenceUpdateSchema,
 } from "./schema";
@@ -366,5 +367,20 @@ describe("audience, preview, and launch schemas", () => {
         lead_ids: Array.from({ length: 10_001 }, () => LEAD_ID),
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("follow-up wait", () => {
+  it("rejects a follow-up that waits 0 days", () => {
+    const step = {
+      position: 1,
+      template_id: "11111111-1111-4111-8111-111111111111",
+      days_after_previous: 0,
+    };
+    expect(sequenceStepInputSchema.safeParse(step).success).toBe(false);
+    expect(
+      sequenceStepInputSchema.safeParse({ ...step, days_after_previous: 1 })
+        .success,
+    ).toBe(true);
   });
 });

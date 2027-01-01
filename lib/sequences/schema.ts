@@ -168,7 +168,11 @@ export const sequenceStepInputSchema = z
     // thread; the opener must always supply one.
     const subjectIsValid = step.position === 0 ? subject !== "" : true;
     return subjectIsValid && body !== "" && hasTemplateBodyContent(body);
-  }, "Choose a template or write a custom body; the opener also needs a custom subject.");
+  }, "Choose a template or write a custom body; the opener also needs a custom subject.")
+  .refine((step) => step.position === 0 || step.days_after_previous >= 1, {
+    message: "A follow-up must wait at least 1 day.",
+    path: ["days_after_previous"],
+  });
 
 /**
  * Replace-all steps payload. Positions are exactly 0..n-1 in array order and
