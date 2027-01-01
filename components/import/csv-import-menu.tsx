@@ -13,16 +13,13 @@ import {
 import { UploadIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
-import { queueBios } from "@/lib/bio/client-queue";
 import {
   CsvParseError,
   MAX_IMPORT_BYTES,
@@ -34,9 +31,9 @@ import {
   type CsvKind,
 } from "@/lib/import/csv";
 
-export interface CsvImportDialogProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+export interface CsvImportMenuProps {
+  /** Locks the button, for example while a contact is being added. */
+  disabled?: boolean;
   kind: CsvKind;
   /** Current list, used as the import target. */
   listId: string | null;
@@ -91,14 +88,20 @@ function columnLabel(label: string): string {
   return label.replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
 }
 
-/** Upload a CSV, map its columns, and import every row in one click. */
-export function CsvImportDialog({
-  open,
-  onOpenChange,
+/**
+ * The Add panel's Import CSV button and the small menu above it: upload a CSV,
+ * map its columns, and import every row in one click.
+ */
+export function CsvImportMenu({
+  disabled = false,
   kind,
   listId,
   onImported,
-}: CsvImportDialogProps) {
+}: CsvImportMenuProps) {
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  // How far above the button the menu's bottom sits: on the footer's top line.
+  const [offset, setOffset] = useState(0);
   const fileInputId = useId();
   const selectIdBase = useId();
 
@@ -144,8 +147,20 @@ export function CsvImportDialog({
   }
 
   function handleOpenChange(next: boolean) {
+    // A click elsewhere must not abandon an import that is being sent.
+    if (!next && pending && !finishing) return;
     if (!next) reset();
-    onOpenChange(next);
+    const trigger = triggerRef.current;
+    const footer = trigger?.closest("[data-panel-footer]");
+    if (next && trigger && footer) {
+      // Less the line itself, so the menu's border lies on it.
+      setOffset(
+        trigger.getBoundingClientRect().top -
+          footer.getBoundingClientRect().top -
+          1,
+      );
+    }
+    setOpen(next);
   }
 
   useEffect(() => {
@@ -197,7 +212,7 @@ export function CsvImportDialog({
       return;
     }
 
-    // The dialog closed or another file was chosen while this read was in
+    // The menu closed or another file was chosen while this read was in
     // flight; its result belongs to neither.
     if (generation !== parseGenerationRef.current) return;
 
@@ -268,8 +283,6 @@ export function CsvImportDialog({
         if (!controller.signal.aborted) setServerError(GENERIC_ERROR);
         return;
       }
-      // Queued even if the dialog was closed: the records exist.
-      queueBios(kind, payload.created_ids ?? []);
       if (controller.signal.aborted) return;
 
       onImported(payload);
@@ -279,7 +292,8 @@ export function CsvImportDialog({
         setFinishing(true);
         autoCloseRef.current = setTimeout(() => {
           autoCloseRef.current = null;
-          handleOpenChange(false);
+          reset();
+          setOpen(false);
         }, AUTO_CLOSE_MS);
       } else {
         setSummary(payload);
@@ -305,19 +319,30 @@ export function CsvImportDialog({
   const previewRows = rows.slice(0, PREVIEW_ROWS);
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
-        className="max-h-[85vh] overflow-y-auto sm:max-w-2xl"
-        aria-describedby={undefined}
+    // Modal, so its own scrolling works over the panel's scroll lock.
+    <Popover open={open} onOpenChange={handleOpenChange} modal>
+      <PopoverTrigger asChild>
+        <Button
+          ref={triggerRef}
+          type="button"
+          variant="outline"
+          disabled={disabled}
+        >
+          <UploadIcon aria-hidden="true" />
+          Import CSV
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        side="top"
+        align="start"
+        sideOffset={offset}
+        aria-label={
+          kind === "leads"
+            ? "Import contacts from CSV"
+            : "Import companies from CSV"
+        }
+        className="max-h-(--radix-popover-content-available-height) w-(--radix-popover-trigger-width) overflow-y-auto rounded-none p-2"
       >
-        <DialogHeader>
-          <DialogTitle>
-            {kind === "leads"
-              ? "Import contacts from CSV"
-              : "Import companies from CSV"}
-          </DialogTitle>
-        </DialogHeader>
-
         {summary !== null ? (
           <div className="space-y-4">
             <div className="space-y-1 text-sm">
@@ -340,14 +365,18 @@ export function CsvImportDialog({
               </ul>
             ) : null}
 
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={reset}>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={reset}>
                 Import another file
               </Button>
-              <Button type="button" onClick={() => handleOpenChange(false)}>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => handleOpenChange(false)}
+              >
                 Done
               </Button>
-            </DialogFooter>
+            </div>
           </div>
         ) : (
           <div className="space-y-4">
@@ -356,19 +385,14 @@ export function CsvImportDialog({
                 htmlFor={fileInputId}
                 onDragOver={(event) => event.preventDefault()}
                 onDrop={handleDrop}
-                className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-white/25 px-4 py-8 text-center hover:border-white/50 has-focus-visible:border-white/70"
+                className="flex cursor-pointer flex-col items-center gap-1.5 border border-dashed border-white/25 px-1 py-3 text-center hover:border-white/50 has-focus-visible:border-white/70"
               >
                 <UploadIcon
                   aria-hidden="true"
-                  className="size-6 text-muted-foreground"
+                  className="size-5 text-muted-foreground"
                 />
-                <span className="max-w-full truncate text-sm font-medium">
-                  {file === null ? "Upload a CSV file" : file.name}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {file === null
-                    ? "Drag it here or click to choose. Up to 2 MB and 1,000 rows."
-                    : `${rows.length} ${rows.length === 1 ? "row" : "rows"}. Click to choose another file.`}
+                <span className="max-w-full truncate text-xs whitespace-nowrap text-muted-foreground">
+                  {file === null ? "Up to 2 MB and 1,000 rows." : file.name}
                 </span>
                 <input
                   key={inputKey}
@@ -395,7 +419,7 @@ export function CsvImportDialog({
                     return (
                       <div
                         key={field.key}
-                        className="grid grid-cols-[8rem_minmax(0,1fr)] items-center gap-3"
+                        className="space-y-1"
                       >
                         <Label htmlFor={selectId} className="text-sm">
                           {field.label}
@@ -412,7 +436,7 @@ export function CsvImportDialog({
                             handleMappingChange(field.key, event.target.value)
                           }
                           disabled={pending || finishing}
-                          className="h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
+                          className="h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm shadow-xs outline-none focus-visible:border-ring disabled:opacity-50"
                         >
                           <option value="">—</option>
                           {headers.map((header, index) => (
@@ -480,10 +504,11 @@ export function CsvImportDialog({
               </p>
             ) : null}
 
-            <DialogFooter>
+            <div className="flex flex-wrap justify-end gap-2">
               <Button
                 type="button"
                 variant="outline"
+                size="sm"
                 onClick={() => handleOpenChange(false)}
                 disabled={pending}
               >
@@ -492,15 +517,16 @@ export function CsvImportDialog({
               <Button
                 type="button"
                 variant="brand"
+                size="sm"
                 onClick={handleImport}
                 disabled={!canImport}
               >
                 {pending ? <LoadingWord /> : "Import"}
               </Button>
-            </DialogFooter>
+            </div>
           </div>
         )}
-      </DialogContent>
-    </Dialog>
+      </PopoverContent>
+    </Popover>
   );
 }

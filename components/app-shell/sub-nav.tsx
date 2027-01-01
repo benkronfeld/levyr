@@ -203,7 +203,7 @@ export function SubNav({ demo = false }: { demo?: boolean }) {
           aria-expanded={listsOpen}
           className={cn(
             hasPages && "mt-3",
-            "flex w-full items-center justify-between rounded-md border border-border px-3 py-2 text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:hidden",
+            "flex w-full items-center justify-between rounded-md border border-border px-3 py-2 text-sm font-medium text-foreground focus-visible:border-ring focus-visible:outline-none md:hidden",
           )}
         >
           {panelLabel}

@@ -11,8 +11,8 @@ export default function AnnouncementAndNavigation() {
             <Image
               src="/levyr-wordmark.png"
               alt="Levyr"
-              width={1104}
-              height={397}
+              width={1094}
+              height={352}
               priority
               className="ann-logo"
             />

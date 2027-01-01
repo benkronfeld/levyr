@@ -17,7 +17,7 @@ import { hasTemplateBodyContent } from "@/lib/templates/body";
 export const SEQUENCE_NAME_MAX = 200;
 /** A rendered subject can reach 250 chars (`engine/render`); overrides follow. */
 export const OVERRIDE_SUBJECT_MAX = 250;
-export const SEQUENCE_STEP_DAYS_MAX = 365;
+export const SEQUENCE_STEP_DAYS_MAX = 30;
 /** One intro email plus at most three follow-ups. */
 export const SEQUENCE_MAX_STEPS = 4;
 export const FOLLOW_UP_LIMIT_MESSAGE =

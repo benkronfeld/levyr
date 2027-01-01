@@ -1,7 +1,9 @@
 "use client";
 
-import { useReducer, useState, type FormEvent } from "react";
+import { useCallback, useReducer, useRef, useState, type FormEvent } from "react";
+import { ReplyAllIcon, ReplyIcon } from "lucide-react";
 
+import { liftoff, SendRocket } from "@/components/common/send-rocket";
 import { TemplateComposer } from "@/components/templates/template-composer";
 import { Button } from "@/components/ui/button";
 import { friendlyApiErrorPayload } from "@/lib/api/error-copy";
@@ -77,35 +79,31 @@ function personLabel(person: ReplyRecipient): string {
   return person.name ?? person.email;
 }
 
-function addressLine(list: readonly ReplyRecipient[]): string {
-  return list
-    .map((person) =>
-      person.name === null ? person.email : `${person.name} <${person.email}>`,
-    )
-    .join(", ");
+/** The nearest ancestor that scrolls, or the page itself. */
+function scrollerOf(node: HTMLElement): Element {
+  for (let at = node.parentElement; at !== null; at = at.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(at).overflowY)) return at;
+  }
+  return document.scrollingElement ?? document.documentElement;
 }
 
 /**
- * Reply, Reply all, and one button per other person, then the exact addresses
- * the chosen one sends to. The buttons appear only when more than one other
- * person is on the conversation.
+ * Reply, and with more than one other person on the conversation, Reply all and
+ * one button per person.
  */
-function RecipientPicker({
-  options,
-  choice,
-  recipients,
-  disabled,
-  onChoose,
-}: {
-  options: ReplyOptions;
-  choice: ReplyChoice;
-  recipients: ReplyRecipients;
-  disabled: boolean;
-  onChoose: (choice: ReplyChoice) => void;
-}) {
+function replyChoices(
+  options: ReplyOptions,
+): { key: string; label: string; value: ReplyChoice }[] {
+  const reply = {
+    key: "reply",
+    label: "Reply",
+    value: { mode: "reply" as const },
+  };
+  if (options.participants.length <= 1) return [reply];
+
   const sender = options.reply.to.map((person) => person.email);
-  const choices: { key: string; label: string; value: ReplyChoice }[] = [
-    { key: "reply", label: "Reply", value: { mode: "reply" } },
+  return [
+    reply,
     { key: "reply_all", label: "Reply all", value: { mode: "reply_all" } },
     ...options.participants
       // Reply already is "only the sender".
@@ -116,43 +114,27 @@ function RecipientPicker({
         value: { mode: "only" as const, email: person.email },
       })),
   ];
-  const selected =
-    choice.mode === "only" ? `only:${choice.email}` : choice.mode;
+}
 
+/** One line of who the open reply goes to, each address set apart. */
+function AddressLine({
+  label,
+  people,
+}: {
+  label: string;
+  people: readonly ReplyRecipient[];
+}) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-      {options.participants.length > 1 ? (
-        <div
-          role="group"
-          aria-label="Reply to"
-          className="equal-row gap-1.5"
-        >
-          {choices.map(({ key, label, value }) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={selected === key}
-              disabled={disabled}
-              onClick={() => onChoose(value)}
-              className={cn(
-                "max-w-full truncate rounded-md border px-2.5 py-1 text-xs transition-colors disabled:opacity-50",
-                selected === key
-                  ? "border-brand/50 bg-brand/15 text-foreground"
-                  : "border-border text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      ) : null}
-      <div aria-live="polite" className="text-xs break-words text-muted-foreground">
-        <p>To: {addressLine(recipients.to)}</p>
-        {recipients.cc.length > 0 ? (
-          <p>Cc: {addressLine(recipients.cc)}</p>
-        ) : null}
-      </div>
-    </div>
+    <p className="flex flex-wrap gap-x-5 gap-y-1">
+      <span className="-mr-3.5">{label}</span>
+      {people.map((person) => (
+        <span key={person.email}>
+          {person.name === null
+            ? person.email
+            : `${person.name} <${person.email}>`}
+        </span>
+      ))}
+    </p>
   );
 }
 
@@ -161,9 +143,10 @@ function RecipientPicker({
  * composer (bold, italic, underline, lists, links, images, uploads), without
  * a subject row or attribute tokens. The reply keeps the thread's subject.
  *
+ * The conversation ends in the reply buttons; choosing one opens the composer.
+ *
  * One idempotency token belongs to the draft, not the body text: editing keeps
- * it so a lost-response retry stays idempotent. Only a confirmed 200 or an
- * explicit "Start over" rotates it.
+ * it so a lost-response retry stays idempotent. Only a confirmed 200 rotates it.
  */
 export function ReplyComposer({
   threadId,
@@ -180,10 +163,28 @@ export function ReplyComposer({
     () => createReplyDraft(crypto.randomUUID()),
   );
   const [sending, setSending] = useState(false);
+  // Presses of Send since the composer was opened.
+  const [flight, setFlight] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
 
   const [picked, setPicked] = useState<ReplyChoice>({ mode: "reply" });
+  const [open, setOpen] = useState(false);
+  // Where the page stood before the composer opened, for Cancel to return to.
+  const before = useRef<{ scroller: Element; top: number } | null>(null);
+  const reveal = useCallback((node: HTMLFormElement | null) => {
+    if (node === null) return;
+    // The editor mounts a moment after the form, so follow it as it grows.
+    const grown = new ResizeObserver(() =>
+      node.scrollIntoView({ block: "end", behavior: "smooth" }),
+    );
+    grown.observe(node);
+    const settled = setTimeout(() => grown.disconnect(), 800);
+    return () => {
+      clearTimeout(settled);
+      grown.disconnect();
+    };
+  }, []);
   // A refresh can drop the chosen person; fall back to a plain Reply.
   const pickedRecipients =
     replyOptions === null
@@ -198,12 +199,6 @@ export function ReplyComposer({
 
   function handleBodyChange(value: string) {
     dispatch({ type: "edit", body: value });
-  }
-
-  function startOver() {
-    dispatch({ type: "startOver", token: crypto.randomUUID() });
-    setError(null);
-    setErrorCode(null);
   }
 
   /** Reads the error body once for both the copy and the code-specific action. */
@@ -227,6 +222,8 @@ export function ReplyComposer({
     if (!canSend) return;
 
     setSending(true);
+    setFlight((current) => current + 1);
+    const flown = liftoff();
     setError(null);
     setErrorCode(null);
 
@@ -264,6 +261,9 @@ export function ReplyComposer({
         return;
       }
 
+      // Let the rocket finish before the composer closes.
+      await flown;
+
       // A 200 means the server accepted the reply. Parse in its own try so a
       // truncated or non-JSON body cannot fall through to the generic error
       // and keep the draft (which would invite a duplicate send).
@@ -272,6 +272,7 @@ export function ReplyComposer({
         payload = await response.json();
       } catch {
         dispatch({ type: "sent", token: crypto.randomUUID() });
+        setOpen(false);
         onSentUnknown();
         return;
       }
@@ -279,12 +280,14 @@ export function ReplyComposer({
       const message = readSentMessage(payload);
       if (message === null) {
         dispatch({ type: "sent", token: crypto.randomUUID() });
+        setOpen(false);
         onSentUnknown();
         return;
       }
 
       dispatch({ type: "sent", token: crypto.randomUUID() });
       setPicked({ mode: "reply" });
+      setOpen(false);
       // An idempotent replay returns an earlier send, which may not match the
       // edited draft; refetch so the pane shows what Gmail actually has.
       if (message.replayed) {
@@ -300,28 +303,75 @@ export function ReplyComposer({
     }
   }
 
+  /** Back to the reply buttons. The draft and its token are kept. */
+  function cancel() {
+    setOpen(false);
+    setError(null);
+    setErrorCode(null);
+    const stood = before.current;
+    if (stood === null) return;
+    // After the composer has gone.
+    requestAnimationFrame(() =>
+      stood.scroller.scrollTo({ top: stood.top, behavior: "smooth" }),
+    );
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void submit();
   }
 
+  if (!open) {
+    return (
+      <div role="group" aria-label="Reply to" className="flex flex-wrap gap-2">
+        {(replyOptions === null
+          ? [{ key: "reply", label: "Reply", value: { mode: "reply" as const } }]
+          : replyChoices(replyOptions)
+        ).map(({ key, label, value }) => {
+          const Icon = key === "reply_all" ? ReplyAllIcon : ReplyIcon;
+          return (
+            <Button
+              key={key}
+              type="button"
+              variant="outline"
+              className="max-w-full rounded-full px-4"
+              onClick={(event) => {
+                const scroller = scrollerOf(event.currentTarget);
+                before.current = { scroller, top: scroller.scrollTop };
+                setPicked(value);
+                setFlight(0);
+                setOpen(true);
+              }}
+            >
+              <Icon aria-hidden="true" />
+              <span className="truncate">{label}</span>
+            </Button>
+          );
+        })}
+      </div>
+    );
+  }
+
   return (
     <form
+      ref={reveal}
       onSubmit={handleSubmit}
       className="flex flex-col gap-2"
     >
-      {replyOptions === null || recipients === null ? (
+      {recipients === null ? (
         <p className="text-xs text-muted-foreground">
           {recipientLabel === null ? "Reply" : `Reply to ${recipientLabel}`}
         </p>
       ) : (
-        <RecipientPicker
-          options={replyOptions}
-          choice={choice}
-          recipients={recipients}
-          disabled={sending}
-          onChoose={setPicked}
-        />
+        <div
+          aria-live="polite"
+          className="flex flex-wrap gap-x-5 gap-y-1 text-xs break-words text-muted-foreground"
+        >
+          <AddressLine label="To:" people={recipients.to} />
+          {recipients.cc.length > 0 ? (
+            <AddressLine label="Cc:" people={recipients.cc} />
+          ) : null}
+        </div>
       )}
 
       <TemplateComposer
@@ -330,20 +380,20 @@ export function ReplyComposer({
         onBodyChange={handleBodyChange}
         showSubject={false}
         showAttributes={false}
-        editorMinHeightClass="min-h-[96px]"
+        editorMinHeightClass="min-h-[220px]"
         disabled={sending}
       />
 
       {error !== null ? (
         <p
           role="alert"
-          className="rounded-md border border-red-500/30 bg-red-500/15 px-3 py-2 text-sm text-red-300"
+          className="text-sm text-destructive"
         >
           {error}
         </p>
       ) : null}
 
-      <div className="equal-row gap-2 self-end">
+      <div className="flex gap-2 self-end">
         {errorCode === "reply_unknown" ? (
           <Button
             type="button"
@@ -356,15 +406,24 @@ export function ReplyComposer({
         ) : null}
         <Button
           type="button"
+          variant="outline"
           size="sm"
-          variant="ghost"
-          onClick={startOver}
-          disabled={sending || !hasTemplateBodyContent(html)}
+          className="px-2.5"
+          disabled={sending}
+          onClick={cancel}
         >
-          Start over
+          Cancel
         </Button>
-        <Button type="submit" size="sm" disabled={!canSend} aria-busy={sending}>
-          {sending ? "Sending…" : "Send"}
+        <Button
+          type="submit"
+          size="sm"
+          disabled={!canSend}
+          aria-busy={sending}
+          className={cn("px-2.5", sending && "disabled:opacity-100")}
+        >
+          <SendRocket flight={flight} />
+          {/* One label, so the button is no wider than it needs to be. */}
+          Send
         </Button>
       </div>
     </form>

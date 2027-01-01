@@ -91,7 +91,7 @@ export type StepsValidationResult =
   | { ok: true; steps: StepEditorValue[] }
   | { ok: false; errors: string[] };
 
-const MAX_DAYS = 365;
+const MAX_DAYS = 30;
 
 /**
  * Validates the editor's steps with the same rules as `sequenceStepsSchema`:
@@ -127,6 +127,10 @@ export function validateSteps(
       errors.push(`${label} needs a whole number of days, 0 or more.`);
     } else if (step.days_after_previous > MAX_DAYS) {
       errors.push(`${label} must wait ${MAX_DAYS} days or fewer.`);
+    }
+
+    if (index > 0 && step.days_after_previous === 0) {
+      errors.push(`${label} must wait at least 1 day.`);
     }
 
     if (index === 0 && step.days_after_previous !== 0) {

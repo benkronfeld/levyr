@@ -7,7 +7,10 @@ const SCROLL_HELD_MS = 1200;
  * delete. They stay out until removed; the returned call brings them back when
  * the delete did not go through.
  */
-export async function slideOut(ids: readonly string[]): Promise<() => void> {
+export async function slideOut(
+  ids: readonly string[],
+  { duration = SLIDE_MS, easing = "cubic-bezier(0.45, 0, 0.55, 1)" } = {},
+): Promise<() => void> {
   const elements = ids.flatMap((id) => [
     ...document.querySelectorAll<HTMLElement>(
       `[data-slide-id="${CSS.escape(id)}"]`,
@@ -41,8 +44,8 @@ export async function slideOut(ids: readonly string[]): Promise<() => void> {
         { transform: "translateX(100%)", opacity: 0 },
       ],
       {
-        duration: SLIDE_MS,
-        easing: "cubic-bezier(0.45, 0, 0.55, 1)",
+        duration,
+        easing,
         fill: "forwards",
       },
     ),

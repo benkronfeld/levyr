@@ -4,10 +4,10 @@ import {
   normalizeTagName,
   tagNameKey,
 } from "@/lib/companies/tags";
-import type { FolderColorName } from "@/lib/lists/folder-color";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { DataError, isUniqueViolation } from "@/lib/supabase/pg-errors";
-import type { Tag } from "@/lib/tags/types";
+import type { TagUpdateInput } from "@/lib/tags/schema";
+import { tagNameTaken, type Tag } from "@/lib/tags/types";
 
 const TAG_COLUMNS = "id,name,color";
 
@@ -34,21 +34,31 @@ export async function getTag(id: string): Promise<Tag | null> {
 }
 
 /**
- * Stores a tag's palette color. Null clears it, which restores the automatic
- * id-hash color. Returns null when the tag no longer exists.
+ * Renames and/or recolors a tag. A null color restores the automatic id-hash
+ * color; a name another tag has (ignoring case) throws `duplicate_tag`.
+ * Returns null when the tag no longer exists.
  */
-export async function updateTagColor(
+export async function updateTag(
   id: string,
-  color: FolderColorName | null,
+  changes: TagUpdateInput,
 ): Promise<Tag | null> {
+  if (changes.name !== undefined) {
+    if (tagNameTaken(await listTags(), id, changes.name)) {
+      throw new DataError("duplicate_tag");
+    }
+  }
+
   const { data, error } = await supabaseAdmin()
     .from("tags")
-    .update({ color })
+    .update(changes)
     .eq("id", id)
     .select(TAG_COLUMNS)
     .maybeSingle();
 
-  if (error) throw new Error(`updateTagColor failed: ${error.message}`);
+  if (error) {
+    if (isUniqueViolation(error)) throw new DataError("duplicate_tag");
+    throw new Error(`updateTag failed: ${error.message}`);
+  }
   return (data as unknown as Tag | null) ?? null;
 }
 

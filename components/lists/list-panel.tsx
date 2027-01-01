@@ -38,6 +38,8 @@ import {
   withFolderOrder,
   withListMove,
   withListOrder,
+  withoutItems,
+  withoutUnsaved,
 } from "@/lib/lists/tree-edit";
 import type {
   AudienceList,
@@ -97,6 +99,8 @@ interface NewRow {
   name: string | null;
   /** Set once saved; the row stays until the tree holds it. */
   id: string | null;
+  /** The rows of this kind that existed when saving began. */
+  known?: ReadonlySet<string>;
 }
 
 const NEW_NAME = { folder: "New folder", list: "New list" } as const;
@@ -224,10 +228,21 @@ export function ListPanel({
     base: ListTree;
     tree: ListTree;
   } | null>(null);
-  const treeView =
+  // Deleted rows leave at once, without waiting for the refreshed tree.
+  const [removedIds, setRemovedIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const keptTree = withoutItems(
     orderOverride !== null && orderOverride.base === tree
       ? orderOverride.tree
-      : tree;
+      : tree,
+    removedIds,
+  );
+  // Until the save answers, only the placeholder row shows what is being added.
+  const treeView =
+    newRow?.known !== undefined && newRow.id === null
+      ? withoutUnsaved(keptTree, newRow.kind, newRow.known)
+      : keptTree;
 
   const dragSessionRef = useRef<DragSession | null>(null);
   const currentOrderRef = useRef<string[]>([]);
@@ -791,7 +806,17 @@ export function ListPanel({
     const name = typed.trim() || NEW_NAME[row.kind];
     const update = (next: NewRow | null) =>
       setNewRow((current) => (current?.key === row.key ? next : current));
-    update({ ...row, name });
+    const known = new Set(
+      row.kind === "folder"
+        ? folderIds
+        : [
+            ...treeView.folders.flatMap((group) =>
+              group.lists.map((list) => list.id),
+            ),
+            ...unfiledIds,
+          ],
+    );
+    update({ ...row, name, known });
 
     let id: string;
     try {
@@ -859,9 +884,9 @@ export function ListPanel({
     if (deletePending) return;
     setDeletePending(true);
     setError(null);
-    const restore = await slideOut([
-      target.kind === "folder" ? target.folder.id : target.list.id,
-    ]);
+    const id = target.kind === "folder" ? target.folder.id : target.list.id;
+    const restore = await slideOut([id]);
+    setRemovedIds((removed) => new Set(removed).add(id));
     try {
       if (target.kind === "folder") {
         await apiRequest<null>(`/api/folders/${target.folder.id}`, "DELETE");
@@ -876,6 +901,11 @@ export function ListPanel({
       router.refresh();
     } catch (mutationError) {
       restore();
+      setRemovedIds((removed) => {
+        const next = new Set(removed);
+        next.delete(id);
+        return next;
+      });
       setError(messageFrom(mutationError));
     } finally {
       setArmed(false);
@@ -994,10 +1024,7 @@ export function ListPanel({
           data-drag-kind="list"
           data-drag-id={list.id}
           data-drag-container={container}
-          className={cn(
-            "flex items-center gap-0.5 rounded-md",
-            dragging?.id === list.id && "ring-1 ring-border ring-inset",
-          )}
+          className="flex items-center gap-0.5 rounded-md"
           onPointerDown={(event) =>
             handlePointerDown(event, "list", container, list.id, siblingIds)
           }
@@ -1056,13 +1083,14 @@ export function ListPanel({
     );
   }
 
-  // Dropped as soon as the saved row arrives with the tree.
-  const adding =
+  // Dropped for good once the saved row arrives with the tree; only hiding it
+  // would bring it back when that folder or list is deleted.
+  const arrived =
     newRow !== null &&
-    !folderIds.includes(newRow.id ?? "") &&
-    !unfiledIds.includes(newRow.id ?? "")
-      ? newRow
-      : null;
+    newRow.id !== null &&
+    (folderIds.includes(newRow.id) || unfiledIds.includes(newRow.id));
+  if (arrived) setNewRow(null);
+  const adding = arrived ? null : newRow;
 
   /** The new row's name: a box while it is typed, then the name as text. */
   function newRowName(row: NewRow) {
@@ -1150,11 +1178,7 @@ export function ListPanel({
                   data-drag-kind="folder"
                   data-drag-id={group.folder.id}
                   data-drop-list-append=""
-                  className={cn(
-                    "flex items-center gap-0.5 rounded-md",
-                    dragging?.id === group.folder.id &&
-                      "ring-1 ring-border ring-inset",
-                  )}
+                  className="flex items-center gap-0.5 rounded-md"
                   onPointerDown={(event) =>
                     handlePointerDown(
                       event,

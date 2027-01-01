@@ -1,11 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/bio/service", () => ({ employerDomain: () => null }));
-vi.mock("./person-bio", () => ({
-  draftBio: vi.fn(async () => null),
-  withBio: vi.fn(async (lead) => lead),
-}));
 vi.mock("@/lib/companies/ensure", () => ({ prepareTypedCompany: vi.fn() }));
 vi.mock("@/lib/supabase/leads", () => ({
   createLead: vi.fn(async (data) => data),
@@ -14,7 +9,6 @@ vi.mock("@/lib/supabase/leads", () => ({
 import { prepareTypedCompany } from "@/lib/companies/ensure";
 
 import { addTypedLead } from "./manual-add";
-import { draftBio } from "./person-bio";
 import { leadManualSchema } from "./schema";
 
 const TYPED = leadManualSchema.parse({
@@ -37,14 +31,9 @@ describe("addTypedLead", () => {
     });
   });
 
-  it("writes the person's bio and builds the company's", async () => {
+  it("builds the company's record", async () => {
     await addTypedLead(TYPED);
 
-    expect(draftBio).toHaveBeenCalledWith({
-      fullName: "Jane Doe",
-      company: "Apex",
-      domain: null,
-    });
     expect(prepareTypedCompany).toHaveBeenCalledWith("Apex");
   });
 

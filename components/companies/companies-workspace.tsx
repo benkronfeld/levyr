@@ -1,6 +1,5 @@
 "use client";
 
-import { LoadingWord } from "@/components/common/loading-word";
 import { useCallback, useMemo, useState, useTransition } from "react";
 import { CompanyLogosProvider } from "@/components/common/company-avatar";
 import { PopupDataProvider } from "@/components/profile/popup-data";
@@ -9,7 +8,6 @@ import {
   ListChecksIcon,
   PencilIcon,
   PlusIcon,
-  SparklesIcon,
 } from "lucide-react";
 
 import { SidebarSlot } from "@/components/app-shell/sidebar-slot";
@@ -18,7 +16,6 @@ import {
   type CompanyFieldSave,
   type CompanyInlineField,
 } from "@/components/companies/company-columns";
-import { CsvImportDialog } from "@/components/import/csv-import-dialog";
 import { AddPanel } from "@/components/common/add-panel";
 import { EditPanel } from "@/components/common/edit-panel";
 import { CompanyPopup } from "@/components/companies/company-popup";
@@ -29,14 +26,14 @@ import {
 } from "@/components/common/data-table";
 import { EmptyState } from "@/components/common/empty-state";
 import { SearchInput } from "@/components/common/search-input";
-import { useAutofill } from "@/components/common/use-autofill";
 import { TOP_ROW } from "@/components/common/top-row";
 import { ListBreadcrumb } from "@/components/lists/list-breadcrumb";
-import { ListMembershipDialog } from "@/components/lists/list-membership-dialog";
+import { ListMembershipMenu } from "@/components/lists/list-membership-menu";
 import { ListPanel } from "@/components/lists/list-panel";
 import { Button } from "@/components/ui/button";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
 import type { CompanyPage, CompanyRow, Tag } from "@/lib/companies/types";
+import { previewRows, searchCompanies } from "@/lib/lists/table-search";
 import { mergeRowOrder } from "@/lib/lists/member-order-schema";
 import { moveIdAfter, moveIdBefore } from "@/lib/lists/reorder";
 import { folderForList } from "@/lib/lists/tree";
@@ -82,12 +79,6 @@ export function CompaniesWorkspace({
   q,
 }: CompaniesWorkspaceProps) {
   const router = useRouter();
-  const autofill = useAutofill({
-    kind: "companies",
-    onRefresh: () => router.refresh(),
-  });
-  const clearAutofillValue = autofill.clearValue;
-  const clearAutofillRow = autofill.clearRow;
   const [isPending, startTransition] = useTransition();
   const [editCompany, setEditCompany] = useState<CompanyRow | null>(null);
   const [addOpen, setAddOpen] = useState(false);
@@ -95,7 +86,6 @@ export function CompaniesWorkspace({
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
-  const [csvOpen, setCsvOpen] = useState(false);
   const [membershipOpen, setMembershipOpen] = useState(false);
   const [deletePending, setDeletePending] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -105,10 +95,11 @@ export function CompaniesWorkspace({
 
   // The workspace is keyed by list only, so the search box keeps focus while
   // results load. What belongs to the rows on screen is dropped here instead
-  // when the search or page changes. Autofill carries over.
-  const [shown, setShown] = useState({ q, page: data.page });
-  if (shown.q !== q || shown.page !== data.page) {
-    setShown({ q, page: data.page });
+  // when the search or page changes.
+  const view = JSON.stringify([q, data.page]);
+  const [shown, setShown] = useState(view);
+  if (shown !== view) {
+    setShown(view);
     setSelectedIds(new Set());
     setOrder(null);
     setReorderError(null);
@@ -116,14 +107,18 @@ export function CompaniesWorkspace({
     setMembershipOpen(false);
   }
 
+  // What is in the search box, which the rows follow before the server does.
+  const [typed, setTyped] = useState(q);
+
   // The row order shown after an optimistic drop. It is cleared on failure and
   // whenever the list, search, or page changes.
   const orderedCompanies = useMemo(() => {
-    const byId = new Map(data.companies.map((company) => [company.id, company]));
+    const rows = previewRows(data.companies, q, typed, searchCompanies);
+    const byId = new Map(rows.map((company) => [company.id, company]));
     return mergeRowOrder([...byId.keys()], order)
       .map((id) => byId.get(id))
       .filter((company): company is CompanyRow => company !== undefined);
-  }, [data.companies, order]);
+  }, [data.companies, order, q, typed]);
 
   const selectedCompanies = data.companies.filter((company) =>
     selectedIds.has(company.id),
@@ -166,14 +161,10 @@ export function CompaniesWorkspace({
         field,
         value,
       );
-      // A manual clear must not resurrect the value autofill put there.
-      if (saved === null || saved === "") {
-        clearAutofillValue(`${companyId}:${field}`);
-      }
       router.refresh();
       return saved;
     },
-    [router, clearAutofillValue],
+    [router],
   );
 
   const openCompany = useCallback((company: CompanyRow) => {
@@ -181,17 +172,11 @@ export function CompaniesWorkspace({
   }, []);
 
   const handleSaved = useCallback(() => {
-    // The dialog may have cleared fields autofill filled; the refreshed row is
-    // authoritative, so drop its transient values.
-    if (editCompany !== null) clearAutofillRow(editCompany.id);
     setEditCompany(null);
     router.refresh();
-  }, [editCompany, clearAutofillRow, router]);
+  }, [router]);
 
-  function buildUrl(overrides: {
-    q?: string;
-    page?: number;
-  }): string {
+  function buildUrl(overrides: { q?: string; page?: number }): string {
     if (selectedList === null) return "/leads/companies";
 
     const params = new URLSearchParams();
@@ -365,6 +350,7 @@ export function CompaniesWorkspace({
                 <SearchInput
                   value={q}
                   onCommit={handleSearch}
+                  onDraft={setTyped}
                   label="Search companies"
                   placeholder="Search companies"
                   pending={isPending}
@@ -384,12 +370,6 @@ export function CompaniesWorkspace({
             </Button>
           </div>
         </div>
-
-        {autofill.error !== null ? (
-          <p role="alert" className="text-sm text-destructive">
-            {autofill.error}
-          </p>
-        ) : null}
 
         {deleteError !== null ? (
           <p role="alert" className="text-sm text-destructive">
@@ -415,8 +395,6 @@ export function CompaniesWorkspace({
                 onSaveField: saveCompanyField,
                 allTags,
                 onOpenCompany: openCompany,
-                autofillValues: autofill.values,
-                autofillNotices: autofill.notices,
               },
             }}
             data={orderedCompanies}
@@ -444,26 +422,22 @@ export function CompaniesWorkspace({
                 </HeaderAction>
               ),
               location: (
-                <HeaderAction
-                  disabled={singleSelected === null}
-                  onClick={() => setMembershipOpen(true)}
-                >
-                  <ListChecksIcon aria-hidden="true" />
-                  Lists
-                </HeaderAction>
-              ),
-              industry: (
-                <HeaderAction
-                  disabled={autofill.running}
-                  onClick={() => {
-                    void autofill.run(
-                      selectedCompanies.map((company) => company.id),
-                    );
-                  }}
-                >
-                  <SparklesIcon aria-hidden="true" />
-                  {autofill.running ? <LoadingWord /> : "Autofill"}
-                </HeaderAction>
+                <ListMembershipMenu
+                  open={membershipOpen}
+                  onOpenChange={setMembershipOpen}
+                  tree={tree}
+                  memberIds={selectedCompanies.map((row) => row.id)}
+                  memberCounts={memberCounts}
+                  audience="companies"
+                  onDone={handleMembershipDone}
+                  trigger={
+                    <HeaderAction>
+                    {/* Half a pixel down, so its 1px lines land on whole pixels. */}
+                    <ListChecksIcon aria-hidden="true" className="translate-y-[0.5px]" />
+                    Lists
+                  </HeaderAction>
+                  }
+                />
               ),
               website: (
                 <DeleteAction
@@ -480,6 +454,7 @@ export function CompaniesWorkspace({
               onChange: handleSelectionChange,
               getRowLabel: (company) => company.name,
             }}
+            evenColumns
             frozenColumn="name"
             rowReorder={{
               onReorder: handleReorder,
@@ -502,7 +477,7 @@ export function CompaniesWorkspace({
           onOpenChange={setAddOpen}
           listId={selectedList?.id ?? ""}
           onAdded={() => router.refresh()}
-          onImportCsv={() => setCsvOpen(true)}
+          onImported={() => router.refresh()}
         />
 
         {editCompany !== null ? (
@@ -515,28 +490,6 @@ export function CompaniesWorkspace({
           />
         ) : null}
 
-        <CsvImportDialog
-          open={csvOpen}
-          onOpenChange={setCsvOpen}
-          kind="companies"
-          listId={selectedList?.id ?? null}
-          onImported={() => router.refresh()}
-        />
-
-
-        {membershipOpen ? (
-          <ListMembershipDialog
-            open
-            onOpenChange={(open) => {
-              if (!open) setMembershipOpen(false);
-            }}
-            tree={tree}
-            memberIds={selectedCompanies.map((company) => company.id)}
-            memberCounts={memberCounts}
-            audience="companies"
-            onDone={handleMembershipDone}
-          />
-        ) : null}
       </div>
       </PopupDataProvider>
     </CompanyLogosProvider>

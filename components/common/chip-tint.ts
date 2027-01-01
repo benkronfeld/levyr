@@ -20,7 +20,9 @@ const lightness = ([red, green, blue]: number[]) =>
  * page when the pointer arrives, so a logo that loaded late is still seen.
  */
 export function tintChip(cell: HTMLElement): void {
-  const chip = cell.querySelector<HTMLElement>("[data-chip]");
+  const chip = cell.matches("[data-chip]")
+    ? cell
+    : cell.querySelector<HTMLElement>("[data-chip]");
   const icon = chip?.querySelector<HTMLElement>("[data-avatar]");
   if (!chip || !icon) return;
 

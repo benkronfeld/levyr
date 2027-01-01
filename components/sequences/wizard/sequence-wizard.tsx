@@ -276,15 +276,6 @@ export function SequenceWizard({
 
   const previewLeadIds = useMemo(() => [...selectedLeadIds], [selectedLeadIds]);
 
-  function clearAudienceError(field: keyof AudienceStageErrors) {
-    setAudienceErrors((current) => {
-      if (!(field in current)) return current;
-      const next = { ...current };
-      delete next[field];
-      return next;
-    });
-  }
-
   function clearSettingsError(field: keyof SettingsStageErrors) {
     setSettingsErrors((current) => {
       if (!(field in current)) return current;
@@ -296,8 +287,7 @@ export function SequenceWizard({
 
   function handleNameChange(value: string) {
     setName(value);
-    clearAudienceError("name");
-    clearAudienceError("form");
+    setAudienceErrors({});
   }
 
   function handleChooseList(listId: string) {
@@ -307,8 +297,7 @@ export function SequenceWizard({
       current.includes(listId) ? current : [...current, listId],
     );
     setActiveListId(listId);
-    clearAudienceError("audience");
-    clearAudienceError("form");
+    setAudienceErrors({});
   }
 
   function handleRetryClassification() {
@@ -319,8 +308,7 @@ export function SequenceWizard({
 
   function handleSelectionChange(next: Set<string>) {
     setSelectedLeadIds(next);
-    clearAudienceError("audience");
-    clearAudienceError("form");
+    setAudienceErrors({});
   }
 
   function handleStepChange(position: number, patch: Partial<StepEditorValue>) {
@@ -430,15 +418,14 @@ export function SequenceWizard({
     if (stageIndex(next) < stageIndex(stage)) setStage(next);
   }
 
+  /** A signal name and at least one lead; Continue stays off until then. */
+  const audienceReady =
+    Object.keys(validateAudienceBasics(name)).length === 0 &&
+    selectedLeadIds.size > 0;
+
   async function handleAudienceContinue() {
-    const nextErrors: AudienceStageErrors = validateAudienceBasics(name);
-    if (activeListId === null) {
-      nextErrors.audience = "Choose a lead list.";
-    } else if (selectedLeadIds.size === 0) {
-      nextErrors.audience = "Choose at least one lead.";
-    }
-    setAudienceErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
+    if (!audienceReady) return;
+    setAudienceErrors({});
 
     setAudiencePending(true);
     try {
@@ -711,6 +698,18 @@ export function SequenceWizard({
 
   const busy = audiencePending || contentPending || launchPending;
 
+  const backButton =
+    stage === "audience" ? null : (
+      <Button
+        type="button"
+        variant="outline"
+        onClick={goToPreviousStage}
+        disabled={busy}
+      >
+        Back
+      </Button>
+    );
+
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-4">
       <h1 className="sr-only">
@@ -734,22 +733,8 @@ export function SequenceWizard({
               placeholder="Signal name"
               maxLength={SEQUENCE_NAME_MAX}
               autoComplete="off"
-              aria-invalid={audienceErrors.name !== undefined}
-              aria-describedby={
-                audienceErrors.name === undefined
-                  ? undefined
-                  : "sequence-name-error"
-              }
-              className="h-7 w-full max-w-md rounded-sm border-0 px-1 text-lg font-medium tracking-tight text-foreground shadow-none hover:bg-accent focus-visible:bg-accent focus-visible:ring-0 md:text-lg"
+              className="h-7 w-full max-w-md rounded-sm border-0 px-1 text-lg font-medium tracking-tight text-foreground shadow-none focus-visible:ring-0 md:text-lg"
             />
-            {audienceErrors.name === undefined ? null : (
-              <p
-                id="sequence-name-error"
-                className="px-1 pt-1 text-xs text-destructive"
-              >
-                {audienceErrors.name}
-              </p>
-            )}
           </div>
         </div>
       </div>
@@ -809,22 +794,16 @@ export function SequenceWizard({
           onLaunch={handleLaunch}
           launchPending={launchPending}
           launched={launched}
+          back={backButton}
         />
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
-        <div className="flex items-center gap-3 *:min-w-28">
-          {stage === "audience" ? null : (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={goToPreviousStage}
-              disabled={busy}
-            >
-              Back
-            </Button>
-          )}
-        </div>
+      {/* Settings draws Back itself, on the Launch button's line. */}
+      <div
+        hidden={stage === "settings" && sequenceId !== null}
+        className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4 [&[hidden]]:hidden"
+      >
+        <div className="flex items-center gap-3 *:min-w-28">{backButton}</div>
 
         {stage === "audience" ? (
           <Button
@@ -832,7 +811,7 @@ export function SequenceWizard({
             variant="brand"
             className="min-w-28"
             onClick={handleAudienceContinue}
-            disabled={audiencePending}
+            disabled={!audienceReady || audiencePending}
           >
             {audiencePending ? "Saving…" : "Continue"}
           </Button>

@@ -1,27 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  CircleDashedIcon,
   MoreHorizontalIcon,
+  PencilIcon,
   PlusIcon,
   Trash2Icon,
   XIcon,
 } from "lucide-react";
 
-import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import {
   Popover,
@@ -30,15 +20,14 @@ import {
 } from "@/components/ui/popover";
 import { sanitizeInput } from "@/lib/leads/format-input";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
-import { tagNameKey } from "@/lib/companies/tags";
-import type { FolderColorName } from "@/lib/lists/folder-color";
-import { TAG_COLORS, tagBadgeClass, tagColor } from "@/lib/tags/color";
-import { tagColorUpdateSchema, tagCreateSchema } from "@/lib/tags/schema";
+import { MAX_TAG_NAME_LENGTH, tagNameKey } from "@/lib/companies/tags";
+import { slideOut } from "@/lib/slide-out";
+import { nextTagColor, tagBadgeClass, tagColor } from "@/lib/tags/color";
+import { tagCreateSchema, tagNameSchema } from "@/lib/tags/schema";
 import type { Tag } from "@/lib/tags/types";
 import { cn } from "@/lib/utils";
 
 const GENERIC_ERROR = "Something went wrong. Try again.";
-const MAX_SUGGESTIONS = 8;
 
 interface TagsCellProps {
   /** Company API base (`/api/companies/:id`); tags live under `/tags`. */
@@ -49,11 +38,21 @@ interface TagsCellProps {
   allTags: Tag[];
 }
 
+/** How far to move the menu so that its left border lies on the column's. */
+function offsetToColumnEdge(trigger: HTMLElement): number {
+  const cell = trigger.closest("td");
+  if (cell === null) return 0;
+  return (
+    cell.getBoundingClientRect().left - trigger.getBoundingClientRect().left
+  );
+}
+
 /**
  * Inline tag editor for a table cell. Badges carry the tag's palette color
  * (automatic by id hash until one is chosen); clicking the cell opens a
- * search/create field, and each applied tag has a "…" menu that stores a
- * color. Applying, removing, or recoloring saves immediately.
+ * search/create field over the tags not yet applied. There a row's circle
+ * cycles its color and its "…" slides out rename and delete. Every change
+ * saves immediately.
  */
 export function TagsCell({
   entityEndpoint,
@@ -65,18 +64,28 @@ export function TagsCell({
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [alignOffset, setAlignOffset] = useState(0);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const [applied, setApplied] = useState<Tag[]>(tags);
   // Tags created from this cell before the refreshed list arrives.
   const [created, setCreated] = useState<Tag[]>([]);
-  // Colors saved from this cell. A refresh also updates `allTags`; remembering
-  // the choice keeps the badge correct during the round trip.
-  const [colorById, setColorById] = useState<
-    Record<string, FolderColorName | null>
+  // Names and colors saved from this cell, shown during the round trip.
+  const [overrides, setOverrides] = useState<
+    Record<string, Partial<Pick<Tag, "name" | "color">>>
   >({});
 
-  // The tag awaiting confirmation before it is deleted everywhere.
-  const [doomed, setDoomed] = useState<Tag | null>(null);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
+  // The row whose edit and delete buttons are out, and whether its delete has
+  // had its first click.
+  const [actionsId, setActionsId] = useState<string | null>(null);
+  const [armed, setArmed] = useState(false);
+  // The row being renamed in place.
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  // Guards the blur that follows Enter or Escape.
+  const editingRef = useRef<string | null>(null);
+  // Color clicks save in click order.
+  const colorSave = useRef<Promise<void>>(Promise.resolve());
+  const colorSaves = useRef(0);
   // Deleted here, before the refreshed list arrives.
   const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -94,7 +103,7 @@ export function TagsCell({
   if (seenTags !== serverTags) {
     setSeenTags(serverTags);
     setApplied(tags);
-    setColorById({});
+    setOverrides({});
   }
 
   const tagsById = useMemo(
@@ -104,23 +113,17 @@ export function TagsCell({
 
   /** The freshest known tag for an applied row (name and color). */
   function displayed(tag: Tag): Tag {
-    const base = tagsById.get(tag.id) ?? tag;
-    return {
-      ...base,
-      color: tag.id in colorById ? colorById[tag.id] : base.color,
-    };
+    return { ...(tagsById.get(tag.id) ?? tag), ...overrides[tag.id] };
   }
 
   const known = useMemo(() => {
     const byId = new Map<string, Tag>();
-    for (const tag of [...allTags, ...created]) {
-      byId.set(tag.id, {
-        ...tag,
-        color: tag.id in colorById ? colorById[tag.id] : tag.color,
-      });
+    // The refreshed list wins over what was created here.
+    for (const tag of [...created, ...allTags]) {
+      byId.set(tag.id, { ...tag, ...overrides[tag.id] });
     }
     return [...byId.values()].filter((tag) => !deletedIds.has(tag.id));
-  }, [allTags, created, colorById, deletedIds]);
+  }, [allTags, created, overrides, deletedIds]);
 
   const appliedIds = useMemo(
     () => new Set(applied.map((tag) => tag.id)),
@@ -136,8 +139,7 @@ export function TagsCell({
           !appliedIds.has(tag.id) &&
           (needle === "" || tagNameKey(tag.name).includes(needle)),
       )
-      .sort((a, b) => tagNameKey(a.name).localeCompare(tagNameKey(b.name)))
-      .slice(0, MAX_SUGGESTIONS);
+      .sort((a, b) => tagNameKey(a.name).localeCompare(tagNameKey(b.name)));
   }, [known, appliedIds, needle]);
 
   const canCreate =
@@ -146,6 +148,9 @@ export function TagsCell({
   function resetTransient() {
     setQuery("");
     setError(null);
+    setActionsId(null);
+    setArmed(false);
+    setEditingId(null);
   }
 
   async function attach(tag: Tag): Promise<void> {
@@ -220,7 +225,9 @@ export function TagsCell({
           ? current
           : [...current, tag],
       );
-      await attach(tag);
+      // It joins the list only, so its color can be set before it is applied.
+      setQuery("");
+      router.refresh();
     } catch {
       setError(GENERIC_ERROR);
     } finally {
@@ -252,16 +259,24 @@ export function TagsCell({
     }
   }
 
-  function askDelete(tag: Tag) {
-    setDeleteError(null);
-    setDoomed(tag);
-  }
-
-  async function handleDelete() {
-    if (doomed === null) return;
-    const { id } = doomed;
+  /** Deletes at once: the second click on the button is the confirmation. */
+  async function handleDelete(id: string) {
+    if (pending) return;
     setPending(true);
-    setDeleteError(null);
+    setError(null);
+    const restore = await slideOut([id]);
+    setDeletedIds((current) => new Set(current).add(id));
+
+    const undo = (message: string) => {
+      restore();
+      setDeletedIds((current) => {
+        const next = new Set(current);
+        next.delete(id);
+        return next;
+      });
+      setError(message);
+    };
+
     try {
       const response = await fetch(`/api/tags/${id}`, {
         method: "DELETE",
@@ -270,55 +285,98 @@ export function TagsCell({
 
       // A 404 means it is already gone; keep going.
       if (!response.ok && response.status !== 404) {
-        setDeleteError(await friendlyApiErrorResponse(response));
+        undo(await friendlyApiErrorResponse(response));
         return;
       }
 
-      setApplied((current) => current.filter((item) => item.id !== id));
-      setDeletedIds((current) => new Set(current).add(id));
-      setDoomed(null);
+      setActionsId(null);
       router.refresh();
     } catch {
-      setDeleteError(GENERIC_ERROR);
+      undo(GENERIC_ERROR);
     } finally {
+      setArmed(false);
       setPending(false);
     }
   }
 
-  /** Persists one tag's palette color; "auto" clears it back to the id hash. */
-  async function handleColor(tag: Tag, value: string) {
-    const parsed = tagColorUpdateSchema.safeParse({
-      color: value === "auto" ? null : value,
-    });
-    if (!parsed.success) return;
+  function override(id: string, changes: Partial<Pick<Tag, "name" | "color">>) {
+    setOverrides((current) => ({
+      ...current,
+      [id]: { ...current[id], ...changes },
+    }));
+  }
 
-    setPending(true);
-    setError(null);
+  /** PATCHes one tag; returns the error to show, or null when saved. */
+  async function patchTag(
+    id: string,
+    changes: Partial<Pick<Tag, "name" | "color">>,
+  ): Promise<string | null> {
     try {
-      const response = await fetch(`/api/tags/${tag.id}`, {
+      const response = await fetch(`/api/tags/${id}`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
           Accept: "application/json",
         },
-        body: JSON.stringify(parsed.data),
+        body: JSON.stringify(changes),
       });
-
-      if (!response.ok) {
-        setError(await friendlyApiErrorResponse(response));
-        return;
-      }
-
-      const payload = (await response.json()) as { tag?: Tag };
-      const saved = payload.tag ?? { ...tag, color: parsed.data.color };
-
-      setColorById((current) => ({ ...current, [saved.id]: saved.color }));
-      router.refresh();
+      return response.ok ? null : await friendlyApiErrorResponse(response);
     } catch {
-      setError(GENERIC_ERROR);
-    } finally {
-      setPending(false);
+      return GENERIC_ERROR;
     }
+  }
+
+  /** Moves a tag on to the next palette color, shown at once. */
+  function cycleColor(tag: Tag) {
+    const color = nextTagColor(tagColor(tag.id, tag.color).name);
+    setError(null);
+    override(tag.id, { color });
+    colorSaves.current += 1;
+    colorSave.current = colorSave.current.then(async () => {
+      const failure = await patchTag(tag.id, { color });
+      if (failure !== null) {
+        override(tag.id, { color: tag.color });
+        setError(failure);
+      }
+      colorSaves.current -= 1;
+      // One refresh after the last click, so an older color never flashes back.
+      if (colorSaves.current === 0) router.refresh();
+    });
+  }
+
+  function startRename(tag: Tag) {
+    editingRef.current = tag.id;
+    setEditingId(tag.id);
+    setDraft(tag.name);
+    setActionsId(null);
+    setArmed(false);
+    setError(null);
+  }
+
+  function cancelRename() {
+    editingRef.current = null;
+    setEditingId(null);
+  }
+
+  async function saveRename(tag: Tag) {
+    if (editingRef.current !== tag.id) return;
+    cancelRename();
+
+    const parsed = tagNameSchema.safeParse(draft);
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? "Enter a valid tag name.");
+      return;
+    }
+    if (parsed.data === tag.name) return;
+
+    override(tag.id, { name: parsed.data });
+    const failure = await patchTag(tag.id, { name: parsed.data });
+    if (failure !== null) {
+      override(tag.id, { name: tag.name });
+      setError(failure);
+      return;
+    }
+    router.refresh();
   }
 
   function handleEnter() {
@@ -327,26 +385,35 @@ export function TagsCell({
       void handleCreate();
       return;
     }
-    if (suggestions.length > 0) void handleApply(suggestions[0]);
+    if (needle !== "" && suggestions.length > 0) {
+      void handleApply(suggestions[0]);
+    }
   }
 
   return (
-    <>
     <Popover
       open={open}
       onOpenChange={(next) => {
+        // Saved values are in the fetched tags by now; drop older ones.
+        if (next && colorSaves.current === 0) setOverrides({});
+        if (next && triggerRef.current) {
+          setAlignOffset(offsetToColumnEdge(triggerRef.current));
+        }
         setOpen(next);
         if (!next) resetTransient();
       }}
     >
       <PopoverTrigger asChild>
         <button
+          ref={triggerRef}
           type="button"
           aria-label={`Edit tags for ${entityLabel}`}
-          className="flex min-h-7 w-max min-w-full flex-nowrap items-center gap-1 rounded px-1 py-0.5 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:outline-none"
+          className="flex min-h-7 w-max min-w-full flex-nowrap items-center gap-1 rounded py-0.5 text-left focus-visible:bg-accent focus-visible:outline-none"
         >
           {applied.length === 0 ? (
-            <span className="text-muted-foreground">—</span>
+            <span className="-mx-1 rounded-sm px-1 text-muted-foreground hover:bg-accent">
+              —
+            </span>
           ) : (
             applied.map((tag) => {
               const shown = displayed(tag);
@@ -355,7 +422,7 @@ export function TagsCell({
                   key={tag.id}
                   variant="outline"
                   className={cn(
-                    "font-normal",
+                    "font-normal hover:bg-accent",
                     tagBadgeClass(shown.id, shown.color),
                   )}
                 >
@@ -369,19 +436,27 @@ export function TagsCell({
 
       <PopoverContent
         align="start"
-        className="w-80 max-w-[calc(100vw-2rem)] p-3"
+        alignOffset={alignOffset}
+        className="w-60 max-w-[calc(100vw-2rem)] rounded-none p-3"
+        onEscapeKeyDown={(event) => {
+          // Escape leaves the rename first, the menu second.
+          if (editingRef.current === null) return;
+          event.preventDefault();
+          cancelRename();
+        }}
       >
-        <div className="space-y-2">
+        {/* 12px from the search box to what is drawn above and below it. */}
+        <div>
           {applied.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-1">
+            <div className="mb-3 flex flex-wrap items-center gap-1">
               {applied.map((tag) => {
                 const shown = displayed(tag);
                 return (
-                <span key={tag.id} className="inline-flex items-center">
                   <Badge
+                    key={tag.id}
                     variant="outline"
                     className={cn(
-                      "gap-0.5 rounded-r-sm pr-1 font-normal",
+                      "gap-0.5 pr-1 font-normal",
                       tagBadgeClass(shown.id, shown.color),
                     )}
                   >
@@ -398,62 +473,6 @@ export function TagsCell({
                       <XIcon aria-hidden="true" className="size-3" />
                     </button>
                   </Badge>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        aria-label={`Options for tag ${shown.name}`}
-                        disabled={pending}
-                        className="text-muted-foreground hover:text-foreground"
-                      >
-                        <MoreHorizontalIcon aria-hidden="true" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start">
-                      <DropdownMenuRadioGroup
-                        value={shown.color ?? "auto"}
-                        onValueChange={(value) => {
-                          void handleColor(tag, value);
-                        }}
-                      >
-                        <DropdownMenuRadioItem value="auto" disabled={pending}>
-                          <CircleDashedIcon
-                            aria-hidden="true"
-                            className="text-muted-foreground/80"
-                          />
-                          <span>Automatic</span>
-                        </DropdownMenuRadioItem>
-                        {TAG_COLORS.map((entry) => (
-                          <DropdownMenuRadioItem
-                            key={entry.name}
-                            value={entry.name}
-                            disabled={pending}
-                          >
-                            <span
-                              aria-hidden="true"
-                              className={cn(
-                                "size-2.5 rounded-full",
-                                entry.dot,
-                              )}
-                            />
-                            <span className="capitalize">{entry.name}</span>
-                          </DropdownMenuRadioItem>
-                        ))}
-                      </DropdownMenuRadioGroup>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        variant="destructive"
-                        disabled={pending}
-                        onSelect={() => askDelete(shown)}
-                      >
-                        <Trash2Icon aria-hidden="true" />
-                        Delete tag
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </span>
                 );
               })}
             </div>
@@ -479,54 +498,148 @@ export function TagsCell({
           />
 
           {suggestions.length > 0 || canCreate ? (
-            <ul className="max-h-48 space-y-0.5 overflow-y-auto">
-              {suggestions.map((tag) => (
-                <li key={tag.id} className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    disabled={pending}
-                    onClick={() => {
-                      void handleApply(tag);
-                    }}
-                    className="flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-sm text-muted-foreground hover:text-foreground disabled:opacity-50"
+            // A row's text sits 9px inside it; the margins allow for that, so
+            // the space around the menu's content matches on every side.
+            <ul
+              data-slide-clip
+              className="mt-[3px] -mr-1.5 -mb-[9px] max-h-48 overflow-y-auto"
+            >
+              {suggestions.map((tag) => {
+                const out = actionsId === tag.id;
+                const action =
+                  "shrink-0 text-muted-foreground hover:text-foreground";
+                return (
+                  <li
+                    key={tag.id}
+                    data-slide-id={tag.id}
+                    className="flex h-7 items-center"
                   >
-                    <span className="flex min-w-0 items-center gap-2">
+                    <button
+                      type="button"
+                      aria-label={`Change color of tag ${tag.name}`}
+                      title="Color"
+                      onClick={() => cycleColor(tag)}
+                      className="flex h-7 w-5 shrink-0 items-center rounded focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+                    >
                       <span
                         aria-hidden="true"
                         className={cn(
-                          "size-2.5 shrink-0 rounded-full",
+                          "size-2.5 rounded-full",
                           tagColor(tag.id, tag.color).dot,
                         )}
                       />
-                      <span className="truncate">{tag.name}</span>
-                    </span>
-                    <PlusIcon
-                      aria-hidden="true"
-                      className="size-3.5 shrink-0 text-muted-foreground/80"
-                    />
-                  </button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={`Delete tag ${tag.name}`}
-                    disabled={pending}
-                    onClick={() => askDelete(tag)}
-                    className="text-muted-foreground hover:text-red-300 focus-visible:text-red-300"
-                  >
-                    <Trash2Icon aria-hidden="true" />
-                  </Button>
-                </li>
-              ))}
+                    </button>
+                    {editingId === tag.id ? (
+                      <input
+                        value={draft}
+                        onChange={(event) =>
+                          setDraft(sanitizeInput("tags", event.target.value))
+                        }
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            void saveRename(tag);
+                          }
+                        }}
+                        onBlur={() => {
+                          void saveRename(tag);
+                        }}
+                        aria-label={`New name for tag ${tag.name}`}
+                        maxLength={MAX_TAG_NAME_LENGTH}
+                        autoComplete="off"
+                        spellCheck={false}
+                        autoFocus
+                        className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none"
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => {
+                          void handleApply(tag);
+                        }}
+                        className="h-7 min-w-0 flex-1 truncate rounded text-left text-sm text-muted-foreground hover:text-foreground disabled:opacity-50"
+                      >
+                        {tag.name}
+                      </button>
+                    )}
+                    {/* The sidebar's slide-out: the buttons come out leftward. */}
+                    <div
+                      inert={!out || undefined}
+                      className={cn(
+                        "flex shrink-0 justify-start overflow-hidden transition-[width] duration-200 ease-out motion-reduce:transition-none",
+                        out ? "w-12" : "w-0",
+                      )}
+                    >
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={`Rename tag ${tag.name}`}
+                        title="Edit"
+                        onClick={() => startRename(tag)}
+                        className={action}
+                      >
+                        <PencilIcon aria-hidden="true" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={
+                          armed && out
+                            ? `Confirm delete tag ${tag.name}`
+                            : `Delete tag ${tag.name}`
+                        }
+                        title={armed && out ? "Click again to delete" : "Delete"}
+                        disabled={pending}
+                        onClick={() => {
+                          if (armed) void handleDelete(tag.id);
+                          else setArmed(true);
+                        }}
+                        className={cn(
+                          action,
+                          armed &&
+                            out &&
+                            "text-destructive hover:text-destructive",
+                        )}
+                      >
+                        <Trash2Icon
+                          aria-hidden="true"
+                          className={cn(
+                            armed &&
+                              out &&
+                              "animate-[trash-shake_0.4s_ease-in-out] motion-reduce:animate-none",
+                          )}
+                        />
+                      </Button>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={`Actions for tag ${tag.name}`}
+                      aria-expanded={out}
+                      onClick={() => {
+                        setArmed(false);
+                        setActionsId(out ? null : tag.id);
+                      }}
+                      className={action}
+                    >
+                      <MoreHorizontalIcon aria-hidden="true" />
+                    </Button>
+                  </li>
+                );
+              })}
               {canCreate ? (
-                <li>
+                <li className="flex h-7 items-center">
                   <button
                     type="button"
                     disabled={pending}
                     onClick={() => {
                       void handleCreate();
                     }}
-                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-muted-foreground hover:text-foreground disabled:opacity-50"
+                    className="flex h-7 w-full min-w-0 items-center gap-2 rounded text-left text-sm text-muted-foreground hover:text-foreground disabled:opacity-50"
                   >
                     <PlusIcon
                       aria-hidden="true"
@@ -540,38 +653,19 @@ export function TagsCell({
               ) : null}
             </ul>
           ) : (
-            <p className="px-1 text-sm text-muted-foreground">No tags match.</p>
+            <p className="mt-3 text-sm text-muted-foreground">No tags match.</p>
           )}
 
           {pending ? (
-            <p className="text-xs text-muted-foreground">Saving…</p>
+            <p className="mt-3 text-xs text-muted-foreground">Saving…</p>
           ) : null}
           {error !== null ? (
-            <p role="alert" className="text-xs text-destructive">
+            <p role="alert" className="mt-3 text-xs text-destructive">
               {error}
             </p>
           ) : null}
         </div>
       </PopoverContent>
     </Popover>
-
-    <ConfirmDialog
-      open={doomed !== null}
-      onOpenChange={(next) => {
-        if (!next && !pending) setDoomed(null);
-      }}
-      title={`Delete tag “${doomed?.name ?? ""}”?`}
-      description={
-        deleteError ??
-        "This removes it from every company. It cannot be undone."
-      }
-      confirmLabel="Delete"
-      onConfirm={() => {
-        void handleDelete();
-      }}
-      pending={pending}
-      destructive
-    />
-    </>
   );
 }

@@ -33,16 +33,6 @@ describe("reply draft token lifecycle", () => {
     expect(sent.resetKey).toBe(1);
   });
 
-  it("rotates the token and clears the body on an explicit Start over", () => {
-    const over = reduceReplyDraft(createReplyDraft(T1), {
-      type: "startOver",
-      token: T2,
-    });
-    expect(over.token).toBe(T2);
-    expect(over.body).toBe("");
-    expect(over.resetKey).toBe(1);
-  });
-
   it("keeps one token across a failed attempt and subsequent edits", () => {
     let draft = createReplyDraft(T1);
     draft = reduceReplyDraft(draft, { type: "edit", body: "<p>First</p>" });

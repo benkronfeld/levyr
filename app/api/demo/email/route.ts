@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 import { apiError, fieldErrors, json } from "@/lib/api/responses";
-import { findDemoBio } from "@/lib/demo/bio-service";
 import { visitorId } from "@/lib/demo/budget";
+import { findDemoEmail } from "@/lib/demo/email-service";
 import {
   DEMO_FIND_STATUS,
   DemoFindError,
@@ -14,13 +14,9 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-const optional = (max: number) => z.string().trim().min(1).max(max).nullable();
 const bodySchema = z.strictObject({
-  kind: z.enum(["person", "company"]),
   name: z.string().trim().min(1).max(200),
-  company: optional(200),
-  domain: optional(200),
-  find_email: z.boolean(),
+  domain: z.string().trim().min(1).max(200),
 });
 
 export async function POST(request: Request): Promise<Response> {
@@ -39,12 +35,10 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const { find_email, ...fields } = parsed.data;
     return json(
-      await findDemoBio({
-        ...fields,
+      await findDemoEmail({
+        ...parsed.data,
         inviteId: await visitorId(visitorHash(request.headers)),
-        findEmail: find_email,
       }),
     );
   } catch (error) {
@@ -53,7 +47,7 @@ export async function POST(request: Request): Promise<Response> {
     }
     // Names only: an error message could echo what was searched.
     console.error(
-      "POST /api/demo/bio failed:",
+      "POST /api/demo/email failed:",
       error instanceof Error ? error.name : "unknown error",
     );
     return apiError("demo_search_unavailable", 503);

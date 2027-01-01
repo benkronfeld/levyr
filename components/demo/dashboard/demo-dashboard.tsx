@@ -42,13 +42,13 @@ export function DemoDashboardPage() {
     <DashboardFrame
       footnote={
         <p className="mx-auto max-w-3xl text-center text-xs text-muted-foreground">
-          Nothing is emailed. Chats go to DeepSeek. Want your own version of{" "}
-          Levyr?{" "}
+          This is a shared demo, so chats are sent to DeepSeek. To get your own
+          version of Levyr,{" "}
           <a
             href={CONTACT_HREF}
             className="underline-offset-2 hover:text-foreground hover:underline focus-visible:underline active:underline"
           >
-            Click here
+            click here
           </a>
           .
         </p>

@@ -114,10 +114,7 @@ export function LeftNav({
       </div>
 
       <nav aria-label="Main" className="mt-3 min-h-0 flex-1 overflow-y-auto py-1">
-        <ul className="space-y-1">{/* The demo has no Intelligence page. */}
-          {MAIN_NAV_SECTIONS.filter(
-            (section) => !demo || section.key !== "intelligence",
-          ).map(renderSection)}</ul>
+        <ul className="space-y-1">{MAIN_NAV_SECTIONS.map(renderSection)}</ul>
       </nav>
 
       <div className="mt-auto shrink-0 border-t border-border py-2">

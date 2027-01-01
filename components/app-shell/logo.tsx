@@ -3,22 +3,23 @@
 import Image from "next/image";
 
 /**
- * White and purple Levyr artwork on transparency, tight-cropped for the dark theme:
- * - `/levyr-mark.png` (437x544) is the lever mark, shown when only the icon is
+ * White and purple Levyr artwork on transparency, for the dark theme:
+ * - `/levyr-mark.png` (542x542) is the square mark, shown when only the icon is
  *   wanted (`expanded={false}`).
- * - `/levyr-wordmark.png` (1104x397) is the mark plus the "Levyr" wordmark, shown
- *   in the mobile header (the side navs use the icon mark only).
+ * - `/levyr-wordmark.png` (1094x352) is the mark plus the "Levyr" wordmark. Its
+ *   capitals (and the mark, which matches them) sit on the image's centre and
+ *   are 224/352 of its height; the room below is the "y" tail, mirrored above.
  *
  * `size` sets the rendered height in pixels (default 20 for the mark — the same
  * height as the nav icons — and 32 for the lockup), so the logo can be scaled
  * wherever it is placed.
  */
 const ICON_SRC = "/levyr-mark.png";
-const ICON_WIDTH = 437;
-const ICON_HEIGHT = 544;
+const ICON_WIDTH = 542;
+const ICON_HEIGHT = 542;
 const LOCKUP_SRC = "/levyr-wordmark.png";
-const LOCKUP_WIDTH = 1104;
-const LOCKUP_HEIGHT = 397;
+const LOCKUP_WIDTH = 1094;
+const LOCKUP_HEIGHT = 352;
 
 interface LogoProps {
   expanded?: boolean;

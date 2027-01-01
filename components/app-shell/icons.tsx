@@ -1,5 +1,4 @@
 import type { ComponentType, ReactNode, SVGProps } from "react";
-import { BrainIcon as LucideBrainIcon } from "lucide-react";
 import type { NavIconKey } from "./nav-config";
 
 export type IconProps = SVGProps<SVGSVGElement>;
@@ -68,10 +67,6 @@ export function GearIcon(props: IconProps) {
   );
 }
 
-export function BrainIcon(props: IconProps) {
-  return <LucideBrainIcon strokeWidth={1.75} aria-hidden="true" {...props} />;
-}
-
 export function LogoutIcon(props: IconProps) {
   return (
     <IconBase {...props}>
@@ -113,6 +108,5 @@ export const NAV_ICONS: Record<NavIconKey, ComponentType<IconProps>> = {
   home: HomeIcon,
   users: UsersIcon,
   send: SendIcon,
-  brain: BrainIcon,
   gear: GearIcon,
 };

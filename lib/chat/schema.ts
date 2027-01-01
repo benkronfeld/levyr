@@ -33,10 +33,20 @@ export const chatRequestSchema = z.object({
 export type ChatTurn = z.infer<typeof turnSchema>;
 export type ChatRequest = z.infer<typeof chatRequestSchema>;
 
+/** Changes the chat has prepared; nothing happens until the owner approves. */
+export interface ChatProposal {
+  id: string;
+  status: "pending" | "done" | "cancelled";
+  /** What approving will do, one line per change. */
+  steps: string[];
+}
+
 export interface ChatResponse {
   answer: string;
   /** Changes already made while answering. */
   actions: string[];
+  /** Set instead of `actions` when the changes wait for the owner. */
+  proposal?: ChatProposal;
   /** Follow-up questions for this conversation; never saved. */
   suggestions?: string[];
   /** Where the exchange was saved; null when it was not. */

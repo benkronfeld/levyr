@@ -9,13 +9,14 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { CheckIcon, ChevronDownIcon, UploadIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 
 import {
   RocketProgress,
   useRocketFall,
 } from "@/components/common/rocket-progress";
+import { CsvImportMenu } from "@/components/import/csv-import-menu";
 import {
   PRIORITY_BADGE_CLASS,
   PRIORITY_DOT_CLASS,
@@ -25,7 +26,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogOverlay,
   DialogPortal,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -248,7 +248,8 @@ interface AddPanelProps {
   listId: string;
   /** Refreshes the table after the record was, or may have been, created. */
   onAdded: () => void;
-  onImportCsv: () => void;
+  /** Called after a CSV import, even a partial one. */
+  onImported: () => void;
 }
 
 /**
@@ -282,7 +283,7 @@ export function AddPanel(props: AddPanelProps) {
   );
 }
 
-/** The half-page panel on the right that Add and Edit share. */
+/** The panel on the right, two fifths of the page, that Add, Edit and the profiles share. */
 export function SidePanel({
   open,
   onOpenChange,
@@ -292,15 +293,31 @@ export function SidePanel({
   onOpenChange: (open: boolean) => void;
   children: ReactNode;
 }) {
+  // Following a link in the main nav leaves the panel, also when the link is
+  // to the page already showing.
+  useEffect(() => {
+    if (!open) return;
+    function handleClick(event: MouseEvent) {
+      // A new-tab click leaves this page as it is.
+      if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+      const target = event.target as Element;
+      if (target.closest('aside[aria-label="Primary"] a')) onOpenChange(false);
+    }
+    document.addEventListener("click", handleClick, true);
+    return () => document.removeEventListener("click", handleClick, true);
+  }, [open, onOpenChange]);
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    // Not modal, so the main nav and the account pop-out stay usable.
+    <Dialog open={open} onOpenChange={onOpenChange} modal={false}>
       <DialogPortal>
-        <DialogOverlay />
+        {/* Blocks the page, but not the nav rail to its left. */}
+        <div aria-hidden="true" className="fixed inset-y-0 right-0 left-0 z-40 md:left-16" />
         {/* Unmounted once it has slid out, which clears the form. */}
         <DialogPrimitive.Content
           data-slot="dialog-content"
           aria-describedby={undefined}
-          className="fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-border bg-card text-foreground shadow-2xl outline-none ease-out data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[state=closed]:slide-out-to-right data-[state=open]:animate-in data-[state=open]:duration-300 data-[state=open]:slide-in-from-right sm:w-1/2 sm:min-w-[26rem]"
+          className="fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-border bg-card text-foreground shadow-2xl outline-none ease-out data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[state=closed]:slide-out-to-right data-[state=open]:animate-in data-[state=open]:duration-300 data-[state=open]:slide-in-from-right sm:w-2/5 sm:min-w-[26rem]"
           onInteractOutside={(event) => {
             // A stray click must not throw away typing or a running search.
             event.preventDefault();
@@ -327,7 +344,7 @@ export function PanelHeader({ title }: { title: string }) {
 }
 
 export const PANEL_BODY =
-  "grid min-h-0 flex-1 grid-cols-2 content-start gap-x-4 gap-y-4 overflow-y-auto px-6 py-4";
+  "grid min-h-0 flex-1 grid-cols-2 content-start gap-x-4 gap-y-[19px] overflow-y-auto px-6 py-4";
 
 /**
  * The priority menu, in the colors the tables use. Choosing the level already
@@ -352,7 +369,7 @@ function PriorityMenu({
       <DropdownMenuTrigger
         id={id}
         disabled={disabled}
-        className="flex h-10 w-full items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm dark:bg-input/30"
+        className="flex h-10 w-full items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 text-base outline-none focus-visible:border-ring disabled:cursor-not-allowed disabled:opacity-50 md:text-sm dark:bg-input/30 data-[state=open]:rounded-b-none"
       >
         {current ? (
           <Badge
@@ -376,14 +393,17 @@ function PriorityMenu({
         side="bottom"
         sideOffset={-1}
         avoidCollisions={false}
-        className="w-(--radix-dropdown-menu-trigger-width) rounded-none border-input p-0"
+        className="w-(--radix-dropdown-menu-trigger-width) rounded-t-none rounded-b-md border-input p-0"
       >
         {LEAD_PRIORITIES.map((level) => (
           <DropdownMenuItem
             key={level}
             role="menuitemradio"
             aria-checked={current === level}
-            className="h-[25px] rounded-none py-0"
+            className={cn(
+              "h-[26px] rounded-none py-0 focus:text-foreground",
+              current === level ? "text-foreground" : "text-muted-foreground",
+            )}
             onSelect={() => onChange(current === level ? "" : level)}
           >
             <span
@@ -394,7 +414,6 @@ function PriorityMenu({
               )}
             />
             <span className="flex-1">{PRIORITY_LABELS[level]}</span>
-            {current === level ? <CheckIcon aria-hidden="true" /> : null}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
@@ -469,7 +488,7 @@ function AddForm({
   kind,
   listId,
   onAdded,
-  onImportCsv,
+  onImported,
   rocket,
   cancelRef,
   close,
@@ -669,7 +688,7 @@ function AddForm({
         {errors.identifiers ? (
           <p
             role="alert"
-            className="col-span-2 -mt-2.5 text-xs text-destructive"
+            className="col-span-2 -mt-[13px] text-xs text-destructive"
           >
             {errors.identifiers}
           </p>
@@ -678,9 +697,19 @@ function AddForm({
       </div>
 
       {/* Its line meets the one above the profile circle in the left nav. */}
-      <div className="space-y-3 border-t border-border px-6 py-4 md:py-2.5">
+      <div
+        data-panel-footer
+        className={cn(
+          "space-y-3 border-t border-border px-6 py-4 md:py-2.5",
+          // Twice the room above the search bar while it shows.
+          pending && "pt-8 md:pt-5",
+        )}
+      >
         {pending ? (
-          <RocketProgress stage={stage} rocketRef={rocket.rocketRef} />
+          // And twice the room between its line and the buttons.
+          <div className="mb-[31px]">
+            <RocketProgress stage={stage} rocketRef={rocket.rocketRef} />
+          </div>
         ) : null}
         {formError !== null ? (
           <p role="alert" className="text-sm text-destructive">
@@ -688,18 +717,12 @@ function AddForm({
           </p>
         ) : null}
         <div className="grid grid-cols-2 gap-2">
-          <Button
-            type="button"
-            variant="outline"
+          <CsvImportMenu
+            kind={kind}
+            listId={listId === "" ? null : listId}
             disabled={pending}
-            onClick={() => {
-              close();
-              onImportCsv();
-            }}
-          >
-            <UploadIcon aria-hidden="true" />
-            Import CSV
-          </Button>
+            onImported={onImported}
+          />
           <Button
             type="submit"
             variant="brand"

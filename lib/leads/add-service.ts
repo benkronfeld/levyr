@@ -41,7 +41,6 @@ import {
   trimResults,
   type TavilyResult,
 } from "@/lib/providers/tavily-format";
-import { employerDomain } from "@/lib/bio/service";
 import {
   domainCompanyName,
   isSameEmployer,
@@ -63,7 +62,6 @@ import type { LeadPriority, LeadRow } from "@/lib/leads/types";
 import { leadCreateSchema } from "@/lib/leads/schema";
 import type { ResolvedIdentifier } from "./auto-create";
 import { findEmployerEmail } from "./employer-email";
-import { draftBio, withBio } from "./person-bio";
 import { fillRole } from "./role";
 import { workEmail } from "./work-email";
 
@@ -413,7 +411,7 @@ async function locationFromSearch(input: {
 /**
  * A company domain is the identity here. The person's employer, title, location,
  * and LinkedIn profile come from one grounded Tavily search plus a DeepSeek
- * extraction — the same pipeline the bio and table-autofill features use — with
+ * extraction — the same pipeline the table-autofill feature uses — with
  * the domain's own site supplying the company name. When the search does not
  * surface the person's LinkedIn profile, one LinkedIn-focused search finds it;
  * its exact page then refines the same fields. A location-focused search is the
@@ -701,8 +699,8 @@ async function enrichAndCreateLead(
   const domain =
     input.identifier.kind === "domain" ? input.identifier.domain : null;
   stopIfCancelled();
-  // Everything was typed: save and answer now, and write the bio and the
-  // company card behind the answer.
+  // Everything was typed: save and answer now, and build the company card
+  // behind the answer.
   const complete = Boolean(
     (input.identifier.kind === "linkedin" || input.profileUrl) &&
       typed.email &&
@@ -710,11 +708,6 @@ async function enrichAndCreateLead(
       typed.job_title &&
       typed.location,
   );
-  const bio = draftBio({
-    fullName: parsed.data.full_name,
-    company,
-    domain: domain ?? employerDomain(email),
-  });
   if (company && !complete) {
     const person = { email, job_title, location, domain };
     reportProgress(CONTACT_STAGES.company);
@@ -750,13 +743,13 @@ async function enrichAndCreateLead(
   claimSave();
   const lead = await createLead(parsed.data);
   if (complete && company) {
-    const card = prepareCompany(
-      company,
-      { email, job_title, location, domain },
-      180_000,
+    keepAlive(
+      prepareCompany(
+        company,
+        { email, job_title, location, domain },
+        180_000,
+      ),
     );
-    keepAlive(Promise.allSettled([card, withBio(lead, bio)]));
-    return lead;
   }
-  return withinFindLimit(withBio(lead, bio), lead);
+  return lead;
 }

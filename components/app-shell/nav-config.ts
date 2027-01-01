@@ -1,6 +1,6 @@
-export type NavSectionKey = "dashboard" | "leads" | "sequences" | "intelligence" | "settings";
+export type NavSectionKey = "dashboard" | "leads" | "sequences" | "settings";
 
-export type NavIconKey = "home" | "users" | "send" | "brain" | "gear";
+export type NavIconKey = "home" | "users" | "send" | "gear";
 
 export interface NavChild {
   label: string;
@@ -75,13 +75,6 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: "Inbox", href: "/sequences/inbox", index: false },
       { label: "Templates", href: "/sequences/templates", index: false },
     ],
-  },
-  {
-    key: "intelligence",
-    label: "Intelligence",
-    href: "/intelligence",
-    icon: "brain",
-    children: [],
   },
   {
     key: "settings",

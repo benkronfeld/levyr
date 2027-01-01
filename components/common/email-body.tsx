@@ -2,9 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { attachmentPublicUrl } from "@/lib/uploads/schema";
+
 const MAX_FRAME_HEIGHT = 900;
 /** The card surface an email frame blends into by default (`--card`). */
 const DEFAULT_BACKGROUND = "#1a1a1a";
+/** Where composer uploads live; the only remote images a frame loads. */
+const UPLOADS_URL = process.env.NEXT_PUBLIC_SUPABASE_URL
+  ? attachmentPublicUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, "")
+  : null;
 
 /**
  * The frame renders every email inside the app's dark surface. Authored colors
@@ -25,7 +31,11 @@ function bodyStyles(background: string): string {
     "b,strong{font-weight:700}",
     "img{max-width:100%;height:auto}",
     "table{max-width:100%}",
-    "a,a *{color:#ffffff !important;text-decoration:underline}",
+    // Gmail's link blue in its dark theme.
+    "a,a *{color:#8ab4f8 !important;text-decoration:underline}",
+    // Previews hold the authored markup; these are the styles it is sent with.
+    "li:not([style]){margin-left:15px}",
+    "blockquote:not([style]){margin:0 0 0 .8ex;border-left:1px solid;padding-left:1ex}",
   ].join("");
 }
 
@@ -47,15 +57,22 @@ function sanitizeEmailHtml(html: string): string {
       .replace(/\son\w+\s*=\s*[^\s>]+/gi, "")
       // javascript: URLs, however they are cased or spaced.
       .replace(/javascript\s*:/gi, "")
-      // Remote images would phone home; leave the tag but drop the src.
-      .replace(/(<img\b[^>]*?\bsrc\s*=\s*)(["'])https?:\/\/[\s\S]*?\2/gi, "$1$2$2")
+      // Remote images would phone home; leave the tag but drop the src. Our own
+      // uploads show, as they do in Gmail.
+      .replace(
+        /(<img\b[^>]*?\bsrc\s*=\s*)(["'])(https?:\/\/[\s\S]*?)\2/gi,
+        (match, start: string, quote: string, url: string) =>
+          UPLOADS_URL !== null && url.startsWith(UPLOADS_URL)
+            ? match
+            : `${start}${quote}${quote}`,
+      )
   );
 }
 
 function buildEmailDocument(html: string, background: string): string {
   return [
     '<!doctype html><html><head><meta charset="utf-8">',
-    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; font-src data:">',
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:${UPLOADS_URL === null ? "" : ` ${UPLOADS_URL}`}; font-src data:">`,
     '<base target="_blank">',
     `<style>${bodyStyles(background)}</style>`,
     `</head><body>${sanitizeEmailHtml(html)}</body></html>`,

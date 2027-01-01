@@ -167,7 +167,8 @@ export async function answerDemoChat(input: {
     throw new DemoChatError("demo_credit_exhausted");
   }
 
-  const log: ActionLog = { actions: [] };
+  const plan: string[] = [];
+  const log: ActionLog = { actions: [], plan };
   const ops: DemoChatOp[] = [];
   const meter = visitorSearchMeter(input.inviteId);
 
@@ -193,7 +194,7 @@ export async function answerDemoChat(input: {
     } catch (error) {
       // As in the app, changes already made are still reported.
       if (log.actions.length === 0) throw error;
-      return "I stopped before finishing. What was done is listed below.";
+      return "I stopped before finishing. What I would do is listed below.";
     }
   });
 
@@ -203,8 +204,8 @@ export async function answerDemoChat(input: {
     ...reply,
     answer:
       stripEmDashes(reply.answer).trim().slice(0, CHAT_MAX_ANSWER_CHARS) ||
-      "Done.",
+      (ops.length > 0 ? "Here is what I will do." : "Done."),
     actions: log.actions.map(stripEmDashes),
-    ...(ops.length > 0 ? { ops } : {}),
+    ...(ops.length > 0 ? { ops, plan: plan.map(stripEmDashes) } : {}),
   };
 }

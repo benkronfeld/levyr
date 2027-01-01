@@ -81,8 +81,8 @@ export function SequenceOverviewDetail({
 
   return (
     <div className="flex flex-col gap-4">
-      <section>
-        <dl className="grid grid-cols-2 gap-x-8 gap-y-5">
+      <section className="py-2">
+        <dl className="grid grid-cols-2 gap-x-8 gap-y-[1.875rem]">
           <OverviewField label="Sender mailbox">
             {mailbox === null ? (
               "—"

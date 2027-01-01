@@ -89,7 +89,7 @@ function messageDate(message: EngagementMessage, timeZone: string): string {
   return "";
 }
 
-/** The contact's next unsent email: its queue state over its step and time. */
+/** The contact's next unsent email: its queue state, step and time. */
 function NextEmail({
   row,
   timeZone,
@@ -97,22 +97,25 @@ function NextEmail({
   row: QueueRow;
   timeZone: string;
 }) {
-  // Only a stuck email needs its reason spelled out.
+  // Only a stuck email needs its reason spelled out. The two-minute hold before
+  // every send is routine, so it says nothing.
   const stuck =
-    row.state === "held" || row.state === "blocked" || row.state === "failed";
+    (row.state === "held" && !row.reason.includes("review window")) ||
+    row.state === "blocked" ||
+    row.state === "failed";
 
   return (
     <>
-      <span className="flex h-5 items-center">
+      <span className="flex shrink-0 items-center">
         <QueueStatusBadge state={row.state} />
       </span>
-      <span className={cn("h-4 max-w-full truncate text-xs", ROW_TEXT)}>
+      <span className={cn("shrink-0 text-xs whitespace-nowrap", ROW_TEXT)}>
         {stepLabel(row.stepPosition)} · {formatMessageDate(row.dueAt, timeZone)}
       </span>
       {stuck ? (
         <span
           title={row.reason}
-          className={cn("max-w-full truncate text-xs", ROW_TEXT)}
+          className={cn("min-w-0 truncate text-xs", ROW_TEXT)}
         >
           {row.reason}
         </span>
@@ -135,7 +138,7 @@ function LastActivity({
   return (
     <span
       title={formatMessageDate(value, timeZone)}
-      className={cn("h-4 text-xs", ROW_TEXT)}
+      className={cn("text-xs whitespace-nowrap", ROW_TEXT)}
     >
       {formatRelativeTime(value, referenceNow, timeZone)}
     </span>
@@ -159,7 +162,7 @@ function MessageThread({
   return (
     <section>
       <header>
-        <h3 className="text-base font-medium text-foreground">{subject}</h3>
+        <h3 className="text-[17px] font-medium text-foreground">{subject}</h3>
         <p className="mt-0.5 text-xs text-muted-foreground">to {to}</p>
       </header>
 
@@ -190,7 +193,7 @@ function MessageThread({
                 to {to} · {message.label}
               </p>
               {subjectOf(message) !== subject ? (
-                <p className="mb-2 text-sm font-medium text-foreground">
+                <p className="mb-2 text-[17px] font-medium text-foreground">
                   {subjectOf(message)}
                 </p>
               ) : null}
@@ -295,12 +298,7 @@ export function SequenceEngagement({
     ) : null;
 
   if (contacts.length === 0) {
-    return (
-      <>
-        {nothingWaiting}
-        <p className="mt-3 text-sm text-muted-foreground">No contacts in this signal.</p>
-      </>
-    );
+    return nothingWaiting;
   }
 
   return (
@@ -324,58 +322,52 @@ export function SequenceEngagement({
               onClick={() => toggle(row.enrollmentId)}
               aria-expanded={open}
               aria-controls={panelId}
-              // Fixed columns, so badges and dates line up down the list.
-              className="group grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 py-2 text-left outline-none md:grid-cols-[auto_18rem_minmax(0,1fr)_auto]"
+              // One line, every part centred on the icon. Fixed columns, so
+              // badges and dates line up down the list.
+              className="group grid w-full grid-cols-[auto_minmax(0,12rem)_minmax(0,17rem)_minmax(0,1fr)_auto] items-center gap-x-3 py-2 text-left outline-none"
             >
               <ContactAvatar
                 name={name}
                 seed={row.enrollmentId}
                 kind="person"
               />
-              <span className="flex min-w-0 flex-col items-start gap-0.5">
-                <span className="flex h-5 max-w-full items-center gap-1">
-                  <span className={cn("truncate text-sm font-medium", ROW_TEXT)}>
-                    {name}
-                  </span>
-                  <ChevronRightIcon
-                    aria-hidden="true"
-                    className={cn(
-                      "size-4 shrink-0 text-muted-foreground/80 transition-transform",
-                      open && "rotate-90",
-                    )}
-                  />
+              <span className="flex h-6 min-w-0 items-center gap-1">
+                <span className={cn("truncate text-sm font-medium", ROW_TEXT)}>
+                  {name}
                 </span>
-                {showEmail ? (
-                  <span className={cn("h-4 max-w-full truncate text-xs", ROW_TEXT)}>
-                    {row.email}
-                  </span>
-                ) : null}
+                <ChevronRightIcon
+                  aria-hidden="true"
+                  className={cn(
+                    "size-4 shrink-0 text-muted-foreground/80 transition-transform",
+                    open && "rotate-90",
+                  )}
+                />
+              </span>
+              {/* Kept when empty, so the columns after it stay in place. */}
+              <span className={cn("truncate text-xs", ROW_TEXT)}>
+                {showEmail ? row.email : null}
               </span>
 
-              <span className="col-start-3 row-start-1 flex flex-col items-end gap-0.5 md:col-start-4">
-                <span className="flex h-5 items-center">
-                  <span
-                    title={proxyHint(row)}
-                    className={cn(
-                      "rounded-sm border px-2 text-xs/[18px] font-medium whitespace-nowrap",
-                      statusBadgeClass(row),
-                    )}
-                  >
-                    {statusLabel(row)}
-                  </span>
-                </span>
+              <span className="flex h-6 min-w-0 items-center gap-2">
+                {next ? <NextEmail row={next} timeZone={timeZone} /> : null}
+              </span>
+
+              <span className="flex h-6 items-center justify-end gap-2">
                 <LastActivity
                   value={row.lastActivityAt}
                   referenceNow={referenceNow}
                   timeZone={timeZone}
                 />
-              </span>
-
-              {next ? (
-                <span className="col-start-2 flex min-w-0 flex-col items-start gap-0.5 md:col-start-3 md:row-start-1">
-                  <NextEmail row={next} timeZone={timeZone} />
+                <span
+                  title={proxyHint(row)}
+                  className={cn(
+                    "rounded-sm border px-2 text-xs/[18px] font-medium whitespace-nowrap",
+                    statusBadgeClass(row),
+                  )}
+                >
+                  {statusLabel(row)}
                 </span>
-              ) : null}
+              </span>
             </button>
 
             {open ? (

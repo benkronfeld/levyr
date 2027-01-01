@@ -1,7 +1,5 @@
 "use client";
 
-import { type ReactNode } from "react";
-
 import { ContactList } from "@/components/profile/contact-list";
 import { usePopupData } from "@/components/profile/popup-data";
 import {
@@ -30,7 +28,6 @@ import { cn } from "@/lib/utils";
 
 interface CompanyProfileBodyProps {
   company: CompanyRow;
-  bio: ReactNode;
   /** The lists as just saved, ahead of the loaded ones. */
   listNames: string[] | null;
   /** Shows a contact's own popup. */
@@ -39,7 +36,6 @@ interface CompanyProfileBodyProps {
 
 export function CompanyProfileBody({
   company,
-  bio,
   listNames,
   onOpenContact,
 }: CompanyProfileBodyProps) {
@@ -68,22 +64,6 @@ export function CompanyProfileBody({
         <Facts
           compact
           items={[
-            {
-              label: "Website",
-              value: editing ? (
-                <EditableValue field="website" label="Website" />
-              ) : company.website ? (
-                <ExternalLink url={company.website} />
-              ) : null,
-            },
-            {
-              label: "Location",
-              value: editing ? (
-                <EditableValue field="location" label="Location" />
-              ) : (
-                company.location
-              ),
-            },
             {
               label: "Industry",
               value: editing ? (
@@ -132,8 +112,6 @@ export function CompanyProfileBody({
           ]}
         />
       </Section>
-
-      {bio}
 
       {saved && data !== null ? (
         <Section title="Lists">

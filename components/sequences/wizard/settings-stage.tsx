@@ -54,6 +54,8 @@ interface SettingsStageProps {
   launchPending: boolean;
   /** The launch succeeded: the rocket lifts off. */
   launched: boolean;
+  /** The wizard's Back button, shown on the Launch button's line. */
+  back: ReactNode;
 }
 
 function FieldError({ message }: { message?: string }) {
@@ -74,7 +76,7 @@ function Row({
   children: ReactNode;
 }) {
   return (
-    <div className="grid gap-2 px-4 py-4 sm:grid-cols-[11rem_1fr] sm:gap-4 sm:px-5">
+    <div className="grid gap-2 py-6 sm:grid-cols-[11rem_1fr] sm:gap-4">
       <Label id={labelId} htmlFor={htmlFor} className="sm:h-9">
         {label}
       </Label>
@@ -104,6 +106,7 @@ export function SettingsStage({
   onLaunch,
   launchPending,
   launched,
+  back,
 }: SettingsStageProps) {
   const timezoneIsKnown = isCommonTimezone(timezone);
   const [timezoneChoice, setTimezoneChoice] = useState<string>(
@@ -142,13 +145,13 @@ export function SettingsStage({
       {errors.form !== undefined ? (
         <div
           role="alert"
-          className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+          className="text-sm text-destructive"
         >
           {errors.form}
         </div>
       ) : null}
 
-      <div className="divide-y divide-border rounded-lg border border-border bg-card">
+      <div>
         <Row label="Sending mailbox" htmlFor="sequence-mailbox">
           <Select
             value={mailboxId ?? undefined}
@@ -237,7 +240,7 @@ export function SettingsStage({
           <div
             role="group"
             aria-labelledby="sequence-days"
-            className="grid min-h-9 grid-cols-4 items-center gap-3 sm:flex sm:justify-between"
+            className="grid min-h-9 grid-cols-4 items-center gap-3 sm:flex sm:flex-wrap sm:justify-start sm:gap-x-[5.5%]"
           >
             {WEEKDAYS.map((day) => (
               <label
@@ -291,7 +294,7 @@ export function SettingsStage({
 
       <section
         aria-labelledby="settings-summary-heading"
-        className="py-1"
+        className="border-t border-border pt-6 pb-1"
       >
         <h2
           id="settings-summary-heading"
@@ -299,7 +302,7 @@ export function SettingsStage({
         >
           Summary
         </h2>
-        <dl className="mt-2 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+        <dl className="mt-5 grid gap-x-6 gap-y-6 text-sm sm:grid-cols-2 [&_dd]:mt-1.5">
           <div className="flex justify-between gap-3 sm:block">
             <dt className="text-muted-foreground">Audience</dt>
             <dd className="text-foreground tabular-nums">
@@ -320,7 +323,8 @@ export function SettingsStage({
         </dl>
       </section>
 
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-4">
+        <div className="flex *:min-w-28">{back}</div>
         <Button
           type="button"
           variant="brand"

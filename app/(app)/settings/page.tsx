@@ -75,7 +75,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
     await loadSettingsPageData();
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 md:-mt-4">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-8">
       <div className="flex min-h-[3.0625rem] items-center gap-3 border-b border-border pb-3">
         <h1 className="text-lg font-medium tracking-tight text-foreground">
           Connections
@@ -84,7 +84,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
           <Button
             type="submit"
             variant="outline"
-            className="pl-1.5"
+            className="px-2.5"
             aria-label={`Sign out (signed in as ${owner.email})`}
             title={`Signed in as ${owner.email}`}
           >

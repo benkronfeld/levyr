@@ -12,6 +12,18 @@ export interface Tag {
   color: FolderColorName | null;
 }
 
+/** Whether a tag other than `id` already has this name, ignoring case. */
+export function tagNameTaken(
+  tags: readonly Tag[],
+  id: string,
+  name: string,
+): boolean {
+  const key = name.trim().toLowerCase();
+  return tags.some(
+    (tag) => tag.id !== id && tag.name.trim().toLowerCase() === key,
+  );
+}
+
 /** Case-insensitive name order with a stable exact-name tiebreak. */
 export function compareTags(a: Tag, b: Tag): number {
   const left = a.name.toLowerCase();

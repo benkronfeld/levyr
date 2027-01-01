@@ -11,7 +11,6 @@ import { XIcon } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
-import { BIO_MAX_CHARS, BIO_MAX_WORDS } from "@/lib/bio/text";
 import { companyUpdateSchema } from "@/lib/companies/schema";
 import type { CompanyRow } from "@/lib/companies/types";
 import { sanitizeInput } from "@/lib/leads/format-input";
@@ -28,9 +27,8 @@ const FIELDS = {
     "job_title",
     "location",
     "linkedin_url",
-    "bio",
   ],
-  company: ["website", "location", "industry", "size", "linkedin_url", "bio"],
+  company: ["website", "location", "industry", "size", "linkedin_url"],
 } as const;
 
 export interface ProfileLists {
@@ -124,10 +122,7 @@ export function useProfileEdit({
       (current) =>
         current && {
           ...current,
-          values: {
-            ...current.values,
-            [field]: field === "bio" ? line : sanitizeInput(field, line),
-          },
+          values: { ...current.values, [field]: sanitizeInput(field, line) },
         },
     );
   }
@@ -155,13 +150,8 @@ export function useProfileEdit({
     const schema = kind === "person" ? leadUpdateSchema : companyUpdateSchema;
     const parsed = schema.safeParse(changed);
     const next: Record<string, string> = {};
-    // The panel shows no more than this many words of a bio.
-    const bioWords = changed.bio?.match(/\S+/g)?.length ?? 0;
-    if (bioWords > BIO_MAX_WORDS) {
-      next.bio = `Must be ${BIO_MAX_WORDS} words or fewer.`;
-    }
-    if (!parsed.success || next.bio !== undefined) {
-      for (const issue of parsed.error?.issues ?? []) {
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
         next[String(issue.path[0])] ??= issue.message;
       }
       setErrors(next);
@@ -276,18 +266,17 @@ export function EditError() {
 
 /**
  * A value edited where it stands: the same type and place as the text it
- * replaces, wrapping as that does, with a hairline underneath.
+ * replaces, wrapping as that does, with a hairline underneath that runs a
+ * little past the text.
  */
 export function EditableValue({
   field,
   label,
   className,
-  placeholder = "—",
 }: {
   field: string;
   label: string;
   className?: string;
-  placeholder?: string;
 }) {
   const edit = useEditing();
   if (edit === null) return null;
@@ -298,10 +287,9 @@ export function EditableValue({
         aria-label={label}
         rows={1}
         value={edit.draft.values[field] ?? ""}
-        placeholder={placeholder}
-        maxLength={field === "bio" ? BIO_MAX_CHARS : undefined}
+        placeholder="—"
         autoComplete="off"
-        spellCheck={field === "bio"}
+        spellCheck={false}
         onChange={(event) => edit.setValue(field, event.target.value)}
         onKeyDown={(event) => {
           if (event.key !== "Enter") return;
@@ -309,8 +297,7 @@ export function EditableValue({
           void edit.save();
         }}
         className={cn(
-          "block field-sizing-content w-full resize-none overflow-hidden bg-transparent p-0 break-all shadow-[0_1px_0_var(--border)] outline-none placeholder:text-muted-foreground focus:shadow-[0_1px_0_var(--foreground)]",
-          field === "bio" && "leading-normal break-words",
+          "block field-sizing-content w-auto max-w-full min-w-12 resize-none overflow-hidden bg-transparent p-0 pr-3 break-all shadow-[0_1px_0_var(--border)] outline-none placeholder:text-muted-foreground focus:shadow-[0_1px_0_var(--foreground)]",
           // A long link scrolls on its one line, so nothing below moves.
           field === "linkedin_url" && "h-5 whitespace-nowrap",
           className,

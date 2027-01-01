@@ -107,10 +107,10 @@ export function TemplatesWorkspace({ templates }: TemplatesWorkspaceProps) {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 min-h-[3.0625rem] border-b border-border pb-3">
         <h1 className="text-lg font-medium tracking-tight text-foreground">Templates</h1>
-        <Button asChild variant="brand" className="ml-auto w-[139px] shrink-0 pl-0 pr-[3px] has-[>svg]:pl-0 has-[>svg]:pr-[3px]">
+        <Button asChild variant="brand" className="ml-auto shrink-0 pr-[15.17px] pl-[12.16px] has-[>svg]:pr-[15.17px] has-[>svg]:pl-[12.16px]">
           <Link href="/sequences/templates/new" prefetch={true}>
             <PlusIcon aria-hidden="true" />
-            Add template
+            Create template
           </Link>
         </Button>
       </div>
@@ -135,8 +135,9 @@ export function TemplatesWorkspace({ templates }: TemplatesWorkspaceProps) {
               <li
                 key={template.id}
                 {...getRowProps(template.id)}
+                // Only the divider the row already has turns white.
                 className={cn(
-                  draggingId === template.id && "bg-muted",
+                  draggingId === template.id && "border-foreground",
                 )}
               >
                 <Link
@@ -156,8 +157,7 @@ export function TemplatesWorkspace({ templates }: TemplatesWorkspaceProps) {
                       ) : null}
                     </div>
                     <p className="mt-1 truncate text-sm text-muted-foreground">
-                      {template.subject ??
-                        (templateBodyText(template.body) || "—")}
+                      {templateBodyText(template.body) || "—"}
                     </p>
                   </div>
                   <span className="-mr-8 hidden w-[111px] shrink-0 text-sm text-muted-foreground sm:block">

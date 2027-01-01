@@ -182,12 +182,13 @@ export function TemplateEditor({ mode, template }: TemplateEditorProps) {
           <Link
             href={TEMPLATES_PATH}
             aria-label="Back to templates"
-            className="-ml-1.5 inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
+            // The arrow's tip lines up with the "T" of "Template name" below.
+            className="-ml-[8.5px] inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
           >
             <ArrowLeftIcon className="size-4" aria-hidden="true" />
           </Link>
           <h1 className="text-lg font-medium tracking-tight text-foreground">
-            {mode === "create" ? "New template" : "Edit template"}
+            {mode === "create" ? "Create template" : "Edit template"}
           </h1>
         </div>
         <div className="equal-row items-center gap-2">
@@ -287,7 +288,7 @@ export function TemplateEditor({ mode, template }: TemplateEditorProps) {
         {formError !== null ? (
           <div
             role="alert"
-            className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+            className="text-sm text-destructive"
           >
             {formError}
           </div>

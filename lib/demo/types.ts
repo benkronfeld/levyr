@@ -102,6 +102,8 @@ export interface DemoChat {
   id: string;
   title: string;
   turns: StoredTurn[];
+  /** By proposal id: what approving it repeats, and then reports. */
+  proposals?: Record<string, { ops: DemoChatOp[]; done: string[] }>;
 }
 
 export interface DemoState extends NetworkData, SettingsData, OutreachData {
@@ -121,4 +123,8 @@ export type DemoChatOp =
   | { op: "pause_sequence"; id: string };
 
 /** What `POST /api/demo/chat` answers. */
-export type DemoChatResponse = ChatResponse & { ops?: DemoChatOp[] };
+export type DemoChatResponse = ChatResponse & {
+  ops?: DemoChatOp[];
+  /** With `ops`: what approving them will do. */
+  plan?: string[];
+};

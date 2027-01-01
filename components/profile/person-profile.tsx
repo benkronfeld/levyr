@@ -1,7 +1,5 @@
 "use client";
 
-import { type ReactNode } from "react";
-
 import { ConversationHistory } from "@/components/profile/conversation-history";
 import {
   EditableLists,
@@ -25,7 +23,6 @@ import type { PersonProfile } from "@/lib/profile/types";
 
 interface PersonProfileBodyProps {
   lead: LeadRow;
-  bio: ReactNode;
   /** Null until loaded; `request` says whether that is still happening. */
   data: PersonProfile | null;
   request: ReturnType<typeof useProfile<PersonProfile>>;
@@ -33,7 +30,6 @@ interface PersonProfileBodyProps {
 
 export function PersonProfileBody({
   lead,
-  bio,
   data,
   request,
 }: PersonProfileBodyProps) {
@@ -75,22 +71,6 @@ export function PersonProfileBody({
               ),
             },
             {
-              label: "Job title",
-              value: editing ? (
-                <EditableValue field="job_title" label="Job title" />
-              ) : (
-                lead.job_title
-              ),
-            },
-            {
-              label: "Location",
-              value: editing ? (
-                <EditableValue field="location" label="Location" />
-              ) : (
-                lead.location
-              ),
-            },
-            {
               label: "LinkedIn",
               value: editing ? (
                 <EditableValue field="linkedin_url" label="LinkedIn" />
@@ -101,8 +81,6 @@ export function PersonProfileBody({
           ]}
         />
       </Section>
-
-      {bio}
 
       {data !== null ? (
         <Section title="Lists">

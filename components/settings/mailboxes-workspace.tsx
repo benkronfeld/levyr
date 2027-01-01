@@ -77,13 +77,13 @@ function InfoBanner({
 }) {
   const palette =
     tone === "success"
-      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-      : "border-red-500/40 bg-red-500/15 text-red-300";
+      ? "rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-emerald-300"
+      : "text-destructive";
 
   return (
     <div
       role={tone === "error" ? "alert" : "status"}
-      className={`rounded-lg border px-4 py-3 text-sm ${palette}`}
+      className={`text-sm ${palette}`}
     >
       {children}
     </div>
@@ -207,14 +207,14 @@ export function MailboxesWorkspace({
   }
 
   const connectButton = connectionsDisabled ? (
-    <Button type="button" variant="outline" size="sm" className="shrink-0" disabled>
+    <Button type="button" variant="outline" size="sm" className="shrink-0 has-[>svg]:pr-2.5 has-[>svg]:pl-[7.33px]" disabled>
       <PlusIcon aria-hidden="true" />
       <span>
         Connect<span className="hidden sm:inline"> mailbox</span>
       </span>
     </Button>
   ) : (
-    <Button asChild variant="outline" size="sm" className="shrink-0">
+    <Button asChild variant="outline" size="sm" className="shrink-0 has-[>svg]:pr-2.5 has-[>svg]:pl-[7.33px]">
       <a href="/api/mailboxes/connect">
         <PlusIcon aria-hidden="true" />
         <span>
@@ -283,7 +283,7 @@ export function MailboxesWorkspace({
                     <TableCell>
                       <MailboxStatusBadge status={mailbox.status} />
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="relative hover:bg-accent">
                       <EditableCell
                         value={String(mailbox.daily_cap)}
                         fieldLabel="daily cap"

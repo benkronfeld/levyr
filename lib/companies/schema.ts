@@ -3,6 +3,7 @@ import { z } from "zod";
 import { parseLinkedInUrl } from "@/lib/import/linkedin";
 import { LEAD_PRIORITIES } from "@/lib/leads/types";
 import { paginationSchema } from "@/lib/pagination";
+import { normalizeCompanySize } from "./size-bands";
 import {
   optionalHttpUrlSchema,
 } from "@/lib/validation/url";
@@ -29,6 +30,20 @@ const nullableText = (max: number) =>
     .nullable()
     .optional()
     .transform((value) => (value === "" ? null : value));
+
+/** Any way of writing a headcount, stored as its bucket; blank stores null. */
+const companySize = nullableText(100).transform((value, context) => {
+  if (!value) return value;
+  const bucket = normalizeCompanySize(value);
+  if (bucket === null) {
+    context.addIssue({
+      code: "custom",
+      message: "Enter a number of employees, like 9 or 51-200.",
+    });
+    return z.NEVER;
+  }
+  return bucket;
+});
 
 /** A LinkedIn company page link; blank stores nothing. */
 const companyLinkedIn = z
@@ -68,7 +83,7 @@ export const companyCreateSchema = z.object({
   website: optionalWebsite.transform((value) => value ?? null),
   location: nullableText(200).transform((value) => value ?? null),
   industry: nullableText(100).transform((value) => value ?? null),
-  size: nullableText(100).transform((value) => value ?? null),
+  size: companySize.transform((value) => value ?? null),
   linkedin_url: companyLinkedIn.transform((value) => value ?? null),
   priority: prioritySchema,
   list_id: listIdSchema,
@@ -85,7 +100,7 @@ export const companyUpdateSchema = z.object({
   website: optionalWebsite,
   location: nullableText(200),
   industry: nullableText(100),
-  size: nullableText(100),
+  size: companySize,
   linkedin_url: companyLinkedIn,
   priority: prioritySchema,
   bio: nullableText(400),

@@ -18,6 +18,7 @@ const COPY: Record<string, string> = {
   company_not_found: "That company no longer exists.",
   duplicate_company: "That company is already in this list.",
   tag_not_found: "That tag no longer exists.",
+  duplicate_tag: "A tag with that name already exists.",
   template_not_found: "That template no longer exists.",
   mailbox_not_found: "That mailbox no longer exists.",
   template_in_use:
@@ -27,18 +28,18 @@ const COPY: Record<string, string> = {
   thread_not_found: "That conversation is no longer available.",
   thread_open_failed: "The conversation could not be loaded. Try again.",
   reply_unknown:
-    "We couldn't confirm whether this reply was sent. Press Send again to re-check; use Start over only if you have confirmed it was not sent.",
+    "Not sure this was sent. Press Send again to check; don't rewrite it unless it wasn't.",
   reply_send_failed: "The reply could not be sent. Your draft is still here.",
   invalid_reply_body: "Write a reply first.",
   invalid_reply_recipient:
     "That person is not on this conversation. Nothing was sent.",
   reply_recipients_changed:
-    "The recipients changed, so nothing was sent. Check who will receive it, then press Send again.",
+    "Recipients changed. Nothing was sent.",
   sequence_not_draft:
-    "This signal has launched and can no longer be edited. Pause or resume it instead.",
+    "Launched signals can't be edited.",
   sequence_not_active: "This signal is not active.",
   sequence_send_in_flight:
-    "This signal is sending an email right now. Try again in a minute.",
+    "An email is sending. Try again in a minute.",
   sequence_no_mailbox: "Choose a sending mailbox before launching.",
   sequence_no_steps: "Add at least one email step before launching.",
   invalid_steps: "Check the email steps and try again.",
@@ -53,10 +54,10 @@ const COPY: Record<string, string> = {
   finder_rate_limited:
     "The email finder is rate limited. Try again in a minute.",
   finder_insufficient_funds:
-    "The email finder account is out of credit. Add funds at won.dev, then try again.",
+    "The finder is out of credit. Add funds at won.dev.",
   finder_invalid_domain: "Enter a company domain like acme.com.",
   finder_claimed_email:
-    "This person asked not to have their data processed, so no lookup is possible.",
+    "This person opted out of lookups.",
   finder_failed: "The email lookup failed. Try again.",
   not_linkedin_url: "Paste a linkedin.com URL.",
   wrong_url_kind: "That is the wrong kind of LinkedIn URL.",
@@ -66,7 +67,7 @@ const COPY: Record<string, string> = {
   import_no_results: "No public details were found for that URL.",
   import_failed: "The import failed. Try again.",
   lead_in_enrollments:
-    "This lead has already been emailed in a signal that is still running and cannot be deleted.",
+    "Already emailed in a running signal, so it can't be deleted.",
   chat_unavailable: "AI connection failed. Try again in a minute.",
   chat_unreachable:
     "AI connection failed. Check your network, then try again.",

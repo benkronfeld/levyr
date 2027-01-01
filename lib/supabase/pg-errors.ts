@@ -14,6 +14,7 @@ export type DataErrorCode =
   | "lead_not_found"
   | "company_not_found"
   | "tag_not_found"
+  | "duplicate_tag"
   | "member_not_found"
   | "template_not_found"
   | "template_in_use"
@@ -74,6 +75,7 @@ export function isLeadDeleteBlocked(error: unknown): boolean {
 
 const CONFLICT_CODES: ReadonlySet<DataErrorCode> = new Set<DataErrorCode>([
   "duplicate_email",
+  "duplicate_tag",
   "lead_in_enrollments",
   "invalid_list",
   "invalid_folder",

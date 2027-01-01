@@ -58,8 +58,7 @@ export function DemoCompaniesPage() {
   });
 
   const page = parsed.success ? parsed.data.page : 1;
-  const q = parsed.success ? (parsed.data.q ?? "") : (rawQ ?? "");
-  const data = companyPageView(state, {
+  const q = parsed.success ? (parsed.data.q ?? "") : (rawQ ?? "");  const data = companyPageView(state, {
     listId: selectedList.id,
     q,
     page,

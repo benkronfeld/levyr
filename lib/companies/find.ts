@@ -1,6 +1,5 @@
 import "server-only";
 
-import { generateCompanyBio } from "@/lib/bio/service";
 import {
   claimSave,
   keepAlive,
@@ -56,8 +55,8 @@ async function isListed(name: string, listId: string): Promise<boolean> {
 
 /**
  * Add company: keeps what was typed, researches the blank columns, saves the
- * company into the list, then finds its logo and bio, so the row and popup
- * appear complete.
+ * company into the list, then finds its logo, so the row and popup appear
+ * complete.
  */
 export async function addCompanyFromIdentifier(
   input: CompanyFindInput,
@@ -110,25 +109,24 @@ export async function addCompanyFromIdentifier(
 
   reportProgress(COMPANY_STAGES.finish);
   await applyCompanyTags(company.id, input.tags || null);
-  // None of these is worth failing a saved company over.
-  const extras = Promise.allSettled([
-    company.website
-      ? lookupCompanyLogo({
-          name: company.name,
-          website: company.website,
-          saved: true,
-          retryMiss: true,
-        })
-      : null,
-    generateCompanyBio(company.id),
-  ]);
-  // Everything typed: answer now and let the logo and bio follow.
-  if (complete) keepAlive(extras);
-  else {
-    await withinFindLimit(
-      extras.then(() => undefined),
-      undefined,
-    );
+  // The logo is not worth failing a saved company over.
+  if (company.website) {
+    const logo = Promise.allSettled([
+      lookupCompanyLogo({
+        name: company.name,
+        website: company.website,
+        saved: true,
+        retryMiss: true,
+      }),
+    ]);
+    // Everything typed: answer now and let the logo follow.
+    if (complete) keepAlive(logo);
+    else {
+      await withinFindLimit(
+        logo.then(() => undefined),
+        undefined,
+      );
+    }
   }
 
   return {

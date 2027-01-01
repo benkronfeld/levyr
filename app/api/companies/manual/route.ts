@@ -1,6 +1,5 @@
 import { apiOwnerGate } from "@/lib/api/owner";
 import { apiError, fieldErrors, json, parseJson } from "@/lib/api/responses";
-import { generateCompanyBio } from "@/lib/bio/service";
 import { lookupCompanyLogo } from "@/lib/companies/logo-lookup";
 import { companyManualSchema } from "@/lib/companies/schema";
 import { applyCompanyTags } from "@/lib/import/csv-service";
@@ -12,8 +11,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 /**
- * Add company: saves exactly what was typed and finds only its logo (and bio),
- * both before answering, so the row appears complete.
+ * Add company: saves exactly what was typed and finds only its logo, before
+ * answering, so the row appears complete.
  */
 export async function POST(request: Request): Promise<Response> {
   const denied = await apiOwnerGate();
@@ -33,16 +32,15 @@ export async function POST(request: Request): Promise<Response> {
     const { tags, ...input } = parsed.data;
     const company = await createCompany(input);
     await applyCompanyTags(company.id, tags ?? null);
-    // Neither is worth failing a saved company over.
+    // With no website, the site is searched for by name, for the logo only.
+    // Not worth failing a saved company over.
     await Promise.allSettled([
-      // With no website, the site is searched for by name, for the logo only.
       lookupCompanyLogo({
         name: company.name,
         website: company.website,
         saved: Boolean(company.website),
         retryMiss: true,
       }),
-      generateCompanyBio(company.id),
     ]);
     return json({ company }, 201);
   } catch (error) {

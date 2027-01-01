@@ -10,8 +10,9 @@ import {
   type KeyboardEvent,
 } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUpIcon, CheckIcon } from "lucide-react";
+import { CheckIcon } from "lucide-react";
 
+import { SendRocket } from "@/components/common/send-rocket";
 import { SidebarSlot } from "@/components/app-shell/sidebar-slot";
 import { ChatList } from "@/components/dashboard/chat-list";
 import { rememberIntro } from "@/components/dashboard/intro";
@@ -29,6 +30,7 @@ import {
   CHAT_MAX_ANSWER_CHARS,
   CHAT_MAX_QUESTION_CHARS,
   CHAT_MAX_TURNS,
+  type ChatProposal,
   type ChatResponse,
   type ChatTurn,
 } from "@/lib/chat/schema";
@@ -49,8 +51,15 @@ const FAILED = "The question could not be answered. Try again.";
 type Turn = ChatTurn & Partial<Omit<ChatResponse, "answer">>;
 
 /** What the model is told about an earlier turn, changes included. */
-function toRequestTurn({ role, content, actions }: Turn): ChatTurn {
-  const done = actions?.length ? `\n[Done: ${actions.join("; ")}]` : "";
+function toRequestTurn({ role, content, actions, proposal }: Turn): ChatTurn {
+  let done = actions?.length ? `\n[Done: ${actions.join("; ")}]` : "";
+  if (proposal && proposal.status !== "done") {
+    const state =
+      proposal.status === "pending"
+        ? "Waiting for the owner to press Approve"
+        : "Cancelled by the owner";
+    done = `\n[${state}: ${proposal.steps.join("; ")}]`;
+  }
   return { role, content: (content + done).slice(0, CHAT_MAX_ANSWER_CHARS) };
 }
 
@@ -101,6 +110,8 @@ export function Chatbox({
   const [turns, setTurns] = useState<Turn[]>([]);
   const router = useRouter();
   const [draft, setDraft] = useState("");
+  // Presses of the send button, each one a launch of its rocket.
+  const [flight, setFlight] = useState(0);
   const model: ModelChoice = sample ? "demo" : "claude";
   const { data } = useConnections(!sample);
   const modelState = choiceState(model, data, sample);
@@ -108,7 +119,12 @@ export function Chatbox({
     note: string;
     url: string;
   } | null>(null);
+  // A request went to Claude or ChatGPT. It leaves no turns here.
+  const [sent, setSent] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);
+  const [deciding, setDeciding] = useState(false);
+  // The proposal whose button press did not go through.
+  const [undecided, setUndecided] = useState<string | null>(null);
   const [failure, setFailure] = useState<{
     question: string;
     message: string;
@@ -280,7 +296,7 @@ export function Chatbox({
         });
         return;
       }
-      const { answer, actions, suggestions, chat } =
+      const { answer, actions, proposal, suggestions, chat } =
         (await response.json()) as ChatResponse;
       if (typeof answer !== "string" || answer === "") {
         setFailure({ question, message: FAILED });
@@ -293,6 +309,7 @@ export function Chatbox({
           role: "assistant",
           content: answer.slice(0, CHAT_MAX_ANSWER_CHARS),
           actions,
+          proposal,
           suggestions,
         },
       ]);
@@ -314,6 +331,41 @@ export function Chatbox({
     } finally {
       busyRef.current = false;
       setAsking(null);
+    }
+  }
+
+  /** Approves or cancels the changes an answer prepared. */
+  async function decide(proposal: ChatProposal, approve: boolean) {
+    if (busyRef.current || chatId === null) return;
+    busyRef.current = true;
+    setDeciding(true);
+    setFailure(null);
+    setUndecided(null);
+    try {
+      const response = await fetch(
+        `/api/chats/${chatId}/proposals/${proposal.id}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ approve }),
+        },
+      );
+      if (!response.ok) throw new Error("decision failed");
+      const decided = (await response.json()) as Pick<
+        Turn,
+        "actions" | "proposal"
+      >;
+      setTurns((previous) =>
+        previous.map((turn) =>
+          turn.proposal?.id === proposal.id ? { ...turn, ...decided } : turn,
+        ),
+      );
+      if (approve) router.refresh();
+    } catch {
+      setUndecided(proposal.id);
+    } finally {
+      busyRef.current = false;
+      setDeciding(false);
     }
   }
 
@@ -379,6 +431,7 @@ export function Chatbox({
   function submit() {
     const question = draft.trim();
     if (question === "") return;
+    setFlight((current) => current + 1);
     send(question, true);
   }
 
@@ -444,7 +497,11 @@ export function Chatbox({
             activeId={chatId}
             disabled={asking !== null || loadingChat}
             error={historyError}
-            onNew={() => showConversation(null, [])}
+            onNew={() => {
+              // A new chat starts blank, even from one that is already new.
+              setDraft("");
+              showConversation(null, []);
+            }}
             onSelect={(id) => void openChat(id)}
             onRename={renameChat}
             onDelete={removeChat}
@@ -460,7 +517,9 @@ export function Chatbox({
           role="log"
           aria-live="polite"
           className={cn(
-            hasLog && "h-full space-y-8 overflow-y-auto pt-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+            // Positioned, so the messages' hidden screen-reader text scrolls
+            // inside the log instead of stretching the page below the box.
+            hasLog && "relative h-full space-y-8 overflow-y-auto pt-6 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
           )}
         >
           {turns.map((turn, index) => (
@@ -471,6 +530,14 @@ export function Chatbox({
                 reveal={index === revealIndex}
                 onReveal={scrollToEnd}
               />
+              {turn.proposal && turn.proposal.status !== "done" ? (
+                <Proposal
+                  proposal={turn.proposal}
+                  disabled={deciding || asking !== null}
+                  onDecide={(approve) => void decide(turn.proposal!, approve)}
+                  failed={undecided === turn.proposal.id}
+                />
+              ) : null}
               {turn.actions?.length ? <Actions actions={turn.actions} /> : null}
             </div>
           ))}
@@ -561,7 +628,7 @@ export function Chatbox({
                 draft.trim() === ""
               }
             >
-              <ArrowUpIcon aria-hidden="true" />
+              <SendRocket flight={flight} />
             </Button>
           </div>
         </form>
@@ -648,6 +715,66 @@ function Actions({ actions }: { actions: string[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** What an answer is ready to do, with the button that allows it. */
+function Proposal({
+  proposal,
+  disabled,
+  onDecide,
+  failed,
+}: {
+  failed: boolean;
+  proposal: ChatProposal;
+  disabled: boolean;
+  onDecide: (approve: boolean) => void;
+}) {
+  if (proposal.status === "cancelled") {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Cancelled. Nothing was changed.
+      </p>
+    );
+  }
+  return (
+    <div
+      role="group"
+      aria-label="Waiting for your approval"
+      className="chat-rise max-w-[85%] space-y-3 rounded-2xl border border-border bg-card p-4"
+    >
+      <ul className="space-y-1 text-sm">
+        {proposal.steps.map((step, index) => (
+          <li key={index} className="break-words">
+            {step}
+          </li>
+        ))}
+      </ul>
+      <div className="flex gap-2">
+        <Button
+          type="button"
+          size="sm"
+          disabled={disabled}
+          onClick={() => onDecide(true)}
+        >
+          Approve
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={disabled}
+          onClick={() => onDecide(false)}
+        >
+          Cancel
+        </Button>
+      </div>
+      {failed ? (
+        <p role="alert" className="text-sm text-destructive">
+          That could not be done. Ask for it again.
+        </p>
+      ) : null}
+    </div>
   );
 }
 

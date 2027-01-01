@@ -8,13 +8,8 @@ export default function Hero() {
       <div className="hero-inner">
         <div className="hero-copy">
           <h1 id="hero-title" className="hero-title">
-            Make the most out of your network.
+            Leverage the power of your network.
           </h1>
-          <p className="hero-lede">
-            Find work emails, organize your contacts into lists, and send personal{" "}
-            <br className="hero-lede-break" />
-            emails and follow-ups from your Gmail, all while tracking who replies.
-          </p>
           <div className="hero-actions">
             {DEMO_URL ? (
               <a className="hero-button hero-button--ghost" href={DEMO_URL}>

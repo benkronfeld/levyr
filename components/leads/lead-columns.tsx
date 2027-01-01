@@ -7,7 +7,10 @@ import { ContactAvatar } from "@/components/common/contact-avatar";
 import { EditableCell } from "@/components/common/editable-cell";
 import { PriorityCell } from "@/components/leads/priority-cell";
 import { Badge } from "@/components/ui/badge";
-import { findCompanyByName } from "@/lib/companies/for-lead";
+import {
+  findCompanyByName,
+  unsavedCompany,
+} from "@/lib/companies/for-lead";
 import type { CompanyRow } from "@/lib/companies/types";
 import { sanitizeInput } from "@/lib/leads/format-input";
 import { leadUpdateSchema } from "@/lib/leads/schema";
@@ -49,10 +52,6 @@ export interface LeadColumnActions {
   companies?: readonly CompanyRow[];
   /** Single-click on a company card opens the company's popup. */
   onOpenCompany?: (company: CompanyRow) => void;
-  /** Autofill values keyed `${rowId}:${field}`, shown over the server row. */
-  autofillValues?: ReadonlyMap<string, string>;
-  /** Autofill notices keyed `${rowId}:${field}` (for example "Not found"). */
-  autofillNotices?: ReadonlyMap<string, string>;
 }
 
 declare module "@tanstack/react-table" {
@@ -139,14 +138,11 @@ export const leadColumns: ColumnDef<LeadRow>[] = [
     header: "Email",
     enableSorting: false,
     cell: ({ row, table }) => {
-      const { onSaveField, autofillValues, autofillNotices } = actionsOf(table);
-      const transient = autofillValues?.get(`${row.original.id}:email`);
-      const notice =
-        autofillNotices?.get(`${row.original.id}:email`) ?? null;
+      const { onSaveField } = actionsOf(table);
 
       return (
         <EditableCell
-          value={row.original.email ?? transient ?? ""}
+          value={row.original.email ?? ""}
           fieldLabel="email"
           rowLabel={row.original.full_name}
           onSave={(value) => onSaveField(row.original.id, "email", value)}
@@ -154,7 +150,6 @@ export const leadColumns: ColumnDef<LeadRow>[] = [
           format={(value) => sanitizeInput("email", value)}
           maxLength={320}
           displayClassName="text-foreground/90"
-          notice={notice}
         />
       );
     },
@@ -189,16 +184,16 @@ export const leadColumns: ColumnDef<LeadRow>[] = [
         onSaveField,
         companies = [],
         onOpenCompany,
-        autofillValues,
-        autofillNotices,
       } = actionsOf(table);
-      const transient = autofillValues?.get(`${row.original.id}:company`);
-      const notice =
-        autofillNotices?.get(`${row.original.id}:company`) ?? null;
 
-      const name = row.original.company ?? transient ?? "";
-      // No card or popup until the company has been looked up and saved.
-      const company = name === "" ? null : findCompanyByName(companies, name);
+      const name = row.original.company ?? "";
+      // Every named company has a card and popup; one not saved in Companies
+      // gets a stand-in, which stores nothing.
+      const company =
+        name === ""
+          ? null
+          : (findCompanyByName(companies, name) ??
+            unsavedCompany(name, row.original.email));
 
       return (
         <EditableCell
@@ -209,7 +204,6 @@ export const leadColumns: ColumnDef<LeadRow>[] = [
           validate={(value) => validateField("company", value)}
           maxLength={200}
           placeholder="Company"
-          notice={notice}
           onActivate={
             company === null || onOpenCompany === undefined
               ? undefined
@@ -220,12 +214,17 @@ export const leadColumns: ColumnDef<LeadRow>[] = [
             company === null ? "truncate text-foreground" : "truncate"
           }
           leading={
-            company === null ? undefined : (
-              <CompanyAvatar
-                company={company}
-                className="rounded-md [&_img]:rounded-md"
-              />
-            )
+            company === null
+              ? undefined
+              : (shown) => (
+                  <CompanyAvatar
+                    company={
+                      findCompanyByName(companies, shown) ??
+                      unsavedCompany(shown, row.original.email)
+                    }
+                    className="rounded-md [&_img]:rounded-md"
+                  />
+                )
           }
         />
       );
@@ -236,21 +235,17 @@ export const leadColumns: ColumnDef<LeadRow>[] = [
     header: "Job Title",
     enableSorting: false,
     cell: ({ row, table }) => {
-      const { onSaveField, autofillValues, autofillNotices } = actionsOf(table);
-      const transient = autofillValues?.get(`${row.original.id}:job_title`);
-      const notice =
-        autofillNotices?.get(`${row.original.id}:job_title`) ?? null;
+      const { onSaveField } = actionsOf(table);
 
       return (
         <EditableCell
-          value={row.original.job_title ?? transient ?? ""}
+          value={row.original.job_title ?? ""}
           fieldLabel="job title"
           rowLabel={row.original.full_name}
           onSave={(value) => onSaveField(row.original.id, "job_title", value)}
           validate={(value) => validateField("job_title", value)}
           maxLength={200}
           placeholder="Job title"
-          notice={notice}
         />
       );
     },
@@ -260,21 +255,17 @@ export const leadColumns: ColumnDef<LeadRow>[] = [
     header: "Location",
     enableSorting: false,
     cell: ({ row, table }) => {
-      const { onSaveField, autofillValues, autofillNotices } = actionsOf(table);
-      const transient = autofillValues?.get(`${row.original.id}:location`);
-      const notice =
-        autofillNotices?.get(`${row.original.id}:location`) ?? null;
+      const { onSaveField } = actionsOf(table);
 
       return (
         <EditableCell
-          value={row.original.location ?? transient ?? ""}
+          value={row.original.location ?? ""}
           fieldLabel="location"
           rowLabel={row.original.full_name}
           onSave={(value) => onSaveField(row.original.id, "location", value)}
           validate={(value) => validateField("location", value)}
           maxLength={200}
           placeholder="City, State"
-          notice={notice}
         />
       );
     },
@@ -284,13 +275,8 @@ export const leadColumns: ColumnDef<LeadRow>[] = [
     header: "LinkedIn",
     enableSorting: false,
     cell: ({ row, table }) => {
-      const { onSaveField, autofillValues, autofillNotices } = actionsOf(table);
-      const transient = autofillValues?.get(
-        `${row.original.id}:linkedin_url`,
-      );
-      const notice =
-        autofillNotices?.get(`${row.original.id}:linkedin_url`) ?? null;
-      const url = row.original.linkedin_url ?? transient ?? null;
+      const { onSaveField } = actionsOf(table);
+      const url = row.original.linkedin_url ?? null;
 
       // Empty: double-click to paste a profile URL. Filled: the anchor opens
       // the profile on click.
@@ -307,7 +293,6 @@ export const leadColumns: ColumnDef<LeadRow>[] = [
             format={(value) => sanitizeInput("linkedin_url", value)}
             maxLength={500}
             placeholder="linkedin.com/in/name"
-            notice={notice}
           />
         );
       }

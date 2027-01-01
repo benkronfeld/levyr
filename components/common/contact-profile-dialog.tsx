@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CheckIcon, PencilIcon, XIcon } from "lucide-react";
@@ -16,13 +16,13 @@ import { usePersonData, usePopupData } from "@/components/profile/popup-data";
 import {
   EditableValue,
   ProfileEditContext,
+  useEditing,
   useProfileEdit,
   type ProfileLists,
 } from "@/components/profile/profile-editor";
-import { ExternalLink, Note, Section } from "@/components/profile/shared";
+import { ExternalLink } from "@/components/profile/shared";
 import { useProfile } from "@/components/profile/use-profile";
 import { DialogTitle } from "@/components/ui/dialog";
-import { capBio } from "@/lib/bio/text";
 import type { CompanyRow } from "@/lib/companies/types";
 import type { LeadRow } from "@/lib/leads/types";
 import { companyPopupKey } from "@/lib/profile/popup";
@@ -31,8 +31,6 @@ import type { CompanyProfile, PersonProfile } from "@/lib/profile/types";
 type ContactProfileDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The record's bio; generated server-side when the record is added. */
-  bio: string | null;
 } & (
   | {
       kind: "person";
@@ -54,8 +52,69 @@ const HEADER_BUTTON =
 const SLIDE_OUT_MS = 200;
 
 /**
- * The People/Companies profile, in the same side panel as Add and Edit: details
- * and bio, then a person's email history or a company's contacts.
+ * Starts a header line's ink on the column's left edge. A font leaves space
+ * before each letter, more at larger sizes, so the name would sit further right
+ * than the lines under it.
+ */
+function alignInk(element: HTMLElement | null) {
+  if (element === null) return;
+  const text = (
+    element.querySelector("input")?.value ?? element.textContent
+  )?.trim();
+  const context = document.createElement("canvas").getContext("2d");
+  if (!text || !context) return;
+  const style = getComputedStyle(element);
+  context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  const { actualBoundingBoxLeft } = context.measureText(text.charAt(0));
+  element.style.marginLeft = `${actualBoundingBoxLeft}px`;
+}
+
+/**
+ * One line under the name, editable where it stands. While edited, its slot is
+ * as tall as the trimmed text, so nothing around it moves.
+ */
+function HeaderLine({
+  field,
+  label,
+  empty,
+  children,
+}: {
+  field: string;
+  label: string;
+  /** Shown while there is no value. */
+  empty: string;
+  children: ReactNode;
+}) {
+  if (useEditing() === null) {
+    return (
+      <p
+        ref={(element) => alignInk(element)}
+        className="-my-2 max-w-full truncate py-2 text-sm leading-5 text-muted-foreground [text-box:trim-both_cap_alphabetic]">
+        {children || empty}
+      </p>
+    );
+  }
+  return (
+    <div
+      ref={(element) => alignInk(element)}
+      className="relative h-[1cap] w-full text-sm text-muted-foreground"
+    >
+      <div className="absolute inset-x-0 top-[calc(0.5cap-10px)] leading-5">
+        <EditableValue
+          field={field}
+          label={label}
+          className="h-5 whitespace-nowrap"
+        />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The People/Companies profile, in the same side panel as Add and Edit: the
+ * name and two more lines up top (a person's job title and location, a
+ * company's website and location), details, then a person's email history or a
+ * company's contacts.
  */
 export function ContactProfileDialog(input: ContactProfileDialogProps) {
   const router = useRouter();
@@ -68,17 +127,9 @@ export function ContactProfileDialog(input: ContactProfileDialogProps) {
     saved === null
       ? input
       : input.kind === "person"
-        ? {
-            ...input,
-            lead: saved.record as LeadRow,
-            bio: (saved.record as LeadRow).bio,
-          }
-        : {
-            ...input,
-            company: saved.record as CompanyRow,
-            bio: (saved.record as CompanyRow).bio,
-          };
-  const { open, onOpenChange, bio } = props;
+        ? { ...input, lead: saved.record as LeadRow }
+        : { ...input, company: saved.record as CompanyRow };
+  const { open, onOpenChange } = props;
   // Closed here first, so the panel slides out before its owner drops it.
   const [shown, setShown] = useState(true);
   function close() {
@@ -137,34 +188,7 @@ export function ContactProfileDialog(input: ContactProfileDialogProps) {
   const editing = edit.draft !== null;
   const listId = person?.first_list_id ?? null;
 
-  const bioSection = (
-    <Section title="Bio">
-      {editing ? (
-        <div className="text-sm text-foreground/90">
-          <EditableValue field="bio" label="Bio" placeholder="No bio yet." />
-        </div>
-      ) : bio !== null && bio !== "" ? (
-        // Older cached bios may predate the generation cap.
-        <p className="text-sm leading-normal break-words text-foreground/90">
-          {capBio(bio)}
-        </p>
-      ) : (
-        <Note>No bio yet.</Note>
-      )}
-    </Section>
-  );
-
-  // The same three lines for both: name, job or website, then location.
-  const lines =
-    props.kind === "person"
-      ? [props.lead.job_title, props.lead.location]
-      : [
-          props.company.website ? (
-            <ExternalLink url={props.company.website} />
-          ) : null,
-          props.company.location,
-        ];
-  const avatarSize = "size-[5.25rem] shrink-0 text-2xl";
+  const avatarSize = "size-[4.6875rem] shrink-0 text-[1.40625rem]";
 
   const title =
     props.kind === "person" && listId !== null ? (
@@ -190,37 +214,65 @@ export function ContactProfileDialog(input: ContactProfileDialogProps) {
         if (!next) close();
       }}
     >
-      {/* As tall as the page header and the column titles together, so its
-            line runs on from the one under the titles. */}
-      <div className="flex h-[8.0625rem] shrink-0 items-center justify-between gap-4 border-b border-border px-6">
-        <div className="flex min-w-0 items-center gap-4">
+      <ProfileEditContext value={edit}>
+      {/* Its line is on the same pixel row as the one under the table's column
+            titles (y 129). The extra pixel of bottom padding keeps the icon
+            27px from the top. */}
+      <div className="relative flex h-[8.125rem] shrink-0 items-center gap-4 border-b border-border px-6 pb-px">
+        {props.kind === "person" ? (
+          <ContactAvatar
+            name={name}
+            seed={id}
+            kind="person"
+            className={avatarSize}
+          />
+        ) : (
+          <CompanyAvatar company={props.company} className={avatarSize} />
+        )}
+        {/* At normal line spacing, centred beside the taller icon. An empty value
+              keeps its line, so the block never changes height. */}
+        <div className="flex h-[3.75rem] min-w-0 flex-1 flex-col items-start justify-between">
+          {/* The padding keeps descenders from being clipped. */}
+          <DialogTitle
+            ref={(element) => alignInk(element)}
+            className="relative top-[0.5px] -my-2 max-w-full truncate py-2 pr-16 text-2xl leading-[1.875rem] font-medium tracking-tight text-foreground [text-box:trim-both_cap_alphabetic]">
+            {title}
+          </DialogTitle>
           {props.kind === "person" ? (
-            <ContactAvatar
-              name={name}
-              seed={id}
-              kind="person"
-              className={avatarSize}
-            />
+            <>
+              <HeaderLine
+                field="job_title"
+                label="Job title"
+                empty="No job title"
+              >
+                {props.lead.job_title}
+              </HeaderLine>
+              <HeaderLine
+                field="location"
+                label="Location"
+                empty="No location"
+              >
+                {props.lead.location}
+              </HeaderLine>
+            </>
           ) : (
-            <CompanyAvatar company={props.company} className={avatarSize} />
+            <>
+              <HeaderLine field="website" label="Website" empty="No website">
+                {props.company.website ? (
+                  <ExternalLink url={props.company.website} />
+                ) : null}
+              </HeaderLine>
+              <HeaderLine
+                field="location"
+                label="Location"
+                empty="No location"
+              >
+                {props.company.location}
+              </HeaderLine>
+            </>
           )}
-          <div className="min-w-0 space-y-1">
-            <DialogTitle className="truncate text-2xl leading-[1.875rem] font-medium tracking-tight text-foreground">
-              {title}
-            </DialogTitle>
-            {lines.map((line, index) =>
-              line ? (
-                <p
-                  key={index}
-                  className="truncate text-sm leading-5 text-muted-foreground [&_a]:text-muted-foreground"
-                >
-                  {line}
-                </p>
-              ) : null,
-            )}
-          </div>
         </div>
-        <div className="mt-5 flex shrink-0 items-center gap-3 self-start">
+        <div className="absolute top-[1.6875rem] right-6 flex items-center gap-3">
           {editable ? (
             editing ? (
               <button
@@ -254,11 +306,9 @@ export function ContactProfileDialog(input: ContactProfileDialogProps) {
         </div>
       </div>
 
-      <ProfileEditContext value={edit}>
         {props.kind === "person" ? (
           <PersonProfileBody
             lead={props.lead}
-            bio={bioSection}
             data={person}
             request={request}
           />
@@ -266,7 +316,6 @@ export function ContactProfileDialog(input: ContactProfileDialogProps) {
           <CompanyProfileBody
             company={props.company}
             listNames={lists?.names ?? null}
-            bio={bioSection}
             onOpenContact={props.onOpenContact}
           />
         )}

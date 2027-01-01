@@ -322,7 +322,7 @@ export async function generateWithTools(input: {
   }
 }
 
-/** Asks the model for plain text. Used by the Finder bio. */
+/** Asks the model for plain text. */
 export async function generatePlainText(input: {
   instructions: string;
   prompt: string;

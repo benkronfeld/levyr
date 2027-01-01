@@ -8,6 +8,7 @@ import type { CompanyIdentifier } from "@/lib/companies/find-schema";
 import { logoForSite } from "@/lib/companies/logo-lookup";
 import { pickOfficialSite } from "@/lib/companies/official-site";
 import { researchCompany } from "@/lib/companies/research";
+import { normalizeCompanySize } from "@/lib/companies/size-bands";
 import type { CompanyLogo } from "@/lib/companies/types";
 import { searchTavily } from "@/lib/providers/tavily";
 
@@ -117,7 +118,7 @@ export async function findDemoCompany(
       website,
       location: facts.location,
       industry: facts.industry,
-      size: facts.size,
+      size: normalizeCompanySize(facts.size),
       linkedin_url: facts.linkedin_url,
       logo,
     };

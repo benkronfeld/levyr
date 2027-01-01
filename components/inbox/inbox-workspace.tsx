@@ -523,7 +523,7 @@ export function InboxWorkspace({
       {actionError !== null ? (
         <div
           role="alert"
-          className="rounded-md border border-red-500/30 bg-red-500/15 px-3 py-2 text-sm text-red-300"
+          className="text-sm text-destructive"
         >
           {actionError}
         </div>
@@ -558,7 +558,7 @@ export function InboxWorkspace({
                 {refreshError !== null ? (
                   <div
                     role="alert"
-                    className="rounded-md border border-red-500/30 bg-red-500/15 px-3 py-2 text-sm text-red-300"
+                    className="text-sm text-destructive"
                   >
                     {refreshError} Your draft is still here.
                   </div>

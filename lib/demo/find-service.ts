@@ -53,7 +53,7 @@ const DEFAULT_GLOBAL_CREDITS = 750;
 /**
  * Held from the visitor's credit while a request runs, then replaced by what it
  * cost. Above what one can cost: a Find contact is a person lookup, about eight
- * searches and the model reads; a bio or company build is less.
+ * searches and the model reads; an email lookup or company build is less.
  */
 export const FIND_HOLD_USD = 0.15;
 export const BUILD_HOLD_USD = 0.08;

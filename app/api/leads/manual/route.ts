@@ -9,8 +9,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 /**
- * Add contact: saves exactly what was typed and finds only the bios and the
- * company's logo, before answering.
+ * Add contact: saves exactly what was typed and finds only the company's logo,
+ * before answering.
  */
 export async function POST(request: Request): Promise<Response> {
   const gate = await apiOwnerGate();

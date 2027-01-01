@@ -91,8 +91,9 @@ export function UsageBar({ demo = false }: { demo?: boolean }) {
   const full = data.share !== null && data.share >= 1;
   const percent =
     data.share === null ? 0 : Math.min(Math.max(data.share, 0), 1) * 100;
+  // The app shows what was spent; the demo, how much of its searches.
   const figure =
-    data.share === null
+    data.unit === "usd" || data.share === null
       ? formatAmount(data, data.used)
       : formatShare(data.share);
 
@@ -117,26 +118,8 @@ export function UsageBar({ demo = false }: { demo?: boolean }) {
             style={{ width: `${percent}%` }}
           />
         </div>
-        <span
-          className={cn(
-            "group/figure grid shrink-0 justify-items-start tabular-nums",
-            full && "text-destructive",
-          )}
-        >
-          {data.unit === "usd" && data.share !== null ? (
-            // Both hold one grid cell and start at one point, so neither the bar
-            // nor the space after it changes on hover.
-            <>
-              <span className="col-start-1 row-start-1 group-hover/figure:invisible">
-                {figure}
-              </span>
-              <span className="invisible col-start-1 row-start-1 group-hover/figure:visible">
-                {formatAmount(data, data.used)}
-              </span>
-            </>
-          ) : (
-            figure
-          )}
+        <span className={cn("shrink-0 tabular-nums", full && "text-destructive")}>
+          {figure}
         </span>
       </div>
     </div>

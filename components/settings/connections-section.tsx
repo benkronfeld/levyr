@@ -83,17 +83,20 @@ export function ConnectionsSection({ timeZone }: { timeZone: string }) {
       <h2 id="connections-heading" className="text-sm font-medium">
         AI connections
       </h2>
-      <ul className="divide-y divide-border rounded-lg border border-border bg-card">
+      <ul className="divide-y divide-border rounded-lg border border-border">
         {MCP_PROVIDERS.map((provider) => {
           const connection = data?.connections.find(
             (item) => item.provider === provider,
           );
           const name = CLIENT_NAMES[provider];
           return (
-            <li key={provider} className="flex flex-wrap items-center gap-3 p-3">
+            <li
+              key={provider}
+              className="flex min-h-14 flex-wrap items-center gap-3 px-4 py-3"
+            >
               <AiLogo provider={provider} className="size-5" />
               <div className="min-w-0 flex-1">
-                <p className="text-sm">{name}</p>
+                <p className="text-sm font-medium text-foreground">{name}</p>
                 {connection?.connected ? (
                   <p className="text-xs text-muted-foreground">
                     {connection.last_used_at === null
@@ -102,44 +105,47 @@ export function ConnectionsSection({ timeZone }: { timeZone: string }) {
                   </p>
                 ) : null}
               </div>
-              {data === null ? null : connection?.connected ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={pending}
-                  aria-label={`Disconnect ${name}`}
-                  onClick={() => setConfirming(provider)}
-                >
-                  Disconnect
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  size="sm"
-                  aria-label={`Connect ${name}`}
-                  onClick={() => setConnecting(provider)}
-                >
-                  Connect
-                </Button>
-              )}
-              {/* On its own line, under the name. */}
-              <div className="flex basis-full items-center justify-between gap-3 pl-8">
-                <span id="claude-model" className="text-xs text-muted-foreground">
-                  Model
-                </span>
+              <div className="ml-auto flex items-center gap-2">
                 <Select value={model} onValueChange={chooseModel}>
-                  <SelectTrigger size="sm" aria-labelledby="claude-model">
+                  <SelectTrigger size="sm" aria-label={`${name} model`}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     {CLAUDE_MODELS.map((option) => (
-                      <SelectItem key={option.id} value={option.id}>
+                      <SelectItem
+                        key={option.id}
+                        value={option.id}
+                        // The chosen model is white and so is the one under
+                        // the pointer: no tick and no grey fill.
+                        // pl-3 puts the name under the one in the box.
+                        className="pr-2 pl-3 text-muted-foreground focus:bg-transparent focus:text-foreground data-[state=checked]:text-foreground [&_[data-slot=select-item-indicator]]:hidden"
+                      >
                         {option.label}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
+                {data === null ? null : connection?.connected ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={pending}
+                    aria-label={`Disconnect ${name}`}
+                    onClick={() => setConfirming(provider)}
+                  >
+                    Disconnect
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    aria-label={`Connect ${name}`}
+                    onClick={() => setConnecting(provider)}
+                  >
+                    Connect
+                  </Button>
+                )}
               </div>
             </li>
           );

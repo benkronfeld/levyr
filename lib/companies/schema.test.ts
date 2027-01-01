@@ -66,7 +66,7 @@ describe("companyCreateSchema", () => {
       size: "  10-50  ",
     });
     expect(parsed.location).toBe("New York, NY");
-    expect(parsed.size).toBe("10-50");
+    expect(parsed.size).toBe("11-50");
     expect(parseCreate({ location: "", size: "" })).toMatchObject({
       location: null,
       size: null,

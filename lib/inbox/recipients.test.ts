@@ -65,10 +65,35 @@ describe("buildReplyOptions", () => {
       }),
     ]);
     expect(emails(result?.reply.to)).toEqual(["anna@acme.com"]);
-    expect(emails(result?.replyAll.cc)).toEqual(["jordan@acme.com"]);
+    expect(emails(result?.replyAll.to)).toEqual([
+      "anna@acme.com",
+      "jordan@acme.com",
+    ]);
+    expect(result?.replyAll.cc).toEqual([]);
     expect(emails(result?.participants)).toEqual([
       "anna@acme.com",
       "jordan@acme.com",
+    ]);
+  });
+
+  it("keeps members the latest message left out, once each", () => {
+    const result = options([
+      message({ to: `${ME}, sam@acme.com`, cc: "lee@acme.com" }),
+      message({
+        id: "m2",
+        from: ME,
+        to: "jordan@acme.com",
+        cc: "kim@acme.com",
+        isOwn: true,
+      }),
+      message({ id: "m3", cc: "Pat@acme.com, pat@acme.com" }),
+    ]);
+    expect(emails(result?.replyAll.to)).toEqual(["jordan@acme.com"]);
+    expect(emails(result?.replyAll.cc)).toEqual([
+      "pat@acme.com",
+      "sam@acme.com",
+      "lee@acme.com",
+      "kim@acme.com",
     ]);
   });
 

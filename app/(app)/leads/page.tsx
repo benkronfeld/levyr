@@ -100,7 +100,6 @@ export default async function LeadsPage({ searchParams }: LeadsPageProps) {
   const requestedId = firstParam(params.list_id) ?? null;
   const selected = resolveSelectedList(tree, requestedId);
   const query = parseQuery(params, selected?.id ?? null);
-
   // No leads lists exist: show the panel and the "create a list first" state.
   if (selected === null) {
     return (
@@ -127,13 +126,16 @@ export default async function LeadsPage({ searchParams }: LeadsPageProps) {
   const companies = await listCompaniesByName(
     data.leads.flatMap((lead) => lead.company ?? []),
   );
-  const logos = await readStoredLogos(
-    data.leads.flatMap((lead) => {
-      if (!lead.company) return [];
-      const saved = findCompanyByName(companies, lead.company);
-      return [{ name: lead.company, website: saved?.website ?? null }];
-    }),
-  );
+  const [logos, popups] = await Promise.all([
+    readStoredLogos(
+      data.leads.flatMap((lead) => {
+        if (!lead.company) return [];
+        const saved = findCompanyByName(companies, lead.company);
+        return [{ name: lead.company, website: saved?.website ?? null }];
+      }),
+    ),
+    readPopupData(data.leads, companiesOfLeads(data.leads, companies)),
+  ]);
 
   return (
     <>
@@ -146,10 +148,7 @@ export default async function LeadsPage({ searchParams }: LeadsPageProps) {
           ...data,
           companies,
           logos,
-          popups: await readPopupData(
-            data.leads,
-            companiesOfLeads(data.leads, companies),
-          ),
+          popups,
         }}
         q={query.q}
       />

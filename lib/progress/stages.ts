@@ -16,13 +16,13 @@ export const CONTACT_STAGES = {
   search: { label: "Searching for them", from: 4, to: 55 },
   company: { label: "Researching their company", from: 55, to: 80 },
   email: { label: "Looking for their email", from: 80, to: 88 },
-  finish: { label: "Writing their bio and saving", from: 88, to: 97 },
+  finish: { label: "Saving the contact", from: 88, to: 97 },
 } as const satisfies Record<string, ProgressStage>;
 
 export const COMPANY_STAGES = {
   search: { label: "Finding the company", from: 4, to: 30 },
   details: { label: "Reading up on the company", from: 30, to: 70 },
-  finish: { label: "Adding the logo, tags and bio", from: 70, to: 97 },
+  finish: { label: "Adding the logo and tags", from: 70, to: 97 },
 } as const satisfies Record<string, ProgressStage>;
 
 export const DONE_STAGE: ProgressStage = { label: "Done", from: 100, to: 100 };

@@ -3,15 +3,18 @@
 import { z } from "zod";
 
 import { stripEmDashes } from "./punctuation";
-import type { ChatTurn } from "./schema";
+import type { ChatProposal, ChatTurn } from "./schema";
 
-export const CHAT_TITLE_MAX_CHARS = 60;
+export const CHAT_TITLE_MAX_CHARS = 200;
 /** The oldest turns of a very long chat are dropped beyond this. */
 export const CHAT_STORED_TURNS = 200;
 /** How many chats the sidebar lists. */
 export const CHAT_LIST_LIMIT = 100;
 
-export type StoredTurn = ChatTurn & { actions?: string[] };
+export type StoredTurn = ChatTurn & {
+  actions?: string[];
+  proposal?: ChatProposal;
+};
 
 export interface ChatSummary {
   id: string;
@@ -49,6 +52,7 @@ export function appendExchange(
   question: string,
   answer: string,
   actions: readonly string[],
+  proposal?: ChatProposal,
 ): StoredTurn[] {
   const next: StoredTurn[] = [
     ...turns,
@@ -57,6 +61,7 @@ export function appendExchange(
       role: "assistant",
       content: answer,
       ...(actions.length > 0 ? { actions: [...actions] } : {}),
+      ...(proposal ? { proposal } : {}),
     },
   ];
   return next.slice(-CHAT_STORED_TURNS);

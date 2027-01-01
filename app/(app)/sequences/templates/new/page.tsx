@@ -7,7 +7,7 @@ import { isDemo } from "@/lib/demo/mode";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: "New template" };
+export const metadata: Metadata = { title: "Create template" };
 
 export default async function NewTemplatePage() {
   if (isDemo()) return <DemoNewTemplatePage />;

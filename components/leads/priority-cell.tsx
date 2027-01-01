@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CheckIcon } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import {
@@ -40,6 +39,40 @@ interface PriorityCellProps {
   onSelect: (priority: LeadPriority | null) => Promise<unknown>;
 }
 
+interface MenuBox {
+  width: number;
+  height: number;
+  sideOffset: number;
+}
+
+/**
+ * Places the menu on the table's own lines: its left border on the chip's left
+ * border, its right on the column's right border, its top on this row's bottom
+ * border and its bottom on that of the row two down. An empty cell's dash
+ * starts where a chip would, so the trigger's left edge serves for both. A
+ * collapsed 1px border is painted from its cell edge onward, hence the extra
+ * pixel.
+ */
+function measureMenu(trigger: HTMLElement): MenuBox | null {
+  const cell = trigger.closest("td");
+  const row = cell?.parentElement;
+  if (!cell || !row) return null;
+
+  const rowRect = row.getBoundingClientRect();
+  const below = row.nextElementSibling?.nextElementSibling;
+  // Near the end of the table there is no second row to measure.
+  const height = below
+    ? below.getBoundingClientRect().bottom - rowRect.bottom
+    : rowRect.height * 2;
+  const triggerRect = trigger.getBoundingClientRect();
+
+  return {
+    width: cell.getBoundingClientRect().right + 1 - triggerRect.left,
+    height: height + 1,
+    sideOffset: rowRect.bottom - triggerRect.bottom,
+  };
+}
+
 /**
  * A table cell that shows a contact's or company's priority in its color and opens a small
  * menu of Low, Medium, and High. Choosing the level already set clears the
@@ -49,6 +82,8 @@ export function PriorityCell({ priority, leadName, onSelect }: PriorityCellProps
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState(priority);
   const [pending, setPending] = useState(false);
+  const [box, setBox] = useState<MenuBox | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState<string | null>(null);
   // The last value known to be current, so the stale server prop after a save
   // never clobbers the optimistic choice.
@@ -90,22 +125,31 @@ export function PriorityCell({ priority, leadName, onSelect }: PriorityCellProps
     <Popover
       open={open}
       onOpenChange={(next) => {
+        if (next && triggerRef.current) {
+          setBox(measureMenu(triggerRef.current));
+        }
         setOpen(next);
         if (!next) setError(null);
       }}
     >
       <PopoverTrigger asChild>
         <button
+          ref={triggerRef}
           type="button"
           aria-label={`Priority for ${leadName}`}
-          className="flex min-h-7 items-center rounded px-1 py-0.5 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:outline-none"
+          className="flex min-h-7 items-center rounded py-0.5 text-left focus-visible:bg-accent focus-visible:outline-none"
         >
           {current === null ? (
-            <span className="text-muted-foreground">—</span>
+            <span className="-mx-1 rounded-sm px-1 text-muted-foreground hover:bg-accent">
+              —
+            </span>
           ) : (
             <Badge
               variant="outline"
-              className={cn("font-normal", PRIORITY_BADGE_CLASS[current])}
+              className={cn(
+                "font-normal hover:bg-accent",
+                PRIORITY_BADGE_CLASS[current],
+              )}
             >
               {PRIORITY_LABELS[current]}
             </Badge>
@@ -113,11 +157,20 @@ export function PriorityCell({ priority, leadName, onSelect }: PriorityCellProps
         </button>
       </PopoverTrigger>
 
-      <PopoverContent align="start" className="w-40 p-1">
+      <PopoverContent
+        align="start"
+        sideOffset={box?.sideOffset}
+        className="flex w-40 flex-col rounded-none py-1"
+        style={
+          box === null
+            ? undefined
+            : { width: box.width, minHeight: box.height }
+        }
+      >
         <div
           role="radiogroup"
           aria-label={`Priority for ${leadName}`}
-          className="space-y-0.5"
+          className="flex flex-1 flex-col"
         >
           {LEAD_PRIORITIES.map((value) => (
             <button
@@ -129,25 +182,24 @@ export function PriorityCell({ priority, leadName, onSelect }: PriorityCellProps
               onClick={() => {
                 void choose(value);
               }}
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-muted-foreground hover:text-foreground disabled:opacity-50"
+              className={cn(
+                "flex w-full flex-1 items-center gap-1.5 px-1.5 text-left text-xs whitespace-nowrap hover:text-foreground disabled:opacity-50",
+                current === value
+                  ? "text-foreground"
+                  : "text-muted-foreground",
+              )}
             >
               <span
                 aria-hidden="true"
-                className={cn("size-2.5 shrink-0 rounded-full", PRIORITY_DOT_CLASS[value])}
+                className={cn("size-2 shrink-0 rounded-full", PRIORITY_DOT_CLASS[value])}
               />
-              <span className="flex-1">{PRIORITY_LABELS[value]}</span>
-              {current === value ? (
-                <CheckIcon
-                  aria-hidden="true"
-                  className="size-3.5 shrink-0 text-muted-foreground"
-                />
-              ) : null}
+              {PRIORITY_LABELS[value]}
             </button>
           ))}
         </div>
 
         {error !== null ? (
-          <p role="alert" className="px-2 pt-1 pb-0.5 text-xs text-destructive">
+          <p role="alert" className="px-1.5 pt-1 text-xs text-destructive">
             {error}
           </p>
         ) : null}

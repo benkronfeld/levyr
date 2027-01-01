@@ -187,17 +187,55 @@ interface DataTableProps<TData> {
    * the left in the order given. They cover the titles and column lines.
    */
   headerActions?: Record<string, ReactNode>;
+  /**
+   * Spreads the table across its frame: content stays left-aligned at the
+   * checkbox's margin, and every column gets the same room to the right of its
+   * longest content. Hovering a cell also greys the whole of it (People and
+   * Companies).
+   */
+  evenColumns?: boolean;
 }
+
+/** The checkbox's side margin: every column's left one, and the least right. */
+const MIN_COLUMN_PAD = 12;
+const COLUMN_PAD_CLASS = "pr-(--col-pad,0.75rem)";
+
+/** Shares the frame's spare width equally among the data columns' right sides. */
+function evenPadding(frame: HTMLElement) {
+  const table = frame.querySelector("table");
+  const columns = frame.querySelectorAll(
+    'thead th[data-column]:not([data-column="__select"])',
+  ).length;
+  if (table === null || columns === 0) return;
+  // Measured shrunk to its content at the least margin.
+  frame.style.setProperty("--col-pad", `${MIN_COLUMN_PAD}px`);
+  table.style.width = "auto";
+  const spare = frame.clientWidth - table.getBoundingClientRect().width;
+  table.style.width = "";
+  if (spare <= 0) return;
+  frame.style.setProperty(
+    "--col-pad",
+    `${MIN_COLUMN_PAD + spare / columns}px`,
+  );
+}
+
+/** Columns whose own control hovers, never the cell around it. */
+const NO_CELL_HOVER: ReadonlySet<string> = new Set(["priority", "tags"]);
 
 const SLIDE_MS = 520;
 // Eases out of the checkbox and into place, with no jump at the start.
 const SLIDE_EASING = "cubic-bezier(0.45, 0, 0.15, 1)";
 
-/** Plays one slide and holds its last frame. Skipped with reduced motion. */
+/**
+ * Plays one slide. A slide in ends on the element's own style, so it holds
+ * nothing afterwards: a held transform keeps text on its own layer, where it
+ * blurs. Only a slide out holds its last frame. Skipped with reduced motion.
+ */
 function play(
   element: HTMLElement,
   keyframes: Keyframe[],
   onDone?: () => void,
+  fill: FillMode = "backwards",
 ): (() => void) | undefined {
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     onDone?.();
@@ -206,7 +244,7 @@ function play(
   const animation = element.animate(keyframes, {
     duration: SLIDE_MS,
     easing: SLIDE_EASING,
-    fill: "both",
+    fill,
   });
   if (onDone) animation.onfinish = onDone;
   return () => animation.cancel();
@@ -235,7 +273,7 @@ function SlideFromCheckbox({ children }: { children: ReactNode }) {
   return (
     <span
       ref={ref}
-      className="relative z-30 flex items-center whitespace-nowrap will-change-transform"
+      className="relative z-30 flex items-center whitespace-nowrap"
     >
       {children}
     </span>
@@ -275,6 +313,7 @@ function ActionBar({
       bar,
       [{ clipPath: "inset(0 0 0 0)" }, { clipPath: "inset(0 0 0 100%)" }],
       onClosed,
+      "both",
     );
   }, [closing, onClosed]);
 
@@ -285,7 +324,7 @@ function ActionBar({
       ref={barRef}
       data-action-bar
       inert={closing}
-      className="pointer-events-none absolute top-0 right-0 z-30 flex h-10 items-center gap-[37px] pl-3 text-xs font-medium tracking-wide text-muted-foreground [&_button]:pointer-events-auto"
+      className="pointer-events-none absolute top-0 right-0 z-30 flex h-10 items-center gap-[58px] pl-3 text-xs font-medium tracking-wide text-muted-foreground [&_button]:pointer-events-auto"
       style={{ left: SELECT_COLUMN_WIDTH }}
     >
       <span
@@ -378,7 +417,39 @@ export function DataTable<TData>({
   frozenColumn,
   rowReorder,
   headerActions,
+  evenColumns = false,
 }: DataTableProps<TData>) {
+  const frameRef = useRef<HTMLDivElement>(null);
+  // After every render, and when the room or a cell's content changes without
+  // one (a cell shows its new value before the table hears of it).
+  useLayoutEffect(() => {
+    const frame = frameRef.current;
+    if (frame !== null && evenColumns) evenPadding(frame);
+  });
+  useEffect(() => {
+    const frame = frameRef.current;
+    const table = frame?.querySelector("table");
+    if (!frame || !table || !evenColumns) return;
+    const even = () => evenPadding(frame);
+    const resized = new ResizeObserver(even);
+    resized.observe(frame);
+    resized.observe(table);
+    const changed = new MutationObserver(even);
+    changed.observe(table, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+    // The web font can land after the first measure.
+    void document.fonts.ready.then(() => {
+      if (frame.isConnected) even();
+    });
+    return () => {
+      resized.disconnect();
+      changed.disconnect();
+    };
+  }, [evenColumns]);
+
   const reorderEnabled =
     rowReorder !== undefined && rowReorder.disabled !== true;
 
@@ -497,6 +568,7 @@ export function DataTable<TData>({
   return (
     <div ref={setContainerRef} className="space-y-3">
       <div
+        ref={frameRef}
         data-table-frame
         className="relative overflow-x-auto rounded-lg border border-border"
       >
@@ -512,10 +584,11 @@ export function DataTable<TData>({
                   <TableHead
                     key={header.id}
                     scope="col"
+                    data-column={header.column.id}
                     className={cn(
                       header.column.id === "__select"
                         ? SELECT_CELL_CLASS
-                        : undefined,
+                        : evenColumns && COLUMN_PAD_CLASS,
                       frozenCellClass(header.column.id, "head"),
                       header.column.id === "__select" && bar !== null
                         ? "z-40"
@@ -559,16 +632,22 @@ export function DataTable<TData>({
                   data-slide-id={row.id}
                   className={cn(
                     "group",
-                    draggingId === row.id && "bg-muted",
+                    // Carried rows keep their look; their own lines turn white.
+                    draggingId === row.id && "border-white [&>td]:border-white",
                   )}
                 >
                     {row.getVisibleCells().map((cell) => (
                       <TableCell
                         key={cell.id}
                         className={cn(
+                          // Positioned, so an editable cell can stretch over it.
+                          "relative",
                           cell.column.id === "__select"
                             ? SELECT_CELL_CLASS
-                            : undefined,
+                            : evenColumns && COLUMN_PAD_CLASS,
+                          evenColumns &&
+                            !NO_CELL_HOVER.has(cell.column.id) &&
+                            "hover:bg-accent",
                           frozenCellClass(cell.column.id, "body"),
                         )}
                         style={frozenCellStyle(cell.column.id)}
@@ -607,7 +686,8 @@ export function DataTable<TData>({
       </div>
       <TablePagination
         page={currentPage}
-        pageCount={pageCount}
+        pageSize={pageSize}
+        total={total}
         onPageChange={onPageChange}
       />
     </div>

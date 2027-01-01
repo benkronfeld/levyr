@@ -23,10 +23,16 @@ export const tagCreateSchema = z.object({
 /** A palette name, or null to return to the automatic id-hash color. */
 export const tagColorSchema = z.enum(COLOR_NAMES).nullable();
 
-/** PATCH /api/tags/:id — color only; names are changed by create-or-get. */
-export const tagColorUpdateSchema = z.object({
-  color: tagColorSchema,
-});
+/** PATCH /api/tags/:id — renames the tag, recolors it, or both. */
+export const tagUpdateSchema = z
+  .object({
+    name: tagNameSchema.optional(),
+    color: tagColorSchema.optional(),
+  })
+  .refine(
+    (value) => value.name !== undefined || value.color !== undefined,
+    "Enter a name or a color.",
+  );
 
 /** Links a tag to a lead or company. */
 export const tagLinkSchema = z.object({
@@ -34,5 +40,5 @@ export const tagLinkSchema = z.object({
 });
 
 export type TagCreateInput = z.infer<typeof tagCreateSchema>;
-export type TagColorUpdateInput = z.infer<typeof tagColorUpdateSchema>;
+export type TagUpdateInput = z.infer<typeof tagUpdateSchema>;
 export type TagLinkInput = z.infer<typeof tagLinkSchema>;

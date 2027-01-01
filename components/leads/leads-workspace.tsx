@@ -1,6 +1,5 @@
 "use client";
 
-import { LoadingWord } from "@/components/common/loading-word";
 import { useMemo, useState, useTransition } from "react";
 import { CompanyLogosProvider } from "@/components/common/company-avatar";
 import { PopupDataProvider } from "@/components/profile/popup-data";
@@ -9,7 +8,6 @@ import {
   ListChecksIcon,
   PencilIcon,
   PlusIcon,
-  SparklesIcon,
 } from "lucide-react";
 
 import { SidebarSlot } from "@/components/app-shell/sidebar-slot";
@@ -22,22 +20,21 @@ import {
   HeaderAction,
 } from "@/components/common/data-table";
 import { SearchInput } from "@/components/common/search-input";
-import { useAutofill } from "@/components/common/use-autofill";
 import { TOP_ROW } from "@/components/common/top-row";
 import {
   leadColumns,
   type LeadFieldSave,
   type LeadInlineField,
 } from "@/components/leads/lead-columns";
-import { CsvImportDialog } from "@/components/import/csv-import-dialog";
 import { AddPanel } from "@/components/common/add-panel";
 import { EditPanel } from "@/components/common/edit-panel";
 import { ListBreadcrumb } from "@/components/lists/list-breadcrumb";
-import { ListMembershipDialog } from "@/components/lists/list-membership-dialog";
+import { ListMembershipMenu } from "@/components/lists/list-membership-menu";
 import { ListPanel } from "@/components/lists/list-panel";
 import { Button } from "@/components/ui/button";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
 import type { LeadPage, LeadRow } from "@/lib/leads/types";
+import { previewRows, searchLeads } from "@/lib/lists/table-search";
 import { mergeRowOrder } from "@/lib/lists/member-order-schema";
 import { moveIdAfter, moveIdBefore } from "@/lib/lists/reorder";
 import { folderForList } from "@/lib/lists/tree";
@@ -82,16 +79,11 @@ export function LeadsWorkspace({
   q,
 }: LeadsWorkspaceProps) {
   const router = useRouter();
-  const autofill = useAutofill({
-    kind: "leads",
-    onRefresh: () => router.refresh(),
-  });
   const [pending, startTransition] = useTransition();
   const [editLead, setEditLead] = useState<LeadRow | null>(null);
   const [profileLead, setProfileLead] = useState<LeadRow | null>(null);
   const [profileCompany, setProfileCompany] = useState<CompanyRow | null>(null);
   const [addOpen, setAddOpen] = useState(false);
-  const [csvOpen, setCsvOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -104,10 +96,11 @@ export function LeadsWorkspace({
 
   // The workspace is keyed by list only, so the search box keeps focus while
   // results load. What belongs to the rows on screen is dropped here instead
-  // when the search or page changes. Autofill carries over.
-  const [shown, setShown] = useState({ q, page: data.page });
-  if (shown.q !== q || shown.page !== data.page) {
-    setShown({ q, page: data.page });
+  // when the search or page changes.
+  const view = JSON.stringify([q, data.page]);
+  const [shown, setShown] = useState(view);
+  if (shown !== view) {
+    setShown(view);
     setSelectedIds(new Set());
     setOrder(null);
     setReorderError(null);
@@ -115,14 +108,18 @@ export function LeadsWorkspace({
     setMembershipOpen(false);
   }
 
+  // What is in the search box, which the rows follow before the server does.
+  const [typed, setTyped] = useState(q);
+
   // The row order shown after an optimistic drop. It is cleared on failure and
   // whenever the list, search, or page changes.
   const orderedLeads = useMemo(() => {
-    const byId = new Map(data.leads.map((lead) => [lead.id, lead]));
+    const rows = previewRows(data.leads, q, typed, searchLeads);
+    const byId = new Map(rows.map((lead) => [lead.id, lead]));
     return mergeRowOrder([...byId.keys()], order)
       .map((id) => byId.get(id))
       .filter((lead): lead is LeadRow => lead !== undefined);
-  }, [data.leads, order]);
+  }, [data.leads, order, q, typed]);
 
   const selectedLeads = data.leads.filter((lead) => selectedIds.has(lead.id));
   const singleSelected =
@@ -156,34 +153,27 @@ export function LeadsWorkspace({
     setSelectedIds(new Set());
   }
 
-  function handleSearchCommit(next: string) {
+  function show(next: { q: string; page: number }) {
     if (selectedList === null) return;
 
     const params = new URLSearchParams({
       list_id: selectedList.id,
-      page: "1",
+      page: String(next.page),
     });
-    if (next.length > 0) params.set("q", next);
+    if (next.q.length > 0) params.set("q", next.q);
 
     startTransition(() => router.replace(`/leads?${params.toString()}`));
+  }
+
+  function handleSearchCommit(next: string) {
+    show({ q: next, page: 1 });
   }
 
   function handlePageChange(next: number) {
-    if (selectedList === null) return;
-
-    const params = new URLSearchParams({
-      list_id: selectedList.id,
-      page: String(next),
-    });
-    if (q.length > 0) params.set("q", q);
-
-    startTransition(() => router.replace(`/leads?${params.toString()}`));
+    show({ q, page: next });
   }
 
-  function handleSaved(saved: LeadRow) {
-    // The dialog may have cleared fields autofill filled; the refreshed row is
-    // authoritative, so drop its transient values.
-    autofill.clearRow(saved.id);
+  function handleSaved() {
     setEditLead(null);
     router.refresh();
   }
@@ -324,11 +314,6 @@ export function LeadsWorkspace({
     }
 
     const saved = readSavedLeadField(await response.json(), field, value);
-    // A manual clear must not resurrect the value autofill put there: the
-    // server now holds null, and the transient overlay would win again.
-    if (saved === null || saved === "") {
-      autofill.clearValue(`${leadId}:${field}`);
-    }
     router.refresh();
     return saved;
   };
@@ -359,6 +344,7 @@ export function LeadsWorkspace({
               <SearchInput
                 value={q}
                 onCommit={handleSearchCommit}
+                onDraft={setTyped}
                 pending={pending}
                 label="Search contacts"
                 placeholder="Search contacts"
@@ -378,12 +364,6 @@ export function LeadsWorkspace({
             </Button>
           </div>
         </div>
-
-        {autofill.error !== null ? (
-          <p role="alert" className="text-sm text-destructive">
-            {autofill.error}
-          </p>
-        ) : null}
 
         {deleteError !== null ? (
           <p role="alert" className="text-sm text-destructive">
@@ -405,8 +385,6 @@ export function LeadsWorkspace({
               onOpenLead: setProfileLead,
               companies: data.companies,
               onOpenCompany: setProfileCompany,
-              autofillValues: autofill.values,
-              autofillNotices: autofill.notices,
             },
           }}
           data={orderedLeads}
@@ -430,24 +408,22 @@ export function LeadsWorkspace({
               </HeaderAction>
             ),
             phone: (
-              <HeaderAction
-                disabled={singleSelected === null}
-                onClick={() => setMembershipOpen(true)}
-              >
-                <ListChecksIcon aria-hidden="true" />
-                Lists
-              </HeaderAction>
-            ),
-            company: (
-              <HeaderAction
-                disabled={autofill.running}
-                onClick={() => {
-                  void autofill.run(selectedLeads.map((lead) => lead.id));
-                }}
-              >
-                <SparklesIcon aria-hidden="true" />
-                {autofill.running ? <LoadingWord /> : "Autofill"}
-              </HeaderAction>
+              <ListMembershipMenu
+                open={membershipOpen}
+                onOpenChange={setMembershipOpen}
+                tree={tree}
+                memberIds={selectedLeads.map((row) => row.id)}
+                memberCounts={memberCounts}
+                audience="leads"
+                onDone={handleMembershipDone}
+                trigger={
+                  <HeaderAction>
+                  {/* Half a pixel down, so its 1px lines land on whole pixels. */}
+                  <ListChecksIcon aria-hidden="true" className="translate-y-[0.5px]" />
+                  Lists
+                </HeaderAction>
+                }
+              />
             ),
             email: (
               <DeleteAction
@@ -464,10 +440,14 @@ export function LeadsWorkspace({
             onChange: handleSelectionChange,
             getRowLabel: (lead) => lead.full_name,
           }}
-          frozenColumn="full_name"
+          evenColumns
+            frozenColumn="full_name"
           rowReorder={{
             onReorder: handleReorder,
-            disabled: selectedList === null || q.length > 0 || reorderPending,
+            disabled:
+              selectedList === null ||
+              q.length > 0 ||
+              reorderPending,
           }}
         />
 
@@ -477,16 +457,9 @@ export function LeadsWorkspace({
           onOpenChange={setAddOpen}
           listId={selectedList?.id ?? ""}
           onAdded={() => router.refresh()}
-          onImportCsv={() => setCsvOpen(true)}
-        />
-
-        <CsvImportDialog
-          open={csvOpen}
-          onOpenChange={setCsvOpen}
-          kind="leads"
-          listId={selectedList?.id ?? null}
           onImported={() => router.refresh()}
         />
+
 
         {editLead !== null ? (
           <EditPanel
@@ -508,7 +481,6 @@ export function LeadsWorkspace({
             kind="person"
             lead={profileLead}
             onNavigate={() => setProfileLead(null)}
-            bio={profileLead.bio}
           />
         ) : null}
 
@@ -516,21 +488,6 @@ export function LeadsWorkspace({
           <CompanyPopup
             company={profileCompany}
             onClose={() => setProfileCompany(null)}
-          />
-        ) : null}
-
-
-        {membershipOpen ? (
-          <ListMembershipDialog
-            open
-            onOpenChange={(open) => {
-              if (!open) setMembershipOpen(false);
-            }}
-            tree={tree}
-            memberIds={selectedLeads.map((lead) => lead.id)}
-            memberCounts={memberCounts}
-            audience="leads"
-            onDone={handleMembershipDone}
           />
         ) : null}
       </div>

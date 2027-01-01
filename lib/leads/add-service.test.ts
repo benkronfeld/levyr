@@ -44,7 +44,6 @@ vi.mock("@/lib/providers/tavily", () => ({
 }));
 vi.mock("@/lib/supabase/leads", () => ({
   createLead: vi.fn(),
-  saveLeadBio: vi.fn(),
 }));
 
 import { generateJson, isDeepseekConfigured } from "@/lib/ai/deepseek";
@@ -60,13 +59,8 @@ import { currentUsageFeature } from "@/lib/usage/context";
 
 import { addLeadFromIdentifier } from "./add-service";
 
-import { writePersonBio } from "@/lib/bio/service";
 import { prepareCompany } from "@/lib/companies/ensure";
 
-vi.mock("@/lib/bio/service", () => ({
-  writePersonBio: vi.fn(async () => ({ bio: null, sources: [] })),
-  employerDomain: () => null,
-}));
 vi.mock("@/lib/companies/ensure", () => ({ prepareCompany: vi.fn() }));
 
 const LIST_ID = "22222222-2222-4222-8222-222222222222";
@@ -174,11 +168,6 @@ describe("addLeadFromIdentifier", () => {
       phone: null,
       priority: expect.toBeOneOf([null, "low", "medium", "high"]),
       list_ids: [LIST_ID],
-    });
-    expect(writePersonBio).toHaveBeenCalledExactlyOnceWith({
-      fullName: "Jane Doe",
-      company: "Acme",
-      domain: "acme.com",
     });
   });
 
@@ -588,7 +577,7 @@ describe("addLeadFromIdentifier usage attribution", () => {
 });
 
 describe("addLeadFromIdentifier with typed values", () => {
-  it("saves a fully typed contact without waiting for the bio", async () => {
+  it("saves a fully typed contact without waiting for research", async () => {
     vi.mocked(searchTavily).mockReturnValue(new Promise(() => {}));
 
     await addLeadFromIdentifier({

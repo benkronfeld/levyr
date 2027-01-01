@@ -43,7 +43,7 @@ describe("friendlyApiErrorPayload", () => {
       "That folder is no longer available.",
     );
     expect(friendlyApiErrorPayload({ error: "lead_in_enrollments" })).toBe(
-      "This lead has already been emailed in a signal that is still running and cannot be deleted.",
+      "Already emailed in a running signal, so it can't be deleted.",
     );
     expect(friendlyApiErrorPayload({ error: "template_not_found" })).toBe(
       "That template no longer exists.",
@@ -58,7 +58,7 @@ describe("friendlyApiErrorPayload", () => {
       "That signal no longer exists.",
     );
     expect(friendlyApiErrorPayload({ error: "sequence_not_draft" })).toBe(
-      "This signal has launched and can no longer be edited. Pause or resume it instead.",
+      "Launched signals can't be edited.",
     );
     expect(friendlyApiErrorPayload({ error: "sequence_not_active" })).toBe(
       "This signal is not active.",
@@ -85,7 +85,7 @@ describe("friendlyApiErrorPayload", () => {
 
   it("maps inbox reply codes to human copy", () => {
     expect(friendlyApiErrorPayload({ error: "reply_unknown" })).toBe(
-      "We couldn't confirm whether this reply was sent. Press Send again to re-check; use Start over only if you have confirmed it was not sent.",
+      "Not sure this was sent. Press Send again to check; don't rewrite it unless it wasn't.",
     );
     expect(friendlyApiErrorPayload({ error: "reply_send_failed" })).toBe(
       "The reply could not be sent. Your draft is still here.",

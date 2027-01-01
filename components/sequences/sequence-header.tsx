@@ -169,7 +169,7 @@ export function SequenceHeader({ sequence }: SequenceHeaderProps) {
       {actionError !== null ? (
         <p
           role="alert"
-          className="rounded-md border border-red-500/30 bg-red-500/15 px-3 py-2 text-sm text-red-300"
+          className="text-sm text-destructive"
         >
           {actionError}
         </p>

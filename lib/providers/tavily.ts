@@ -24,7 +24,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-/** True when a Tavily key is configured; the Finder bio degrades without one. */
+/** True when a Tavily key is configured; search features degrade without one. */
 export function isTavilyConfigured(): boolean {
   return env.tavilyApiKey() !== null;
 }

@@ -23,6 +23,7 @@ import {
   readLinkedInSize,
   readPageSize,
 } from "./linkedin-size";
+import { normalizeCompanySize } from "./size-bands";
 
 function websiteHost(website: string | null): string | null {
   if (website === null) return null;
@@ -170,8 +171,10 @@ export async function fillCompanySize(id: string): Promise<void> {
   // Without a website there is nothing to tell namesakes apart.
   if (row === null || row.size || !row.website) return;
 
-  const size = await withUsageFeature("add_company", () =>
-    findCompanySize({ ...row, page: row.linkedin_url }),
+  const size = normalizeCompanySize(
+    await withUsageFeature("add_company", () =>
+      findCompanySize({ ...row, page: row.linkedin_url }),
+    ),
   );
   if (size === null) return;
   const { error } = await supabaseAdmin()

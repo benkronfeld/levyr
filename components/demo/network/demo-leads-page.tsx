@@ -74,7 +74,6 @@ export function DemoLeadsPage() {
       />
     );
   }
-
   const data = leadPageView(state, {
     listId: selected.id,
     q: query.q,

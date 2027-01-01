@@ -3,6 +3,7 @@ import "server-only";
 import type { ZodError } from "zod";
 
 import { companyCreateSchema } from "@/lib/companies/schema";
+import { normalizeCompanySize } from "@/lib/companies/size-bands";
 import { tagNameKey } from "@/lib/companies/tags";
 import { parseLinkedInUrl } from "@/lib/import/linkedin";
 import type {
@@ -187,7 +188,8 @@ async function importCompanyRow(
     website: cellAt(row, input.mapping.website),
     location: cellAt(row, input.mapping.location),
     industry: cellAt(row, input.mapping.industry),
-    size: cellAt(row, input.mapping.size),
+    // A cell stating no headcount is left blank, not a reason to drop the row.
+    size: normalizeCompanySize(cellAt(row, input.mapping.size)),
     linkedin_url: cellAt(row, input.mapping.linkedin_url),
     list_id: input.listId,
   });

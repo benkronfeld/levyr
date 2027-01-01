@@ -11,7 +11,7 @@ import {
   autofillCompanies,
   autofillLeads,
 } from "@/lib/autofill/service";
-import { scheduleCompanyEnsure } from "@/lib/bio/schedule";
+import { scheduleCompanyEnsure } from "@/lib/companies/schedule";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

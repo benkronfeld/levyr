@@ -18,11 +18,9 @@ import type {
 
 import { audienceColumns } from "./audience-columns";
 import { AudienceLists } from "./audience-lists";
-import { AUDIENCE_BUCKET_LABEL, isSelectableBucket } from "./wizard-utils";
+import { isSelectableBucket } from "./wizard-utils";
 
 export interface AudienceStageErrors {
-  name?: string;
-  audience?: string;
   form?: string;
 }
 
@@ -134,15 +132,16 @@ export function AudienceStage({
     [selectedLeadIds, onSelectionChange],
   );
 
-  const counts = classification?.counts ?? null;
 
   return (
     <div className="flex flex-col gap-4">
       {/* Zoomed out a little, so more of it fits. */}
-      <div className="flex flex-col overflow-hidden rounded-lg border border-border [zoom:0.9] md:min-h-[32rem] md:flex-row">
+      {/* No frame or fill: it is part of the page and runs to the bottom of
+          the window. The height is divided by the zoom, which scales it. */}
+      <div className="flex flex-col [zoom:0.9] md:min-h-[max(32rem,calc((100dvh_-_18rem)/0.9))] md:flex-row">
         <aside
           aria-label="Lists"
-          className="shrink-0 border-b border-border bg-card px-3.5 py-4 md:w-[12.75rem] md:border-r md:border-b-0"
+          className="shrink-0 border-b border-border py-4 pr-3.5 md:w-[12.75rem] md:border-r md:border-b-0"
         >
           <AudienceLists
             tree={listTree}
@@ -152,7 +151,7 @@ export function AudienceStage({
         </aside>
         <section
           aria-labelledby="audience-leads-heading"
-          className="min-w-0 flex-1 p-4"
+          className="min-w-0 flex-1 py-4 md:pl-4"
           aria-busy={classificationLoading}
         >
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
@@ -196,7 +195,7 @@ export function AudienceStage({
         ) : classificationError !== null ? (
           <div
             role="alert"
-            className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+            className="mt-4 flex flex-wrap items-center gap-3 text-sm text-destructive"
           >
             <span>{classificationError}</span>
             <Button
@@ -220,22 +219,12 @@ export function AudienceStage({
                   hideLabel
                 />
               </div>
-              {counts !== null ? (
-                <p className="text-xs text-muted-foreground">
-                  {(["included", "warned", "blocked"] as const)
-                    .map(
-                      (bucket) =>
-                        `${counts[bucket]} ${AUDIENCE_BUCKET_LABEL[
-                          bucket
-                        ].toLowerCase()}`,
-                    )
-                    .join(", ")}
-                </p>
-              ) : null}
             </div>
 
-            {/* Plain rows: no column rules and no header fill. */}
-            <div className="mt-3 [&_td]:border-x-0 [&_th]:border-x-0 [&_th]:bg-transparent [&_thead]:bg-transparent">
+            {/* Plain rows: no column rules and no header fill. The checkboxes
+                are centred blocks: as inline boxes, ticking one changed the
+                text line it sat on and with it the row's height. */}
+            <div className="mt-3 [&_[role=checkbox]]:mx-auto [&_[role=checkbox]]:flex [&_[role=checkbox]]:!translate-y-0 [&_td]:border-x-0 [&_th]:border-x-0 [&_th]:bg-transparent [&_thead]:bg-transparent">
               <DataTable
                 columns={columns}
                 data={pageRows}
@@ -254,17 +243,13 @@ export function AudienceStage({
             </div>
           </>
         ) : null}
-
-        {errors.audience !== undefined ? (
-          <p className="mt-3 text-xs text-destructive">{errors.audience}</p>
-        ) : null}
       </section>
       </div>
 
       {errors.form !== undefined ? (
         <div
           role="alert"
-          className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+          className="text-sm text-destructive"
         >
           {errors.form}
         </div>

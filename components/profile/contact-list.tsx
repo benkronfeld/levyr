@@ -22,7 +22,7 @@ export function ContactList({
           <button
             type="button"
             onClick={() => onSelect(contact.id)}
-            className="group flex w-full cursor-pointer items-center gap-2.5 rounded-lg border border-transparent py-2.5 pr-0 pl-2.5 text-left text-sm focus-visible:border-white/50 focus-visible:outline-none"
+            className="group flex w-full cursor-pointer items-center gap-2.5 rounded-lg border border-transparent py-1.5 pr-0 pl-2.5 text-left text-sm focus-visible:border-white/50 focus-visible:outline-none"
           >
             <ContactAvatar
               name={contact.full_name}

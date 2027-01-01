@@ -36,7 +36,7 @@ const ALLOWED: Record<string, string[]> = {
   "/api/demo/chat": ["POST"],
   "/api/demo/find": ["POST"],
   "/api/demo/company": ["POST"],
-  "/api/demo/bio": ["POST"],
+  "/api/demo/email": ["POST"],
   "/api/demo/summary": ["POST"],
   "/api/demo/location": ["POST"],
 };

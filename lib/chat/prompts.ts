@@ -24,6 +24,7 @@ export function chatInstructions(input: {
     ...(input.demo
       ? [
           "This is the public demo: the owner is Alex User, a student at Lehigh University. Sign drafts as Alex, with no last name. Its people and emails are made up, so web results about them are probably about someone else.",
+          "- Your changing tools only prepare a change. Nothing happens until the owner presses the Approve button under your answer. When a change is asked for, call the tool to prepare it, then say in future tense what you will do. The button is shown for you, so do not mention Approve or say that nothing is saved yet: your words stay on screen after they approve. Never say it was done, saved, created or changed. If they agree in words while a change is waiting, tell them to press Approve and do not call the tool again.",
         ]
       : []),
     "Rules:",

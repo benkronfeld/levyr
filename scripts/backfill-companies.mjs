@@ -1,5 +1,5 @@
 /**
- * Fills website, location, size, bio and logo for every company people name and
+ * Fills website, location, size and logo for every company people name and
  * every saved company missing any of them (lib/companies/ensure.ts), with usage
  * recording. Only empty fields are written. Run from the repository root:
  *
@@ -60,16 +60,14 @@ try {
   if (dryRun) {
     let searches = 0;
     let facts = 0;
-    let bios = 0;
     for (const company of all) {
       const known = ensure.knownWebsite(company);
       if (known === null) searches += 1;
       const { row } = company;
-      const missing = ["website", "location", "size", "bio"].filter(
+      const missing = ["website", "location", "size"].filter(
         (field) => !row?.[field],
       );
       if (!row?.location || !row?.size) facts += 1;
-      if (!row?.bio) bios += 1;
       console.log(
         `${company.name} | people ${company.people.length} | ` +
           `${row === null ? "new row" : row.listed ? "listed" : "unlisted"} | ` +
@@ -78,8 +76,8 @@ try {
       );
     }
     console.log(
-      `estimated Tavily credits (at most): ${searches + facts + bios}` +
-        ` = ${searches} website + ${facts} location/size + ${bios} bio`,
+      `estimated Tavily credits (at most): ${searches + facts}` +
+        ` = ${searches} website + ${facts} location/size`,
     );
   } else {
     let failures = 0;

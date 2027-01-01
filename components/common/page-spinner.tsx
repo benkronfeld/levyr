@@ -6,10 +6,10 @@ export function SpinningMark() {
     <Image
       src="/levyr-mark.png"
       alt=""
-      width={437}
-      height={544}
+      width={542}
+      height={542}
       priority
-      className="splash-mark h-8 w-auto"
+      className="splash-mark size-7"
     />
   );
 }

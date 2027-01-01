@@ -16,6 +16,8 @@ import { cn } from "@/lib/utils";
 interface SearchInputProps {
   value: string;
   onCommit: (next: string) => void;
+  /** Every keystroke, ahead of the debounced commit. */
+  onDraft?: (draft: string) => void;
   placeholder?: string;
   label?: string;
   pending?: boolean;
@@ -25,11 +27,12 @@ interface SearchInputProps {
   inputClassName?: string;
 }
 
-const DEBOUNCE_MS = 400;
+const DEBOUNCE_MS = 80;
 
 export function SearchInput({
   value,
   onCommit,
+  onDraft,
   placeholder = "Search",
   label = "Search",
   pending = false,
@@ -65,6 +68,10 @@ export function SearchInput({
   }, [value, pending, cancelTimer]);
 
   useEffect(() => cancelTimer, [cancelTimer]);
+
+  useEffect(() => {
+    onDraft?.(draft);
+  }, [draft, onDraft]);
 
   function commit(next: string) {
     cancelTimer();

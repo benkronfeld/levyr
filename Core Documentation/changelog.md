@@ -6,6 +6,92 @@
 >
 > **Maintenance:** Append a new dated entry (newest first) for every notable change. Update existing entries only to correct facts. Routine refactors that change no behavior can be omitted.
 
+## 2027-01-01: one-line Engagement rows
+
+- Each contact on a signal's Engagement tab is one line, centred on the avatar; the two-minute review note is gone (other waits and failures still show their reason). Shared with the demo, which needs a redeploy. Not checked in a browser.
+
+## 2027-01-01: chat rows slide out their actions
+
+- A saved chat's three dots now slide rename and delete into the row instead of opening a pop-out; renaming types over the name and delete takes two clicks. Shared with the demo, which needs a redeploy. Not checked in a browser.
+
+## 2027-01-01: main nav works beside side panels
+
+- With the Add, Edit, contact or company panel open, the main nav rail and the account pop-out stay usable; a nav link closes the panel. The rest of the page stays blocked. Shared with the demo, which needs a redeploy. Not deployed.
+
+## 2027-01-01: landing headline
+
+- The headline is now “Leverage the power of your network.”, and it and the buttons sit 16px higher. Not deployed.
+
+## 2026-12-31 — Landing page
+
+- Logo centred on the nav buttons; hero description removed; Demo and Sign in spaced twice as far apart; footer line reads “© 2026 Levyr”. Not deployed.
+
+## 2026-12-31 — New logos
+
+- New mark and wordmark everywhere: app, loading screen, sign-in, consent, landing page, favicon, install icons and README. Not deployed; the demo needs a redeploy.
+- Later the same night: swapped in the lighter-weight wordmark (`Levyr Pivot Wordmark … (1)` files). Same height and placement; the asset is now 1094x352. Not deployed.
+- Priority menu: left border on the chip's left border, right border on the Priority column's. Not deployed.
+- Settings: the Connections header sits and sizes like the Usage and Health headers (no longer lifted 16px); the Claude connection is one row. Not deployed.
+- Contact and company pop-ups: the name and the two lines under it start on the same left edge. Not deployed.
+- Inbox: an open reply shows spaced-out To:/Cc: lines instead of the reply buttons; the thread heading reads “to:” and “from:”, set apart. Not deployed.
+- Inbox: Cancel beside Send closes the reply box, brings the reply buttons back and scrolls the page back up; the draft is kept. Not deployed.
+- Tags menu: its left border lies on the Tags column's, it is three quarters as wide (240px), with 12px from the search box to the tags above and below. Not deployed.
+- Model menu in Settings: the names start under the first letter of the name in the box. Not deployed.
+- Sequence template pop-up: the names start under the T of the Template tab; same size. Not deployed.
+- New signal: Continue cannot be clicked until there is a name and at least one lead; the messages for those are gone. Not deployed.
+
+## 2027-01-01: Outreach, composer and Inbox polish
+
+- Composer has one bottom bar with Template/Custom, square upward pop-ups and closer Gmail parity; previews show uploaded images.
+- New signal page is open and taller; menu corners follow their box; errors are plain red text; send buttons have the rocket.
+- Signal deletes animate more slowly; follow-up waits are 1 to 30 days.
+- Inbox messages, reply box and Reply all (now every thread member) are fixed; messages have open/condense arrows and wider margins, and Reply scrolls to the box.
+- The period picker became a visible three-way switch; email subjects are 17px.
+- The period fill slides; Signals column and Performance spacing adjusted; the reply Send button is narrower.
+- Import CSV is now a small menu above its button inside the Add panel, not a centred pop-up.
+- Not checked in a browser, deployed or production-verified. The demo shares these changes and needs a redeploy.
+
+## 2026-12-31 — Network page: no bios, tighter tables and menus
+
+- Removed bio generation for contacts and companies; adds no longer wait on it.
+- New pop-up headers, Add/Edit spacing, edit underlines and contact spacing.
+- Company sizes are eight fixed ranges.
+- Table column margins, cell hover, in-place editing, optimistic saves, drag styling and “Showing x-y of z”.
+- New priority and tag menus (tags can be renamed).
+- Fixed the duplicate folder/list flash on add and the doubled border on focused boxes.
+- Not deployed or production-verified. The demo needs a redeploy.
+
+## 2026-12-31: chat approval and fixes
+
+- The in-app chat (the demo's) now only prepares changes; they apply when Approve is pressed under the answer, and Cancel drops them. Claude over MCP is told to state the change and wait for a yes (an instruction, not a button). New chat clears the text box. A started chat no longer lets the page scroll below the box. Not deployed; the demo needs a redeploy.
+
+## 2026-12-31: Inbox conversation view
+
+- Only the newest message is open; older ones are one line (sender, date, start of the text) and open on a click.
+- The conversation ends in Reply, Reply all and per-person buttons; choosing one opens the composer. Start over is gone, and the composer closes after a send. Shared with the demo, which needs a redeploy. Not deployed.
+
+## 2026-12-31: template pages
+
+- The list shows each template's body text (not its subject) under the name, cut off at one line. The button and new-template page say "Create template". The editor's back arrow lines up with "Template name". Shared with the demo, which needs a redeploy. Not deployed.
+
+## 2026-12-31: bio in the profile header (built, not deployed)
+
+- Contact and company side panels show the bio under the name, in place of job title and location (person) or website and location (company); the separate Bio section is gone. The name's capitals start at the icon's top and the bio's last baseline sits on its bottom.
+- Every bio fills exactly three lines (`lib/bio/lines.ts`); stored bios were rewritten with `scripts/regenerate-bios.mjs`, the old ones saved in `scripts/local/`.
+- Person avatars are rounded squares everywhere, like company logos. The owner's own photo is unchanged.
+- The demo has the same, with new sample bios; it needs a redeploy.
+
+## 2026-12-31: Intelligence page removed (built, not deployed)
+
+- The brain icon and the `/intelligence` page are gone. The demo never had them.
+
+## 2026-12-31: smarter, quicker table search; column sorting removed
+
+- Contacts search: name, email, phone (by digits), company, job title, location, priority, sending status. Companies: name, website, location, industry, size, priority, tags.
+- A term that is exactly a tag, priority, status, location, industry or size means only that (a tag first, a location before a name). Partial terms show every match (`lib/lists/table-search.ts`).
+- Rows narrow as each letter is typed; the server search follows after 80 ms (was 400). The Priority and Size sort menus, never deployed, are gone.
+- The demo has the same search; it needs a redeploy. Not deployed or verified.
+
 ## 2026-12-31: signal Performance page removed (built, not deployed)
 
 - A signal now has two tabs, Overview and Engagement; `/sequences/[id]/performance` is gone (app and demo). The Signals table's Performance column keeps scheduled, sent, open rate and reply rate. The detail-only counts (opened, sent to, replied, active and total enrollments) are no longer shown anywhere.

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 
-import type { ReactNode } from "react";
+import { useState, type ComponentProps } from "react";
 
 import { TemplateComposer } from "@/components/templates/template-composer";
 import { hasTemplateBodyContent } from "@/lib/templates/body";
@@ -11,12 +11,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import {
   SEQUENCE_MAX_STEPS,
   SEQUENCE_STEP_DAYS_MAX,
@@ -25,7 +24,7 @@ import type { StepEditorValue } from "@/lib/sequences/steps";
 import type { TemplateRow } from "@/lib/templates/types";
 import { cn } from "@/lib/utils";
 
-import { stepLabel, truncate } from "./wizard-utils";
+import { stepLabel } from "./wizard-utils";
 
 export type StepMode = "template" | "custom";
 
@@ -46,27 +45,22 @@ interface ContentStageProps {
 
 function ModeButton({
   active,
-  onClick,
-  disabled = false,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  disabled?: boolean;
-  children: ReactNode;
-}) {
+  className,
+  ...props
+}: ComponentProps<typeof Button> & { active: boolean }) {
   return (
     <Button
       type="button"
       size="sm"
       variant="ghost"
       aria-pressed={active}
-      disabled={disabled}
-      onClick={onClick}
-      className={cn("rounded-sm", active && "text-foreground")}
-    >
-      {children}
-    </Button>
+      {...props}
+      className={cn(
+        "h-7 rounded-sm",
+        active && "bg-accent text-foreground",
+        className,
+      )}
+    />
   );
 }
 
@@ -82,6 +76,9 @@ export function ContentStage({
   onRemoveStep,
 }: ContentStageProps) {
   const canAdd = steps.length < SEQUENCE_MAX_STEPS;
+  // Which step's template pop-up is open. Held here because picking the
+  // Template tab swaps the composer, and the pop-up must outlast that.
+  const [picking, setPicking] = useState<number | null>(null);
 
   return (
     <div className="flex flex-col gap-4">
@@ -98,6 +95,82 @@ export function ContentStage({
               ) ?? null);
         const overridden =
           step.subject_override !== null || step.body_override !== null;
+        const modeTabs = (
+          <Popover
+            open={!disabled && picking === index}
+            onOpenChange={(open) => setPicking(open ? index : null)}
+          >
+            {/* As tall as the bar, so the pop-up ends on the body's line, and
+                as wide as the two tabs, which gives the pop-up its width. */}
+            <PopoverAnchor asChild>
+              <div className="flex items-center self-stretch">
+                <div
+                  role="group"
+                  aria-label={modeGroupLabel}
+                  className="equal-row rounded-md border border-border p-0.5"
+                >
+                  <PopoverTrigger asChild>
+                    <ModeButton
+                      active={mode === "template"}
+                      disabled={disabled || templates.length === 0}
+                      onClick={() => {
+                        if (mode !== "template") {
+                          onStepModeChange(index, "template");
+                        }
+                      }}
+                    >
+                      Template
+                    </ModeButton>
+                  </PopoverTrigger>
+                  <ModeButton
+                    active={mode === "custom"}
+                    disabled={disabled}
+                    onClick={() => onStepModeChange(index, "custom")}
+                  >
+                    Custom
+                  </ModeButton>
+                </div>
+              </div>
+            </PopoverAnchor>
+            <PopoverContent
+              side="top"
+              align="start"
+              sideOffset={0}
+              avoidCollisions={false}
+              aria-label={`${label} template`}
+              className="max-h-[248px] w-(--radix-popover-trigger-width) overflow-y-auto rounded-none py-2 pr-3 pl-3.5"
+            >
+              {templates.map((template) => {
+                const chosen = template.id === step.template_id;
+                return (
+                  <button
+                    key={template.id}
+                    type="button"
+                    aria-pressed={chosen}
+                    title={template.name}
+                    onClick={() => {
+                      // Picking the one already in use keeps its edits.
+                      if (!chosen) {
+                        onStepChange(index, {
+                          template_id: template.id,
+                          subject_override: null,
+                          body_override: null,
+                        });
+                      }
+                      setPicking(null);
+                    }}
+                    className={cn(
+                      "block h-8 w-full cursor-pointer truncate text-left text-sm outline-none hover:text-foreground focus-visible:text-foreground focus-visible:underline",
+                      chosen ? "text-foreground" : "text-muted-foreground",
+                    )}
+                  >
+                    {template.name}
+                  </button>
+                );
+              })}
+            </PopoverContent>
+          </Popover>
+        );
 
         return (
           <section
@@ -111,6 +184,25 @@ export function ContentStage({
               >
                 {label}
               </h2>
+              {/* In the heading row and no taller than its text, so nothing
+                  below it moves when it comes or goes. */}
+              {mode === "template" && overridden ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-5 px-2 text-xs"
+                  disabled={disabled}
+                  onClick={() =>
+                    onStepChange(index, {
+                      subject_override: null,
+                      body_override: null,
+                    })
+                  }
+                >
+                  Reset
+                </Button>
+              ) : null}
               {index === 0 ? null : (
                 <div className="ml-auto flex items-center gap-2">
                   <Label
@@ -121,21 +213,26 @@ export function ContentStage({
                   </Label>
                   <Input
                     id={`step-days-${index}`}
-                    type="number"
+                    type="text"
                     inputMode="numeric"
-                    min={0}
-                    max={SEQUENCE_STEP_DAYS_MAX}
-                    value={step.days_after_previous}
+                    maxLength={2}
+                    // 0 stands for an emptied box until it is left.
+                    value={step.days_after_previous || ""}
                     disabled={disabled}
                     onChange={(event) =>
                       onStepChange(index, {
-                        days_after_previous:
-                          event.target.value === ""
-                            ? 0
-                            : Number(event.target.value),
+                        days_after_previous: Math.min(
+                          Number(event.target.value.replace(/\D/g, "")),
+                          SEQUENCE_STEP_DAYS_MAX,
+                        ),
                       })
                     }
-                    className="h-8 w-20 tabular-nums"
+                    onBlur={() => {
+                      if (step.days_after_previous < 1) {
+                        onStepChange(index, { days_after_previous: 1 });
+                      }
+                    }}
+                    className="h-8 w-9 px-1.5 text-center tabular-nums md:text-sm"
                   />
                   <Button
                     type="button"
@@ -153,82 +250,11 @@ export function ContentStage({
             </header>
 
             <div className="space-y-3 py-4">
-              <div
-                role="group"
-                aria-label={modeGroupLabel}
-                className="equal-row rounded-md border border-border bg-muted p-0.5"
-              >
-                <ModeButton
-                  active={mode === "template"}
-                  disabled={disabled || templates.length === 0}
-                  onClick={() => onStepModeChange(index, "template")}
-                >
-                  Template
-                </ModeButton>
-                <ModeButton
-                  active={mode === "custom"}
-                  disabled={disabled}
-                  onClick={() => onStepModeChange(index, "custom")}
-                >
-                  Custom
-                </ModeButton>
-              </div>
-
               {mode === "template" ? (
                 templates.length > 0 ? (
                   <div className="space-y-3">
-                    <div className="space-y-1.5">
-                      <div className="flex min-h-8 items-center justify-between gap-2">
-                        <Label htmlFor={`step-template-${index}`}>
-                          Template
-                        </Label>
-                        {overridden ? (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            disabled={disabled}
-                            onClick={() =>
-                              onStepChange(index, {
-                                subject_override: null,
-                                body_override: null,
-                              })
-                            }
-                          >
-                            Reset to template
-                          </Button>
-                        ) : null}
-                      </div>
-                      <Select
-                        value={step.template_id ?? undefined}
-                        onValueChange={(value) =>
-                          onStepChange(index, {
-                            template_id: value,
-                            subject_override: null,
-                            body_override: null,
-                          })
-                        }
-                      >
-                        <SelectTrigger
-                          id={`step-template-${index}`}
-                          className="w-full max-w-xl"
-                          disabled={disabled}
-                        >
-                          <SelectValue placeholder="Choose a template" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {templates.map((template) => (
-                            <SelectItem key={template.id} value={template.id}>
-                              {template.name}
-                              {template.subject !== null
-                                ? ` — ${truncate(template.subject, 60)}`
-                                : " — No subject"}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
                     <TemplateComposer
+                      barStart={modeTabs}
                       subject={
                         step.subject_override ??
                         selectedTemplate?.subject ??
@@ -252,6 +278,8 @@ export function ContentStage({
                     />
                   </div>
                 ) : (
+                  <div className="flex flex-wrap items-center gap-3">
+                  {modeTabs}
                   <p className="text-sm text-muted-foreground">
                     No templates yet.{" "}
                     <Link
@@ -261,12 +289,14 @@ export function ContentStage({
                       Create a template
                     </Link>
                   </p>
+                  </div>
                 )
               ) : (
                 // Custom-only: clearing a template subject reverts to the
                 // template's own subject on save, so the in-thread promise
                 // holds only here.
                 <TemplateComposer
+                  barStart={modeTabs}
                   subject={step.subject_override ?? ""}
                   body={step.body_override ?? ""}
                   subjectPlaceholder={
@@ -305,14 +335,11 @@ export function ContentStage({
       {errors.length > 0 ? (
         <div
           role="alert"
-          className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+          className="text-sm text-destructive"
         >
-          <p className="font-medium">Fix these before continuing:</p>
-          <ul className="mt-1 list-disc space-y-0.5 pl-5">
-            {errors.map((message, index) => (
-              <li key={`${index}-${message}`}>{message}</li>
-            ))}
-          </ul>
+          {errors.map((message, index) => (
+            <p key={`${index}-${message}`}>{message}</p>
+          ))}
         </div>
       ) : null}
     </div>

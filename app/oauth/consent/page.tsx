@@ -71,10 +71,10 @@ export default async function ConsentPage({
         <Image
           src="/levyr-wordmark.png"
           alt="Levyr"
-          width={1104}
-          height={397}
+          width={1094}
+          height={352}
           priority
-          className="h-10 w-auto self-center"
+          className="h-11 w-auto self-center"
         />
         {pending === null ? (
           <p role="alert" className="text-center text-sm text-muted-foreground">
