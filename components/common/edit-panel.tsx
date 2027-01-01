@@ -23,6 +23,7 @@ import {
 } from "@/lib/api/error-copy";
 import { companyUpdateSchema } from "@/lib/companies/schema";
 import { tagNameKey } from "@/lib/companies/tags";
+import { typedTagNames } from "@/lib/companies/typed-tags";
 import type { CompanyRow } from "@/lib/companies/types";
 import { sanitizeInput } from "@/lib/leads/format-input";
 import { leadUpdateSchema } from "@/lib/leads/schema";
@@ -67,8 +68,8 @@ function storedValues(target: Target): Record<string, string> {
 /** Makes the company's tags match the typed, comma-separated names. */
 async function saveTags(company: CompanyRow, typed: string): Promise<boolean> {
   const names = new Map<string, string>();
-  for (const part of typed.split(",")) {
-    if (part.trim() === "") continue;
+  const stored = company.tags.map((tag) => tag.name);
+  for (const part of typedTagNames(typed, stored)) {
     const parsed = tagCreateSchema.safeParse({ name: part });
     if (!parsed.success) return false;
     names.set(tagNameKey(parsed.data.name), parsed.data.name);
