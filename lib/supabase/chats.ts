@@ -51,16 +51,16 @@ export async function saveExchange(input: {
   answer: string;
   actions: readonly string[];
   proposal?: ChatProposal;
-  ops?: readonly ChatOp[];
+  held?: { ops: readonly ChatOp[]; done: readonly string[] };
 }): Promise<ChatSummary | null> {
-  const { chatId, question, answer, actions, proposal, ops } = input;
+  const { chatId, question, answer, actions, proposal, held } = input;
 
   if (chatId === null) {
     const { data, error } = await supabaseAdmin()
       .from("chats")
       .insert({
         title: chatTitle(question),
-        turns: appendExchange([], question, answer, actions, proposal, ops),
+        turns: appendExchange([], question, answer, actions, proposal, held),
       })
       .select("id,title")
       .single();
@@ -83,14 +83,7 @@ export async function saveExchange(input: {
     const { data, error } = await supabaseAdmin()
       .from("chats")
       .update({
-        turns: appendExchange(
-          turns,
-          question,
-          answer,
-          actions,
-          proposal,
-          ops,
-        ),
+        turns: appendExchange(turns, question, answer, actions, proposal, held),
         updated_at: new Date().toISOString(),
       })
       .eq("id", chatId)
@@ -168,16 +161,16 @@ export function decideProposal(
   chatId: string,
   proposalId: string,
   approve: boolean,
-): Promise<{ ops: ChatOp[]; steps: string[] } | null> {
+): Promise<{ ops: ChatOp[]; done: string[]; steps: string[] } | null> {
   return updateProposalTurn(chatId, proposalId, (turn) => {
-    const { proposal, ops = [], ...rest } = turn;
+    const { proposal, ops = [], done = [], ...rest } = turn;
     if (proposal?.status !== "pending") return null;
     return {
       turn: {
         ...rest,
         proposal: { ...proposal, status: approve ? "done" : "cancelled" },
       },
-      value: { ops, steps: proposal.steps },
+      value: { ops, done, steps: proposal.steps },
     };
   });
 }
@@ -186,10 +179,14 @@ export function decideProposal(
 export async function recordProposalResult(
   chatId: string,
   proposalId: string,
-  actions: string[],
+  { actions, failures }: { actions: string[]; failures: string[] },
 ): Promise<void> {
   await updateProposalTurn(chatId, proposalId, (turn) => ({
-    turn: { ...turn, actions },
+    turn: {
+      ...turn,
+      actions,
+      proposal: { ...turn.proposal!, failures },
+    },
     value: true,
   }));
 }

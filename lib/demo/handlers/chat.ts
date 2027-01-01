@@ -1,3 +1,4 @@
+import { settleChanges } from "@/lib/chat/groups";
 import {
   appendExchange,
   chatRenameSchema,
@@ -69,8 +70,11 @@ export const chatRoutes: DemoRoute[] = [
       const question = messages?.at(-1)?.content;
       if (!response.ok || question === undefined) return response;
 
-      const { ops = [], plan = [], ...reply } =
-        (await response.json()) as DemoChatResponse;
+      const {
+        ops = [],
+        plan = [],
+        ...reply
+      } = (await response.json()) as DemoChatResponse;
       // Nothing changes yet: the changes wait for the Approve button.
       const answered: ChatResponse =
         ops.length === 0
@@ -119,17 +123,21 @@ export const chatRoutes: DemoRoute[] = [
       });
       if (held === null) return demoError("proposal_not_found", 404);
 
-      const failed = approve ? await applyChatOps(held.ops) : 0;
+      const failed = approve ? await applyChatOps(held.ops) : [];
       return updateDemoState((draft) => {
         const turn = draft.chats
           .find((row) => row.id === params.id)
           ?.turns.find((row) => row.proposal?.id === params.proposal);
-        if (!turn) return demoError("chat_not_found", 404);
+        if (!turn?.proposal) return demoError("chat_not_found", 404);
         if (approve) {
-          turn.actions =
-            failed === 0
-              ? held.done
-              : [...held.done, "Some changes could not be applied in this tab"];
+          const result = settleChanges(
+            held.done,
+            turn.proposal.steps,
+            held.ops,
+            failed,
+          );
+          turn.actions = result.actions;
+          turn.proposal = { ...turn.proposal, failures: result.failures };
         }
         return demoJson({ actions: turn.actions, proposal: turn.proposal });
       });

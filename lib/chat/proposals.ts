@@ -70,16 +70,23 @@ export function recordingStore(ops: ChatOp[]): ChatActionStore {
   };
 }
 
-/** Makes the approved changes, in order. Returns how many failed. */
-export async function applyChatOps(ops: readonly ChatOp[]): Promise<number> {
+/** Makes the approved changes, in order. Returns the ones that failed. */
+export async function applyChatOps(ops: readonly ChatOp[]): Promise<ChatOp[]> {
   const listIds = new Map<string, string>();
   const real = (id: string) => listIds.get(id) ?? id;
   /** A move whose add failed keeps the contact where it was. */
   const notAdded = new Set<string>();
-  let failed = 0;
+  const failed: ChatOp[] = [];
 
   for (const op of ops) {
-    if (op.op === "remove_member" && notAdded.has(op.lead_id)) continue;
+    if (
+      op.op === "remove_member" &&
+      notAdded.has(`${op.group}:${op.lead_id}`)
+    ) {
+      // Skipped, so this half of the move did not happen either.
+      failed.push(op);
+      continue;
+    }
     try {
       if (op.op === "create_list") {
         const list = await createList({ name: op.name, type: op.type });
@@ -90,22 +97,22 @@ export async function applyChatOps(ops: readonly ChatOp[]): Promise<number> {
         await removeListMember(real(op.list_id), op.lead_id);
       } else if (op.op === "set_priority") {
         const update = leadUpdateSchema.parse({ priority: op.priority });
-        if ((await updateLead(op.lead_id, update)) === null) failed += 1;
+        if ((await updateLead(op.lead_id, update)) === null) failed.push(op);
       } else if (op.op === "tag_company") {
         const { tag } = await createOrGetTag(op.tag);
         await addCompanyTag(op.company_id, tag.id);
       } else if (op.op === "create_template") {
         await createTemplate(op.input);
       } else if (op.op === "pause_sequence") {
-        await pauseSequence(op.id);
+        if ((await pauseSequence(op.id)) === null) failed.push(op);
       }
     } catch (error) {
       console.error(
         `chat change ${op.op} failed:`,
         error instanceof Error ? error.name : "unknown error",
       );
-      if (op.op === "add_member") notAdded.add(op.lead_id);
-      failed += 1;
+      if (op.op === "add_member") notAdded.add(`${op.group}:${op.lead_id}`);
+      failed.push(op);
     }
   }
   return failed;

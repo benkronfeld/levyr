@@ -37,7 +37,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const { ops, ...result } = await answerChat(parsed.data, {
+    const { held, ...result } = await answerChat(parsed.data, {
       signal: request.signal,
     });
     // A failed save must not lose the answer or hide changes already made.
@@ -49,7 +49,7 @@ export async function POST(request: Request): Promise<Response> {
         answer: result.answer,
         actions: result.actions,
         proposal: result.proposal,
-        ops,
+        held,
       });
     } catch (error) {
       console.error(

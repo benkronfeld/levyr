@@ -15,8 +15,9 @@ export const CHAT_LIST_LIMIT = 100;
 export type StoredTurn = ChatTurn & {
   actions?: string[];
   proposal?: ChatProposal;
-  /** The changes a pending proposal will make. */
+  /** The changes a pending proposal will make, and their names once made. */
   ops?: ChatOp[];
+  done?: string[];
 };
 
 export interface ChatSummary {
@@ -56,7 +57,7 @@ export function appendExchange(
   answer: string,
   actions: readonly string[],
   proposal?: ChatProposal,
-  ops?: readonly ChatOp[],
+  held?: { ops: readonly ChatOp[]; done: readonly string[] },
 ): StoredTurn[] {
   const next: StoredTurn[] = [
     ...turns,
@@ -66,7 +67,7 @@ export function appendExchange(
       content: answer,
       ...(actions.length > 0 ? { actions: [...actions] } : {}),
       ...(proposal ? { proposal } : {}),
-      ...(ops?.length ? { ops: [...ops] } : {}),
+      ...(held ? { ops: [...held.ops], done: [...held.done] } : {}),
     },
   ];
   return next.slice(-CHAT_STORED_TURNS);

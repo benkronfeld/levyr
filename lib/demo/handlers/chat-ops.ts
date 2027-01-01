@@ -25,19 +25,26 @@ async function call(
   return demoError("demo_unavailable", 403);
 }
 
-/** How many changes could not be applied. */
+/** The changes that could not be applied. */
 export async function applyChatOps(
   ops: readonly DemoChatOp[],
-): Promise<number> {
+): Promise<DemoChatOp[]> {
   /** The server's placeholder list ids, to the tab's real ones. */
   const listIds = new Map<string, string>();
   const listId = (id: string) => listIds.get(id) ?? id;
   /** A move whose add failed keeps the contact where it was. */
   const notAdded = new Set<string>();
-  let failed = 0;
+  const failed: DemoChatOp[] = [];
 
   for (const op of ops) {
-    if (op.op === "remove_member" && notAdded.has(op.lead_id)) continue;
+    if (
+      op.op === "remove_member" &&
+      notAdded.has(`${op.group}:${op.lead_id}`)
+    ) {
+      // Skipped, so this half of the move did not happen either.
+      failed.push(op);
+      continue;
+    }
     let response: Response;
     switch (op.op) {
       case "create_list": {
@@ -87,8 +94,8 @@ export async function applyChatOps(
         break;
     }
     if (!response.ok) {
-      if (op.op === "add_member") notAdded.add(op.lead_id);
-      failed += 1;
+      if (op.op === "add_member") notAdded.add(`${op.group}:${op.lead_id}`);
+      failed.push(op);
     }
   }
   return failed;
