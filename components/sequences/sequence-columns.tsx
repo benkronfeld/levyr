@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { ColumnDef, RowData } from "@tanstack/react-table";
 import { PencilIcon, Trash2Icon } from "lucide-react";
 
+import { InlineRename } from "@/components/lists/inline-rename";
 import {
   SequencePerformanceSummary,
   type PerformanceWidths,
@@ -12,6 +13,7 @@ import {
 import { SequenceProgressionBar } from "@/components/sequences/sequence-progression";
 import { SequenceListStatusBadge } from "@/components/sequences/sequence-status-badge";
 import { Button } from "@/components/ui/button";
+import { SEQUENCE_NAME_MAX } from "@/lib/sequences/schema";
 import type { SequenceListRow } from "@/lib/sequences/types";
 import { formatTemplateDate } from "@/lib/templates/format";
 import { cn } from "@/lib/utils";
@@ -22,19 +24,25 @@ declare module "@tanstack/react-table" {
     performanceWidths?: PerformanceWidths;
     sequenceActions?: {
       deletePending: boolean;
+      renamingId: string | null;
+      onRename: (row: SequenceListRow) => void;
+      onRenameSave: (row: SequenceListRow, typed: string) => void;
+      onRenameCancel: () => void;
       onDelete: (row: SequenceListRow) => void;
     };
   }
 }
 
-/** A row's edit and delete icons. Delete takes a second click to confirm. */
+/** A row's rename and delete icons. Delete takes a second click to confirm. */
 function RowActions({
   row,
   deletePending,
+  onRename,
   onDelete,
 }: {
   row: SequenceListRow;
   deletePending: boolean;
+  onRename: (row: SequenceListRow) => void;
   onDelete: (row: SequenceListRow) => void;
 }) {
   const [armed, setArmed] = useState(false);
@@ -45,20 +53,17 @@ function RowActions({
     // margin takes back the button's 3px around its icon and the blank inside
     // the drawing (half a pixel for the pencil, one for the bin).
     <div className="mr-[-4px] ml-[-3.5px] flex items-center justify-between">
-      {/* Only a draft can be edited; the space keeps the bin in its place. */}
-      {row.status === "draft" ? (
-        <Button asChild variant="ghost" size="icon-xs" className={button}>
-          <Link
-            href={`/sequences/${row.id}/edit`}
-            aria-label={`Edit signal ${row.name}`}
-            title="Edit"
-          >
-            <PencilIcon aria-hidden="true" />
-          </Link>
-        </Button>
-      ) : (
-        <span aria-hidden="true" className="size-[18px]" />
-      )}
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        aria-label={`Rename signal ${row.name}`}
+        title="Rename"
+        onClick={() => onRename(row)}
+        className={button}
+      >
+        <PencilIcon aria-hidden="true" />
+      </Button>
       <Button
         type="button"
         variant="ghost"
@@ -98,15 +103,29 @@ export function sequenceColumns(): ColumnDef<SequenceListRow, unknown>[] {
       accessorKey: "name",
       header: "Name",
       enableSorting: false,
-      cell: ({ row }) => (
-        <Link
-          href={`/sequences/${row.original.id}`}
-          prefetch={true}
-          className="block font-medium text-foreground hover:underline"
-        >
-          {row.original.name}
-        </Link>
-      ),
+      cell: ({ row, table }) => {
+        const actions = table.options.meta?.sequenceActions;
+        return actions?.renamingId === row.original.id ? (
+          <div className="flex font-medium">
+            <InlineRename
+              label={`Name of signal ${row.original.name}`}
+              name={row.original.name}
+              maxLength={SEQUENCE_NAME_MAX}
+              onDraft={() => {}}
+              onSave={(typed) => actions.onRenameSave(row.original, typed)}
+              onCancel={actions.onRenameCancel}
+            />
+          </div>
+        ) : (
+          <Link
+            href={`/sequences/${row.original.id}`}
+            prefetch={true}
+            className="block font-medium text-foreground hover:underline"
+          >
+            {row.original.name}
+          </Link>
+        );
+      },
     },
     {
       id: "status",

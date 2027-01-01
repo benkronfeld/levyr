@@ -6,6 +6,11 @@
 >
 > **Maintenance:** Append a new dated entry (newest first) for every notable change. Update existing entries only to correct facts. Routine refactors that change no behavior can be omitted.
 
+## 2027-01-01: rename a signal from the table
+
+- **Changed:** the pencil in the Signals table renames the signal where it stands, on every row, in place of opening a draft for editing. A draft is still edited from its own page.
+- **Changed:** `PATCH /api/sequences/:id` accepts a new name after launch; every other setting stays draft-only. The app and the demo.
+
 ## 2027-01-01: approved chat changes report what actually happened
 
 - **Fixed:** after Approve, the chat lists changes in past tense and shows any that failed or partly failed as errors, instead of checking off every planned line. The app and the demo.

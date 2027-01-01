@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 
 /**
- * A folder or list name edited where it stands, like a table cell: Enter or
+ * A folder, list or signal name edited where it stands, like a table cell: Enter or
  * clicking away saves, Escape keeps the old name.
  */
 export function InlineRename({
@@ -13,6 +13,7 @@ export function InlineRename({
   onDraft,
   onSave,
   onCancel,
+  maxLength = 100,
 }: {
   label: string;
   name: string;
@@ -21,6 +22,7 @@ export function InlineRename({
   onDraft: (value: string) => void;
   onSave: (value: string) => void;
   onCancel: () => void;
+  maxLength?: number;
 }) {
   const [value, setValue] = useState(draft ?? name);
   // Enter and Escape unmount the input, which must not save a second time.
@@ -38,7 +40,7 @@ export function InlineRename({
       autoFocus
       aria-label={label}
       value={value}
-      maxLength={100}
+      maxLength={maxLength}
       onChange={(event) => {
         setValue(event.target.value);
         onDraft(event.target.value);

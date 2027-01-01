@@ -54,8 +54,9 @@ export async function GET(
 }
 
 /**
- * PATCH /api/sequences/:id — draft-only settings update. A launched sequence
- * is `sequence_not_draft` (409), whose user copy lives in `lib/api/error-copy`.
+ * PATCH /api/sequences/:id — settings update. Only the name can change after
+ * launch; anything else is `sequence_not_draft` (409), whose user copy lives in
+ * `lib/api/error-copy`.
  */
 export async function PATCH(
   request: Request,
