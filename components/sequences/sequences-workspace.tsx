@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PlusIcon } from "lucide-react";
@@ -29,9 +29,23 @@ export function SequencesWorkspace({
   const [page, setPage] = useState(1);
   // Deleted rows leave the table as soon as they have slid away.
   const [removed, setRemoved] = useState<ReadonlySet<string>>(() => new Set());
+  // A new name shows at once. It applies only over the name it replaced, so it
+  // lapses when the server's rows catch up.
+  const [renamed, setRenamed] = useState<
+    ReadonlyMap<string, { from: string; to: string }>
+  >(() => new Map());
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  // Noted on the press: by the click, leaving the box has already saved it.
+  const pressedWhileRenaming = useRef(false);
   const rows = useMemo(
-    () => sequences.filter((row) => !removed.has(row.id)),
-    [sequences, removed],
+    () =>
+      sequences
+        .filter((row) => !removed.has(row.id))
+        .map((row) => {
+          const change = renamed.get(row.id);
+          return change?.from === row.name ? { ...row, name: change.to } : row;
+        }),
+    [sequences, removed, renamed],
   );
   const total = rows.length;
   const pageCount = Math.max(1, Math.ceil(total / SEQUENCE_PAGE_SIZE));
@@ -53,6 +67,42 @@ export function SequencesWorkspace({
   const router = useRouter();
   const [deletePending, setDeletePending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  async function handleRename(row: SequenceListRow, typed: string) {
+    setRenamingId(null);
+    const name = typed.trim();
+    if (name === "" || name === row.name) return;
+    setError(null);
+    // The stored name, which an earlier rename here may still be covering.
+    const from = sequences.find((item) => item.id === row.id)?.name ?? row.name;
+    setRenamed((current) => new Map(current).set(row.id, { from, to: name }));
+    const fail = (message: string) => {
+      setRenamed((current) => {
+        const next = new Map(current);
+        next.delete(row.id);
+        return next;
+      });
+      setError(message);
+    };
+
+    try {
+      const response = await fetch(`/api/sequences/${row.id}`, {
+        method: "PATCH",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ name }),
+      });
+      if (!response.ok) {
+        fail(await friendlyApiErrorResponse(response));
+        return;
+      }
+      router.refresh();
+    } catch {
+      fail(GENERIC_ERROR);
+    }
+  }
 
   async function handleDelete(row: SequenceListRow) {
     setDeletePending(true);
@@ -124,9 +174,14 @@ export function SequencesWorkspace({
           Actions cell, opens the signal. Rows are 53px tall
           (Ben, 2026-12-31 screenshot), whatever their contents. */}
       <div
+        onMouseDownCapture={() => {
+          pressedWhileRenaming.current = renamingId !== null;
+        }}
         onClick={(event) => {
+          // Clicking away from a name only saves it.
+          if (pressedWhileRenaming.current) return;
           const target = event.target as HTMLElement;
-          if (target.closest("a, button, td:last-child")) return;
+          if (target.closest("a, button, input, td:last-child")) return;
           target.closest("tbody tr")?.querySelector("a")?.click();
         }}
         className="[&_tbody_tr]:cursor-pointer [&_tbody_td]:h-[53px] [&_td]:w-px [&_td:first-child]:w-full [&_th]:w-px [&_th:first-child]:w-full [&_td:nth-child(2)]:px-[13.33px] [&_th:nth-child(2)]:px-[13.33px] [&_td:nth-child(3)]:px-5 [&_th:nth-child(3)]:px-5 [&_td:nth-child(4)]:px-5 [&_th:nth-child(4)]:px-5 [&_td:nth-child(5)]:px-[16.875px] [&_th:nth-child(5)]:px-[16.875px] [&_td:nth-child(6)]:px-[15px] [&_th:nth-child(6)]:px-[15px] [&_th:last-child]:text-center"
@@ -144,6 +199,10 @@ export function SequencesWorkspace({
             performanceWidths: widths,
             sequenceActions: {
               deletePending,
+              renamingId,
+              onRename: (row) => setRenamingId(row.id),
+              onRenameSave: (row, typed) => void handleRename(row, typed),
+              onRenameCancel: () => setRenamingId(null),
               onDelete: (row) => void handleDelete(row),
             },
           }}

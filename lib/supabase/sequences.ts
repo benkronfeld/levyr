@@ -615,13 +615,11 @@ export async function updateSequenceDraft(
 
   if (Object.keys(patch).length === 0) return getSequence(id);
 
-  const { data, error } = await supabaseAdmin()
-    .from("sequences")
-    .update(patch)
-    .eq("id", id)
-    .eq("status", "draft")
-    .select(SEQUENCE_COLUMNS)
-    .maybeSingle();
+  // The name is only a label, so it can change after launch. Nothing else can.
+  const renameOnly = Object.keys(patch).every((key) => key === "name");
+  let query = supabaseAdmin().from("sequences").update(patch).eq("id", id);
+  if (!renameOnly) query = query.eq("status", "draft");
+  const { data, error } = await query.select(SEQUENCE_COLUMNS).maybeSingle();
 
   if (error) throw repositoryError("updateSequenceDraft", error.message);
   if (data !== null) return data as unknown as SequenceRow;

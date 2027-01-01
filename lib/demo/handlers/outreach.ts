@@ -739,7 +739,10 @@ export const outreachRoutes: DemoRoute[] = [
           field_errors: { window_end: "End time must be after start time." },
         });
       }
-      findDraft(state, params.id);
+      // The name is only a label, so it can change after launch.
+      if (Object.keys(input).some((key) => key !== "name")) {
+        findDraft(state, params.id);
+      }
       return Object.assign(
         row,
         Object.fromEntries(
