@@ -10,7 +10,8 @@
 
 - **Fixed:** after Approve, the chat lists changes in past tense and shows any that failed or partly failed as errors, instead of checking off every planned line. The app and the demo.
 - **Fixed:** when one proposal moves a contact twice and an add fails, only that move is held back, so the contact is not left in two lists.
-- **Where:** `lib/chat/groups.ts`. Not verified on the deployed app.
+- **Also fixed:** a move that fails entirely reads as failed, and pausing a signal that no longer exists is reported as failed.
+- **Where:** `lib/chat/groups.ts`. `chat-approval-results-2027-01-01-043451` is merged into `main`; not verified on the deployed app, and the demo needs a redeploy.
 
 ## 2027-01-01: the chat answers in Levyr again, on DeepSeek
 
