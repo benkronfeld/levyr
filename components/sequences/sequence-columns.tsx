@@ -45,15 +45,20 @@ function RowActions({
     // margin takes back the button's 3px around its icon and the blank inside
     // the drawing (half a pixel for the pencil, one for the bin).
     <div className="mr-[-4px] ml-[-3.5px] flex items-center justify-between">
-      <Button asChild variant="ghost" size="icon-xs" className={button}>
-        <Link
-          href={`/sequences/${row.id}/edit`}
-          aria-label={`Edit signal ${row.name}`}
-          title="Edit"
-        >
-          <PencilIcon aria-hidden="true" />
-        </Link>
-      </Button>
+      {/* Only a draft can be edited; the space keeps the bin in its place. */}
+      {row.status === "draft" ? (
+        <Button asChild variant="ghost" size="icon-xs" className={button}>
+          <Link
+            href={`/sequences/${row.id}/edit`}
+            aria-label={`Edit signal ${row.name}`}
+            title="Edit"
+          >
+            <PencilIcon aria-hidden="true" />
+          </Link>
+        </Button>
+      ) : (
+        <span aria-hidden="true" className="size-[18px]" />
+      )}
       <Button
         type="button"
         variant="ghost"

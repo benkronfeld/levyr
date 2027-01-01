@@ -111,3 +111,18 @@ describe("buildReplyOptions", () => {
     expect(emails(result?.participants)).toEqual(["desk@acme.com"]);
   });
 });
+
+describe("buildReplyOptions with Reply-To", () => {
+  it("keeps the sender when an earlier message redirected replies", () => {
+    const result = options([
+      message({ replyTo: "desk@acme.com" }),
+      message({ id: "m2" }),
+    ]);
+    expect(emails(result?.replyAll.to)).toContain("jordan@acme.com");
+  });
+
+  it("keeps the sender when their Reply-To is a no-reply address", () => {
+    const result = options([message({ replyTo: "noreply@acme.com" })]);
+    expect(emails(result?.replyAll.to)).toEqual(["jordan@acme.com"]);
+  });
+});

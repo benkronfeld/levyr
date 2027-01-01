@@ -254,8 +254,10 @@ describe("MCP endpoint", () => {
 describe("MCP grants", () => {
   it("counts only unrevoked grants past their refresh expiry", async () => {
     vi.mocked(listGrants).mockResolvedValue([
-      { revokedAt: null, refreshExpiresAt: "2026-12-01T00:00:00Z" },
-      { revokedAt: null, refreshExpiresAt: "2027-02-01T00:00:00Z" },
+      { provider: "claude", revokedAt: null, refreshExpiresAt: "2026-12-01T00:00:00Z" },
+      // An old grant behind a working one is not a problem.
+      { provider: "chatgpt", revokedAt: null, refreshExpiresAt: "2026-12-01T00:00:00Z" },
+      { provider: "chatgpt", revokedAt: null, refreshExpiresAt: "2027-02-01T00:00:00Z" },
       { revokedAt: "2026-12-02T00:00:00Z", refreshExpiresAt: "2026-12-01T00:00:00Z" },
     ] as never);
     expect(await run("mcp_grants")).toEqual({

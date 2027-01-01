@@ -271,10 +271,16 @@ async function checkMcp({ appOrigin }: CheckContext): Promise<CheckOutcome> {
 }
 
 async function checkGrants({ now }: CheckContext): Promise<CheckOutcome> {
-  const expired = (await listGrants()).filter(
-    (grant) =>
-      grant.revokedAt === null &&
-      Date.parse(grant.refreshExpiresAt) < now.getTime(),
+  const open = (await listGrants()).filter((grant) => grant.revokedAt === null);
+  const isExpired = (grant: (typeof open)[number]) =>
+    Date.parse(grant.refreshExpiresAt) < now.getTime();
+  // An old grant left behind by a reconnect is not a problem while its
+  // replacement works.
+  const live = new Set(
+    open.filter((grant) => !isExpired(grant)).map((grant) => grant.provider),
+  );
+  const expired = open.filter(
+    (grant) => isExpired(grant) && !live.has(grant.provider),
   ).length;
   return expired === 0
     ? { status: "pass", detail: "No expired grants." }

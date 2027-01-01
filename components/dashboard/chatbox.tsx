@@ -119,8 +119,6 @@ export function Chatbox({
     note: string;
     url: string;
   } | null>(null);
-  // A request went to Claude or ChatGPT. It leaves no turns here.
-  const [sent, setSent] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);
   const [deciding, setDeciding] = useState(false);
   // The proposal whose button press did not go through.

@@ -80,11 +80,16 @@ async function recordProblems(results: readonly CheckResult[]): Promise<void> {
   const passing = [STALE_KEY];
   const problems: Promise<void>[] = [];
   for (const result of results) {
-    const dedupeKey = `healthcheck:${result.target}:${result.key}`;
+    // A warning and a failure are separate errors, so a check that worsens is
+    // emailed again.
+    const warnKey = `healthcheck:${result.target}:${result.key}`;
+    const failKey = `${warnKey}:fail`;
     if (result.status === "pass") {
-      passing.push(dedupeKey);
+      passing.push(warnKey, failKey);
       continue;
     }
+    const dedupeKey = result.status === "fail" ? failKey : warnKey;
+    passing.push(result.status === "fail" ? warnKey : failKey);
     const where = result.target === "demo" ? "Demo" : "App";
     const what = result.status === "fail" ? "failed" : "needs attention";
     problems.push(

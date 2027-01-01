@@ -120,7 +120,8 @@ export function CompaniesWorkspace({
       .filter((company): company is CompanyRow => company !== undefined);
   }, [data.companies, order, q, typed]);
 
-  const selectedCompanies = data.companies.filter((company) =>
+  // Only rows on screen: a bulk action never reaches one the search has hidden.
+  const selectedCompanies = orderedCompanies.filter((company) =>
     selectedIds.has(company.id),
   );
   const singleSelected =

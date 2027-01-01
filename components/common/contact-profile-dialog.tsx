@@ -31,6 +31,8 @@ import type { CompanyProfile, PersonProfile } from "@/lib/profile/types";
 type ContactProfileDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** An edit made here, for an owner that holds its own copy of the record. */
+  onRecordSaved?: (record: LeadRow | CompanyRow) => void;
 } & (
   | {
       kind: "person";
@@ -182,6 +184,7 @@ export function ContactProfileDialog(input: ContactProfileDialogProps) {
     lists,
     onSaved(record, next) {
       setSaved({ record, lists: next });
+      input.onRecordSaved?.(record);
       router.refresh();
     },
   });

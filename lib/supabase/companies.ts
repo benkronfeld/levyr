@@ -337,6 +337,8 @@ export interface CreateCompanyOptions {
    * to the site's conventional `/favicon.ico` when `logo_url` is null.
    */
   resolveLogo?: boolean;
+  /** The CSV import completes cities itself, within its own time limit. */
+  locationResolved?: boolean;
 }
 
 /**
@@ -352,13 +354,15 @@ export async function createCompany(
   if (list === null) throw new DataError("list_not_found");
   if (list.type !== "companies") throw new DataError("invalid_list");
 
-  input = {
-    ...input,
-    location: await completeLocation(input.location, {
-      context: input.name,
-      unresolved: "keep",
-    }),
-  };
+  if (options.locationResolved !== true) {
+    input = {
+      ...input,
+      location: await completeLocation(input.location, {
+        context: input.name,
+        unresolved: "keep",
+      }),
+    };
+  }
 
   const admin = supabaseAdmin();
   // Best effort: a missing or unreachable website leaves the avatar on initials.

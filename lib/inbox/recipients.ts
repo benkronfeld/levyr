@@ -182,17 +182,29 @@ export function buildReplyOptions(input: {
       ...parseAddressList(message.cc),
     );
   }
-  // A Reply-To replaces its From address: that person is one participant.
+  // A person's Reply-To replaces their From address: they are one participant.
+  // Never an address the anchor answers or copies, or one they also wrote from
+  // plainly. Automatic replies and no-reply addresses replace nothing.
   const replaced = new Set<string>();
+  const kept = new Set<string>(
+    [
+      ...sender,
+      ...parseAddressList(anchor?.to),
+      ...parseAddressList(anchor?.cc),
+    ].map((entry) => entry.email),
+  );
   for (const message of input.messages) {
-    const replyTo = parseAddressList(message.replyTo);
-    if (message.isOwn || replyTo.length === 0) continue;
+    if (message.isOwn) continue;
+    if (isNonHumanReplySender(message) || isAutoReplyMessage(message)) continue;
+    const replyTo = unique(parseAddressList(message.replyTo), own);
     for (const entry of parseAddressList(message.from)) {
-      if (!replyTo.some((other) => other.email === entry.email)) {
+      if (replyTo.length === 0) kept.add(entry.email);
+      else if (!replyTo.some((other) => other.email === entry.email)) {
         replaced.add(entry.email);
       }
     }
   }
+  for (const email of kept) replaced.delete(email);
   const participants = unique(
     [...sender, ...everyone],
     new Set([...own, ...replaced]),

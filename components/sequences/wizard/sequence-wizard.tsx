@@ -26,6 +26,7 @@ import {
   friendlyApiErrorPayload,
   friendlyApiErrorResponse,
 } from "@/lib/api/error-copy";
+import { settleOverrideSaves } from "@/lib/sequences/override-saves";
 import type { MailboxPublic } from "@/lib/gmail/types";
 import type { ListTree } from "@/lib/lists/types";
 import {
@@ -627,6 +628,13 @@ export function SequenceWizard({
     setSettingsErrors({});
 
     try {
+      if (!(await settleOverrideSaves(sequenceId))) {
+        setSettingsErrors({
+          form: "An email edit was not saved. Check it in Preview, then launch.",
+        });
+        return;
+      }
+
       const patchResponse = await fetch(`/api/sequences/${sequenceId}`, {
         method: "PATCH",
         headers: {

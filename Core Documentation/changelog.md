@@ -6,6 +6,15 @@
 >
 > **Maintenance:** Append a new dated entry (newest first) for every notable change. Update existing entries only to correct facts. Routine refactors that change no behavior can be omitted.
 
+## 2027-01-01: branch review fixes
+
+- Sending: the upload pop-up blocks the page until the file is in, so an email cannot leave without it. Reply all no longer drops the sender because of a `Reply-To`. Launch waits for preview edits to save.
+- CSV import: one city lookup per distinct city, none started after 45 s (the rest stay as typed), and a 300 s route limit.
+- MCP: `research_contact` now starts the same 15-minute change lock as reading replies.
+- Health: an expired grant behind a working one is ignored, a safety-rule finding must survive a second read, and a warning that becomes a failure is emailed again.
+- Editing: Edit panels stay open while saving; bulk actions reach only rows on screen; Template and Custom each keep their own edits; only draft signals show the pencil; company and partly saved profile edits stay on screen.
+- Demo: typed Add company stores an `https://` website, and CSV import matches the app's size and city handling. File uploads stay off in the public demo on purpose, so strangers cannot store files. Needs a redeploy.
+
 ## 2027-01-01: one-line Engagement rows
 
 - Each contact on a signal's Engagement tab is one line, centred on the avatar; the two-minute review note is gone (other waits and failures still show their reason). Shared with the demo, which needs a redeploy. Not checked in a browser.
@@ -171,7 +180,7 @@
 
 ## 2026-12-30 — M21: two-day health checks (built, not deployed)
 - **Changed:** app and demo checks every 2 days, shown on Settings > Health with **Run now**; one alert per problem; a stale alert after 50 hours. New: `POST /api/cron/healthcheck`, `GET /api/health/checks`, `POST /api/health/checks/run`, and a public booleans-only `GET /api/demo/health`. A failing check is emailed once, not every 6 hours. The 47-hour guard counts scheduled runs only, so **Run now** cannot cause a false stale alert.
-- **Schema:** `20261230140000_health_checks.sql`, **not applied**. New variable `DEMO_URL` (optional).
+- **Schema:** `20261230140000_health_checks.sql`, applied (confirmed 2027-01-01). New variable `DEMO_URL` (optional).
 - **Why:** M17 watches only the background jobs. The demo needs a redeploy.
 - **Where:** `lib/health/two-day/`, `lib/supabase/{health-checks,health-facts}.ts`, `lib/demo/health.ts`, `components/settings/two-day-checks.tsx`, `docs/reference/reliability.md`.
 

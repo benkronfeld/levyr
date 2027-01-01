@@ -80,7 +80,7 @@ describe("importCsvRows", () => {
     expect(summary).toMatchObject({ imported: 1, failed: 0 });
     expect(createLead).toHaveBeenCalledWith(
       expect.objectContaining({ linkedin_url: null }),
-      { skipListCheck: true },
+      { skipListCheck: true, locationResolved: true },
     );
   });
 
@@ -102,6 +102,7 @@ describe("importCsvRows", () => {
     expect(createLead).toHaveBeenCalledTimes(2);
     expect(createLead).toHaveBeenCalledWith(expect.anything(), {
       skipListCheck: true,
+      locationResolved: true,
     });
   });
 });

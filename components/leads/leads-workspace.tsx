@@ -121,7 +121,8 @@ export function LeadsWorkspace({
       .filter((lead): lead is LeadRow => lead !== undefined);
   }, [data.leads, order, q, typed]);
 
-  const selectedLeads = data.leads.filter((lead) => selectedIds.has(lead.id));
+  // Only rows on screen: a bulk action never reaches one the search has hidden.
+  const selectedLeads = orderedLeads.filter((lead) => selectedIds.has(lead.id));
   const singleSelected =
     selectedLeads.length === 1 ? selectedLeads[0] : null;
   // How many selected people are in each list; drives checked / indeterminate.

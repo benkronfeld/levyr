@@ -115,12 +115,15 @@ describe("runTwoDayChecks", () => {
         scope: "healthcheck",
         code: "demo_boom",
         message: "Demo check failed: Label boom.",
-        dedupeKey: "healthcheck:demo:boom",
+        dedupeKey: "healthcheck:demo:boom:fail",
       },
     ]);
     expect(resolveAppErrorsByKey).toHaveBeenCalledWith([
       "healthcheck:stale",
       "healthcheck:app:ok",
+      "healthcheck:app:ok:fail",
+      "healthcheck:app:low:fail",
+      "healthcheck:demo:boom",
     ]);
     expect(purgeOldHealthResults).toHaveBeenCalledWith(NOW);
     expect(sendPendingAlerts).toHaveBeenCalledTimes(1);

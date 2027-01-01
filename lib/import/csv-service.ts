@@ -12,6 +12,8 @@ import type {
   CsvKind,
 } from "@/lib/import/csv";
 import { leadCreateSchema } from "@/lib/leads/schema";
+import { cityOnly } from "@/lib/location/city";
+import { completeLocation } from "@/lib/location/complete";
 import { addCompanyTag, createCompany } from "@/lib/supabase/companies";
 import { createLead } from "@/lib/supabase/leads";
 import { getList } from "@/lib/supabase/lists";
@@ -29,6 +31,36 @@ export interface CsvImportInput {
 const MAX_TAGS_PER_COMPANY = 10;
 const MAX_ERRORS = 20;
 const CONCURRENCY = 5;
+/** No new city lookup starts after this, so the rows still finish in time. */
+const CITY_LOOKUP_MS = 45_000;
+
+type LocateCity = (
+  location: string | null,
+  context: string | null,
+) => Promise<string | null>;
+
+/**
+ * Completes lone cities for one import: one lookup per distinct city, and none
+ * once the time is used. A city not looked up stays as typed.
+ */
+function cityLocator(): LocateCity {
+  const deadline = Date.now() + CITY_LOOKUP_MS;
+  const found = new Map<string, Promise<string | null>>();
+
+  return async (location, context) => {
+    const city = cityOnly(location);
+    if (city === null) return location;
+
+    const key = city.toLowerCase();
+    let lookup = found.get(key);
+    if (lookup === undefined) {
+      if (Date.now() >= deadline) return location;
+      lookup = completeLocation(location, { context, unresolved: "keep" });
+      found.set(key, lookup);
+    }
+    return lookup;
+  };
+}
 
 type RowOutcome =
   | { status: "imported"; id: string }
@@ -133,6 +165,7 @@ async function importLeadRow(
   row: readonly string[],
   /** Emails already claimed by an earlier row in this file. */
   seenEmails: Set<string>,
+  locate: LocateCity,
 ): Promise<RowOutcome> {
   // A link that is not a profile is dropped rather than failing the person.
   const linkedin = cellAt(row, input.mapping.linkedin_url);
@@ -166,7 +199,11 @@ async function importLeadRow(
 
   try {
     // The list was validated once for the whole import; skip the per-row read.
-    const lead = await createLead(parsed.data, { skipListCheck: true });
+    const location = await locate(parsed.data.location, parsed.data.company);
+    const lead = await createLead(
+      { ...parsed.data, location },
+      { skipListCheck: true, locationResolved: true },
+    );
     return { status: "imported", id: lead.id };
   } catch (error) {
     if (error instanceof DataError && error.code === "duplicate_email") {
@@ -182,6 +219,7 @@ async function importLeadRow(
 async function importCompanyRow(
   input: CsvImportInput,
   row: readonly string[],
+  locate: LocateCity,
 ): Promise<RowOutcome> {
   const parsed = companyCreateSchema.safeParse({
     name: cellAt(row, input.mapping.name) ?? "",
@@ -201,7 +239,11 @@ async function importCompanyRow(
   try {
     // Skip the one-off icon fetch during a bulk import; the table falls back to
     // the site's conventional favicon when `logo_url` is null.
-    const company = await createCompany(parsed.data, { resolveLogo: false });
+    const location = await locate(parsed.data.location, parsed.data.name);
+    const company = await createCompany(
+      { ...parsed.data, location },
+      { resolveLogo: false, locationResolved: true },
+    );
     await applyCompanyTags(company.id, cellAt(row, input.mapping.tags));
     return { status: "imported", id: company.id };
   } catch (error) {
@@ -228,6 +270,7 @@ export async function importCsvRows(
   // Emails are claimed synchronously per row, so duplicates inside one batch
   // are skipped without racing each other into createLead.
   const seenEmails = new Set<string>();
+  const locate = cityLocator();
 
   const duplicateOutcome: RowOutcome = {
     status: "skipped",
@@ -243,20 +286,20 @@ export async function importCsvRows(
 
     const results = await Promise.all(
       batch.map((row) => {
-        if (input.kind !== "leads") return importCompanyRow(input, row);
+        if (input.kind !== "leads") return importCompanyRow(input, row, locate);
 
         const key = rawEmailKey(row, input.mapping.email);
         const previous = key === null ? undefined : pendingEmails.get(key);
 
         if (key === null || previous === undefined) {
-          const outcome = importLeadRow(input, row, seenEmails);
+          const outcome = importLeadRow(input, row, seenEmails, locate);
           if (key !== null) pendingEmails.set(key, outcome);
           return outcome;
         }
 
         const chained = previous.then((outcome) =>
           outcome.status === "failed"
-            ? importLeadRow(input, row, seenEmails)
+            ? importLeadRow(input, row, seenEmails, locate)
             : duplicateOutcome,
         );
         pendingEmails.set(key, chained);

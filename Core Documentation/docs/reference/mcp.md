@@ -29,7 +29,7 @@ Code: `lib/mcp/` (OAuth in `oauth.ts`, endpoint in `server.ts` and `tools.ts`, l
 Exactly `chatTools()` and `chatActions()` from `lib/chat/`, with the same descriptions and schemas. A test fails if the sets differ or a send, reply, launch, resume, delete, lead-finding, add-lead or add-company tool appears. The consent page's "It can / It cannot" list is written by hand: change it with the tool set.
 
 - **Safety filter:** `isBlockedQuestion` runs over every string argument; `SAFETY_RULES` is in the server instructions.
-- **Reply lock:** after a connection reads a reply, that provider can change nothing for 15 minutes (`REPLY_LOCK_MS`). Over MCP there is no message boundary, so this replaces the chatbox's per-message rule (Ben, 2026-12-30). It is per provider, so reconnecting does not clear it, and it fails closed: if the lock cannot be saved, the replies are withheld.
+- **Reply lock:** after a connection reads a reply, or web text from `research_contact` (2027-01-01), that provider can change nothing for 15 minutes (`REPLY_LOCK_MS`). Over MCP there is no message boundary, so this replaces the chatbox's per-message rule (Ben, 2026-12-30). It is per provider, so reconnecting does not clear it, and it fails closed: if the lock cannot be saved, the replies are withheld.
 - **Rate limit:** 60 tool calls a minute per provider.
 - **Logging:** `agent_activity` (client, tool, outcome, a short line for changes; never arguments or results) and `api_usage` (`claude_mcp` or `chatgpt_mcp`, tool, cost 0). `research_contact` spends Tavily credits under the feature `mcp`.
 

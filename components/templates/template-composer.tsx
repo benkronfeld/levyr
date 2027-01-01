@@ -633,7 +633,10 @@ export function TemplateComposer({
             </PopoverContent>
           </Popover>
 
+          {/* Modal, so nothing can send, save or leave while a file is still
+              uploading into this email. */}
           <Popover
+            modal
             open={!disabled && urlOpen && urlKind === "image"}
             onOpenChange={(open) => {
               if (open) openUrlDialog("image");

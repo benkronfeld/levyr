@@ -7,6 +7,7 @@
 
 import { z } from "zod";
 
+import { normalizeCompanySize } from "@/lib/companies/size-bands";
 import { cityOnly } from "@/lib/location/city";
 import { autofillBodySchema } from "@/lib/autofill/schema";
 import { missingCompanyFields, missingLeadFields } from "@/lib/autofill/prompts";
@@ -1273,7 +1274,7 @@ async function findCompany(request: DemoRequest): Promise<Response> {
       const company: CompanyRow = {
         id,
         name,
-        website: typed.domain,
+        website: `https://${typed.domain}`,
         location,
         industry: typed.industry!,
         size: typed.size!,
@@ -1677,23 +1678,27 @@ async function importCsv(request: DemoRequest): Promise<Response> {
   const cities = new Map<string, string>();
   const locationColumn = columns.location;
   const contextColumn = kind === "leads" ? columns.company : columns.name;
+  const contextOf = (row: string[]): string | null =>
+    contextColumn === null || contextColumn === undefined
+      ? null
+      : (row[contextColumn] ?? "").trim() || null;
+  const cityKey = (city: string, context: string | null): string =>
+    JSON.stringify([city, context]);
   if (locationColumn !== null && locationColumn !== undefined) {
     for (const row of parsed.rows) {
       const typed = (row[locationColumn] ?? "").trim();
-      if (cities.has(typed) || cityOnly(typed) === null) continue;
+      if (cityOnly(typed) === null) continue;
+      const context = contextOf(row);
+      const key = cityKey(typed, context);
+      if (cities.has(key)) continue;
       if (cities.size >= MAX_IMPORT_CITIES) break;
-      const context =
-        contextColumn === null || contextColumn === undefined
-          ? null
-          : (row[contextColumn] ?? null);
-      cities.set(
-        typed,
-        (await completeCity(request, typed, context)) ?? typed,
-      );
+      cities.set(key, (await completeCity(request, typed, context)) ?? typed);
     }
   }
-  const located = (value: string | null): string | null =>
-    value === null ? null : (cities.get(value) ?? value);
+  const located = (value: string | null, row: string[]): string | null =>
+    value === null
+      ? null
+      : (cities.get(cityKey(value, contextOf(row))) ?? value);
 
   return updateDemoState((draft) => {
     let imported = 0;
@@ -1721,7 +1726,7 @@ async function importCsv(request: DemoRequest): Promise<Response> {
           linkedin_url: cell("linkedin_url"),
           company: cell("company"),
           job_title: cell("job_title"),
-          location: located(cell("location")),
+          location: located(cell("location"), row),
           phone: cell("phone"),
           list_ids: [listId],
         });
@@ -1746,9 +1751,9 @@ async function importCsv(request: DemoRequest): Promise<Response> {
         const company = companyCreateSchema.safeParse({
           name: cell("name") ?? "",
           website: cell("website"),
-          location: located(cell("location")),
+          location: located(cell("location"), row),
           industry: cell("industry"),
-          size: cell("size"),
+          size: normalizeCompanySize(cell("size")),
           linkedin_url: cell("linkedin_url"),
           list_id: listId,
         });

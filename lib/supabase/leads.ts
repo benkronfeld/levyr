@@ -409,20 +409,23 @@ async function adoptOrphanLead(
 export async function createLead(
   input: LeadCreateInput,
   /** The CSV import validates its one list up front and skips the per-row read. */
-  options: { skipListCheck?: boolean } = {},
+  options: { skipListCheck?: boolean; locationResolved?: boolean } = {},
 ): Promise<LeadRow> {
   if (options.skipListCheck !== true) {
     await assertLeadLists(input.list_ids);
   }
 
   // A lone city is completed, whoever wrote it. Adoption below gets it too.
-  input = {
-    ...input,
-    location: await completeLocation(input.location, {
-      context: input.company,
-      unresolved: "keep",
-    }),
-  };
+  // The CSV import completes cities itself, within its own time limit.
+  if (options.locationResolved !== true) {
+    input = {
+      ...input,
+      location: await completeLocation(input.location, {
+        context: input.company,
+        unresolved: "keep",
+      }),
+    };
+  }
 
   const { data, error } = await supabaseAdmin()
     .from("leads")

@@ -33,6 +33,7 @@ import { MIGRATION_VERSIONS } from "./migrations-manifest";
 
 const DETAIL_MAX = 300;
 const ERROR_LIMIT = 1_000;
+export const INVARIANT_RECHECK_MS = 2_000;
 
 function outcome(status: CheckStatus, detail: string): CheckOutcome {
   return {
@@ -80,6 +81,17 @@ const invariants = check("invariants", "Safety rules", async ({ now }) => {
     findings = findings.filter(
       (found) => !closed.has(`invariant:${found.code}:${found.recordId}`),
     );
+  }
+  // A finding must survive a second read, so a race between two jobs never
+  // emails anyone.
+  if (findings.length > 0) {
+    await new Promise((resolve) => setTimeout(resolve, INVARIANT_RECHECK_MS));
+    const id = (found: (typeof findings)[number]) =>
+      `${found.code}:${found.recordId}`;
+    const still = new Set(
+      findInvariants(await loadHealthData(new Date())).map(id),
+    );
+    findings = findings.filter((found) => still.has(id(found)));
   }
   if (findings.length === 0) return outcome("pass", "No findings.");
 

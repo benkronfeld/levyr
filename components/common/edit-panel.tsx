@@ -1,6 +1,12 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import {
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type RefObject,
+} from "react";
 
 import {
   PANEL_BODY,
@@ -100,6 +106,9 @@ async function saveTags(company: CompanyRow, typed: string): Promise<boolean> {
  */
 export function EditPanel(props: EditPanelProps) {
   const [open, setOpen] = useState(true);
+  // While a save is in flight the panel stays, so its result is seen and never
+  // lands on a panel opened after it.
+  const savingRef = useRef(false);
 
   /** Slides out, then tells the owner, which unmounts the panel. */
   function leave(then: () => void) {
@@ -111,18 +120,21 @@ export function EditPanel(props: EditPanelProps) {
     <SidePanel
       open={open}
       onOpenChange={(next) => {
-        if (!next) leave(props.onClose);
+        if (!next && !savingRef.current) leave(props.onClose);
       }}
     >
-      <EditForm {...props} leave={leave} />
+      <EditForm {...props} leave={leave} savingRef={savingRef} />
     </SidePanel>
   );
 }
 
 function EditForm(
-  props: EditPanelProps & { leave: (then: () => void) => void },
+  props: EditPanelProps & {
+    leave: (then: () => void) => void;
+    savingRef: RefObject<boolean>;
+  },
 ) {
-  const { kind, record, leave, onClose } = props;
+  const { kind, record, leave, savingRef, onClose } = props;
   const idBase = useId();
   const [values, setValues] = useState(() => storedValues(props));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -161,6 +173,7 @@ function EditForm(
 
     setErrors({});
     setPending(true);
+    savingRef.current = true;
     try {
       const path = kind === "leads" ? "leads" : "companies";
       const response = await fetch(`/api/${path}/${record.id}`, {
@@ -201,6 +214,7 @@ function EditForm(
       setFormError(GENERIC_ERROR);
     } finally {
       setPending(false);
+      savingRef.current = false;
     }
   }
 

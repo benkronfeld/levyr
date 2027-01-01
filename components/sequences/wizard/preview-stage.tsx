@@ -6,6 +6,10 @@ import { Loader2Icon } from "lucide-react";
 import { TemplateComposer } from "@/components/templates/template-composer";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import {
+  noteOverrideSave,
+  trackOverrideSave,
+} from "@/lib/sequences/override-saves";
 import { friendlyApiErrorResponse } from "@/lib/api/error-copy";
 import {
   overrideBodyForSave,
@@ -325,6 +329,8 @@ function PreviewCard({
   const latestDraft = useRef({ subject: draftSubject, body: draftBody });
   const emailRef = useRef(email);
   const saveTimer = useRef<number | null>(null);
+  /** The draft last sent to the server; null means the render is the truth. */
+  const sentDraft = useRef<{ subject: string; body: string } | null>(null);
   const queuedDraft = useRef<{ subject: string; body: string } | null>(null);
   const inFlight = useRef<Promise<void> | null>(null);
   const persistRef = useRef<(subject: string, body: string) => Promise<void>>(
@@ -348,6 +354,7 @@ function PreviewCard({
     }
 
     pendingSync.current = null;
+    sentDraft.current = null;
     setDraftSubject(email.subject);
     setDraftBody(email.html);
   }, [email, draftSubject, draftBody]);
@@ -365,10 +372,16 @@ function PreviewCard({
       const current = emailRef.current;
       const latest = latestDraft.current;
       if (current === undefined) return;
-      if (current.subject === latest.subject && current.html === latest.body) {
+      // Against what was last sent, so an edit undone mid-save is saved too.
+      const saved = queuedDraft.current ??
+        sentDraft.current ?? {
+          subject: current.subject,
+          body: current.html,
+        };
+      if (saved.subject === latest.subject && saved.body === latest.body) {
         return;
       }
-      void persistRef.current(latest.subject, latest.body);
+      trackOverrideSave(persistRef.current(latest.subject, latest.body));
     };
   }, []);
 
@@ -391,7 +404,7 @@ function PreviewCard({
     }
     saveTimer.current = window.setTimeout(() => {
       saveTimer.current = null;
-      void persistRef.current(subject, body);
+      trackOverrideSave(persistRef.current(subject, body));
     }, AUTOSAVE_DELAY_MS);
   }
 
@@ -422,6 +435,8 @@ function PreviewCard({
       return;
     }
 
+    sentDraft.current = { subject, body };
+    const saveKey = `${sequenceId}:${lead.id}:${step.position}`;
     const request = (async () => {
       try {
         const response = await fetch(
@@ -450,7 +465,9 @@ function PreviewCard({
           },
         );
 
+        noteOverrideSave(saveKey, response.ok);
         if (!response.ok) {
+          sentDraft.current = null;
           setActionError(
             await friendlyApiErrorResponse(response, GENERIC_ERROR),
           );
@@ -460,6 +477,8 @@ function PreviewCard({
         pendingSync.current = { subject, body };
         onChanged();
       } catch {
+        noteOverrideSave(saveKey, false);
+        sentDraft.current = null;
         setActionError(GENERIC_ERROR);
       }
     })();

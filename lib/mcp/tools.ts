@@ -115,7 +115,13 @@ async function answer(
   if (readOnly) {
     const set: Record<string, ChatTool> = chatTools();
     let body = await execute(set[name], parsed.data);
-    if (name === "list_replies") body = await lockBeforeReturning(grant, body);
+    // Both carry text other people wrote, so both stop changes for a while.
+    if (
+      name === "list_replies" ||
+      (name === "research_contact" && !isFailure(body))
+    ) {
+      body = await lockBeforeReturning(grant, body);
+    }
     return { outcome: isFailure(body) ? "error" : "ok", body, summary: null };
   }
 

@@ -206,6 +206,8 @@ export function useProfileEdit({
         });
         if (!response.ok) {
           setFormError(await friendlyApiErrorResponse(response));
+          // The fields did save, so show them; the draft stays for the lists.
+          if (saved !== record) onSaved(saved as LeadRow | CompanyRow, lists);
           return;
         }
       }

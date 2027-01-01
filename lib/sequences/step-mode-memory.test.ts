@@ -120,7 +120,23 @@ describe("switchStepMode", () => {
       subject_override: "My subject",
       body_override: "<p>My body</p>",
     });
-    expect(result?.memory).toBe(memory);
+    expect(result?.memory[0]).toMatchObject({
+      subject_override: "My subject",
+      template: { subject_override: "Template edit" },
+    });
+
+    const back = switchStepMode(
+      result!.memory,
+      { ...editedTemplate, ...result!.patch },
+      0,
+      "template",
+      "another-template",
+    );
+    expect(back?.patch).toEqual({
+      template_id: editedTemplate.template_id,
+      subject_override: "Template edit",
+      body_override: "<p>Template edit</p>",
+    });
   });
 
   it("Template → Custom restores nulls when nothing was remembered", () => {

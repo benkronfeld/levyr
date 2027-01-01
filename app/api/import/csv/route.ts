@@ -15,7 +15,7 @@ import { DataError } from "@/lib/supabase/pg-errors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 const ACCEPTED_TYPES = new Set([
   "text/csv",
