@@ -121,14 +121,14 @@ function logFailure(operation: string, error: unknown): void {
   console.error(`CSV import ${operation} failed:`, errorLabel(error));
 }
 
-/** Splits a `;`-separated tag cell, trimming and de-duping case-insensitively. */
-function splitTagNames(raw: string | null): string[] {
+/** Splits typed tags, trimming and de-duping case-insensitively. */
+function splitTagNames(raw: string | null, separator: string): string[] {
   if (raw === null) return [];
 
   const names: string[] = [];
   const seen = new Set<string>();
 
-  for (const part of raw.split(";")) {
+  for (const part of raw.split(separator)) {
     const name = part.trim();
     if (name === "") continue;
 
@@ -144,13 +144,15 @@ function splitTagNames(raw: string | null): string[] {
 
 /**
  * Creates and applies each tag best-effort: a tag failure is logged by name and
- * never fails the company row.
+ * never fails the company row. A CSV cell separates tags with `;`, the Add
+ * company form with `,`.
  */
 export async function applyCompanyTags(
   companyId: string,
   raw: string | null,
+  separator: ";" | "," = ";",
 ): Promise<void> {
-  for (const name of splitTagNames(raw)) {
+  for (const name of splitTagNames(raw, separator)) {
     try {
       const { tag } = await createOrGetTag(name);
       await addCompanyTag(companyId, tag.id);

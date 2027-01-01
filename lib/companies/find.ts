@@ -108,7 +108,7 @@ export async function addCompanyFromIdentifier(
   );
 
   reportProgress(COMPANY_STAGES.finish);
-  await applyCompanyTags(company.id, input.tags || null);
+  await applyCompanyTags(company.id, input.tags || null, ",");
   // The logo is not worth failing a saved company over.
   if (company.website) {
     const logo = Promise.allSettled([

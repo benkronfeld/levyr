@@ -31,7 +31,7 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const { tags, ...input } = parsed.data;
     const company = await createCompany(input);
-    await applyCompanyTags(company.id, tags ?? null);
+    await applyCompanyTags(company.id, tags ?? null, ",");
     // With no website, the site is searched for by name, for the logo only.
     // Not worth failing a saved company over.
     await Promise.allSettled([
