@@ -46,6 +46,9 @@ function toRequestTurn({ role, content, actions, proposal }: Turn): ChatTurn {
         : "Cancelled by the owner";
     done = `\n[${state}: ${proposal.steps.join("; ")}]`;
   }
+  if (proposal?.failures?.length) {
+    done += `\n[${proposal.failures.join("; ")}]`;
+  }
   return { role, content: (content + done).slice(0, CHAT_MAX_ANSWER_CHARS) };
 }
 
@@ -397,7 +400,9 @@ export function Chatbox({
           hasLog && !history && "sr-only",
         )}
       >
-        {hasLog ? (chatName ?? <span className="sr-only">Chat</span>) : greeting}
+        {hasLog
+          ? (chatName ?? <span className="sr-only">Chat</span>)
+          : greeting}
       </h1>
 
       {history ? (
@@ -420,7 +425,12 @@ export function Chatbox({
       ) : null}
 
       {/* Meets the line under the name, so what scrolls up ends there. */}
-      <div className={cn(hasLog && "min-h-40 flex-1", hasLog && history && "-mt-4")}>
+      <div
+        className={cn(
+          hasLog && "min-h-40 flex-1",
+          hasLog && history && "-mt-4",
+        )}
+      >
         <div
           ref={logRef}
           onScroll={trackScroll}
@@ -429,7 +439,8 @@ export function Chatbox({
           className={cn(
             // Positioned, so the messages' hidden screen-reader text scrolls
             // inside the log instead of stretching the page below the box.
-            hasLog && "relative h-full space-y-8 overflow-y-auto pt-6 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+            hasLog &&
+              "relative h-full space-y-8 overflow-y-auto pt-6 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
           )}
         >
           {turns.map((turn, index) => (
@@ -449,6 +460,15 @@ export function Chatbox({
                 />
               ) : null}
               {turn.actions?.length ? <Actions actions={turn.actions} /> : null}
+              {turn.proposal?.failures?.map((failure) => (
+                <p
+                  key={failure}
+                  role="alert"
+                  className="text-sm text-destructive"
+                >
+                  {failure}
+                </p>
+              ))}
             </div>
           ))}
           {pendingQuestion !== null ? (
@@ -511,9 +531,7 @@ export function Chatbox({
               )}
             />
           </div>
-          <div
-            className="flex items-end justify-between gap-2"
-          >
+          <div className="flex items-end justify-between gap-2">
             <Button
               type="submit"
               size="icon"
@@ -664,9 +682,7 @@ function Thinking() {
     <div className="chat-rise flex text-muted-foreground">
       {/* One gradient runs from the T through the last dot. */}
       <p className="leading-relaxed">
-        <span className="chat-shimmer">
-          Thinking…
-        </span>
+        <span className="chat-shimmer">Thinking…</span>
       </p>
     </div>
   );

@@ -6,6 +6,12 @@
 >
 > **Maintenance:** Append a new dated entry (newest first) for every notable change. Update existing entries only to correct facts. Routine refactors that change no behavior can be omitted.
 
+## 2027-01-01: approved chat changes report what actually happened
+
+- **Fixed:** after Approve, the chat lists changes in past tense and shows any that failed or partly failed as errors, instead of checking off every planned line. The app and the demo.
+- **Fixed:** when one proposal moves a contact twice and an add fails, only that move is held back, so the contact is not left in two lists.
+- **Where:** `lib/chat/groups.ts`. Not verified on the deployed app.
+
 ## 2027-01-01: the chat answers in Levyr again, on DeepSeek
 
 - **Changed:** the Dashboard chat answers in the page with DeepSeek and no longer opens Claude. Changes still wait for Approve.

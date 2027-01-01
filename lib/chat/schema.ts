@@ -39,6 +39,8 @@ export interface ChatProposal {
   status: "pending" | "done" | "cancelled";
   /** What approving will do, one line per change. */
   steps: string[];
+  /** After approving: the lines that did not fully happen. */
+  failures?: string[];
 }
 
 export interface ChatResponse {

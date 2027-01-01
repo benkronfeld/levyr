@@ -13,7 +13,10 @@ import {
   listLists,
   removeListMember,
 } from "@/lib/supabase/lists";
-import { listSequencesWithMetrics, pauseSequence } from "@/lib/supabase/sequences";
+import {
+  listSequencesWithMetrics,
+  pauseSequence,
+} from "@/lib/supabase/sequences";
 import { createOrGetTag } from "@/lib/supabase/tags";
 import { createTemplate } from "@/lib/supabase/templates";
 import {
@@ -56,12 +59,12 @@ export interface ChatActionStore {
     id: string,
     input: Parameters<typeof updateLead>[1],
   ) => Promise<unknown>;
-  createOrGetTag: (name: string) => Promise<{ tag: { id: string; name: string } }>;
+  createOrGetTag: (
+    name: string,
+  ) => Promise<{ tag: { id: string; name: string } }>;
   addCompanyTag: (companyId: string, tagId: string) => Promise<unknown>;
   createTemplate: (input: TemplateCreateInput) => Promise<unknown>;
-  listSequences: () => Promise<
-    { id: string; name: string; status: string }[]
-  >;
+  listSequences: () => Promise<{ id: string; name: string; status: string }[]>;
   pauseSequence: (id: string) => Promise<unknown>;
 }
 
@@ -86,6 +89,8 @@ export interface ActionLog {
    * one will do, and the model is told that nothing has happened yet.
    */
   plan?: string[];
+  /** Called after each line is logged. */
+  onDid?: () => void;
 }
 
 const MAX_IDS = 50;
@@ -153,6 +158,7 @@ export function chatActions(
     log.actions.push(summary);
     if (log.plan === undefined) return { done: summary };
     log.plan.push(plan);
+    log.onDid?.();
     return {
       prepared: plan,
       note: "Not done yet. It waits for the owner to press Approve.",
@@ -204,12 +210,15 @@ export function chatActions(
               source = await findList(input.remove_from_list, "leads");
               if (source === null) return noList(input.remove_from_list);
             }
-            const { done, failed } = await each(input.contact_ids, async (id) => {
-              await store.addListMember(target.id, id);
-              if (source !== null && source.id !== target.id) {
-                await store.removeListMember(source.id, id);
-              }
-            });
+            const { done, failed } = await each(
+              input.contact_ids,
+              async (id) => {
+                await store.addListMember(target.id, id);
+                if (source !== null && source.id !== target.id) {
+                  await store.removeListMember(source.id, id);
+                }
+              },
+            );
             const [verb, will] =
               source === null ? ["Added", "Add"] : ["Moved", "Move"];
             if (done > 0) {
@@ -239,7 +248,8 @@ export function chatActions(
     }),
 
     tag_companies: tool({
-      description: "Apply a tag to saved companies (ids from search_companies).",
+      description:
+        "Apply a tag to saved companies (ids from search_companies).",
       inputSchema: z.object({
         company_ids: ids,
         tag: z.string().trim().min(1).max(50),
@@ -288,7 +298,8 @@ export function chatActions(
         safely("pause_sequence", async () => {
           const needle = input.sequence.toLowerCase();
           const matches = (await store.listSequences()).filter(
-            (row) => row.name.toLowerCase() === needle && row.status === "active",
+            (row) =>
+              row.name.toLowerCase() === needle && row.status === "active",
           );
           if (matches.length !== 1) {
             return { error: "No single running signal has that name." };
@@ -300,6 +311,5 @@ export function chatActions(
           );
         }),
     }),
-
   } satisfies ToolSet;
 }

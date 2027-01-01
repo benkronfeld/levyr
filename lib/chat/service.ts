@@ -5,6 +5,7 @@ import { getSettings } from "@/lib/supabase/settings";
 import { withUsageFeature } from "@/lib/usage/context";
 
 import { chatActions, type ActionLog } from "./actions";
+import { groupChanges } from "./groups";
 import type { ChatOp } from "./ops";
 import { chatInstructions } from "./prompts";
 import { recordingStore } from "./proposals";
@@ -28,8 +29,8 @@ export class ChatUnavailableError extends Error {
 }
 
 export interface ChatAnswer extends ChatResponse {
-  /** With `proposal`: the changes that wait for the owner. */
-  ops?: ChatOp[];
+  /** With `proposal`: the changes that wait for the owner, and their names once made. */
+  held?: { ops: ChatOp[]; done: string[] };
 }
 
 /** Answers the last request of a conversation. The route saves the exchange. */
@@ -58,7 +59,7 @@ export async function answerChat(
         messages: request.messages,
         tools: guardAfterReplies(
           chatTools(),
-          chatActions(log, recordingStore(ops)),
+          groupChanges(chatActions(log, recordingStore(ops)), log, ops),
         ),
         maxSteps: 10,
         disableThinking: true,
@@ -82,7 +83,7 @@ export async function answerChat(
     actions: [],
     ...(ops.length > 0
       ? {
-          ops,
+          held: { ops, done: log.actions.map(stripEmDashes) },
           proposal: {
             id: crypto.randomUUID(),
             status: "pending" as const,

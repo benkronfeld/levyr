@@ -217,7 +217,9 @@ describe("companies, lists, and templates", () => {
 
     const tag = await call("POST", "/api/tags", { name: "fintech" });
     expect(tag.status).toBe(200);
-    await call("POST", `/api/companies/${id}/tags`, { tag_id: tag.body.tag.id });
+    await call("POST", `/api/companies/${id}/tags`, {
+      tag_id: tag.body.tag.id,
+    });
     await call("PATCH", `/api/tags/${tag.body.tag.id}`, { color: "red" });
     expect(state().companies[0].tags).toMatchObject([{ color: "red" }]);
   });
@@ -248,9 +250,9 @@ describe("companies, lists, and templates", () => {
       linkedin_url: null,
       tags: [],
     });
-    expect(JSON.parse(serverFetch.mock.calls[0][1]?.body as string)).toMatchObject(
-      { name: "Typed Co", logo_only: true },
-    );
+    expect(
+      JSON.parse(serverFetch.mock.calls[0][1]?.body as string),
+    ).toMatchObject({ name: "Typed Co", logo_only: true });
     expect(state().logos[logoKey("Typed Co")]?.src).toContain("data:image");
   });
 
@@ -338,7 +340,10 @@ describe("demo profiles", () => {
       result.body.profile.contacts.map((row: { id: string }) => row.id),
     ).toContain(state().leads[0]!.id);
 
-    const person = await call("GET", `/api/leads/${state().leads[0]!.id}/profile`);
+    const person = await call(
+      "GET",
+      `/api/leads/${state().leads[0]!.id}/profile`,
+    );
     expect(person.body.profile.history).toEqual([]);
     expect(person.body.profile.history_partial).toBe(false);
     const lead = await call("GET", `/api/leads/${state().leads[0]!.id}`);
@@ -348,7 +353,9 @@ describe("demo profiles", () => {
 });
 
 describe("demo sample companies", () => {
-  const { companies, leads } = networkFixtures(new Date("2026-12-26T12:00:00Z"));
+  const { companies, leads } = networkFixtures(
+    new Date("2026-12-26T12:00:00Z"),
+  );
 
   it("have details and an inline logo", () => {
     for (const company of companies) {
@@ -379,12 +386,25 @@ describe("demo chat changes", () => {
       Response.json({
         answer: "Done.",
         actions: ["Created a list"],
+        plan: ["Create a list"],
         ops: [
-          { op: "create_list", id: "temp", name: "Warm", type: "leads" },
-          { op: "add_member", list_id: "temp", lead_id: lead.id },
-          { op: "set_priority", lead_id: lead.id, priority: "high" },
-          { op: "tag_company", company_id: company.id, tag: "Chat tag" },
           {
+            group: 0,
+            op: "create_list",
+            id: "temp",
+            name: "Warm",
+            type: "leads",
+          },
+          { group: 0, op: "add_member", list_id: "temp", lead_id: lead.id },
+          { group: 0, op: "set_priority", lead_id: lead.id, priority: "high" },
+          {
+            group: 0,
+            op: "tag_company",
+            company_id: company.id,
+            tag: "Chat tag",
+          },
+          {
+            group: 0,
             op: "create_template",
             input: { name: "Follow-up", subject: null, body: "<p>Hi</p>" },
           },

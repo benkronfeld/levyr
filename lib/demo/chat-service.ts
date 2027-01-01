@@ -5,12 +5,10 @@ import type { ToolSet } from "ai";
 import { generateWithTools, isAiConfigured } from "@/lib/ai/engine";
 import { chatActions, type ActionLog } from "@/lib/chat/actions";
 import { chatInstructions } from "@/lib/chat/prompts";
+import { groupChanges } from "@/lib/chat/groups";
 import { guardAfterReplies } from "@/lib/chat/reply-guard";
 import { stripEmDashes } from "@/lib/chat/punctuation";
-import {
-  CHAT_MAX_ANSWER_CHARS,
-  type ChatTurn,
-} from "@/lib/chat/schema";
+import { CHAT_MAX_ANSWER_CHARS, type ChatTurn } from "@/lib/chat/schema";
 import { splitSuggestions } from "@/lib/chat/suggestions";
 import { chatTools } from "@/lib/chat/tools";
 import { isBlockedQuestion, REFUSAL } from "@/lib/chat/safety";
@@ -60,23 +58,21 @@ const PEAK = new Date("2026-01-05T02:00:00Z");
 export const RESERVE_USD =
   MAX_STEPS * TAVILY_USD_PER_CREDIT +
   MAX_STEPS *
-  usageCostUsd(
-    {
-      provider: "deepseek",
-      outcome: "ok",
-      model: DEMO_MODEL,
-      inputTokens: MAX_INPUT_BYTES + TOOL_DEFINITION_BYTES,
-      outputTokens: MAX_OUTPUT_TOKENS,
-    },
-    PEAK,
-  );
+    usageCostUsd(
+      {
+        provider: "deepseek",
+        outcome: "ok",
+        model: DEMO_MODEL,
+        inputTokens: MAX_INPUT_BYTES + TOOL_DEFINITION_BYTES,
+        outputTokens: MAX_OUTPUT_TOKENS,
+      },
+      PEAK,
+    );
 
 export class DemoChatError extends Error {
   constructor(
     readonly code:
-      | "chat_unavailable"
-      | "demo_credit_exhausted"
-      | "demo_access_blocked",
+      "chat_unavailable" | "demo_credit_exhausted" | "demo_access_blocked",
   ) {
     super(code);
     this.name = "DemoChatError";
@@ -107,11 +103,16 @@ export function demoTools(
           ...definition,
           execute: async (...args: Parameters<typeof execute>) => {
             if (name === "research_contact" && ++researched > MAX_STEPS) {
-              return { error: "That is the most research one question allows." };
+              return {
+                error: "That is the most research one question allows.",
+              };
             }
             const result: unknown = await execute(...args);
             // The search itself only says that it failed.
-            if (searchMeter.getStore()?.exhausted && name === "research_contact") {
+            if (
+              searchMeter.getStore()?.exhausted &&
+              name === "research_contact"
+            ) {
               return { error: "This demo's web searches are used up." };
             }
             const size = Buffer.byteLength(JSON.stringify(result) ?? "");
@@ -127,7 +128,7 @@ export function demoTools(
   ) as ToolSet;
   return guardAfterReplies(
     limited,
-    chatActions(log, demoActionStore(snapshot, ops)),
+    groupChanges(chatActions(log, demoActionStore(snapshot, ops)), log, ops),
   );
 }
 
@@ -172,20 +173,21 @@ export async function answerDemoChat(input: {
   const ops: DemoChatOp[] = [];
   const meter = visitorSearchMeter(input.inviteId);
 
-  const generate = () => generateWithTools({
-    instructions: chatInstructions({
-      now: new Date(),
-      timeZone: input.snapshot.timeZone,
-      demo: true,
-    }),
-    messages: trimTurns(input.messages),
-    tools: demoTools(input.snapshot, log, ops),
-    maxSteps: MAX_STEPS,
-    maxOutputTokens: MAX_OUTPUT_TOKENS,
-    maxInputBytes: MAX_INPUT_BYTES,
-    disableThinking: true,
-    signal: input.signal,
-  });
+  const generate = () =>
+    generateWithTools({
+      instructions: chatInstructions({
+        now: new Date(),
+        timeZone: input.snapshot.timeZone,
+        demo: true,
+      }),
+      messages: trimTurns(input.messages),
+      tools: demoTools(input.snapshot, log, ops),
+      maxSteps: MAX_STEPS,
+      maxOutputTokens: MAX_OUTPUT_TOKENS,
+      maxInputBytes: MAX_INPUT_BYTES,
+      disableThinking: true,
+      signal: input.signal,
+    });
 
   // The hold becomes the real cost, of a failed question too.
   const answer = await trackSpend(reservation.charge_id, async () => {

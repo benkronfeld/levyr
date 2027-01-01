@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { apiOwnerGate } from "@/lib/api/owner";
 import { apiError, json, parseJson } from "@/lib/api/responses";
+import { settleChanges } from "@/lib/chat/groups";
 import { applyChatOps } from "@/lib/chat/proposals";
 import { decideProposal, recordProposalResult } from "@/lib/supabase/chats";
 
@@ -33,24 +34,27 @@ export async function POST(
     const held = await decideProposal(id, proposal, approve);
     if (held === null) return apiError("proposal_not_found", 404);
 
-    const failed = approve ? await applyChatOps(held.ops) : 0;
-    const actions = !approve
-      ? []
-      : failed > 0
-        ? [...held.steps, `${failed} of these changes failed`]
-        : held.steps;
+    const result = approve
+      ? settleChanges(
+          held.done,
+          held.steps,
+          held.ops,
+          await applyChatOps(held.ops),
+        )
+      : { actions: [], failures: [] };
     // The changes are made; a failed note of them must not report otherwise.
-    if (actions.length > 0) {
-      await recordProposalResult(id, proposal, actions).catch(() => {
+    if (approve) {
+      await recordProposalResult(id, proposal, result).catch(() => {
         console.error("Failed to record the approved chat changes");
       });
     }
     return json({
-      actions,
+      actions: result.actions,
       proposal: {
         id: proposal,
         status: approve ? "done" : "cancelled",
         steps: held.steps,
+        failures: result.failures,
       },
     });
   } catch (error) {
