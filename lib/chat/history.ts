@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 
+import type { ChatOp } from "./ops";
 import { stripEmDashes } from "./punctuation";
 import type { ChatProposal, ChatTurn } from "./schema";
 
@@ -14,6 +15,8 @@ export const CHAT_LIST_LIMIT = 100;
 export type StoredTurn = ChatTurn & {
   actions?: string[];
   proposal?: ChatProposal;
+  /** The changes a pending proposal will make. */
+  ops?: ChatOp[];
 };
 
 export interface ChatSummary {
@@ -53,6 +56,7 @@ export function appendExchange(
   answer: string,
   actions: readonly string[],
   proposal?: ChatProposal,
+  ops?: readonly ChatOp[],
 ): StoredTurn[] {
   const next: StoredTurn[] = [
     ...turns,
@@ -62,6 +66,7 @@ export function appendExchange(
       content: answer,
       ...(actions.length > 0 ? { actions: [...actions] } : {}),
       ...(proposal ? { proposal } : {}),
+      ...(ops?.length ? { ops: [...ops] } : {}),
     },
   ];
   return next.slice(-CHAT_STORED_TURNS);

@@ -25,13 +25,6 @@ const PUBLIC_PAGES = new Set(["/login", "/login/"]);
 // state, or signed tracking tokens) and must not touch SSR auth cookies.
 const PUBLIC_API_EXACT = new Set([
   "/api/mailboxes/callback",
-  // MCP (M18): a bearer token or the OAuth protocol itself, never the session.
-  // The consent decision (/api/oauth/consent) is deliberately not listed.
-  "/api/mcp",
-  "/api/oauth/register",
-  "/api/oauth/authorize",
-  "/api/oauth/token",
-  "/api/oauth/revoke",
 ]);
 const PUBLIC_API_PREFIXES = ["/api/cron", "/api/t/o"];
 
@@ -172,8 +165,7 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   if (
     isPublicApiPath(pathname) ||
     isOptOutPath(pathname) ||
-    pathname === MANIFEST_PATH ||
-    pathname.startsWith("/.well-known/")
+    pathname === MANIFEST_PATH
   ) {
     return NextResponse.next();
   }

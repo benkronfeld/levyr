@@ -32,9 +32,12 @@ export async function applyChatOps(
   /** The server's placeholder list ids, to the tab's real ones. */
   const listIds = new Map<string, string>();
   const listId = (id: string) => listIds.get(id) ?? id;
+  /** A move whose add failed keeps the contact where it was. */
+  const notAdded = new Set<string>();
   let failed = 0;
 
   for (const op of ops) {
+    if (op.op === "remove_member" && notAdded.has(op.lead_id)) continue;
     let response: Response;
     switch (op.op) {
       case "create_list": {
@@ -83,7 +86,10 @@ export async function applyChatOps(
         response = await call("POST", `/api/sequences/${op.id}/pause`);
         break;
     }
-    if (!response.ok) failed += 1;
+    if (!response.ok) {
+      if (op.op === "add_member") notAdded.add(op.lead_id);
+      failed += 1;
+    }
   }
   return failed;
 }

@@ -8,6 +8,8 @@ import {
   type ChatSummary,
   type StoredTurn,
 } from "@/lib/chat/history";
+import type { ChatOp } from "@/lib/chat/ops";
+import type { ChatProposal } from "@/lib/chat/schema";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 function chatError(operation: string, message: string): Error {
@@ -48,15 +50,17 @@ export async function saveExchange(input: {
   question: string;
   answer: string;
   actions: readonly string[];
+  proposal?: ChatProposal;
+  ops?: readonly ChatOp[];
 }): Promise<ChatSummary | null> {
-  const { chatId, question, answer, actions } = input;
+  const { chatId, question, answer, actions, proposal, ops } = input;
 
   if (chatId === null) {
     const { data, error } = await supabaseAdmin()
       .from("chats")
       .insert({
         title: chatTitle(question),
-        turns: appendExchange([], question, answer, actions),
+        turns: appendExchange([], question, answer, actions, proposal, ops),
       })
       .select("id,title")
       .single();
@@ -79,7 +83,14 @@ export async function saveExchange(input: {
     const { data, error } = await supabaseAdmin()
       .from("chats")
       .update({
-        turns: appendExchange(turns, question, answer, actions),
+        turns: appendExchange(
+          turns,
+          question,
+          answer,
+          actions,
+          proposal,
+          ops,
+        ),
         updated_at: new Date().toISOString(),
       })
       .eq("id", chatId)
@@ -111,4 +122,74 @@ export async function renameChat(
 export async function deleteChat(id: string): Promise<void> {
   const { error } = await supabaseAdmin().from("chats").delete().eq("id", id);
   if (error) throw chatError("deleteChat", error.message);
+}
+
+/**
+ * Rewrites the turn holding a proposal, only against the row version read.
+ * Null when `change` refuses, or the chat or proposal is gone.
+ */
+async function updateProposalTurn<T>(
+  chatId: string,
+  proposalId: string,
+  change: (turn: StoredTurn) => { turn: StoredTurn; value: T } | null,
+): Promise<T | null> {
+  for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt += 1) {
+    const read = await supabaseAdmin()
+      .from("chats")
+      .select("turns,updated_at")
+      .eq("id", chatId)
+      .maybeSingle();
+    if (read.error) throw chatError("updateProposal", read.error.message);
+    if (read.data === null) return null;
+
+    const turns = read.data.turns as StoredTurn[];
+    const index = turns.findIndex((turn) => turn.proposal?.id === proposalId);
+    const changed = index < 0 ? null : change(turns[index]);
+    if (changed === null) return null;
+
+    const { data, error } = await supabaseAdmin()
+      .from("chats")
+      .update({
+        turns: turns.with(index, changed.turn),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", chatId)
+      .eq("updated_at", read.data.updated_at as string)
+      .select("id")
+      .maybeSingle();
+    if (error) throw chatError("updateProposal", error.message);
+    if (data !== null) return changed.value;
+  }
+  throw chatError("updateProposal", "the chat kept changing");
+}
+
+/** Closes a pending proposal and hands back what it holds, once. */
+export function decideProposal(
+  chatId: string,
+  proposalId: string,
+  approve: boolean,
+): Promise<{ ops: ChatOp[]; steps: string[] } | null> {
+  return updateProposalTurn(chatId, proposalId, (turn) => {
+    const { proposal, ops = [], ...rest } = turn;
+    if (proposal?.status !== "pending") return null;
+    return {
+      turn: {
+        ...rest,
+        proposal: { ...proposal, status: approve ? "done" : "cancelled" },
+      },
+      value: { ops, steps: proposal.steps },
+    };
+  });
+}
+
+/** Lists the changes made under the answer that proposed them. */
+export async function recordProposalResult(
+  chatId: string,
+  proposalId: string,
+  actions: string[],
+): Promise<void> {
+  await updateProposalTurn(chatId, proposalId, (turn) => ({
+    turn: { ...turn, actions },
+    value: true,
+  }));
 }

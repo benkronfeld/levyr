@@ -1,3 +1,4 @@
+import type { ChatOp } from "@/lib/chat/ops";
 /**
  * The public demo's whole data set, held in the visitor's tab. Client-safe.
  */
@@ -8,7 +9,7 @@ import type { CompanyLogos, CompanyRow } from "@/lib/companies/types";
 import type { Profile, ProfileDocument } from "@/lib/account/types";
 import type { MailboxPublic } from "@/lib/gmail/types";
 import type { ThreadView } from "@/lib/inbox/types";
-import type { LeadPriority, LeadRow } from "@/lib/leads/types";
+import type { LeadRow } from "@/lib/leads/types";
 import type { AudienceList, Folder } from "@/lib/lists/types";
 import type {
   SequenceRow,
@@ -17,7 +18,6 @@ import type {
 } from "@/lib/sequences/types";
 import type { SettingsRow } from "@/lib/supabase/settings";
 import type { Tag } from "@/lib/tags/types";
-import type { TemplateCreateInput } from "@/lib/templates/schema";
 import type { TemplateRow } from "@/lib/templates/types";
 
 /** `sending_status` is derived from enrollments, as in production. */
@@ -110,17 +110,8 @@ export interface DemoState extends NetworkData, SettingsData, OutreachData {
   chats: DemoChat[];
 }
 
-/**
- * A change the chat made to the server's copy of the snapshot, for the tab to
- * repeat. Ids of new lists are placeholders until the tab creates them.
- */
-export type DemoChatOp =
-  | { op: "create_list"; id: string; name: string; type: "leads" | "companies" }
-  | { op: "add_member" | "remove_member"; list_id: string; lead_id: string }
-  | { op: "set_priority"; lead_id: string; priority: LeadPriority }
-  | { op: "tag_company"; company_id: string; tag: string }
-  | { op: "create_template"; input: TemplateCreateInput }
-  | { op: "pause_sequence"; id: string };
+/** A change the chat prepared; the tab repeats it on approval. */
+export type DemoChatOp = ChatOp;
 
 /** What `POST /api/demo/chat` answers. */
 export type DemoChatResponse = ChatResponse & {

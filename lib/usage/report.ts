@@ -15,24 +15,22 @@ import type {
 export const MONTHLY_BUDGET_USD = 49;
 
 /** Retired providers keep their stored rows but stay off the Usage page. */
-type ShownProvider = Exclude<UsageProvider, "generect">;
+/** Retired providers may still have stored rows; they get no line. */
+type ShownProvider = Exclude<
+  UsageProvider,
+  "generect" | "claude_mcp" | "chatgpt_mcp" | "chatgpt_plan"
+>;
 
 export const PROVIDER_LABELS: Record<ShownProvider, string> = {
   wondev: "won.dev",
   deepseek: "DeepSeek",
   tavily: "Tavily",
   hunter: "Hunter",
-  claude_mcp: "Claude (MCP)",
-  chatgpt_mcp: "ChatGPT (MCP)",
-  chatgpt_plan: "ChatGPT plan",
 };
 
 /** Shown only in a month that has rows for them. */
 const ONLY_WITH_ROWS: ReadonlySet<ShownProvider> = new Set([
   "hunter",
-  "claude_mcp",
-  "chatgpt_mcp",
-  "chatgpt_plan",
 ]);
 
 export interface UsageTotals {

@@ -57,7 +57,6 @@ export function DemoDashboardPage() {
       <Chatbox
         greeting={`${greetingFor(zonedParts(now, timeZone).hour)}, Alex`}
         history
-        sample
         examples={EXAMPLES}
       />
     </DashboardFrame>
