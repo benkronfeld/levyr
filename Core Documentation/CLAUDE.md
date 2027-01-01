@@ -309,7 +309,7 @@ The open pixel (`/api/t/o/[token]`) is public and token-keyed, always returns a 
 - The M0 `/spike` gate is an HMAC cookie derived from `CRON_SECRET` (12 hours) with a 5/minute in-process rate limit. It is temporary scaffolding, **not** app auth; in M1 the console also requires the owner session, and the whole surface is removed after the day-8 sign-off.
 - The OAuth callback is exempt from the owner gate and is protected by the 10-minute `gatherer_oauth_state` cookie instead; `/api/cron/*` is likewise exempt and uses `Authorization: Bearer $CRON_SECRET`.
 - Cron endpoints authenticate with a constant-time check of `Authorization: Bearer $CRON_SECRET` (poll and tick).
-- M5 sequence handlers are owner-gated on every method. Launch and step replacement call service-role-only RPCs that lock the sequence and require `draft`; draft PATCH repeats the status check and maps `sequence_not_draft` to 409; DELETE works in any status through `delete_sequence()` and refuses a send in flight with `sequence_send_in_flight` (409).
+- M5 sequence handlers are owner-gated on every method. Launch and step replacement call service-role-only RPCs that lock the sequence and require `draft`; draft PATCH repeats the status check and maps `sequence_not_draft` to 409 (a name-only PATCH is allowed in any status); DELETE works in any status through `delete_sequence()` and refuses a send in flight with `sequence_send_in_flight` (409).
 
 ### Data model gotchas
 

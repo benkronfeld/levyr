@@ -7,6 +7,7 @@
 > **Maintenance:** Update the snapshot date and the affected sections at the end of any work session, and whenever a milestone or checklist item changes. "Done" means verified on the deployed Vercel app (spec §1.6), not locally.
 
 **Snapshot:** 2027-01-01
+**Signal rename (2027-01-01):** merged to `main`: the Signals table pencil renames in place. Lint, typecheck, 2,294 tests and the build pass; not checked in a browser. Next: after the deploy, rename a draft and a running signal, then redeploy the demo.
 **Chat approval results (2027-01-01):** merged to `main`: after Approve the chat shows what actually happened. Lint, typecheck, 2,294 tests in 206 files and the build pass; not verified on the deployed app. Next: check it with the DeepSeek chat steps below.
 **In-app DeepSeek chat (2027-01-01):** merged to `main`, not verified on the deployed app; replaces M18's connectors, which are removed. Next: confirm the Vercel deploy, ask a question on the Dashboard, approve one change, then redeploy the demo.
 **Merged to `main` (2027-01-01):** `ui-polish-outreach-inbox-2027-01-01-033442`. Lint, typecheck, 2,387 tests in 212 files and the build pass; not verified on the deployed app. The entries below that say "not deployed" are now on `main`. Next: confirm the Vercel deploy, redeploy the demo, then check the app in a browser.

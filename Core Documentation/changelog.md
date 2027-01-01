@@ -10,6 +10,7 @@
 
 - **Changed:** the pencil in the Signals table renames the signal where it stands, on every row, in place of opening a draft for editing. A draft is still edited from its own page.
 - **Changed:** `PATCH /api/sequences/:id` accepts a new name after launch; every other setting stays draft-only. The app and the demo.
+- **Status:** `rename-signal-2027-01-01-044736` is merged into `main`; not checked in a browser or on the deployed app, and the demo needs a redeploy.
 
 ## 2027-01-01: approved chat changes report what actually happened
 
