@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PlusIcon } from "lucide-react";
@@ -35,6 +35,8 @@ export function SequencesWorkspace({
     ReadonlyMap<string, { from: string; to: string }>
   >(() => new Map());
   const [renamingId, setRenamingId] = useState<string | null>(null);
+  // Noted on the press: by the click, leaving the box has already saved it.
+  const pressedWhileRenaming = useRef(false);
   const rows = useMemo(
     () =>
       sequences
@@ -172,7 +174,12 @@ export function SequencesWorkspace({
           Actions cell, opens the signal. Rows are 53px tall
           (Ben, 2026-12-31 screenshot), whatever their contents. */}
       <div
+        onMouseDownCapture={() => {
+          pressedWhileRenaming.current = renamingId !== null;
+        }}
         onClick={(event) => {
+          // Clicking away from a name only saves it.
+          if (pressedWhileRenaming.current) return;
           const target = event.target as HTMLElement;
           if (target.closest("a, button, input, td:last-child")) return;
           target.closest("tbody tr")?.querySelector("a")?.click();
