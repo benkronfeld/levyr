@@ -29,6 +29,7 @@ import {
   listLists,
   removeListMember,
 } from "@/lib/supabase/lists";
+import { pauseSequence } from "@/lib/supabase/sequences";
 
 import type { ChatOp } from "./ops";
 import { applyChatOps, recordingStore } from "./proposals";
@@ -62,7 +63,8 @@ describe("chat proposals", () => {
       { op: "add_member", list_id: "gone", lead_id: "lead" },
       { op: "remove_member", list_id: "old", lead_id: "lead" },
     ]);
-    expect(failed).toHaveLength(1);
+    // Both halves, so the move reads as failed and not partly failed.
+    expect(failed).toHaveLength(2);
     expect(removeListMember).not.toHaveBeenCalled();
   });
 
@@ -75,6 +77,12 @@ describe("chat proposals", () => {
       { op: "remove_member", list_id: "a", lead_id: "lead", group: 1 },
     ]);
     expect(removeListMember).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts pausing a signal that is gone as failed", async () => {
+    vi.mocked(pauseSequence).mockResolvedValueOnce(null);
+    const failed = await applyChatOps([{ op: "pause_sequence", id: "gone" }]);
+    expect(failed).toHaveLength(1);
   });
 
   it("counts a change that fails and carries on", async () => {

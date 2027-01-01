@@ -83,6 +83,8 @@ export async function applyChatOps(ops: readonly ChatOp[]): Promise<ChatOp[]> {
       op.op === "remove_member" &&
       notAdded.has(`${op.group}:${op.lead_id}`)
     ) {
+      // Skipped, so this half of the move did not happen either.
+      failed.push(op);
       continue;
     }
     try {
@@ -102,7 +104,7 @@ export async function applyChatOps(ops: readonly ChatOp[]): Promise<ChatOp[]> {
       } else if (op.op === "create_template") {
         await createTemplate(op.input);
       } else if (op.op === "pause_sequence") {
-        await pauseSequence(op.id);
+        if ((await pauseSequence(op.id)) === null) failed.push(op);
       }
     } catch (error) {
       console.error(

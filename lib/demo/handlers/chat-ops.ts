@@ -41,6 +41,8 @@ export async function applyChatOps(
       op.op === "remove_member" &&
       notAdded.has(`${op.group}:${op.lead_id}`)
     ) {
+      // Skipped, so this half of the move did not happen either.
+      failed.push(op);
       continue;
     }
     let response: Response;
